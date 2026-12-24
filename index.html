@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savonius: free AI models in one app for Windows</title>
+<meta name="description" content="Eleven AI services give a part of what they have away for free. Savonius brings it together in one Windows app: it picks a model for every question, counts what is left, and never spends a cent. Free and open source.">
+<link rel="canonical" href="https://zaimzamzuri.my/savonius/">
+<meta name="theme-color" content="#06281e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/sofia-sans-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://zaimzamzuri.my/savonius/">
+<meta property="og:site_name" content="Savonius">
+<meta property="og:title" content="Savonius: free AI, from every direction">
+<meta property="og:description" content="The free parts of eleven AI services in one Windows app. It picks a model for every question, counts what is left, and the bill always says 0.00.">
+<meta property="og:image" content="https://zaimzamzuri.my/savonius/img/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Savonius: free AI, from every direction. A till receipt lists three questions, each with the model that answered, and the total is 0.00.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Savonius: free AI, from every direction">
+<meta name="twitter:description" content="The free parts of eleven AI services in one Windows app. It picks a model for every question, counts what is left, and the bill always says 0.00.">
+<meta name="twitter:image" content="https://zaimzamzuri.my/savonius/img/social.png">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('sv-site-theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.classList.add('js');
+})();
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "Savonius",
+ "description": "A free, open-source Windows app that brings the free parts of eleven AI services together. It picks a model for every question, counts what is left, and never spends a cent.",
+ "url": "https://zaimzamzuri.my/savonius/",
+ "downloadUrl": "https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe",
+ "softwareVersion": "0.1.0",
+ "fileSize": "16.9 MB",
+ "applicationCategory": "ProductivityApplication",
+ "operatingSystem": "Windows 10, Windows 11",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+ "codeRepository": "https://github.com/zaimzamzuri/savonius",
+ "programmingLanguage": [
+  "Rust",
+  "TypeScript"
+ ],
+ "image": "https://zaimzamzuri.my/savonius/img/social.png",
+ "screenshot": "https://zaimzamzuri.my/savonius/img/chat-light.webp",
+ "author": {
+  "@type": "Person",
+  "name": "zaimzamzuri",
+  "url": "https://github.com/zaimzamzuri"
+ }
+}
+</script>
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is it really free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The app is free software under the AGPL-3.0 licence, and it uses only what the services give away. It never buys credits and never signs you up for anything. In strict free mode, which is on from the start, a model runs only when its price is proven to be zero or its free part is known to stop by itself."}}, {"@type": "Question", "name": "What is the catch?", "acceptedAnswer": {"@type": "Answer", "text": "The free parts are small, and they change. The strongest models are rarely free all day. Some services learn from what you send, and each one wants an account of its own. The app takes the counting, the switching and the watching off you. It cannot take these limits away."}}, {"@type": "Question", "name": "Which accounts should I make first?", "acceptedAnswer": {"@type": "Answer", "text": "OpenRouter and Groq. Neither needs a card. OpenRouter brings the free models of many companies, 50 requests a day in all. Groq has three models that answer very fast, with 100 requests a day for each. Kenari and Inferaft are good ones to add."}}, {"@type": "Question", "name": "Is it worth paying a small deposit somewhere?", "acceptedAnswer": {"@type": "Answer", "text": "The app never asks for one. If you want to pay something once: at Kenari, Rp10,000 (about US$0.60) turns 50 requests a day into 1,000. Use the free 50 for a few days first, and pay only the least, because there are no refunds. The other deposits are not worth it for most people. The reasons are in the list of services on GitHub."}}, {"@type": "Question", "name": "Does it get around the limits of the services?", "acceptedAnswer": {"@type": "Answer", "text": "No. It counts them and keeps to them. Use one account per person at each service: several of them forbid more, and the app does not help with that."}}, {"@type": "Question", "name": "What happens to what I type?", "acceptedAnswer": {"@type": "Answer", "text": "It goes to the service that answers, together with the files that belong to the question, and to nobody else. Some services learn from it, some do not, and the app tells you before you connect one. Mark a project \"Not for training\" or \"Private\", and only services that promise it get its text. There is no tracking and no account with us."}}, {"@type": "Question", "name": "Can it change my files without asking?", "acceptedAnswer": {"@type": "Answer", "text": "Only if you say so. A project is a folder with one of four levels: look only, ask me first, may change files, may work alone. Dangerous things ask every time, whatever you chose. Every changed file can be put back with one click, as long as nobody changed it again since."}}, {"@type": "Question", "name": "Can it use models on my own computer?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Any program with an OpenAI-style address can be added like a service, for example a model server on your own PC. For that your PC has to be strong enough to run the model. The free services do their work on their own computers."}}, {"@type": "Question", "name": "Do I need a strong PC?", "acceptedAnswer": {"@type": "Answer", "text": "No. The models run at the services. You need Windows 10 or 11 (64-bit) and about 200 MB of memory while the window is open. Most of that is the web part of Windows that draws it."}}, {"@type": "Question", "name": "Does it work on a Mac or on Linux?", "acceptedAnswer": {"@type": "Answer", "text": "Not yet. The engine is written for them, but the place for keys, the browser of agents and the desktop program are only made for Windows so far. It is on the roadmap."}}, {"@type": "Question", "name": "Which languages does it understand?", "acceptedAnswer": {"@type": "Answer", "text": "The models answer in the language you write in, as far as they know it. The words that tell the app what a question is about cover English, Malay, Spanish, German and French, and you can add your own. The app's own pages are in English."}}, {"@type": "Question", "name": "Why does Windows warn about the installer?", "acceptedAnswer": {"@type": "Answer", "text": "Because it is not signed yet: a certificate costs money every year. Choose \"More info\", then \"Run anyway\". The line for PowerShell compares the download with its published SHA-256 fingerprint before it starts anything, and the source code is public."}}, {"@type": "Question", "name": "Has it been tried with real accounts?", "acceptedAnswer": {"@type": "Answer", "text": "Not by us, not yet. The connections were written from each service's public documents and tested against stand-ins that speak the same protocol. The full check in the app tells you what works with your key. If something does not, open an issue on GitHub and it gets repaired."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "Like any other app in Windows. Your chats, settings and keys stay for the next time, unless you tick the box that deletes them."}}, {"@type": "Question", "name": "Can I change how it works?", "acceptedAnswer": {"@type": "Answer", "text": "Nearly all of it: the weights for choosing, the marks of models, the twelve roles, every text the app gives to models, which tools exist, what may run without asking, colours and text size. What the app knows about a service is a text file that you can edit in the app."}}]}
+</script>
+<style>
+@font-face{font-family:"Sofia Sans Condensed";src:url(fonts/sofia-sans-condensed.woff2) format("woff2");font-weight:500 900;font-display:swap}@font-face{font-family:"Sofia Sans";src:url(fonts/sofia-sans.woff2) format("woff2");font-weight:400 800;font-display:swap}@font-face{font-family:"Martian Mono";src:url(fonts/martian-mono.woff2) format("woff2");font-weight:400 800;font-display:swap}@font-face{font-family:"Sofia Condensed Fallback";src:local("Arial Bold"),local("Arial-BoldMT");size-adjust:74.9%;ascent-override:120.2%;descent-override:40.1%;line-gap-override:0.0%}@font-face{font-family:"Sofia Fallback";src:local("Arial"),local("ArialMT");size-adjust:95.8%;ascent-override:93.9%;descent-override:31.3%;line-gap-override:0.0%}:root{--bg:#f3f6f5;--panel:#fff;--sunk:#e9efec;--line:#d5dfda;--line2:#b7c5be;--ink:#10201a;--soft:#465650;--green:#00765a;--go:#00765a;--ongo:#fff;--field:#06281e;--field2:#0a3527;--fline:#1d4f3e;--on:#f1f7f3;--on2:#b9cfc5;--mint:#7fe0b3;--paper:#fcfdfa;--pink:#14201b;--psoft:#55645d;--pline:#b9c5bf;--pen:#2743d6;--good:#17713f;--warn:#8a5200;--bad:#a3341f;--head:"Sofia Sans Condensed","Sofia Condensed Fallback","Arial Narrow",sans-serif;--text:"Sofia Sans","Sofia Fallback","Segoe UI",system-ui,sans-serif;--mono:"Martian Mono","Cascadia Mono",Consolas,ui-monospace,monospace;--lift:0 1px 2px rgba(6,40,30,.06),0 14px 40px rgba(6,40,30,.10);color-scheme:light;}[data-theme=dark]{--bg:#0c1110;--panel:#121817;--sunk:#0e1413;--line:#25302d;--line2:#3a4a45;--ink:#e6ecea;--soft:#a9b6b2;--green:#79d9ae;--go:#79d9ae;--ongo:#06281e;--field:#07261d;--field2:#0b3125;--fline:#1c4a3a;--paper:#e9f0ea;--psoft:#4c5a54;--pline:#a9b7b0;--good:#6fd89c;--warn:#f0b860;--bad:#f39a86;--lift:0 1px 2px rgba(0,0,0,.4),0 14px 40px rgba(0,0,0,.35);color-scheme:dark;}*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth;scroll-padding-top:84px;-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.55 var(--text);-webkit-font-smoothing:antialiased}h1,h2,h3,p,ul,ol,figure,dl,dd{margin:0;padding:0}ul,ol{list-style:none}a{color:var(--green);text-underline-offset:.18em;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}button,input,select{font:inherit;color:inherit}button{cursor:pointer}img{display:block;max-width:100%;height:auto}b,strong{font-weight:700}code{font:500 .8em/1.4 var(--mono)}:focus-visible{outline:3px solid var(--mint);outline-offset:2px;border-radius:4px}.paper :focus-visible,.panel :focus-visible,main :focus-visible{outline-color:var(--green)}.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.skip{position:absolute;left:12px;top:-60px;background:var(--mint);color:#06281e;padding:10px 16px;border-radius:0 0 8px 8px;z-index:60;font-weight:700}.skip:focus{top:0}.w{max-width:1280px;margin:0 auto;padding:0 24px}.ico{width:1.1em;height:1.1em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}[data-theme=light] .only-d,[data-theme=dark] .only-l{display:none}.top{position:sticky;top:0;z-index:50;background:var(--field);color:var(--on);border-bottom:1px solid var(--fline)}.top .w{display:flex;align-items:center;gap:22px;height:62px}.brand{display:flex;align-items:center;gap:9px;color:var(--on);text-decoration:none;font:800 25px/1 var(--head);letter-spacing:-.005em}.brand svg{width:29px;height:29px}.top nav{display:flex;gap:20px;margin-left:8px}.top nav a{color:var(--on2);text-decoration:none;font-size:16px;white-space:nowrap}.top nav a:hover,.top nav a[aria-current]{color:var(--on);text-decoration:underline;text-decoration-color:var(--mint);text-decoration-thickness:2px}.disp{display:inline-flex;align-items:center;gap:12px;margin-left:auto;background:#02130d;border:1px solid var(--fline);border-radius:6px;padding:0 12px;height:36px;font:600 13px/1 var(--mono);color:var(--mint);text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}.disp i{font-style:normal;color:#8fbfa9}.icb{display:grid;place-items:center;width:38px;height:38px;border-radius:8px;border:1px solid transparent;background:none;color:var(--on2);flex:none}.icb:hover{color:var(--on);border-color:var(--fline)}.icb svg{width:20px;height:20px}[data-theme=light] .sun,[data-theme=dark] .moon{display:none}.btn{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:9px;padding:13px 20px;min-height:48px;font:700 18px/1.1 var(--text);text-decoration:none;background:var(--go);color:var(--ongo);transition:transform .12s}.btn:hover{text-decoration:none;filter:brightness(1.08)}.btn:active{transform:translateY(1px)}.btn small{display:block;font:500 14px/1.2 var(--text);margin-top:3px}.btn.mint{background:var(--mint);color:#06281e}.btn.line{background:none;border:1.5px solid var(--fline);color:var(--on)}.btn.line:hover{border-color:var(--mint)}.top .btn{min-height:38px;padding:8px 15px;font-size:16px;border-radius:8px}.hero{background:var(--field);color:var(--on);overflow:hidden}.hero .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,694px);gap:36px;align-items:center;min-height:min(690px,calc(100vh - 62px))}.copy{padding:54px 0 62px}h1{font:800 clamp(50px,6.7vw,94px)/.94 var(--head);letter-spacing:-.018em;text-wrap:balance}.hero .lead{margin-top:22px;font-size:20.5px;line-height:1.5;color:var(--on2);max-width:33em}.hero .lead b{color:var(--on);font-weight:600}.get{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}.one{display:flex;align-items:center;gap:4px;margin-top:14px;max-width:100%;width:fit-content;background:#02130d;border:1px solid var(--fline);border-radius:9px;padding:4px 4px 4px 15px}.one code{flex:1;min-width:0;color:var(--mint);font-size:13px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:9px 0}.copyb{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:var(--on2);border-radius:6px;min-height:38px;padding:0 12px;font:600 15px/1 var(--text)}.copyb:hover{background:var(--field2);color:var(--on)}.fine{margin-top:16px;font-size:16px;color:var(--on2)}.fine a{color:var(--on)}.stage{position:relative;height:640px;align-self:end}.app{position:absolute;left:0;top:34px;width:392px;height:474px;display:flex;flex-direction:column;background:var(--panel);color:var(--ink);border-radius:12px 12px 0 0;box-shadow:0 30px 70px rgba(0,0,0,.35);overflow:hidden}.bar{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:15px;font-weight:700}.bar svg{width:18px;height:18px}.bar span{margin-left:auto;font-weight:500;color:var(--soft);font-size:14px}.log{flex:1;overflow:hidden;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;font-size:16.5px;line-height:1.45}.you{align-self:flex-end;max-width:88%;background:var(--sunk);border-radius:12px 12px 3px 12px;padding:9px 13px}.ai{display:grid;gap:7px}.by{display:flex;gap:9px;font-size:14.5px;line-height:1.4;color:var(--soft)}.by svg{width:18px;height:18px;margin-top:1px;flex:none}.by b{color:var(--ink)}.by del{color:var(--bad);text-decoration-thickness:1.5px}.say code{display:block;background:var(--sunk);border-radius:7px;padding:9px 11px;margin:3px 0 7px;font-size:12.5px;overflow-wrap:anywhere}.turn{animation:turn 1s linear infinite;transform-origin:50% 50%}@keyframes turn{to{transform:rotate(360deg)}}.askbox{border-top:1px solid var(--line);padding:12px 14px 14px}.askbox p{font-size:14.5px;color:var(--soft);margin-bottom:8px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{border:1px solid var(--line2);background:var(--panel);border-radius:99px;padding:6px 13px;font-size:15px;line-height:1.3;min-height:34px;text-align:left}.chip:hover{border-color:var(--green);color:var(--green)}.chip[aria-pressed=true]{background:var(--go);border-color:var(--go);color:var(--ongo)}.chip:disabled{opacity:.55;cursor:default}.till{position:absolute;left:-14px;right:-14px;bottom:0;height:134px;background:linear-gradient(#0d3f2f,#0a3326);border:1px solid #286650;border-bottom:0;border-radius:16px 16px 0 0;display:flex;align-items:center;padding:0 24px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}.slot{position:absolute;right:0;top:-1px;width:318px;height:13px;background:#010b07;border-radius:0 0 9px 9px;box-shadow:inset 0 3px 5px rgba(0,0,0,.9)}.screen{background:#010e09;border:1px solid #1d4f3e;border-radius:8px;padding:12px 16px;width:324px;font:600 13px/1.35 var(--mono);color:var(--mint);display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;box-shadow:inset 0 2px 10px rgba(0,0,0,.7)}.screen span{grid-column:1/-1;color:#94c7b0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.screen b{font-size:29px;line-height:1.1;font-variant-numeric:tabular-nums}.screen em{font-style:normal}.keys{margin-left:auto;margin-right:78px;display:grid;grid-template-columns:repeat(4,26px);gap:6px}.keys i{height:17px;border-radius:4px;background:#14523d;box-shadow:inset 0 -2px 0 #0a3426}.keys i:last-child{background:var(--mint);box-shadow:inset 0 -2px 0 #4bb588}.roll{position:absolute;right:0;bottom:127px;width:298px;height:492px;overflow:hidden;-webkit-mask:linear-gradient(#0000,#000 34px);mask:linear-gradient(#0000,#000 34px)}.roll .paper{position:absolute;left:0;right:0;bottom:0}.paper{--z:6px;background:var(--paper);color:var(--pink);font:500 12.5px/1.55 var(--mono);padding:20px 20px 22px;-webkit-mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/calc(2*var(--z)) 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/calc(2*var(--z)) 51% repeat-x;mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/calc(2*var(--z)) 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/calc(2*var(--z)) 51% repeat-x}.hero .paper{-webkit-mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) 50%/calc(2*var(--z)) 100%;mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) 50%/calc(2*var(--z)) 100%;padding-bottom:16px}.shade{filter:drop-shadow(0 10px 22px rgba(0,0,0,.22))}.rh{display:grid;justify-items:center;text-align:center;gap:2px;padding-bottom:12px;border-bottom:2px dotted var(--pline)}.rh svg{width:34px;height:34px}.rh b{font:800 23px/1.1 var(--head)}.rh small,.paper small{font-size:11.5px;color:var(--psoft)}.rl li{padding:9px 0 8px;border-bottom:1px dotted var(--pline)}.rl .q{display:block;font-weight:700}.rl .m{display:block;color:var(--psoft)}.rl .t{display:flex;justify-content:space-between;color:var(--psoft)}.rl .t b,.sum b{font-weight:700;color:var(--pink);font-variant-numeric:tabular-nums}.rl del{text-decoration-color:var(--pen);text-decoration-thickness:2px}.sum{padding-top:10px;display:grid;gap:1px}.sum p{display:flex;justify-content:space-between;gap:14px}.sum .total{font-size:21px;font-weight:800;line-height:1.35;margin-top:13px;position:relative}.sum .total b{font-weight:800}.bye{text-align:center;margin-top:10px;color:var(--psoft)}.pen{position:absolute;right:-13px;top:-9px;width:106px;height:47px;overflow:visible;fill:none;stroke:var(--pen);stroke-width:2.7;stroke-linecap:round;pointer-events:none}.pen path{stroke-dasharray:1;stroke-dashoffset:0}.draw .pen path{animation:draw .75s .1s cubic-bezier(.5,.1,.3,1) backwards}@keyframes draw{from{stroke-dashoffset:1}}section.s{padding:clamp(62px,8.4vw,112px) 0 0}main>section.s:last-of-type{padding-bottom:clamp(62px,8.4vw,112px)}.ln{display:flex;align-items:baseline;gap:12px;font:600 13.5px/1.2 var(--mono);color:var(--soft);margin-bottom:26px}.ln b{color:var(--ink);font-weight:600}.ln i{flex:1;min-width:20px;border-bottom:2px dotted var(--line2);transform:translateY(-3px)}.ln em{font-style:normal;color:var(--green);font-weight:700;font-variant-numeric:tabular-nums}h2{font:800 clamp(36px,4.9vw,64px)/1 var(--head);letter-spacing:-.014em;text-wrap:balance;max-width:17em}.s .lead{margin-top:16px;font-size:20px;color:var(--soft);max-width:38em}h3{font:700 25px/1.15 var(--head);letter-spacing:-.004em}.sp{margin-top:38px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px}.note{font-size:16px;color:var(--soft);margin-top:16px;max-width:46em}.shotf{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--lift)}.shotf img{width:100%}.zoom{display:block;cursor:zoom-in}main,.end{overflow-x:clip}.pts{display:grid;gap:16px}.pts li{padding-left:28px;position:relative}.pts li::before{content:"";position:absolute;left:0;top:.42em;width:15px;height:8px;border:solid var(--green);border-width:0 0 2.6px 2.6px;transform:rotate(-46deg) skewX(-8deg)}.pts b{display:block}.pts span{color:var(--soft)}.ways{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:34px;align-items:start}.ways [role=tablist]{display:grid;border-top:1px solid var(--line)}.ways [role=tab]{text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:15px 4px 15px 0;display:grid;gap:3px;color:var(--soft)}.ways [role=tab] b{font:700 26px/1.1 var(--head);color:var(--soft)}.ways [role=tab] span{font-size:16.5px;line-height:1.42;display:none}.ways [role=tab]:hover b{color:var(--ink)}.ways [aria-selected=true]{border-bottom-color:var(--green)}.ways [aria-selected=true] b{color:var(--ink)}.ways [aria-selected=true] span{display:block}.js .later,[role=tabpanel][hidden]{display:none}.pcap{font-size:16px;color:var(--soft);margin-top:12px}.free{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:34px;align-items:start}.slip{padding:8px 22px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.pre{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 12px;align-items:center;font-size:16px;color:var(--soft)}.svc{display:grid;grid-template-columns:34px 172px minmax(0,1fr) minmax(0,.86fr);gap:2px 14px;padding:13px 0;border-top:1px solid var(--line);font-size:16px;line-height:1.42;position:relative;cursor:pointer}.svc b{font-size:18.5px;line-height:1.25;display:block}.svc a{font-size:14.5px;position:relative;z-index:1}.svc .g{color:var(--ink)}.svc .y{color:var(--soft)}.svc input{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:1px 0 0;border:2px solid var(--line2);border-radius:4px;background:var(--panel);cursor:pointer;position:relative}.svc:hover input{border-color:var(--green)}.svc input:checked{border-color:var(--ink)}.svc input:checked::after{content:"";position:absolute;left:1px;top:-13px;width:32px;height:30px;background:var(--tick) center/contain no-repeat}:root{--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 30' fill='none' stroke='%232743d6' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.500 18.500c2.500 2.200 4 4.600 5.200 7.300C13 16.500 19.500 8.500 28.500 3.500'/%3E%3C/svg%3E")}[data-theme=dark]{--tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 30' fill='none' stroke='%238ea2ff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.500 18.500c2.500 2.200 4 4.600 5.200 7.300C13 16.500 19.500 8.500 28.500 3.500'/%3E%3C/svg%3E")}.stick{position:sticky;top:92px}.svc.none{opacity:1}.svc.none input{visibility:hidden}.pick{display:grid;grid-template-columns:minmax(0,392px) minmax(0,1fr);gap:0;overflow:hidden}.ctl{padding:24px;border-right:1px solid var(--line);display:grid;gap:22px;align-content:start}.lab,.ctl label[for]{display:block;font-weight:700;font-size:16.5px;margin-bottom:8px}.ctl textarea{width:100%;resize:vertical;min-height:78px;border:1.5px solid var(--line2);border-radius:9px;background:var(--bg);color:var(--ink);padding:10px 13px;font:400 17.5px/1.4 var(--text)}.ctl textarea:focus{border-color:var(--green);outline:0}.seg{display:flex;flex-wrap:wrap;border:1.5px solid var(--line2);border-radius:9px;overflow:hidden;width:fit-content;max-width:100%}.seg button{border:0;background:none;padding:8px 14px;font-size:16px;min-height:40px;border-right:1px solid var(--line)}.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--go);color:var(--ongo);font-weight:700}.lvl{display:grid;grid-template-columns:96px 1fr 46px;gap:10px;align-items:center;font-size:16px;margin-top:5px}.lvl input{accent-color:var(--green);width:100%;height:28px}.lvl output{font:600 12.5px/1 var(--mono);text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}.swi{display:flex;gap:11px;align-items:flex-start;font-size:16px;line-height:1.4;cursor:pointer}.swi input{width:20px;height:20px;accent-color:var(--green);margin:1px 0 0;flex:none}.out{padding:24px 26px 20px;min-width:0}.reads{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:16px;color:var(--soft);padding-bottom:16px;border-bottom:1px solid var(--line)}.reads b{color:var(--ink)}.rank li{display:grid;grid-template-columns:26px minmax(0,1fr) 54px;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}.rank .n{font:600 13px/1 var(--mono);color:var(--soft)}.rank .who{font-weight:700;font-size:18px;line-height:1.3}.rank .who span{font-weight:400;color:var(--soft);font-size:16px}.rank .pt{font:700 15px/1 var(--mono);text-align:right;font-variant-numeric:tabular-nums}.rank .five{grid-column:2/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;font-size:13.5px;color:var(--soft)}.five u{display:block;text-decoration:none;height:5px;border-radius:9px;background:var(--sunk);margin-bottom:3px;overflow:hidden}.five u i{display:block;height:100%;background:var(--line2);border-radius:9px;transition:width .3s}.rank .first{background:color-mix(in srgb,var(--green) 9%,transparent);margin:0 -26px;padding:16px 26px 17px;border-bottom-color:var(--green)}.rank .first .five u i{background:var(--green)}.rank .first .who{font-size:21px}.rank .why{grid-column:2/-1;font-size:16px;line-height:1.42;color:var(--ink);margin:1px 0 7px}.outs{margin-top:14px;font-size:15.5px;color:var(--soft)}.outs summary{cursor:pointer;padding:6px 0;font-weight:600;color:var(--ink)}.outs li{padding:5px 0}.outs b{color:var(--ink);font-weight:600}.gate+.two{margin-top:64px}.gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:34px;align-items:start}.offers{display:grid;gap:8px}.offers button{display:grid;gap:1px;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 16px;font-size:16px;line-height:1.4;color:var(--soft)}.offers button b{color:var(--ink);font-size:18px}.offers button:hover{border-color:var(--line2)}.offers [aria-pressed=true]{border-color:var(--green);box-shadow:inset 4px 0 0 var(--green)}.checks{padding:22px 24px 24px;background:var(--paper);color:var(--pink);border-radius:4px;font:500 14px/1.5 var(--mono);box-shadow:var(--lift)}.checks>p:first-child{font-weight:700;font-size:15px;padding-bottom:13px;border-bottom:2px dotted var(--pline)}.checks li{display:grid;grid-template-columns:20px 1fr 54px;gap:10px;padding:11px 0;border-bottom:1px dotted var(--pline)}.checks li span{color:var(--psoft)}.checks li em{font-style:normal;font-weight:700;text-align:right}.checks .ok em{color:#17713f}.checks .no{color:var(--pink)}.checks .no em{color:#a3341f}.checks .off{color:var(--psoft)}.verd{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding-top:14px;font-weight:700;font-size:15px}.verd b{font-size:23px;white-space:nowrap}.checks .say2{margin-top:6px;font:400 16.5px/1.45 var(--text);color:var(--psoft)}.band{background:var(--field);color:var(--on);margin-top:clamp(62px,8.4vw,112px);padding:clamp(56px,7vw,92px) 0}.band .ln,.band .lead{color:var(--on2)}.band .lead{margin-top:16px;font-size:20px;max-width:38em}.band .ln b{color:var(--on)}.band .ln i{border-color:#2f6a55}.band .ln em{color:var(--mint)}.goal{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;margin-bottom:24px}.goal p{background:var(--field2);border:1px solid var(--fline);border-radius:12px 12px 3px 12px;padding:12px 18px;font-size:18px}.plan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 34px;align-items:center}.col{display:grid;gap:12px;position:relative}.col+.col::before{content:"";position:absolute;left:-27px;top:50%;width:18px;border-top:2px solid #3f8068}.col+.col::after{content:"";position:absolute;left:-17px;top:calc(50% - 4px);width:7px;height:7px;border:solid #3f8068;border-width:2px 2px 0 0;transform:rotate(45deg)}.job{background:var(--field2);border:1.5px solid var(--fline);border-radius:10px;padding:13px 15px;min-height:104px;transition:border-color .3s,background .3s}.job b{display:block;font:700 20px/1.15 var(--head)}.job span{display:block;font-size:15px;line-height:1.35;color:var(--on2);margin-top:3px}.job em{display:flex;align-items:center;gap:7px;font:500 12px/1.2 var(--mono);color:var(--on2);margin-top:9px}.job em svg{width:14px;height:14px}.job.on{border-color:var(--mint);background:#0f4332}.job.on em,.job.ok em{color:var(--mint)}.job.ask{background:var(--paper);color:var(--pink);border-color:var(--paper)}.job.ask span,.job.ask em{color:var(--psoft)}.band .pts{grid-template-columns:repeat(3,1fr);gap:26px;margin-top:38px}.band .pts li::before{border-color:var(--mint)}.band .pts span{color:var(--on2)}.trust{overflow:hidden}.trust .hd{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}.trust .hd p{color:var(--soft);font-size:16.5px;flex:1;min-width:15em}.acts{display:grid;grid-template-columns:1fr 1fr}.acts li{display:flex;justify-content:space-between;gap:16px;padding:13px 22px;border-bottom:1px solid var(--line);font-size:17px;line-height:1.35}.acts li:nth-child(odd){border-right:1px solid var(--line)}.acts li:nth-last-child(-n+2){border-bottom:0}.tag{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:16px;white-space:nowrap}.tag svg{width:17px;height:17px;stroke-width:2.6}.tag.y{color:var(--good)}.tag.a{color:var(--warn)}.tag.n{color:var(--bad)}.always{margin-top:20px;font-size:16.5px;color:var(--soft);max-width:none}.always b{color:var(--ink)}.two{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:44px;align-items:center}.two.r{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}.tabs3 [role=tablist],.codes [role=tablist]{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:20px}.tabs3 [role=tab]{background:none;border:0;border-bottom:3px solid transparent;padding:6px 0 9px;font:700 25px/1.1 var(--head);color:var(--soft)}.tabs3 [aria-selected=true]{color:var(--ink);border-color:var(--green)}.tabs3 .pcap{max-width:44em}.mark{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 210px;gap:20px 36px;padding:24px 26px;margin-top:26px;align-items:center}.mark h3{grid-column:1/-1}.mark h3+p{grid-column:1/-1;color:var(--soft);margin-top:-12px;font-size:17px;max-width:44em}.mark label{display:block;font-size:16.5px}.mark label span{display:flex;justify-content:space-between}.mark label b{font:700 14px/1.6 var(--mono)}.mark input{width:100%;accent-color:var(--green);height:28px}.mark .res{font:800 62px/1 var(--head);text-align:right;font-variant-numeric:tabular-nums}.mark .res small{display:block;font:500 15px/1.3 var(--text);color:var(--soft)}.codes{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:40px;align-items:start}.box{background:#04160f;border:1px solid #1c4a3a;color:#dcebe3;border-radius:12px;overflow:hidden}.box [role=tablist]{background:#062018;border-bottom:1px solid #1c4a3a;margin:0;padding:0 8px;gap:0}.box [role=tab]{background:none;border:0;border-bottom:3px solid transparent;color:#b0c9bd;padding:13px 13px 10px;font-size:16px}.box [aria-selected=true]{color:#fff;border-color:var(--mint);font-weight:700}.box pre{margin:0;padding:22px 24px 24px;font:500 13.5px/1.7 var(--mono);overflow-x:auto;min-height:252px}.box .c{color:#8fb3a3}.box .k{color:var(--mint)}.box .v{color:#ffd58a}.box:focus-within{outline:0}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:3px solid var(--ink)}.three>div{padding:20px 26px 6px 0}.three>div+div{border-left:1px solid var(--line);padding-left:26px}.three ul{margin-top:12px;display:grid;gap:10px;color:var(--soft);font-size:17px;line-height:1.45}.three ul b{color:var(--ink)}.know{margin-top:30px;padding:18px 22px;border-left:0;background:color-mix(in srgb,var(--warn) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));border-radius:12px;font-size:17px}.know b{display:block;font:700 21px/1.2 var(--head);margin-bottom:4px}.light{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:44px;align-items:start}.nums{border-top:3px solid var(--ink)}.nums div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;padding:13px 0;border-bottom:1px solid var(--line);align-items:baseline}.nums dt{font-size:18px}.nums dt span{display:block;color:var(--soft);font-size:16px;line-height:1.4}.nums dd{font:800 34px/1 var(--head);font-variant-numeric:tabular-nums;white-space:nowrap}.mem{padding:22px 24px}.mem .br{display:flex;height:44px;border-radius:7px;overflow:hidden;margin:16px 0 14px;gap:2px}.mem .br i:first-child{background:var(--green);flex:none}.mem .br i:last-child{background:var(--line2);flex:1}.mem ul{display:grid;gap:9px;font-size:16.5px;line-height:1.42;color:var(--soft)}.mem li{display:grid;grid-template-columns:14px 1fr;gap:10px}.mem li i{width:14px;height:14px;border-radius:3px;background:var(--green);margin-top:.28em}.mem li+li i{background:var(--line2)}.mem li b{color:var(--ink)}.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}table{border-collapse:collapse;width:100%;font-size:17px;line-height:1.42}th,td{text-align:left;vertical-align:top;padding:14px 18px;border-bottom:1px solid var(--line)}tr:last-child>*{border-bottom:0}thead th{font:700 23px/1.15 var(--head)}tbody th{font-weight:700;width:19%}.us{background:color-mix(in srgb,var(--green) 8%,transparent)}td{color:var(--soft)}td.us{color:var(--ink)}.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;counter-reset:s}.steps li{padding:22px 24px 24px;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;align-content:start}.steps h3 span{font:700 15px/1 var(--mono);color:var(--green);margin-right:10px}.steps p{color:var(--soft);font-size:17px}.steps .one{width:auto;margin:4px 0 2px;padding-left:12px}.steps .one code{font-size:12px}.stand{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:38px;align-items:center;margin-top:38px}.stand h3{font-size:32px}.stand p{color:var(--soft);margin-top:12px}.stand p b{color:var(--ink)}.bill{max-width:880px;margin:0 auto;font-family:var(--text);font-size:17px;line-height:1.45;padding:40px clamp(18px,5vw,54px) 54px}.bill .rh{font:500 13px/1.5 var(--mono);padding-bottom:20px}.find{position:relative;margin:20px 0 8px}.find input{width:100%;border:0;border-bottom:2px solid var(--pink);background:none;color:var(--pink);font:500 20px/1.3 var(--text);padding:10px 4px 10px 34px}.find input::placeholder{color:var(--psoft);opacity:1}.find input:focus{outline:0;border-color:var(--pen)}.find svg{position:absolute;left:4px;top:15px;color:var(--psoft)}.fcount{font-size:15.5px;color:var(--psoft);display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}.fcount button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;padding:2px 0;color:var(--pink)}details.sv-grp{border-bottom:1px dotted var(--pline)}details.sv-grp summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;padding:12px 0;list-style:none}details.sv-grp summary::-webkit-details-marker{display:none}.sv-gt{font:700 23px/1.15 var(--head)}.sv-grp summary i{flex:1;border-bottom:2px dotted var(--pline);transform:translateY(-4px);min-width:16px}.sv-grp summary em{font:500 13px/1 var(--mono);font-style:normal;color:var(--psoft);white-space:nowrap}.sv-grp summary u{text-decoration:none;font:700 14px/1 var(--mono);font-variant-numeric:tabular-nums}.sv-grp summary:hover .sv-gt{text-decoration:underline;text-decoration-color:var(--pen);text-decoration-thickness:2px;text-underline-offset:4px}.sv-grp ul{padding:2px 0 18px;display:grid;gap:9px}.sv-grp li{color:var(--psoft);padding-left:20px;position:relative}.sv-grp li::before{content:"·";position:absolute;left:5px;font-weight:800;color:var(--pink)}.sv-grp li b{color:var(--pink)}.sv-grp code{color:var(--pink)}.sv-grp a{color:#00604a}.nofind{padding:18px 0;color:var(--psoft)}.bill .sum{font:500 14px/1.6 var(--mono);padding-top:22px}.bill .sum .total{font-size:30px}.bill .pen{width:142px;height:62px;right:-17px;top:-10px}.code39{height:46px;margin:24px auto 0;display:block;fill:var(--pink)}.faq{columns:2;column-gap:44px}.faq details{break-inside:avoid;border-top:1px solid var(--line);padding:0}.faq summary{cursor:pointer;font:700 22px/1.2 var(--head);padding:15px 30px 15px 0;list-style:none;position:relative}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";position:absolute;right:4px;top:11px;font:500 24px/1 var(--text);color:var(--green)}.faq details[open] summary::after{content:"\2212"}.faq p{color:var(--soft);padding:0 14px 18px 0;font-size:17.5px}.end{background:var(--field);color:var(--on);overflow:hidden}.end .w{display:grid;grid-template-columns:minmax(0,1.2fr) 330px;gap:50px;align-items:end;padding-top:76px}.end h2{font-size:clamp(46px,6.4vw,88px)}.end p.lead{color:var(--on2);margin-top:18px;font-size:20px;max-width:30em}.end .l{padding-bottom:76px}.end .paper{padding-bottom:70px;margin-bottom:-14px;font-size:13px}footer{background:var(--field);color:var(--on2);border-top:1px solid var(--fline);padding:34px 0 40px;font-size:16px}footer a{color:var(--on)}.foot{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:26px}.foot span{flex:1;min-width:16em}.own-more b{display:block;margin-bottom:12px;color:var(--on)}.own-more div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.own-more a{border:1px solid var(--fline);border-radius:9px;padding:11px 14px;text-decoration:none;font-weight:700;line-height:1.35}.own-more a:hover{border-color:var(--mint)}.own-more a span{display:block;font-weight:400;font-size:15px;color:var(--on2)}@media (max-width:1160px){.hero .w{grid-template-columns:minmax(0,1fr);gap:0}.copy{padding:48px 0 34px}.stage{width:100%;max-width:650px;justify-self:center}.top nav{display:none}}@media (max-width:960px){.ways,.free,.pick,.gate,.two,.two.r,.codes,.light,.stand,.end .w{grid-template-columns:minmax(0,1fr)}.ctl{border-right:0;border-bottom:1px solid var(--line)}.stick{position:static;max-width:380px;margin:0 auto;width:100%}.plan{grid-template-columns:1fr;gap:30px}.col:has(.job+.job+.job){grid-template-columns:repeat(3,1fr)}.col+.col::before{left:26px;top:-24px;width:0;height:16px;border-top:0;border-left:2px solid #3f8068}.col+.col::after{left:23px;top:-16px;transform:rotate(135deg)}.job{min-height:0}.band .pts,.three,.steps{grid-template-columns:minmax(0,1fr)}.three>div,.three>div+div{border-left:0;padding:20px 0 8px}.three>div+div{border-top:1px solid var(--line)}.mark{grid-template-columns:1fr 1fr}.mark .res{grid-column:1/-1;text-align:left}.two .shotf{order:-1}.faq{columns:1}.own-more div{grid-template-columns:repeat(2,minmax(0,1fr))}.end .r{max-width:330px;margin:0 auto;width:100%}.end .l{padding-bottom:0}}@media (max-width:680px){body{font-size:17.5px}.w{padding:0 18px}.top .w{gap:8px;height:58px}.disp{padding:0 9px;gap:8px;font-size:12px}.top .btn,.top .gh{display:none}.hero .lead{font-size:19px}.get .btn{flex:1 1 100%;justify-content:center;text-align:center}.one{width:100%}.one code{font-size:12px}.stage{height:auto;padding-top:0}.app{position:static;width:auto;height:438px;border-radius:12px}.roll{position:relative;right:auto;bottom:auto;height:268px;width:298px;margin:18px auto -8px;z-index:1}.till{position:relative;left:auto;right:auto;margin:0 -8px;height:104px;padding:0 14px}.slot{right:50%;margin-right:-159px}.keys{display:none}.screen{width:100%}.slip{padding:4px 16px 10px}.svc{grid-template-columns:32px minmax(0,1fr);gap:2px 10px}.svc .g,.svc .y{grid-column:2}.out,.ctl{padding:20px 18px}.rank .first{margin:0 -18px;padding:15px 18px}.rank .five{grid-column:1/-1;gap:8px;font-size:12.5px;margin-top:4px}.acts{grid-template-columns:1fr}.acts li,.acts li:nth-child(odd){border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}.acts li:last-child{border-bottom:0}.seg{width:100%}.seg button{flex:1 1 44%}.col:has(.job+.job+.job){grid-template-columns:1fr}.mark{grid-template-columns:1fr;padding:20px 18px}.tabs3 [role=tab]{font-size:22px}.box pre{font-size:12px;padding:18px 16px;min-height:0}.box [role=tab]{padding:12px 9px 9px;font-size:15px}.bill{margin:0 -10px;padding:34px 18px 46px}.sv-grp summary em{display:none}.checks{padding:18px 16px;font-size:12.5px}.checks li{grid-template-columns:14px 1fr 48px;gap:8px}.verd{font-size:13px}.tw{border:0;background:none;overflow:visible;border-radius:0}.tw table,.tw tbody,.tw tr,.tw th,.tw td{display:block;width:auto;border:0;padding:0;background:none}.tw thead{display:none}.tw tr{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;margin-bottom:12px}.tw tbody th{padding:13px 16px 7px;font:700 21px/1.2 var(--head)}.tw td{display:grid;grid-template-columns:9.4em minmax(0,1fr);gap:12px;padding:8px 16px}.tw td::before{content:attr(data-l);color:var(--soft);font-size:15px;line-height:1.5}.tw td.us{background:color-mix(in srgb,var(--green) 9%,var(--panel));padding:11px 16px 12px;margin-top:6px;font-weight:600}.tw td.us::before{color:var(--ink);font-weight:700}.shotf img{aspect-ratio:1;height:auto;object-fit:cover;object-position:var(--at) 0}}@media (max-width:360px){.bill .pen{right:-9px;width:132px}}@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}@media print{.top,.stage{display:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="mark" viewBox="0 0 32 32"><g fill="none" stroke-width="4.600" stroke-linecap="round"><path stroke="var(--m1,#0fa37a)" d="M16 4.400a7.100 7.100 0 0 0 0 14.200"/><path stroke="var(--m2,currentColor)" d="M16 27.600a7.100 7.100 0 0 0 0-14.200"/></g></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.800v2M12 19.200v2M2.800 12h2M19.200 12h2M5.500 5.500l1.400 1.400M17.100 17.100l1.400 1.400M5.500 18.500l1.400-1.400M17.100 6.900l1.400-1.400"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.200A8.200 8.200 0 0 1 9.800 4a8.200 8.200 0 1 0 10.200 10.200z"/></symbol>
+<symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.600-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.020a9.560 9.560 0 0 1 5 0c1.910-1.290 2.750-1.020 2.750-1.020.550 1.380.2 2.400.1 2.650.640.700 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.930.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4.500A1.500 1.500 0 0 1 3 13.500v-9A1.500 1.500 0 0 1 4.500 3h9A1.500 1.500 0 0 1 15 4.500V5"/></symbol>
+<symbol id="i-yes" viewBox="0 0 24 24"><path d="M4.500 12.700l4.800 4.800L19.500 7"/></symbol>
+<symbol id="i-no" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-ask" viewBox="0 0 24 24"><path d="M8 9.200a4 4 0 1 1 5.700 3.600c-1.100.5-1.700 1.200-1.700 2.400M12 19.200v.1"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></symbol>
+</svg>
+
+<header class="top" style="--m1:#7fe0b3;--m2:#f1f7f3">
+  <div class="w">
+    <a class="brand" href="#top" aria-label="Savonius, back to the top"><svg aria-hidden="true"><use href="#mark"/></svg>Savonius</a>
+    <nav aria-label="On this page">
+      <a href="#free">Free today</a>
+      <a href="#picks">How it picks</a>
+      <a href="#yes">Your yes</a>
+      <a href="#features">Every feature</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <a class="disp" id="disp" href="#total" aria-label="To the total: 0.00"><i id="item">15 ITEMS</i><span>0.00</span></a>
+    <button class="icb" id="theme" type="button" aria-label="Light or dark"><svg class="ico moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ico sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <a class="icb gh" href="https://github.com/zaimzamzuri/savonius" aria-label="Savonius on GitHub"><svg class="ico" aria-hidden="true"><use href="#i-gh"/></svg></a>
+    <a class="btn mint" href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Download</a>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top" style="--m1:#0fa37a">
+  <div class="w">
+    <div class="copy">
+      <h1>Free AI, from every direction.</h1>
+      <p class="lead">Eleven AI services give a part of what they have away for free. <b>Savonius</b> brings it together in one Windows app: it picks a model for every question, counts what is left, and never spends a cent.</p>
+      <div class="get">
+        <a class="btn mint" href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe"><span>Download for Windows<small>16.9 MB, version 0.1.0</small></span></a>
+        <a class="btn line" href="https://github.com/zaimzamzuri/savonius"><svg class="ico" aria-hidden="true"><use href="#i-gh"/></svg>Source code</a>
+      </div>
+      <div class="one"><code id="one1">irm https://zaimzamzuri.my/savonius/win | iex</code><button class="copyb" type="button" data-copy="one1"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+      <p class="fine">One line in PowerShell does the same. Free software, Windows 10 and 11. This is the first version: <a href="#stand">what was tested, and what not yet</a>.</p>
+    </div>
+    <div class="stage" id="stage">
+      <div class="app" role="group" aria-label="An example of a chat in Savonius">
+        <div class="bar"><svg aria-hidden="true"><use href="#mark"/></svg>Savonius<span>Example, answers written by hand</span></div>
+        <div class="log" id="log">
+          <p class="you">How does compound interest work?</p>
+          <div class="ai">
+            <p class="by"><svg aria-hidden="true"><use href="#mark"/></svg><span><b>GPT-OSS 20B</b> at Groq. Good at conversation, fast.</span></p>
+            <p class="say">You earn interest on your interest. Put 100 away at 5%: the second year pays 5% on 105, not on 100. After 14 years it has about doubled.</p>
+          </div>
+        </div>
+        <div class="askbox">
+          <p id="asklab">Press a question and watch the till:</p>
+          <div class="chips" id="hchips" role="group" aria-labelledby="asklab">
+            <button class="chip" type="button" data-h="0">Compound interest?</button>
+            <button class="chip" type="button" data-h="1">Fix this function</button>
+            <button class="chip" type="button" data-h="2">A text for my shop</button>
+            <button class="chip" type="button" data-h="3">Traduce este correo</button>
+          </div>
+        </div>
+      </div>
+      <div class="roll" aria-hidden="true"><div class="paper" id="roll">
+        <div class="rh"><svg><use href="#mark"/></svg><b>Savonius</b><small>EXAMPLE</small></div>
+        <ul class="rl" id="rl">
+          <li><span class="q">Compound interest?</span><span class="m">GPT-OSS 20B, Groq</span><span class="t">212 tokens<b>0.00</b></span></li>
+          <li><span class="q">Fix this function</span><span class="m">DeepSeek V4.1 Flash, Inferaft</span><span class="t">486 tokens<b>0.00</b></span></li>
+          <li><span class="q">A text for my shop</span><span class="m"><del>Inferaft</del> no answer</span><span class="m">Gemma 4 31B, OpenRouter</span><span class="t">351 tokens<b>0.00</b></span></li>
+        </ul>
+        <div class="sum" id="rsum"><p>Questions<b>3</b></p><p>Tokens<b>1,049</b></p><p class="total">TOTAL<b>0.00</b><svg class="pen" viewBox="0 0 106 47"><path pathLength="1" d="M20 40C6 35 1 25 6 17 14 5 42 1 66 3c25 2 39 11 37 23-2 12-24 19-51 18C27 43 9 36 11 23 13 13 30 6 52 5"/></svg></p></div>
+      </div></div>
+      <div class="till" aria-hidden="true"><i class="slot"></i><div class="screen"><span id="s1">THANK YOU, COME AGAIN</span><em>TOTAL</em><b>0.00</b></div><div class="keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <p class="sr" id="hsay" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="ways"><div class="w">
+  <p class="ln"><span>01</span><b>Five ways to ask</b><i></i><em>0.00</em></p>
+  <h2>Say how hard it should try.</h2>
+  <p class="lead">One box to type in, five ways to answer. The small ones save your allowance. The big ones bring a team.</p>
+  <div class="ways sp" data-tabs>
+    <div role="tablist" aria-label="Five ways to ask" aria-orientation="vertical">
+      <button role="tab" id="w1" aria-controls="wp1" aria-selected="true"><b>Instant</b><span>A quick answer from a small, fast model. Uses the least of what you have.</span></button>
+      <button role="tab" id="w2" aria-controls="wp2" aria-selected="false" tabindex="-1"><b>Smart</b><span>The usual choice. Looks at the question, finds a model that fits, and shows you why it took that one.</span></button>
+      <button role="tab" id="w3" aria-controls="wp3" aria-selected="false" tabindex="-1"><b>Coding</b><span>Works in your project: reads and changes files, runs commands and tests. You see every changed line before you say yes.</span></button>
+      <button role="tab" id="w4" aria-controls="wp4" aria-selected="false" tabindex="-1"><b>Deep Work</b><span>Give away a big job. A plan, several agents at once, your tests, a second opinion, and one question at the end.</span></button>
+      <button role="tab" id="w5" aria-controls="wp5" aria-selected="false" tabindex="-1"><b>Consensus</b><span>Two to five different models answer without seeing each other. You read what they agree on, and what they do not.</span></button>
+    </div>
+    <div>
+      <div role="tabpanel" id="wp1" aria-labelledby="w1"><figure class="shotf"><a class="zoom" href="img/chat-light.webp" style="--at:62%" title="Open the picture in full size"><img class="only-l" src="img/chat-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A question and its answer in the chat, with the project list on the left"><img class="only-d" src="img/chat-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A question and its answer in the chat, with the project list on the left"></a></figure></div>
+      <div role="tabpanel" id="wp2" aria-labelledby="w2" class=later><figure class="shotf"><a class="zoom" href="img/why-light.webp" style="--at:100%" title="Open the picture in full size"><img class="only-l" src="img/why-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The panel beside an answer: which model was chosen, the reasons in points, the tokens, and what is left of its allowance"><img class="only-d" src="img/why-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The panel beside an answer: which model was chosen, the reasons in points, the tokens, and what is left of its allowance"></a></figure></div>
+      <div role="tabpanel" id="wp3" aria-labelledby="w3" class=later><figure class="shotf"><a class="zoom" href="img/ask-light.webp" style="--at:62%" title="Open the picture in full size"><img class="only-l" src="img/ask-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The app asks before a file is changed and shows every changed line, with Allow and Refuse"><img class="only-d" src="img/ask-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The app asks before a file is changed and shows every changed line, with Allow and Refuse"></a></figure></div>
+      <div role="tabpanel" id="wp4" aria-labelledby="w4" class=later><figure class="shotf"><a class="zoom" href="img/work-light.webp" style="--at:40%" title="Open the picture in full size"><img class="only-l" src="img/work-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A finished job of a team: the plan as boxes, each task with its model, and one question about all changes at the end"><img class="only-d" src="img/work-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A finished job of a team: the plan as boxes, each task with its model, and one question about all changes at the end"></a></figure></div>
+      <div role="tabpanel" id="wp5" aria-labelledby="w5" class=later><figure class="shotf"><a class="zoom" href="img/consensus-light.webp" style="--at:62%" title="Open the picture in full size"><img class="only-l" src="img/consensus-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="An answer from several models: what they agree on, where they differ, and who was asked"><img class="only-d" src="img/consensus-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="An answer from several models: what they agree on, where they differ, and who was asked"></a></figure></div>
+      <p class="pcap">The real app, with practice services instead of real ones. For all pictures on this page their words were written by hand, and their speeds, marks and counts are examples.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="s" id="free"><div class="w">
+  <p class="ln"><span>02</span><b>What is free today</b><i></i><em>0.00</em></p>
+  <h2>Eleven services give something away.</h2>
+  <p class="lead">Tick the ones you have, or would make an account for. The bill adds up what you get for nothing.</p>
+  <div class="free sp">
+    <div class="slip">
+      <div class="pre"><span>Tick for me:</span><button class="chip" type="button" data-pre="openrouter groq">A good start</button><button class="chip" type="button" data-pre="openrouter groq google kenari inferaft dlnew novai">All without a card</button><button class="chip" type="button" data-pre="">None</button></div>
+      <label class="svc"><input type="checkbox" id="s-openrouter" value="openrouter" checked aria-label="OpenRouter"><span><b>OpenRouter</b><a href="https://openrouter.ai/docs/api/reference/limits" rel="noopener">source<span class="sr"> for OpenRouter</span></a></span><span class="g">About a dozen models of many companies. 50 requests a day, 20 a minute.</span><span class="y"><b>Start here.</b> No card. Some models keep your text or learn from it.</span></label>
+      <label class="svc"><input type="checkbox" id="s-groq" value="groq" checked aria-label="Groq"><span><b>Groq</b><a href="https://console.groq.com/docs/rate-limits" rel="noopener">source<span class="sr"> for Groq</span></a></span><span class="g">3 models, very fast. Each one 100 requests and 200,000 tokens a day.</span><span class="y">No card. It does not learn from your text.</span></label>
+      <label class="svc"><input type="checkbox" id="s-google" value="google" aria-label="Google AI Studio"><span><b>Google AI Studio</b><a href="https://aistudio.google.com/docs/pricing" rel="noopener">source<span class="sr"> for Google AI Studio</span></a></span><span class="g">6 Gemini models that read up to a million tokens. The exact limits stand in your account.</span><span class="y">No card. People may read your text. Not for the EEA, Switzerland and the UK.</span></label>
+      <label class="svc"><input type="checkbox" id="s-kenari" value="kenari" checked aria-label="Kenari"><span><b>Kenari</b><a href="https://kenari.id/en/docs/free-models.md" rel="noopener">source<span class="sr"> for Kenari</span></a></span><span class="g">9 open models. 50 requests a day, 5 a minute.</span><span class="y">No card. It says it does not keep your text.</span></label>
+      <label class="svc"><input type="checkbox" id="s-inferaft" value="inferaft" checked aria-label="Inferaft"><span><b>Inferaft</b><a href="https://inferaft.com/pricing" rel="noopener">source<span class="sr"> for Inferaft</span></a></span><span class="g">DeepSeek V4.1 Flash, 5 million tokens a day, until 30 March 2027.</span><span class="y">Google sign-in. A young service. It says it does not keep your text.</span></label>
+      <label class="svc"><input type="checkbox" id="s-dlnew" value="dlnew" aria-label="dl.new"><span><b>dl.new</b><a href="https://dl.new/free" rel="noopener">source<span class="sr"> for dl.new</span></a></span><span class="g">DeepSeek V4.1 Flash, 641,000 counted tokens a week.</span><span class="y">A GitHub account some months old. It may refuse apps like this one.</span></label>
+      <label class="svc"><input type="checkbox" id="s-experiential" value="experiential" aria-label="Experiential Labs"><span><b>Experiential Labs</b><a href="https://www.experientiallabs.ai/pricing" rel="noopener">source<span class="sr"> for Experiential Labs</span></a></span><span class="g">GPT-6 Luna and DeepSeek V4.1 Flash, 1 million tokens a day together.</span><span class="y">A card check with $1. Your text is kept, trained on and sold.</span></label>
+      <label class="svc"><input type="checkbox" id="s-novai" value="novai" aria-label="NovAI"><span><b>NovAI</b><a href="https://aiapi-pro.com/free/index.html" rel="noopener">source<span class="sr"> for NovAI</span></a></span><span class="g">3 small GLM models, 10 calls a day.</span><span class="y">No card. Your text may be recorded.</span></label>
+      <label class="svc"><input type="checkbox" id="s-nvidia" value="nvidia" aria-label="NVIDIA NIM"><span><b>NVIDIA NIM</b><a href="https://docs.api.nvidia.com/nim/docs/product" rel="noopener">source<span class="sr"> for NVIDIA NIM</span></a></span><span class="g">Many open models. No page names a limit.</span><span class="y">For trying out and research only.</span></label>
+      <label class="svc"><input type="checkbox" id="s-aihubmix" value="aihubmix" aria-label="AIHubMix"><span><b>AIHubMix</b><a href="https://aihubmix.com/models/free" rel="noopener">source<span class="sr"> for AIHubMix</span></a></span><span class="g">About 40 models, but 10 calls in all.</span><span class="y">To look around. Personal use only.</span></label>
+      <label class="svc none"><span></span><span><b>LLM Gateway</b><a href="https://docs.llmgateway.io/resources/rate-limits" rel="noopener">source<span class="sr"> for LLM Gateway</span></a></span><span class="g">Nothing at the moment.</span><span class="y">The app uses it as soon as that changes.</span></label>
+    </div>
+    <div class="stick"><div class="shade"><div class="paper" id="slip">
+      <div class="rh"><svg aria-hidden="true"><use href="#mark"/></svg><b>Your free day</b><small>AS PUBLISHED ON 23 DEC 2026</small></div>
+      <div id="slipout" aria-live="polite"></div>
+    </div></div></div>
+  </div>
+  <p class="note">From each service's public pages, if it keeps its published limits. Offers change every few weeks. That is why the app reads the lists again every six hours, uses what is new by itself, and switches off what begins to cost money. A token is a piece of a word, about four letters of English. One account per person at each service: several of them forbid more.</p>
+</div></section>
+
+<section class="s" id="picks"><div class="w">
+  <p class="ln"><span>03</span><b>How it picks a model</b><i></i><em>0.00</em></p>
+  <h2>Every question gets a model that fits, and the reason.</h2>
+  <p class="lead">This is the app's own rule, running in this page. Type something, use a service up, and watch the order change. No model is asked for this, so choosing costs none of your allowance.</p>
+  <div class="pick panel sp" id="pick">
+    <div class="ctl">
+      <div><label for="pq">Your question</label><textarea id="pq" rows="2" maxlength="600">Why does this function break when the basket is empty?</textarea>
+        <div class="chips" id="pchips" style="margin-top:9px"><button class="chip" type="button">Hello, how are you?</button><button class="chip" type="button">Summarize this email</button><button class="chip" type="button">Review this code before I publish it</button><button class="chip" type="button">Escribe un texto de marketing</button></div></div>
+      <div><span class="lab" id="ml">How hard it should try</span><div class="seg" id="pmode" role="group" aria-labelledby="ml"><button type="button" aria-pressed="false" data-m="instant">Instant</button><button type="button" aria-pressed="true" data-m="smart">Smart</button><button type="button" aria-pressed="false" data-m="coding">Coding</button><button type="button" aria-pressed="false" data-m="deep">Deep Work</button></div></div>
+      <div><span class="lab">What is left today</span><div id="plevels"></div></div>
+      <label class="swi"><input type="checkbox" id="ptrain"><span>This project is <b>not for training</b>: only services that promise not to learn from it may see it</span></label>
+    </div>
+    <div class="out"><div class="reads" id="preads" aria-live="polite"></div><ol class="rank" id="prank"></ol><details class="outs" id="pouts"><summary></summary><ul></ul></details></div>
+  </div>
+  <p class="note">Marks for ability are the app's careful starting guesses. Tests on your own computer replace them step by step. The models are a part of those that were free on 23 December 2026.</p>
+</div></section>
+
+<section class="s" id="zero"><div class="w">
+  <p class="ln"><span>04</span><b>Never a cent</b><i></i><em>0.00</em></p>
+  <h2>Not sure means no.</h2>
+  <p class="lead">Five checks stand before every request, and once more right before it leaves. Press an offer to send it through.</p>
+  <div class="gate sp" id="gate">
+    <div class="offers" role="group" aria-label="Offers">
+      <button type="button" aria-pressed="true" data-o="0"><b>A model marked free</b>The service's own list said so three hours ago</button>
+      <button type="button" aria-pressed="false" data-o="1"><b>The same model, an old list</b>Last read three days ago</button>
+      <button type="button" aria-pressed="false" data-o="2"><b>Free first, then charged</b>There is a card on the account</button>
+      <button type="button" aria-pressed="false" data-o="3"><b>A promotion</b>It ended yesterday</button>
+      <button type="button" aria-pressed="false" data-o="4"><b>A trial, for testing only</b>You said you use the app for business</button>
+      <button type="button" aria-pressed="false" data-o="5"><b>A surprise</b>Everything was fine, but the answer reports a cost</button>
+    </div>
+    <div class="checks" aria-live="polite" id="checks"></div>
+  </div>
+  <div class="two sp">
+    <div><figure class="shotf"><a class="zoom" href="img/usage-light.webp" style="--at:12%" title="Open the picture in full size"><img class="only-l" src="img/usage-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Usage page: what is left of every account, when it comes back, and where it went"><img class="only-d" src="img/usage-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Usage page: what is left of every account, when it comes back, and where it went"></a></figure><p class=pcap>An example month. Its numbers are made up.</p></div>
+    <ul class="pts">
+      <li><b>Every limit in view</b><span>Requests and tokens for a minute, a day, a week or in all, with the time when they come back.</span></li>
+      <li><b>Booked before it is used</b><span>The most a request can need is held first and settled afterwards. Several agents at once cannot run over a limit.</span></li>
+      <li><b>Work goes on by itself</b><span>When every free model is used up, a job waits and continues as soon as one is back.</span></li>
+      <li><b>The last word is yours</b><span>Only you can lift the rule, and only for a model you pick by hand. The automatic choice never costs anything.</span></li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="team"><div class="w">
+  <p class="ln"><span>05</span><b>A team for big jobs</b><i></i><em>0.00</em></p>
+  <h2>Give away the whole job. Come back to one question.</h2>
+  <p class="lead">Deep Work makes a plan, lets several agents work at once in a copy of your project, runs your tests, and has a model of another family check the result.</p>
+  <div class="sp">
+    <div class="goal"><p>Add a basket and a checkout to the paper boat shop.</p><button class="btn mint" type="button" id="prun">Start the team</button></div>
+    <ol class="plan" id="plan">
+      <li class="col"><div class="job" data-s="0"><b>Plan</b><span>Splits the goal into tasks and says which depends on which</span><em>Architect</em></div></li>
+      <li class="col"><div class="job" data-s="1"><b>Basket</b><span>Add, change, remove</span><em>Coder</em></div><div class="job" data-s="1"><b>Checkout page</b><span>One form, one total</span><em>Coder</em></div><div class="job" data-s="1"><b>Texts</b><span>Delivery and returns</span><em>Writer</em></div></li>
+      <li class="col"><div class="job" data-s="2"><b>Tests</b><span>Your project's own tests run. What fails is repaired, at most twice</span><em>Tester</em></div></li>
+      <li class="col"><div class="job" data-s="3"><b>Second opinion</b><span>Another family of models checks it against your goal</span><em>Reviewer</em></div></li>
+      <li class="col"><div class="job ask" data-s="4"><b>Your yes</b><span>All changes in one view. Until then your files are untouched</span><em>You</em></div></li>
+    </ol>
+  </div>
+  <ul class="pts">
+    <li><b>Take it all back</b><span>One click undoes the whole job, as long as nobody changed the files since.</span></li>
+    <li><b>Goes on after a crash</b><span>Every finished step is saved before the next one starts. Nothing with an effect runs twice.</span></li>
+    <li><b>Limits you set</b><span>How many agents, tasks, requests, tokens and minutes one job may take.</span></li>
+  </ul>
+</div></section>
+
+<section class="s" id="yes"><div class="w">
+  <p class="ln"><span>06</span><b>Your yes</b><i></i><em>0.00</em></p>
+  <h2>It asks before it touches anything.</h2>
+  <p class="lead">48 tools for files, programs, Git, the web, documents and data. You choose for each project how far they may go.</p>
+  <div class="trust panel sp" id="trust">
+    <div class="hd"><div class="seg" role="group" aria-label="How much you trust it"><button type="button" aria-pressed="false" data-t="0">Look only</button><button type="button" aria-pressed="true" data-t="1">Ask me first</button><button type="button" aria-pressed="false" data-t="2">May change files</button><button type="button" aria-pressed="false" data-t="3">May work alone</button></div><p id="tsay" aria-live="polite"></p></div>
+    <ul class="acts" id="acts"></ul>
+  </div>
+  <p class="always"><b>Asks every time, whatever you allowed before:</b> deleting whole folders, administrator rights, installing software, pushing code, publishing, sending files to other computers, and reading files that usually hold passwords. A yes covers exactly the command you saw, word by word.</p>
+</div></section>
+
+<section class="s" id="browser"><div class="w">
+  <p class="ln"><span>07</span><b>A browser for agents</b><i></i><em>0.00</em></p>
+  <div class="two">
+    <div><figure class="shotf"><a class="zoom" href="img/browser-light.webp" style="--at:62%" title="Open the picture in full size"><img class="only-l" src="img/browser-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A chat in which an agent opened a shop, chose twelve boats, and shows the picture of the page"><img class="only-d" src="img/browser-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="A chat in which an agent opened a shop, chose twelve boats, and shows the picture of the page"></a></figure></div>
+    <div>
+      <h2>It tries out what it built.</h2>
+      <p class="lead">Agents open your page in Edge or Chrome, click through it like a buyer, and show you the picture.</p>
+      <ul class="pts" style="margin-top:26px">
+        <li><b>Never your browser</b><span>They get an empty one that is deleted afterwards. Your sign-ins and history are not in it.</span></li>
+        <li><b>Each step in plain words</b><span>A new site asks you, and so does whatever could send or change something there.</span></li>
+        <li><b>Shut out of your network</b><span>Pages from the internet cannot reach your PC or anything else at home.</span></li>
+        <li><b>Finds the script error</b><span>It reads what went wrong on your page, so it can repair it.</span></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="s" id="tests"><div class="w">
+  <p class="ln"><span>08</span><b>Which one is good at what</b><i></i><em>0.00</em></p>
+  <h2>Find the free model that is good at your work.</h2>
+  <p class="lead">Lists on the internet do not know your tasks. Your own tests do, and what they show changes which model is picked.</p>
+  <div class="tabs3 sp" data-tabs>
+    <div role="tablist" aria-label="Pages of the app">
+      <button role="tab" id="t1" aria-controls="tp1" aria-selected="true">Your own tests</button>
+      <button role="tab" id="t2" aria-controls="tp2" aria-selected="false" tabindex="-1">All models in one table</button>
+      <button role="tab" id="t3" aria-controls="tp3" aria-selected="false" tabindex="-1">Side by side</button>
+    </div>
+    <div role="tabpanel" id="tp1" aria-labelledby="t1"><figure class="shotf"><a class="zoom" href="img/tests-light.webp" style="--at:8%" title="Open the picture in full size"><img class="only-l" src="img/tests-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Benchmarks page: how each model did in the groups of tests"><img class="only-d" src="img/tests-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Benchmarks page: how each model did in the groups of tests"></a></figure><p class=pcap>36 tests in 18 groups: reasoning, code, tools, long texts, languages, pictures and more. Fixed rules give the points, no model judges another, and they never use more than half of a day's allowance. (The models and marks in the picture are examples.)</p></div>
+    <div role="tabpanel" id="tp2" aria-labelledby="t2" class=later><figure class="shotf"><a class="zoom" href="img/models-light.webp" style="--at:8%" title="Open the picture in full size"><img class="only-l" src="img/models-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Models page: every free model with what it can do, its speed, its marks and what is left today"><img class="only-d" src="img/models-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Models page: every free model with what it can do, its speed, its marks and what is left today"></a></figure><p class=pcap>Every free model with what it can do, how much it can read, its speed on your connection, and what is left of it today. (The speeds in the picture are examples.)</p></div>
+    <div role="tabpanel" id="tp3" aria-labelledby="t3" class=later><figure class="shotf"><a class="zoom" href="img/compare-light.webp" style="--at:50%" title="Open the picture in full size"><img class="only-l" src="img/compare-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Playground: one question, and the answers of several models next to each other"><img class="only-d" src="img/compare-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Playground: one question, and the answers of several models next to each other"></a></figure><p class=pcap>Send one question to several models and read the answers next to each other, with the time and the tokens each one took.</p></div>
+  </div>
+  <div class="mark panel" id="mark-demo">
+    <h3>From a guess to your own number</h3>
+    <p>Each model starts with a careful guess. Eight tests weigh as much as that guess, and after that yours decide.</p>
+    <label><span>Your tests say<b id="mo1">92</b></span><input type="range" id="m1" min="0" max="100" value="92"></label>
+    <label><span>Tests done<b id="mo2">8</b></span><input type="range" id="m2" min="0" max="40" value="8"></label>
+    <p class="res" aria-live="polite"><span id="mr">80</span><small>mark for code, guess: 68</small></p>
+  </div>
+</div></section>
+
+<section class="s" id="programs"><div class="w">
+  <p class="ln"><span>09</span><b>For your other programs</b><i></i><em>0.00</em></p>
+  <div class="codes">
+    <div class="box" data-tabs>
+      <div role="tablist" aria-label="Examples">
+        <button role="tab" id="c1" aria-controls="cp1" aria-selected="true">Your editor</button>
+        <button role="tab" id="c2" aria-controls="cp2" aria-selected="false" tabindex="-1">Python</button>
+        <button role="tab" id="c3" aria-controls="cp3" aria-selected="false" tabindex="-1">JavaScript</button>
+        <button role="tab" id="c4" aria-controls="cp4" aria-selected="false" tabindex="-1">curl</button>
+        <button role="tab" id="c5" aria-controls="cp5" aria-selected="false" tabindex="-1">Terminal</button>
+      </div>
+      <pre role="tabpanel" id="cp1" aria-labelledby="c1" tabindex="0"><span class="c"># Choose "OpenAI compatible" and enter</span>
+
+Address   <span class="v">http://127.0.0.1:8080/v1</span>
+Key       <span class="v">the one you make in Settings</span>
+Model     <span class="v">orchestrator/smart</span>
+
+<span class="c"># or  orchestrator/coding
+#     orchestrator/deep-work
+#     glm-5.3, wherever it is free</span></pre>
+      <pre role="tabpanel" id="cp2" aria-labelledby="c2" tabindex="0" class="later"><span class="k">from</span> openai <span class="k">import</span> OpenAI
+
+client = OpenAI(
+    base_url=<span class="v">"http://127.0.0.1:8080/v1"</span>,
+    api_key=<span class="v">"YOUR-KEY"</span>,
+)
+answer = client.chat.completions.create(
+    model=<span class="v">"orchestrator/smart"</span>,
+    messages=[{<span class="v">"role"</span>: <span class="v">"user"</span>, <span class="v">"content"</span>: <span class="v">"Hello"</span>}],
+)
+<span class="k">print</span>(answer.choices[0].message.content)</pre>
+      <pre role="tabpanel" id="cp3" aria-labelledby="c3" tabindex="0" class="later"><span class="k">const</span> r = <span class="k">await</span> fetch(<span class="v">"http://127.0.0.1:8080/v1/chat/completions"</span>, {
+  method: <span class="v">"POST"</span>,
+  headers: {
+    <span class="v">"Authorization"</span>: <span class="v">"Bearer YOUR-KEY"</span>,
+    <span class="v">"Content-Type"</span>: <span class="v">"application/json"</span>,
+  },
+  body: JSON.stringify({
+    model: <span class="v">"orchestrator/smart"</span>,
+    messages: [{ role: <span class="v">"user"</span>, content: <span class="v">"Hello"</span> }],
+  }),
+});
+console.log((<span class="k">await</span> r.json()).choices[0].message.content);</pre>
+      <pre role="tabpanel" id="cp4" aria-labelledby="c4" tabindex="0" class="later">curl http://127.0.0.1:8080/v1/chat/completions \
+  -H <span class="v">"Authorization: Bearer YOUR-KEY"</span> \
+  -H <span class="v">"Content-Type: application/json"</span> \
+  -d <span class="v">'{"model": "orchestrator/smart",
+       "messages": [{"role": "user", "content": "Hello"}]}'</span></pre>
+      <pre role="tabpanel" id="cp5" aria-labelledby="c5" tabindex="0" class="later"><span class="c"># A question, also from a pipe</span>
+savonius ask <span class="v">"What is a rotor?"</span>
+git diff | savonius ask -
+
+<span class="c"># A big job for a team</span>
+savonius run <span class="v">"Add a dark theme"</span> --project .
+
+<span class="c"># What is left today</span>
+savonius usage</pre>
+    </div>
+    <div>
+      <h2 style="font-size:clamp(34px,4vw,50px)">One address for everything you already use.</h2>
+      <p class="lead">Editors, chat programs and scripts that know OpenAI's interface can use all your free models through one address on your computer.</p>
+      <ul class="pts" style="margin-top:24px">
+        <li><b>It cannot spend money</b><span>Nothing sent to this address can lift the free rule. There is no switch for it.</span></li>
+        <li><b>Closed until you open it</b><span>Then only this computer can reach it, and each program gets a key of its own.</span></li>
+        <li><b>Tool servers too</b><span>Paste the settings of an MCP server, see exactly what would run, and say yes.</span></li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="s" id="private"><div class="w">
+  <p class="ln"><span>10</span><b>Private</b><i></i><em>0.00</em></p>
+  <h2>No account with us. Nobody counts you.</h2>
+  <div class="three sp">
+    <div><h3>Stays on your computer</h3><ul><li><b>Your keys,</b> in the Windows Credential Manager. Never in the database, the log or anything a model reads.</li><li><b>Your chats, notes and projects,</b> in one file you can copy.</li><li><b>What was allowed and done,</b> as a list you can read.</li></ul></div>
+    <div><h3>Goes to the service that answers</h3><ul><li><b>Your question</b> and the files that belong to it.</li><li><b>Nothing to the others.</b> You see which one was chosen, every time.</li><li><b>Its own key,</b> over an encrypted connection, and to that service only.</li></ul></div>
+    <div><h3>Goes to nobody</h3><ul><li><b>No tracking,</b> no crash reports, no sign-up with us.</li><li><b>No pictures from the internet</b> load by themselves in an answer.</li><li><b>No orders from strangers:</b> text from pages and files is marked as information and cannot change a rule.</li></ul></div>
+  </div>
+  <div class="know"><b>Good to know</b>Free often means that a service may learn from what you send. The app tells you before you connect it. Mark a project "Not for training" or "Private", and only services that promise it get its text. Your data on the disk is not encrypted: whoever can open your Windows account can read it. <a href="https://github.com/zaimzamzuri/savonius/blob/main/docs/SECURITY.md">Everything that protects you, and what does not</a>.</div>
+</div></section>
+
+<section class="s" id="light"><div class="w">
+  <p class="ln"><span>11</span><b>Light on your PC</b><i></i><em>0.00</em></p>
+  <h2>The app itself takes 8 MB of memory.</h2>
+  <div class="light sp">
+    <dl class="nums">
+      <div><dt>To download<span>One installer for your user, no administrator rights</span></dt><dd>16.9 MB</dd></div>
+      <div><dt>The program on your disk<span>Engine, window and tools in one file</span></dt><dd>29.7 MB</dd></div>
+      <div><dt>From the click to the window<span>The very first start takes about 2.7 s</span></dt><dd>0.7 s</dd></div>
+      <div><dt>The engine without a window<span>Ready for your terminal and your editor</span></dt><dd>0.06 s</dd></div>
+    </dl>
+    <div class="mem panel">
+      <h3>Memory with the window open</h3>
+      <div class="br" role="img" aria-label="8 MB for the app, 193 MB for the web part of Windows"><i style="width:4.0%"></i><i></i></div>
+      <ul><li><i></i><span><b>8 MB</b> for Savonius</span></li><li><i></i><span><b>193 MB</b> for the web part of Windows (WebView2) that draws the window. It is already on your PC, so the app does not bring a browser of its own.</span></li></ul>
+    </div>
+  </div>
+  <p class="note">Measured with version 0.1.0 on Windows 11, a Ryzen 7 5700X3D and an NVMe disk: the middle of three starts. The models run at the services, so they need nothing from your PC.</p>
+</div></section>
+
+<section class="s" id="compared"><div class="w">
+  <p class="ln"><span>12</span><b>Compared</b><i></i><em>0.00</em></p>
+  <h2>One paid plan, a drawer of free accounts, or this.</h2>
+  <div class="tw sp" tabindex="0" role="region" aria-label="Comparison"><table>
+    <thead><tr><td></td><th scope="col">One paid AI plan</th><th scope="col">Free accounts, one by one</th><th scope="col" class="us">Savonius</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">What you pay</th><td data-l="One paid AI plan">A fee every month</td><td data-l="Free accounts, one by one">0.00</td><td class="us" data-l="Savonius">0.00</td></tr>
+      <tr><th scope="row">Whose models</th><td data-l="One paid AI plan">One company's, usually with its best</td><td data-l="Free accounts, one by one">Free ones of many companies, each on its own site</td><td class="us" data-l="Savonius">The same free ones, in one list</td></tr>
+      <tr><th scope="row">Which one to ask</th><td data-l="One paid AI plan">You choose from its menu</td><td data-l="Free accounts, one by one">You choose, and you find out</td><td class="us" data-l="Savonius">Picked for each question, with the reason. Or you choose</td></tr>
+      <tr><th scope="row">A limit is reached</th><td data-l="One paid AI plan">You wait, or pay more</td><td data-l="Free accounts, one by one">You open the next site and paste it all again</td><td class="us" data-l="Savonius">The next model takes over, in the same chat</td></tr>
+      <tr><th scope="row">Where your chats are</th><td data-l="One paid AI plan">With that company</td><td data-l="Free accounts, one by one">With each of them</td><td class="us" data-l="Savonius">In one file on your computer</td></tr>
+      <tr><th scope="row">Good for you if</th><td data-l="One paid AI plan">You need the strongest models all day</td><td data-l="Free accounts, one by one">You ask something now and then</td><td class="us" data-l="Savonius">You want to get real work done with what is free</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="s" id="start"><div class="w">
+  <p class="ln"><span>13</span><b>Start</b><i></i><em>0.00</em></p>
+  <h2>Three steps, no card.</h2>
+  <ol class="steps sp">
+    <li class="panel"><h3><span>1</span>Install it</h3><div class="one"><code id="one2">irm https://zaimzamzuri.my/savonius/win | iex</code><button class="copyb" type="button" data-copy="one2"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div><p>Paste this into PowerShell. It downloads the installer, compares its fingerprint (SHA-256) with the published one, and starts the app. Or <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">download it</a> yourself: Windows may warn, because the installer is not signed yet. Choose "More info", then "Run anyway".</p></li>
+    <li class="panel"><h3><span>2</span>Connect a service</h3><p>Good ones to begin with are <b>OpenRouter</b> and <b>Groq</b>. The app shows you where to make the key, and asks one thing: is there money or a payment card on this account? That is how it knows what can be used safely.</p></li>
+    <li class="panel"><h3><span>3</span>Ask</h3><p>Beside the answer you see which model was chosen, why, and what is left. Add a folder as a project when you want it to work on your files. To look around first, skip step 2: practice answers come from simple rules, always marked.</p></li>
+  </ol>
+  <div class="stand" id="stand">
+    <div>
+      <h3>Where it stands, honestly</h3>
+      <p><b>Version 0.1.0 is the first one.</b> Its connections were written from each service's public documents and tested against stand-ins that speak the same protocol. No service has been tried with a real account yet, so one or the other may need a repair.</p>
+      <p>The app has a full check that says what works with your key. If something does not, <a href="https://github.com/zaimzamzuri/savonius/issues">tell us on GitHub</a>. What is tested, and what is not, stands in the <a href="https://github.com/zaimzamzuri/savonius/blob/main/docs/IMPLEMENTATION_STATUS.md">status</a>.</p>
+    </div>
+    <div><figure class="shotf"><a class="zoom" href="img/providers-light.webp" style="--at:45%" title="Open the picture in full size"><img class="only-l" src="img/providers-light.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Providers page: the connected services with their limits, and the others with what they give away"><img class="only-d" src="img/providers-dark.webp" width="1360" height="850" loading="lazy" decoding="async" alt="The Providers page: the connected services with their limits, and the others with what they give away"></a></figure></div>
+  </div>
+</div></section>
+
+<section class="s" id="features"><div class="w">
+  <p class="ln"><span>14</span><b>Every feature</b><i></i><em>0.00</em></p>
+  <h2>165 things it does, each at 0.00.</h2>
+  <p class="lead">The whole bill, in 23 parts. Open a part, or search for what you need.</p>
+  <div class="shade sp"><div class="paper bill">
+    <div class="rh"><svg aria-hidden="true"><use href="#mark"/></svg><b>Savonius 0.1.0</b><small>FREE SOFTWARE, AGPL-3.0</small></div>
+    <div class="find"><svg class="ico" aria-hidden="true"><use href="#i-find"/></svg><label class="sr" for="fq">Search the features</label><input id="fq" type="search" placeholder="Search: backup, PDF, keyboard, tests" autocomplete="off"></div>
+    <div class="fcount"><span id="fsay" aria-live="polite">165 features</span><button type="button" id="fall">Open all</button></div>
+    <details class="sv-grp" id="f-free-models-in-one-place"><summary><span class="sv-gt">Free models in one place</span><em>10 things</em><i></i><u>0.00</u></summary><ul><li><b>Eleven services built in.</b> OpenRouter, Groq, Google AI Studio, Kenari, Inferaft, dl.new, Experiential Labs, NVIDIA NIM, NovAI, AIHubMix and LLM Gateway, each with its free models, limits and rules written down and dated.</li><li><b>Connected in a minute.</b> Pick a service, follow the link to its key page, paste the key. The app reads your account and its list of models.</li><li><b>It asks what your account has.</b> One question, "Is there money or a payment card on this account?", tells the app what can be used safely.</li><li><b>A tiny test question.</b> Press "Try it" and one short request shows whether the key works.</li><li><b>A full check.</b> Up to four small questions tell you what really works at a service: answers in pieces, tools and fixed formats.</li><li><b>Always today's models.</b> Model lists are read again every six hours. New free models appear by themselves, and models that begin to cost money are switched off.</li><li><b>The fine print, up front.</b> Before you connect, you see what a service keeps, whether it learns from your text, and what it wants from you.</li><li><b>Models on your own computer.</b> Any program with an OpenAI-style address, such as a local model server, can be added like a service.</li><li><b>Add a service without code.</b> What the app knows about a service is one text file you can read, change or write yourself. A mistake in it is explained in words.</li><li><b>Look around first.</b> Without any account, simple rules give practice answers, always marked as practice.</li></ul></details>
+    <details class="sv-grp" id="f-never-a-cent"><summary><span class="sv-gt">Never a cent</span><em>10 things</em><i></i><u>0.00</u></summary><ul><li><b>Strict free mode from the start.</b> A model runs only when its price is proven to be zero, or the free part is known to stop by itself.</li><li><b>Not sure means no.</b> An unknown price, an old price list or an offer that has ended is never treated as free.</li><li><b>Checked twice.</b> The rules are checked when a model is chosen and again right before the request leaves.</li><li><b>A charge stops it at once.</b> If an answer reports a cost, that model is paused and you are told.</li><li><b>It notices a swap.</b> If a service answers with another model that could cost money, the model you asked for is paused.</li><li><b>It notices a paid plan.</b> Signs of paid limits on an account you called free pause the whole account until you have looked.</li><li><b>Offers end on time.</b> A promotion is used only until the day it really ends.</li><li><b>Your purpose counts.</b> Say whether you use the app for yourself, for business or for research, and services that do not allow that are left out.</li><li><b>It never buys anything.</b> The app cannot add credits, sign you up or switch on a paid service.</li><li><b>The last word is yours.</b> Only you can lift the rule, and only for a model you pick by hand. The automatic choice never costs anything.</li></ul></details>
+    <details class="sv-grp" id="f-your-free-allowance-counted-for-you"><summary><span class="sv-gt">Your free allowance, counted for you</span><em>7 things</em><i></i><u>0.00</u></summary><ul><li><b>Every limit in view.</b> Requests and tokens for a minute, five hours, a day, a week, a month or in all, for each account, with the time when they come back.</li><li><b>Booked before it is used.</b> The most a request can need is held first and settled afterwards, so several agents at once cannot run over a limit.</li><li><b>The service's own numbers win.</b> When a service reports that less is left, for example because another program used the same account, that number counts.</li><li><b>A reserve for hard questions.</b> When little is left of a strong model, the rest is kept for the tasks that need it.</li><li><b>Work goes on by itself.</b> When every free model is used up, a job waits and continues as soon as one is back.</li><li><b>See where it went.</b> Charts by day, and tables by model, service and purpose: requests, tokens, the wait for the first word and what failed.</li><li><b>Every request on record.</b> Open any of them to see the model, the reasons, the tokens and the outcome.</li></ul></details>
+    <details class="sv-grp" id="f-the-right-model-for-every-question"><summary><span class="sv-gt">The right model for every question</span><em>10 things</em><i></i><u>0.00</u></summary><ul><li><b>No extra request to choose.</b> The app decides on your computer in a moment. No model is asked, so choosing costs no allowance.</li><li><b>"Why this model?" has an answer.</b> Each answer shows the reasons for the choice, and why the others were not taken.</li><li><b>Small talk goes to small models.</b> Strong models with a small allowance are saved for questions that need them.</li><li><b>Trouble does not reach you.</b> If a service is down or full, the next one takes over before you see a word, up to four in a row.</li><li><b>Half an answer is not lost.</b> If a line breaks in mid-sentence, the text stays and another model goes on from there.</li><li><b>It learns from what happens.</b> How often a model worked and how fast it was in the last two weeks counts at the next choice.</li><li><b>Your weights.</b> Move the sliders for ability, allowance, reliability, speed and room, for each way of asking.</li><li><b>Favourites and no-gos.</b> List the services you like and those that are never to be picked.</li><li><b>Or choose yourself.</b> Pick one model, and only that one is used, for its helpers too.</li><li><b>Knows more than English.</b> The words that show what a question is about cover several languages, and you can add your own.</li></ul></details>
+    <details class="sv-grp" id="f-five-ways-to-ask"><summary><span class="sv-gt">Five ways to ask</span><em>5 things</em><i></i><u>0.00</u></summary><ul><li><b>Instant.</b> Quick answers that use the least of your allowance.</li><li><b>Smart.</b> The usual choice: looks at the question and finds a model that fits.</li><li><b>Coding.</b> Works in a project: reads and changes files, runs commands and tests.</li><li><b>Deep Work.</b> Gives a big job to a team with a plan, and checks the result.</li><li><b>Consensus.</b> Asks different models the same thing and tells you what they agree on.</li></ul></details>
+    <details class="sv-grp" id="f-chat"><summary><span class="sv-gt">Chat</span><em>12 things</em><i></i><u>0.00</u></summary><ul><li><b>Answers as they are written.</b> Text, tables, lists and code with colours appear word by word, and you can stop at any time.</li><li><b>Files and pictures.</b> Attach documents, code or images. Models that cannot see pictures are left out for that question.</li><li><b>Change a question.</b> Edit what you asked, and the answer is written again.</li><li><b>Another try.</b> Ask again, with a stronger model or with one you choose.</li><li><b>Branch off.</b> Go on from any answer in a new conversation.</li><li><b>See how it was made.</b> A panel beside the chat shows the model, the reasons, the tokens and what is left of its allowance.</li><li><b>Follow every step.</b> When a model reads files, runs a test or opens a page, you can open each step and read it.</li><li><b>Find anything.</b> Ctrl+K searches all pages, projects and everything ever written in your chats.</li><li><b>Keep order.</b> Pin, rename, archive or delete chats, and see only those of one project.</li><li><b>Save a chat as text.</b> One click makes a file you can read anywhere.</li><li><b>What every model should know.</b> Write once who you are and how you like your answers. It goes along with every question.</li><li><b>Long chats stay affordable.</b> Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.</li></ul></details>
+    <details class="sv-grp" id="f-deep-work-a-team-for-big-jobs"><summary><span class="sv-gt">Deep Work: a team for big jobs</span><em>9 things</em><i></i><u>0.00</u></summary><ul><li><b>A plan first.</b> A strong model splits the goal into tasks and says which depends on which. If you like, it waits for your yes before the work starts.</li><li><b>Several agents at once.</b> Tasks that do not touch the same files run side by side.</li><li><b>Twelve roles.</b> Architect, coder, debugger, tester, researcher, writer, reviewer and more, each with its own instructions and tools.</li><li><b>Your files stay untouched.</b> The team works in a copy of your project until everything is finished.</li><li><b>Tests and a second pair of eyes.</b> The project's own tests run, and a model of another family checks the result against your goal. What is wrong is repaired, at most twice.</li><li><b>One question at the end.</b> You see all changes together and say yes or no. After a no, the result is kept for a week.</li><li><b>Take it all back.</b> One click undoes the whole job.</li><li><b>Watch it work.</b> The plan is drawn as boxes. Click one to see its model, its files and its report.</li><li><b>Pause, stop, go on.</b> At any time, also after closing the app or after a crash.</li></ul></details>
+    <details class="sv-grp" id="f-consensus-more-than-one-opinion"><summary><span class="sv-gt">Consensus: more than one opinion</span><em>3 things</em><i></i><u>0.00</u></summary><ul><li><b>Two to five opinions.</b> Different models answer without seeing each other's text.</li><li><b>Real differences only.</b> Models of the same family count as one opinion.</li><li><b>What they agree on.</b> You get one answer, and you see where the models agree and where they do not.</li></ul></details>
+    <details class="sv-grp" id="f-works-in-your-projects"><summary><span class="sv-gt">Works in your projects</span><em>8 things</em><i></i><u>0.00</u></summary><ul><li><b>A project is a folder.</b> Models see and change only what is inside it.</li><li><b>Four levels of trust.</b> Look only, ask me first, may change files, may work alone. You choose for each project.</li><li><b>Rules for this project.</b> Write down the style, the libraries to use and what must never be touched.</li><li><b>Notes that last.</b> Models can keep notes about a project, and you can read, change and delete them.</li><li><b>Finds the right file.</b> An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.</li><li><b>Private folders.</b> Mark a project "Not for training" or "Private", and only services that promise it get its text.</li><li><b>A limit for each project.</b> Say how many requests one job may use there, and switch off single tools.</li><li><b>Secrets stay hidden.</b> Programs do not see keys or passwords from your computer's settings unless you name them.</li></ul></details>
+    <details class="sv-grp" id="f-48-tools-and-your-yes"><summary><span class="sv-gt">48 tools, and your yes</span><em>14 things</em><i></i><u>0.00</u></summary><ul><li><b>Files.</b> Read, search, write, change, move and delete, always inside the project.</li><li><b>Programs.</b> Run commands, tests, checks and builds, also in the background, with a list of what is running.</li><li><b>Git.</b> Status, differences, history, branches, commits and merges.</li><li><b>Web.</b> Read a page, or search the web through a search server of your own (SearXNG).</li><li><b>Exact helpers.</b> Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.</li><li><b>Only the tools a question needs.</b> Every tool's description costs allowance, so models get just the groups that fit.</li><li><b>You see it before it happens.</b> The question shows the whole command, the folder, or every changed line.</li><li><b>A yes covers exactly what you saw.</b> Allow it once, for the chat, for the project or everywhere. "npm test" never allows anything more.</li><li><b>A no with a hint.</b> Refuse, and tell the model what to do instead.</li><li><b>Some things always ask.</b> Deleting folders, installing software, pushing code, publishing, and reading files that usually hold passwords.</li><li><b>Take a change back.</b> The old state of every changed file is kept, and one click restores it.</li><li><b>Written down before it runs.</b> Every call goes into a ledger first, so nothing runs twice after a crash.</li><li><b>Rules you can read.</b> All your yeses and noes are in one list. A no always wins.</li><li><b>Switch any tool off.</b> For good, or for one project.</li></ul></details>
+    <details class="sv-grp" id="f-a-browser-for-agents"><summary><span class="sv-gt">A browser for agents</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>Tries out what you build.</b> Agents open a page in Edge or Chrome, click, type, choose, scroll and check the result.</li><li><b>Shows you pictures.</b> Screenshots appear in the chat, next to the steps that led there.</li><li><b>Never your browser.</b> Agents get an empty browser of their own that is deleted afterwards. Your sign-ins, cookies and history are not in it.</li><li><b>Asks first.</b> A new site asks you, and so does whatever could send or change something there, such as a button or a password. You read each step in words.</li><li><b>Sites you trust.</b> List a site or a program on your own computer, such as localhost:3000, and nothing there asks. Pages from the internet still cannot reach that program, or anything else in your network.</li><li><b>Finds script errors.</b> Agents can read what went wrong on your page.</li></ul></details>
+    <details class="sv-grp" id="f-documents-and-data"><summary><span class="sv-gt">Documents and data</span><em>4 things</em><i></i><u>0.00</u></summary><ul><li><b>PDF, Word, Excel and PowerPoint.</b> Models read their text, search in them and sum up long ones.</li><li><b>SQLite files.</b> Look at tables and ask questions. Changing data needs your yes.</li><li><b>Long texts.</b> Large files go to models with room for them, or are read in parts.</li><li><b>Fixed formats.</b> Get answers as JSON that follows a scheme you give.</li></ul></details>
+    <details class="sv-grp" id="f-tool-servers-mcp"><summary><span class="sv-gt">Tool servers (MCP)</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>Paste and go.</b> Paste the settings from a server's manual: a command, an address or the text for another app.</li><li><b>You see what would run.</b> The exact program, its arguments and its settings, before it starts. If any of it changes, the app asks again.</li><li><b>Five versions of the protocol.</b> From 2024-11-05 to 2026-07-28, over pipes and over HTTP.</li><li><b>Called when needed.</b> Tools of a server come along when you name it, so they do not make every question longer.</li><li><b>Free there too.</b> In strict free mode a server is used only when you have confirmed that it costs nothing.</li><li><b>Secrets in the safe.</b> Keys for servers are kept in the Windows Credential Manager.</li></ul></details>
+    <details class="sv-grp" id="f-models-and-playground"><summary><span class="sv-gt">Models and playground</span><em>5 things</em><i></i><u>0.00</u></summary><ul><li><b>Every free model in one table.</b> What it can do, how much it can read, its speed on your connection and what is left of it today.</li><li><b>Marks for each kind of task.</b> From 0 to 100, first as a careful guess and later from your own tests. Move them if you know better.</li><li><b>Compare side by side.</b> Send one question to several models and read the answers next to each other.</li><li><b>Every setting.</b> Temperature, top P, seed, stop words, longest answer, thinking, tools and formats.</li><li><b>See exactly what is sent.</b> The full request, before it leaves.</li></ul></details>
+    <details class="sv-grp" id="f-tests-of-your-own"><summary><span class="sv-gt">Tests of your own</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>36 tests in 18 groups.</b> Reasoning, code, tools, long texts, languages, pictures and more, with fixed rules for every point.</li><li><b>No model judges another.</b> The app marks the answers itself, so the same answer always gets the same points.</li><li><b>Tests that know their place.</b> They never use more than half of a day's allowance, and they stand back while you work.</li><li><b>Results that change the choice.</b> What a model showed on your computer counts more and more in the automatic choice.</li><li><b>By itself, if you like.</b> New free models can be tested when nothing else is going on.</li><li><b>Your own tests.</b> Add tests in a text file and see which free model does your kind of work best.</li></ul></details>
+    <details class="sv-grp" id="f-for-your-other-programs"><summary><span class="sv-gt">For your other programs</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>One address for everything.</b> Editors, chat programs and scripts that know OpenAI's interface can use all your free models through one address on your computer.</li><li><b>Pick by name.</b> Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.</li><li><b>Tools, pictures and JSON.</b> Function calls, image input, JSON schemas and answers in pieces work as programs expect.</li><li><b>A key for each program.</b> With a limit of requests a minute, and tied to one project if you like.</li><li><b>It cannot spend money.</b> No request from outside can switch the free rules off.</li><li><b>Closed until you open it.</b> Then only this computer can reach it, unless you allow your network.</li></ul></details>
+    <details class="sv-grp" id="f-in-the-terminal"><summary><span class="sv-gt">In the terminal</span><em>5 things</em><i></i><u>0.00</u></summary><ul><li><b>Ask from anywhere.</b> <code>savonius ask "What is a rotor?"</code> answers in the terminal, and text from other programs can be piped in.</li><li><b>Give away a big job.</b> <code>savonius run "Add a dark theme" --project .</code> starts a team.</li><li><b>For scripts.</b> <code>--json</code> prints every event as one line.</li><li><b>Everything else too.</b> Connect services, list models, see what is left, make a backup and bring one back.</li><li><b>Without a window.</b> <code>savonius serve</code> keeps the engine running, with the same window in your browser.</li></ul></details>
+    <details class="sv-grp" id="f-private-and-careful"><summary><span class="sv-gt">Private and careful</span><em>8 things</em><i></i><u>0.00</u></summary><ul><li><b>Keys in the Windows safe.</b> They are in the Credential Manager, never in the database, the log or anything a model reads.</li><li><b>Keys go to one place only.</b> A key is sent to its own service over an encrypted connection, and redirects are never followed.</li><li><b>No account with us, no tracking.</b> The app talks to the services you connected and to the pages you allow, and to nobody else.</li><li><b>Text is never an order.</b> What stands in files, pages and answers of other models is marked as information and cannot change a rule.</li><li><b>Nothing loads by itself.</b> Pictures from the internet in an answer are shown as links, so nobody can count or follow you with them.</li><li><b>A locked door.</b> The window talks to the engine only on this computer, with a new address and a new secret at every start.</li><li><b>A log without your words.</b> It has times, models and troubles. Never a key, and your text only if you switch that on.</li><li><b>The limits are written down.</b> The security page says what protects you, and also what does not.</li></ul></details>
+    <details class="sv-grp" id="f-backups"><summary><span class="sv-gt">Backups</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>Once a week, by itself.</b> The newest five are kept, in a folder you choose.</li><li><b>Bring one back.</b> The present state is saved first, so you can change your mind.</li><li><b>Move to another computer.</b> A backup from elsewhere brings chats, notes, projects and texts, but nothing that was allowed there.</li><li><b>Keys are never inside.</b> You enter them once more on the new computer.</li><li><b>All chats as text.</b> A zip file you can read without the app.</li><li><b>Forget on purpose.</b> Delete chats that were not used for a while, by hand or by itself.</li></ul></details>
+    <details class="sv-grp" id="f-made-for-your-eyes-and-hands"><summary><span class="sv-gt">Made for your eyes and hands</span><em>7 things</em><i></i><u>0.00</u></summary><ul><li><b>Light and dark.</b> Follows Windows or your choice.</li><li><b>Your colour.</b> Choose one of the set or your own. Light and dark each get a shade that is easy to read.</li><li><b>Text from 11 to 24.</b> Everything grows with it. More or less space, and less movement if you like.</li><li><b>Keyboard first.</b> Every page can be used without a mouse.</li><li><b>Small windows too.</b> The pages fit a narrow window beside your editor.</li><li><b>Plain words.</b> Every message says what happened and what to do next.</li><li><b>Search the settings.</b> Type a word and see every setting that has to do with it.</li></ul></details>
+    <details class="sv-grp" id="f-yours-to-change"><summary><span class="sv-gt">Yours to change</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>Every text for models.</b> All instructions the app gives to models can be read and rewritten in the app.</li><li><b>Roles.</b> Change what the twelve roles do, or add your own.</li><li><b>Groups of tools.</b> Decide which tools come along, and which words call them.</li><li><b>Limits.</b> Agents at once, tasks, requests, tokens, time, model calls and tool calls for a job.</li><li><b>Patience.</b> How long to wait for the first word, for a used-up minute and for a slow answer.</li><li><b>Back to the start.</b> Every change can be undone to the built-in version.</li></ul></details>
+    <details class="sv-grp" id="f-on-windows"><summary><span class="sv-gt">On Windows</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>No administrator rights.</b> Installs for your user in one step.</li><li><b>Small.</b> It uses the web part that is already in Windows instead of bringing a whole browser.</li><li><b>Works in the background.</b> Close the window during a job, and the app offers to go on beside the clock until it is done.</li><li><b>Starts with Windows,</b> if you want it to.</li><li><b>Updates keep your data.</b> Run a newer installer over the old version.</li><li><b>Leaves cleanly.</b> Uninstall it like any app, and decide whether your chats and keys go too.</li></ul></details>
+    <details class="sv-grp" id="f-under-the-hood"><summary><span class="sv-gt">Under the hood</span><em>6 things</em><i></i><u>0.00</u></summary><ul><li><b>One engine in Rust.</b> Window, terminal and other programs all use the same one.</li><li><b>One file for your data.</b> An SQLite database in one folder on your computer.</li><li><b>Crash-proof work.</b> Every finished step is saved before the next one starts.</li><li><b>Tested without the internet.</b> The tests act out used-up limits, broken lines, wrong answers, crashes and midnight.</li><li><b>Few parts, all named.</b> The app lists the open-source work it is built from, with every licence.</li><li><b>Free software.</b> Under the AGPL-3.0: read it, change it, pass it on.</li></ul></details>
+    <p class="nofind" id="nofind" hidden>Nothing with these words. <a href="https://github.com/zaimzamzuri/savonius/issues">Tell us what you miss</a>.</p>
+    <div class="sum"><p>Items<b>165</b></p><p>Accounts with us<b>0</b></p><p class="total" id="billtotal">TOTAL<b>0.00</b><svg class="pen" viewBox="0 0 106 47" aria-hidden="true"><path pathLength="1" d="M20 40C6 35 1 25 6 17 14 5 42 1 66 3c25 2 39 11 37 23-2 12-24 19-51 18C27 43 9 36 11 23 13 13 30 6 52 5"/></svg></p></div>
+    <svg class="code39" viewBox="0 0 216.5 30" preserveAspectRatio="none" role="img" aria-label="A bar code that says SAVONIUS 0.00"><path d="M0 0h1v30h-1zM3.5 0h1v30h-1zM5.5 0h2.5v30h-2.5zM9 0h2.5v30h-2.5zM12.5 0h1v30h-1zM14.5 0h1v30h-1zM16.5 0h2.5v30h-2.5zM20 0h1v30h-1zM22 0h2.5v30h-2.5zM27 0h1v30h-1zM29 0h2.5v30h-2.5zM32.5 0h1v30h-1zM34.5 0h1v30h-1zM38 0h1v30h-1zM40 0h2.5v30h-2.5zM43.5 0h1v30h-1zM47 0h2.5v30h-2.5zM50.5 0h1v30h-1zM52.5 0h1v30h-1zM54.5 0h2.5v30h-2.5zM58 0h2.5v30h-2.5zM61.5 0h1v30h-1zM63.5 0h2.5v30h-2.5zM67 0h1v30h-1zM70.5 0h1v30h-1zM72.5 0h1v30h-1zM74.5 0h1v30h-1zM76.5 0h2.5v30h-2.5zM80 0h1v30h-1zM83.5 0h2.5v30h-2.5zM87 0h1v30h-1zM89 0h2.5v30h-2.5zM92.5 0h1v30h-1zM96 0h2.5v30h-2.5zM99.5 0h1v30h-1zM101.5 0h2.5v30h-2.5zM106.5 0h1v30h-1zM108.5 0h1v30h-1zM110.5 0h1v30h-1zM112.5 0h2.5v30h-2.5zM116 0h1v30h-1zM118 0h2.5v30h-2.5zM121.5 0h1v30h-1zM123.5 0h2.5v30h-2.5zM128.5 0h1v30h-1zM130.5 0h1v30h-1zM134 0h2.5v30h-2.5zM137.5 0h1v30h-1zM139.5 0h2.5v30h-2.5zM143 0h1v30h-1zM145 0h1v30h-1zM147 0h1v30h-1zM150.5 0h2.5v30h-2.5zM154 0h2.5v30h-2.5zM157.5 0h1v30h-1zM159.5 0h2.5v30h-2.5zM164.5 0h1v30h-1zM166.5 0h1v30h-1zM168.5 0h2.5v30h-2.5zM172 0h1v30h-1zM174 0h1v30h-1zM176 0h1v30h-1zM179.5 0h2.5v30h-2.5zM183 0h2.5v30h-2.5zM186.5 0h1v30h-1zM188.5 0h1v30h-1zM190.5 0h1v30h-1zM194 0h2.5v30h-2.5zM197.5 0h2.5v30h-2.5zM201 0h1v30h-1zM203 0h1v30h-1zM206.5 0h1v30h-1zM208.5 0h2.5v30h-2.5zM212 0h2.5v30h-2.5zM215.5 0h1v30h-1z"/></svg>
+  </div></div>
+</div></section>
+
+<section class="s" id="questions"><div class="w">
+  <p class="ln"><span>15</span><b>Questions</b><i></i><em>0.00</em></p>
+  <h2>Before you ask.</h2>
+  <div class="faq sp">
+    <details><summary>Is it really free?</summary><p>Yes. The app is free software under the AGPL-3.0 licence, and it uses only what the services give away. It never buys credits and never signs you up for anything. In strict free mode, which is on from the start, a model runs only when its price is proven to be zero or its free part is known to stop by itself.</p></details>
+    <details><summary>What is the catch?</summary><p>The free parts are small, and they change. The strongest models are rarely free all day. Some services learn from what you send, and each one wants an account of its own. The app takes the counting, the switching and the watching off you. It cannot take these limits away.</p></details>
+    <details><summary>Which accounts should I make first?</summary><p>OpenRouter and Groq. Neither needs a card. OpenRouter brings the free models of many companies, 50 requests a day in all. Groq has three models that answer very fast, with 100 requests a day for each. Kenari and Inferaft are good ones to add.</p></details>
+    <details><summary>Is it worth paying a small deposit somewhere?</summary><p>The app never asks for one. If you want to pay something once: at Kenari, Rp10,000 (about US$0.60) turns 50 requests a day into 1,000. Use the free 50 for a few days first, and pay only the least, because there are no refunds. The other deposits are not worth it for most people. The reasons are in the list of services on GitHub.</p></details>
+    <details><summary>Does it get around the limits of the services?</summary><p>No. It counts them and keeps to them. Use one account per person at each service: several of them forbid more, and the app does not help with that.</p></details>
+    <details><summary>What happens to what I type?</summary><p>It goes to the service that answers, together with the files that belong to the question, and to nobody else. Some services learn from it, some do not, and the app tells you before you connect one. Mark a project "Not for training" or "Private", and only services that promise it get its text. There is no tracking and no account with us.</p></details>
+    <details><summary>Can it change my files without asking?</summary><p>Only if you say so. A project is a folder with one of four levels: look only, ask me first, may change files, may work alone. Dangerous things ask every time, whatever you chose. Every changed file can be put back with one click, as long as nobody changed it again since.</p></details>
+    <details><summary>Can it use models on my own computer?</summary><p>Yes. Any program with an OpenAI-style address can be added like a service, for example a model server on your own PC. For that your PC has to be strong enough to run the model. The free services do their work on their own computers.</p></details>
+    <details><summary>Do I need a strong PC?</summary><p>No. The models run at the services. You need Windows 10 or 11 (64-bit) and about 200 MB of memory while the window is open. Most of that is the web part of Windows that draws it.</p></details>
+    <details><summary>Does it work on a Mac or on Linux?</summary><p>Not yet. The engine is written for them, but the place for keys, the browser of agents and the desktop program are only made for Windows so far. It is on the roadmap.</p></details>
+    <details><summary>Which languages does it understand?</summary><p>The models answer in the language you write in, as far as they know it. The words that tell the app what a question is about cover English, Malay, Spanish, German and French, and you can add your own. The app's own pages are in English.</p></details>
+    <details><summary>Why does Windows warn about the installer?</summary><p>Because it is not signed yet: a certificate costs money every year. Choose "More info", then "Run anyway". The line for PowerShell compares the download with its published SHA-256 fingerprint before it starts anything, and the source code is public.</p></details>
+    <details><summary>Has it been tried with real accounts?</summary><p>Not by us, not yet. The connections were written from each service's public documents and tested against stand-ins that speak the same protocol. The full check in the app tells you what works with your key. If something does not, open an issue on GitHub and it gets repaired.</p></details>
+    <details><summary>How do I remove it?</summary><p>Like any other app in Windows. Your chats, settings and keys stay for the next time, unless you tick the box that deletes them.</p></details>
+    <details><summary>Can I change how it works?</summary><p>Nearly all of it: the weights for choosing, the marks of models, the twelve roles, every text the app gives to models, which tools exist, what may run without asking, colours and text size. What the app knows about a service is a text file that you can edit in the app.</p></details>
+  </div>
+</div></section>
+</main>
+
+<section class="end" id="total" style="--m1:#0fa37a"><div class="w">
+  <div class="l">
+    <h2>That comes to nothing.</h2>
+    <p class="lead">Install it, connect one free account, and ask something. If a service has a bad day, the next one takes over.</p>
+    <div class="get"><a class="btn mint" href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe"><span>Download for Windows<small>16.9 MB, version 0.1.0</small></span></a><a class="btn line" href="https://github.com/zaimzamzuri/savonius"><svg class="ico" aria-hidden="true"><use href="#i-gh"/></svg>Star it on GitHub</a></div>
+    <div class="one"><code id="one3">irm https://zaimzamzuri.my/savonius/win | iex</code><button class="copyb" type="button" data-copy="one3"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+  </div>
+  <div class="r shade"><div class="paper" id="endbill">
+    <div class="rh"><svg aria-hidden="true"><use href="#mark"/></svg><b>Savonius</b><small>zaimzamzuri.my/savonius</small></div>
+    <div class="sum"><p>1 app<b>0.00</b></p><p>11 services<b>0.00</b></p><p>48 tools<b>0.00</b></p><p>12 roles in a team<b>0.00</b></p><p>36 tests<b>0.00</b></p><p class="total">TOTAL<b>0.00</b><svg class="pen" viewBox="0 0 106 47" aria-hidden="true"><path pathLength="1" d="M20 40C6 35 1 25 6 17 14 5 42 1 66 3c25 2 39 11 37 23-2 12-24 19-51 18C27 43 9 36 11 23 13 13 30 6 52 5"/></svg></p></div>
+    <p class="bye">Thank you. Your allowance<br>is back tomorrow.</p>
+  </div></div>
+</div></section>
+
+<footer><div class="w">
+  <div class="foot"><span>Savonius is free software under the <a href="https://github.com/zaimzamzuri/savonius/blob/main/LICENSE">AGPL-3.0</a>. A Savonius rotor is a wind turbine that turns whichever way the wind blows. Say "sa-VOH-nee-us".</span><a href="https://github.com/zaimzamzuri/savonius">Source code</a><a href="https://github.com/zaimzamzuri/savonius/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/zaimzamzuri/savonius/blob/main/docs/PROVIDERS.md">Services</a><a href="https://github.com/zaimzamzuri/savonius/releases">Versions</a><a href="https://github.com/zaimzamzuri/savonius/issues">Report a fault</a></div>
+  <nav class="own-more" aria-label="More free tools by zaimzamzuri"><b>More free tools by zaimzamzuri</b><div><a href="https://zaimzamzuri.my/project-own/">Project OWN<span>Open Web Node: a free server panel</span></a><a href="https://zaimzamzuri.my/own-devkit/">OWN DevKit<span>A portable dev stack for Windows and Mac</span></a><a href="https://zaimzamzuri.my/launch-x/">LaunchX<span>A free SaaS starter in plain PHP</span></a><a href="https://zaimzamzuri.my/venturi/">Venturi<span>Sales funnels and checkout you host</span></a><a href="https://zaimzamzuri.my/riftline/">Riftline<span>Lower your game ping, free</span></a><a href="https://zaimzamzuri.my/oled-saver/">OLED Saver<span>Burn-in protection for just your OLED</span></a><a href="https://zaimzamzuri.my/dns-picker/">DNS Picker<span>The fastest DNS for your Windows PC</span></a><a href="https://zaimzamzuri.my/">All projects<span>Everything, in one place</span></a></div></nav>
+</div></footer>
+<script>
+const DATA = {"words":{"coding":["code","coding","function","bug","debug","compile","refactor","script","regex","sql","api","endpoint","unit test","unit tests","stack trace","exception","class","method","npm","cargo","composer","python","javascript","typescript","php","rust","java","golang","html","css","react","laravel","docker","git","commit","database","query","kod","fungsi","ralat","pepijat","código","función","fehler","programmieren","fonction"],"review":["review this","code review","review the","check this code","find problems","find bugs","audit","proofread","semak","revisa","überprüfe"],"extraction":["extract","summarize","summarise","summary","translate","translation","classify","convert","format this","list all","tl;dr","title for","terjemah","terjemahkan","ringkaskan","ringkasan","senaraikan","traduce","resume","übersetze","fasse zusammen","traduire","résume"],"writing":["write a","write an","essay","blog","article","email","letter","story","poem","caption","copywriting","headline","newsletter","press release","rewrite","tulis","karangan","artikel","surat","cerita","escribe","schreibe","écris"],"reasoning":["why","prove","proof","analyze","analyse","analysis","compare","evaluate","trade-off","tradeoffs","strategy","calculate","how many","probability","step by step","root cause","decide","pros and cons","kenapa","mengapa","analisis","bandingkan","kira","por qué","warum","pourquoi"]},"hard":["entire","whole project","from scratch","architecture","production-ready","production ready","end-to-end","end to end","full application","complete app","refactor the","migrate","in depth","in-depth","comprehensive","thorough","detailed plan","research","design a system","keseluruhan","menyeluruh","lengkap"],"easy":["hi","hello","hey","thanks","thank you","ok","yes","no","good morning","hai","terima kasih","selamat pagi","hola","gracias","hallo","danke","bonjour","merci"],"priors":{"gpt-oss-20b":{"all":0.68,"extraction":0.92,"tool_agent":0.72,"speed":0.95},"gpt-oss-120b":{"all":0.82,"orchestration":0.84,"coding":0.84,"review":0.92,"reasoning":0.9,"tool_agent":0.85,"speed":0.9,"scarce":true},"qwen3.8-27b":{"all":0.76,"coding":0.8,"writing":0.84,"vision":0.72,"speed":0.9},"glm-5.3":{"all":0.84,"orchestration":0.83,"coding":0.92,"review":0.88,"tool_agent":0.84,"reasoning":0.84,"speed":0.45,"scarce":true},"gemma-4-31b":{"all":0.72,"writing":0.86,"vision":0.78,"speed":0.55},"intellect-4":{"all":0.76,"tool_agent":0.8},"nemotron-3-ultra":{"all":0.78,"reasoning":0.82,"speed":0.4},"glm-4.7-flash":{"all":0.62,"extraction":0.74,"speed":0.75},"gemini-3.8-flash":{"all":0.86,"orchestration":0.92,"tool_agent":0.92,"vision":0.94,"speed":0.7,"scarce":true},"gemini-3.5-flash-lite":{"all":0.7,"extraction":0.89,"speed":0.85},"deepseek-v4.1-flash":{"all":0.86,"orchestration":0.88,"coding":0.94,"review":0.9,"tool_agent":0.89,"reasoning":0.87,"speed":0.55}},"routes":[{"n":"GPT-OSS 20B","f":"gpt-oss-20b","s":"groq","c":131072,"o":65536,"l":[["requests","minute",10],["requests","day",100],["tokens","minute",8000],["tokens","day",200000]],"trains":false,"think":false},{"n":"GPT-OSS 120B","f":"gpt-oss-120b","s":"groq","c":131072,"o":65536,"l":[["requests","minute",10],["requests","day",100],["tokens","minute",8000],["tokens","day",200000]],"trains":false,"think":false},{"n":"Qwen 3.8 27B","f":"qwen3.8-27b","s":"groq","c":131072,"o":16384,"l":[["requests","minute",10],["requests","day",100],["tokens","minute",8000],["tokens","day",200000]],"trains":false,"think":true},{"n":"GLM 5.3","f":"glm-5.3","s":"openrouter","c":1048576,"o":943718,"l":[["requests","minute",20],["requests","day",50]],"trains":null,"think":false},{"n":"Gemma 4 31B","f":"gemma-4-31b","s":"openrouter","c":262144,"o":32768,"l":[["requests","minute",20],["requests","day",50]],"trains":null,"think":false},{"n":"Intellect 4","f":"intellect-4","s":"openrouter","c":1048576,"o":131072,"l":[["requests","minute",20],["requests","day",50]],"trains":null,"think":false},{"n":"Nemotron 3 Ultra","f":"nemotron-3-ultra","s":"kenari","c":1000000,"o":65536,"l":[["requests","minute",5],["requests","day",50]],"trains":null,"think":false},{"n":"GLM 4.7 Flash","f":"glm-4.7-flash","s":"kenari","c":200000,"o":131072,"l":[["requests","minute",5],["requests","day",50]],"trains":null,"think":false},{"n":"Gemini 3.8 Flash","f":"gemini-3.8-flash","s":"google","c":1048576,"o":65536,"l":[["requests","minute",5],["requests","day",0]],"trains":true,"think":false},{"n":"Gemini 3.5 Flash-Lite","f":"gemini-3.5-flash-lite","s":"google","c":1048576,"o":65536,"l":[["requests","minute",5],["requests","day",0]],"trains":true,"think":false},{"n":"DeepSeek V4.1 Flash","f":"deepseek-v4.1-flash","s":"inferaft","c":1048560,"o":393216,"l":[["tokens","day",5000000],["tokens","5h",2000000]],"trains":null,"think":true}],"levels":["openrouter","groq","google","kenari","inferaft"],"names":{"openrouter":"OpenRouter","groq":"Groq","google":"Google","kenari":"Kenari","inferaft":"Inferaft","dlnew":"dl.new","experiential":"Experiential Labs","novai":"NovAI","nvidia":"NVIDIA NIM","aihubmix":"AIHubMix","llmgateway":"LLM Gateway"},"free":{"openrouter":{"name":"OpenRouter","req":50},"groq":{"name":"Groq","req":300},"google":{"name":"Google"},"kenari":{"name":"Kenari","req":50},"inferaft":{"name":"Inferaft","tok":5000000},"dlnew":{"name":"dl.new","week":641000},"experiential":{"name":"Experiential Labs","tok":1000000},"novai":{"name":"NovAI","req":10},"nvidia":{"name":"NVIDIA NIM"},"aihubmix":{"name":"AIHubMix","once":10}}};
+(() => {
+'use strict';
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
+const root = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)');
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const safe = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const num = (n) => Math.round(n).toLocaleString('en-US');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const MARK = '<svg aria-hidden="true"><use href="#mark"/></svg>';
+
+// Light and dark, copy, tabs --------------------------------------------------------------------
+$('#theme').onclick = () => { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; root.dataset.theme = t; try { localStorage.setItem('sv-site-theme', t); } catch {} };
+for (const b of $$('[data-copy]')) b.onclick = async () => {
+  const text = $('#' + b.dataset.copy).textContent, say = $('span', b);
+  try { await navigator.clipboard.writeText(text); say.textContent = 'Copied'; }
+  catch { const r = document.createRange(); r.selectNodeContents($('#' + b.dataset.copy)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); say.textContent = 'Press Ctrl+C'; }
+  setTimeout(() => { say.textContent = 'Copy'; }, 2200);
+};
+for (const a of $$('.zoom')) a.addEventListener('click', () => { const i = $$('img', a).find((x) => x.offsetWidth); if (i) a.href = i.currentSrc || i.src; });
+for (const box of $$('[data-tabs]')) {
+  const tabs = $$('[role=tab]', box), open = (t, go) => { for (const x of tabs) { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; $('#' + x.getAttribute('aria-controls')).hidden = !on; } if (go) t.focus(); };
+  for (const p of $$('.later', box)) { p.classList.remove('later'); p.hidden = true; }
+  tabs.forEach((t, i) => {
+    t.onclick = () => open(t);
+    t.onkeydown = (e) => { const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; const to = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : step ? (i + step + tabs.length) % tabs.length : -1; if (to >= 0) { e.preventDefault(); open(tabs[to], true); } };
+  });
+}
+const press = (group, b) => { for (const x of $$('[aria-pressed]', group)) x.setAttribute('aria-pressed', x === b); };
+
+// The display in the bar: which line of the bill is being read ----------------------------------
+const item = $('#item'), lines = $$('main > section[id], #total');
+const look = () => { let n = 0, name = ''; for (const s of lines) if (s.getBoundingClientRect().top < innerHeight * 0.42) { name = s.id; n = lines.indexOf(s); } item.textContent = name === 'total' ? 'TOTAL' : n ? `ITEM ${String(n).padStart(2, '0')}/${lines.length - 2}` : `${lines.length - 2} ITEMS`; for (const a of $$('.top nav a')) a.toggleAttribute('aria-current', a.hash === '#' + name); };
+let due = 0; addEventListener('scroll', () => { if (!due) due = requestAnimationFrame(() => { due = 0; look(); }); }, { passive: true }); look();
+
+// The rule of the app, as in crates/engine/src/classify.rs and router.rs -------------------------
+const KIND = { chat: 'conversation', coding: 'code', reasoning: 'reasoning', extraction: 'summaries and extraction', writing: 'writing', review: 'reviews' };
+const W = { instant: [.25, .25, .15, .30, .05], smart: [.40, .25, .15, .10, .10], coding: [.50, .20, .15, .05, .10], deep: [.50, .20, .18, .02, .10] };
+const plain = (t) => ' ' + t.toLowerCase().replace(/[^\p{L}\p{N}\-;']+/gu, ' ').trim() + ' ';
+const tokens = (t) => (t.match(/[A-Za-z]+|\d+|[^\sA-Za-z\d]/g) || []).reduce((n, w) => n + (/^[A-Za-z]/.test(w) ? (w.length <= 7 ? 1 : 1 + (w.length - 7) / 5) : /^\d/.test(w) ? Math.ceil(w.length / 2) : 1), 0);
+function classify(raw) {
+  const t = plain(raw), words = t.trim() ? t.trim().split(' ').length : 0, found = [];
+  const hits = (list) => list.filter((w) => t.includes(` ${w} `) && found.push(w)).length;
+  const code = /```/.test(raw) || raw.split('\n').filter((l) => /[;{}]\s*$/.test(l)).length >= 3 || raw.split(/\s+/).some((w) => /\w\.(rs|py|js|ts|tsx|jsx|php|go|java|kt|cs|cpp|c|h|rb|swift|sql|css|html|vue|toml|ya?ml|sh)$/.test(w.replace(/^\W+|\W+$/g, '')));
+  const n = {}; for (const k of ['review', 'extraction', 'coding', 'writing', 'reasoning']) n[k] = hits(DATA.words[k]);
+  let kind = 'chat';
+  if (n.review) kind = 'review';
+  else { const s = [['extraction', n.extraction * 2], ['coding', n.coding + (code ? 2 : 0)], ['writing', n.writing], ['reasoning', n.reasoning]], best = Math.max(...s.map((x) => x[1])); if (best > 0) kind = s.find((x) => x[1] === best)[0]; }
+  const items = raw.split('\n').filter((l) => /^\s*([-*•]|\d{1,2}[.)])/.test(l)).length, size = tokens(raw);
+  const hard = hits(DATA.hard) * 2 + (items >= 4) + (items >= 9) + (size > 700) + (size > 2500), easy = words <= 6 && hits(DATA.easy) > 0;
+  const level = hard >= 2 && kind !== 'extraction' ? 'hard' : easy || (['chat', 'extraction'].includes(kind) && words <= 25 && !hard) || (kind === 'extraction' && hard < 2) ? 'easy' : 'medium';
+  return { kind, level, found: [...new Set(found)], size };
+}
+function pick(raw, mode, state) {
+  const c = classify(raw), w = W[mode], input = 500 + c.size, good = [], back = [], out = [];
+  for (const r of DATA.routes) {
+    const left = state.left[r.s], p = DATA.priors[r.f], no = (why) => out.push({ r, why });
+    if (state.train && r.trains !== false) { no('Privacy: the service does not say that it never learns from your text.'); continue; }
+    if (left <= 0) { no('Its allowance is used up.'); continue; }
+    const toks = r.l.filter((l) => l[0] === 'tokens'), usual = 4096;
+    const wanted = toks.length ? usual * { easy: 1, medium: 2, hard: 4 }[c.level] : usual * 8;
+    const most = Math.min(wanted, r.o, r.c - input), room = (f) => toks.reduce((m, l) => Math.min(m, Math.max(0, l[2] * (l[1] === 'minute' ? 1 : f) - input)), most);
+    const output = Math.max(1, room(left));
+    if (toks.some((l) => l[2] * (l[1] === 'minute' ? 1 : left) < input + 1024)) { no('Too long for what it takes at once.'); continue; }
+    let quota = 1, tight = null;
+    for (const [what, when, limit] of r.l) {
+      if (!limit) { quota = Math.min(quota, .6); continue; }
+      const bite = (what === 'requests' ? 1 : input + output) / limit, rest = Math.min(1, Math.max(0, (when === 'minute' ? 1 : left) - bite));
+      quota = Math.min(quota, when === 'minute' ? .6 + .4 * rest : rest * (1 - Math.sqrt(Math.min(1, bite))));
+      if (when !== 'minute' && (!tight || rest < tight[0])) tight = [rest, what, when, limit];
+    }
+    const mark = p[c.kind] ?? p.all, able = Math.min(1, mark / { easy: .62, medium: .85, hard: 1 }[c.level]), speed = p.speed ?? .5;
+    const parts = [able, quota, .9, speed, Math.min(1, Math.max(0, 1 - (input + Math.min(output, 4096)) / r.c))];
+    let sum = parts.reduce((n, x, i) => n + x * w[i], 0);
+    if (p.scarce) sum -= { easy: .15, medium: .04, hard: 0 }[c.level];
+    if (r.trains) sum -= .03;
+    if (mode === 'instant' && r.think) sum -= .05;
+    const why = `${mark >= .88 ? 'Very strong' : mark >= .78 ? 'Strong' : mark >= .6 ? 'Good' : 'Usable'} at ${KIND[c.kind]}. ` + (tight ? `${Math.floor(tight[0] * 100)}% left of ${num(tight[3])} ${tight[1]} ${tight[2] === '5h' ? 'in 5 hours' : 'a ' + tight[2]}.` : 'The service names no daily limit.') + (speed >= .8 ? ' Fast.' : '');
+    (p.scarce && left <= .25 && c.level !== 'hard' ? back : good).push({ r, parts, sum, why, mark });
+  }
+  const order = (a, b) => b.sum - a.sum || (a.r.n < b.r.n ? -1 : 1);
+  if (good.length) out.push(...back.map((b) => ({ r: b.r, why: 'Kept back for harder tasks: little is left of it, and other models can do this as well.' })));
+  return { ...c, list: (good.length ? good : back).sort(order), out };
+}
+const svc = (id) => DATA.names[id];
+
+// 03: the same rule to play with -----------------------------------------------------------------
+{
+  const state = { left: Object.fromEntries(DATA.levels.map((s) => [s, 1])), train: false }; let mode = 'smart';
+  const q = $('#pq'), rank = $('#prank'), outs = $('#pouts');
+  const show = () => {
+    const d = pick(q.value, mode, state), found = d.found.slice(0, 4).map((w) => `"${safe(w)}"`).join(', ');
+    $('#preads').innerHTML = q.value.trim() ? `<span>Reads as <b>${KIND[d.kind]}</b>, <b>${d.level}</b></span><span>${found ? 'from the words ' + found : 'no special words in it'}</span><span>Requests used to choose: <b>0</b></span>` : '<span>Type a question to see who would answer it.</span>';
+    rank.innerHTML = d.list.slice(0, 5).map((x, i) => `<li class="${i ? '' : 'first'}"><span class="n">${i + 1}</span><span class="who">${safe(x.r.n)} <span>at ${svc(x.r.s)}</span></span><span class="pt">${(x.sum * 100).toFixed(1)}</span>${i ? '' : `<span class="why">${safe(x.why)}</span>`}<span class="five">${['Ability', 'Allowance', 'Reliable', 'Speed', 'Room'].map((n, k) => `<span><u><i style="width:${Math.round(x.parts[k] * 100)}%"></i></u>${n}</span>`).join('')}</span></li>`).join('') || '<li class="first"><span class="n">0</span><span class="who">Nothing is left that may answer this</span><span class="pt">0</span><span class="why">The app says when the next allowance is back. A job waits until then and goes on by itself.</span></li>';
+    const rest = d.list.slice(5).map((x) => ({ r: x.r, why: `${(x.sum * 100).toFixed(1)} points.` })), all = [...rest, ...d.out];
+    outs.hidden = !all.length; $('summary', outs).textContent = `${all.length} more, and why not`;
+    $('ul', outs).innerHTML = all.map((x) => `<li><b>${safe(x.r.n)}</b> at ${svc(x.r.s)}: ${safe(x.why)}</li>`).join('');
+  };
+  $('#plevels').innerHTML = DATA.levels.map((s) => `<label class="lvl" style="font-weight:400"><span>${svc(s)}</span><input type="range" min="0" max="100" step="5" value="100" data-l="${s}"><output>100%</output></label>`).join('');
+  $('#plevels').oninput = (e) => { const v = +e.target.value; state.left[e.target.dataset.l] = v / 100; e.target.nextElementSibling.textContent = v ? v + '%' : 'none'; show(); };
+  $('#pmode').onclick = (e) => { const b = e.target.closest('button'); if (b) { press($('#pmode'), b); mode = b.dataset.m; show(); } };
+  $('#pchips').onclick = (e) => { const b = e.target.closest('button'); if (b) { q.value = b.textContent; show(); } };
+  $('#ptrain').onchange = (e) => { state.train = e.target.checked; show(); };
+  q.oninput = show; show();
+}
+
+// The hero: ask, pick, answer, print --------------------------------------------------------------
+{
+  const ASK = [
+    { s: 'Compound interest?', q: 'How does compound interest work?', m: 'instant', t: 212, a: 'You earn interest on your interest. Put 100 away at 5%: the second year pays 5% on 105, not on 100. After 14 years it has about doubled.' },
+    { s: 'Fix this function', q: 'Fix this function: it breaks when the basket is empty', m: 'coding', t: 486, a: '<code>items.reduce((sum, i) => sum + i.price, 0)</code>An empty basket gave it nothing to start with. The 0 at the end does.' },
+    { s: 'A text for my shop', q: 'Write a product text for our paper boats', m: 'smart', t: 351, down: 'inferaft', a: 'Folded by hand from waxed paper, our boats cross a whole pond and dry by dinner time. Pick white, red or blue, and send your own fleet to sea.' },
+    { s: 'Traduce este correo', q: 'Traduce este correo al inglés: "Hola Ana, el viernes a las diez nos va bien. Un saludo, Luis"', m: 'instant', t: 164, a: 'Hi Ana, Friday at ten works for us. Best regards, Luis' },
+  ];
+  const stage = $('#stage'), log = $('#log'), roll = $('#roll'), rl = $('#rl'), sum = $('#rsum'), s1 = $('#s1'), chips = $$('#hchips .chip');
+  const left = { openrouter: .92, groq: .97, google: 1, kenari: 1, inferaft: .99 };
+  let run = 0, asked = 3, used = 1049, closed = true;
+  const feed = (change) => { // the paper comes out as far as what was printed is high
+    const before = roll.offsetHeight; change(); const by = roll.offsetHeight - before;
+    if (still.matches || by <= 0) return;
+    roll.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: Math.min(900, 160 + by * 5), easing: `steps(${Math.max(3, Math.round(by / 9))}, end)` });
+  };
+  const tear = async () => { if (!still.matches) await roll.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-520px) rotate(3deg)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.5,0,.8,.4)' }).finished; rl.innerHTML = log.innerHTML = ''; sum.hidden = true; sum.classList.remove('draw'); asked = used = 0; closed = false; };
+  const total = () => { sum.innerHTML = `<p>Questions<b>${asked}</b></p><p>Tokens<b>${num(used)}</b></p><p class="total">TOTAL<b>0.00</b>${PEN}</p>`; feed(() => { sum.hidden = false; }); sum.classList.add('draw'); closed = true; s1.textContent = 'THANK YOU, COME AGAIN'; };
+  const PEN = $('.pen', sum).outerHTML;
+  const play = async (i, me, spoken) => {
+    const o = ASK[i], ok = () => me === run, quick = still.matches;
+    if (closed) { await tear(); if (!ok()) return; }
+    s1.textContent = 'NEW QUESTION';
+    while (log.children.length > 2) log.firstElementChild.remove();
+    log.append(el('p', 'you', safe(o.q)));
+    const ai = el('div', 'ai', `<p class="by"><svg class="turn" aria-hidden="true"><use href="#mark"/></svg><span>Picking a model</span></p><p class="say"></p>`), by = $('.by span', ai), say = $('.say', ai); log.append(ai);
+    await wait(quick ? 0 : 520); if (!ok()) return;
+    const d = pick(o.q, o.m, { left }); let x = d.list[0], lost = '';
+    const tell = (x, before = '') => { by.innerHTML = `${before}<b>${safe(x.r.n)}</b> at ${svc(x.r.s)}. ${safe(x.why.split('. ')[0])}${/Fast/.test(x.why) ? ', fast' : ''}.`; s1.textContent = `ASKING ${svc(x.r.s).toUpperCase()}`; };
+    tell(x);
+    if (o.down === x.r.s) { await wait(quick ? 0 : 1100); if (!ok()) return; lost = svc(x.r.s); x = d.list.find((y) => y.r.s !== o.down); s1.textContent = `${lost.toUpperCase()}: NO ANSWER`; await wait(quick ? 0 : 500); if (!ok()) return; tell(x, `<del>${lost}</del> gave no answer. `); }
+    await wait(quick ? 0 : 480); if (!ok()) return;
+    const parts = o.a.match(/<code>.*?<\/code>|\S+\s*/g); let text = '';
+    for (const p of parts) { text += p; say.innerHTML = text.replace(/=>/g, '=&gt;'); if (!quick) { await wait(p[0] === '<' ? 260 : 34); if (!ok()) return; } }
+    $('.turn', ai).classList.remove('turn');
+    left[x.r.s] = Math.max(0, left[x.r.s] - .01); asked++; used += o.t;
+    feed(() => rl.append(el('li', '', `<span class="q">${safe(o.s)}</span>${lost ? `<span class="m"><del>${lost}</del> no answer</span>` : ''}<span class="m">${safe(x.r.n)}, ${svc(x.r.s)}</span><span class="t">${o.t} tokens<b>0.00</b></span>`)));
+    s1.textContent = `${o.t} TOKENS BOOKED`;
+    if (spoken) $('#hsay').textContent = `${x.r.n} at ${svc(x.r.s)} answered: ${say.textContent} Cost: 0.00.`;
+    await wait(quick ? 0 : 900);
+  };
+  chips.forEach((b, i) => { b.textContent = ASK[i].s; b.onclick = async () => { const me = ++run; if (!closed && asked >= 4) total(); await play(i, me, true); if (me === run && asked >= 4) { total(); } }; });
+  if (!still.matches) {
+    const eye = new IntersectionObserver(async (e) => {
+      if (!e[0].isIntersecting || run) return; eye.disconnect(); const me = ++run; await wait(2600);
+      for (const i of [0, 1, 2]) { if (me !== run) return; await play(i, me); if (me !== run) return; await wait(700); }
+      if (me === run) total();
+    }, { threshold: .35 });
+    eye.observe(stage);
+  }
+}
+
+// 02: tick what you have ---------------------------------------------------------------------------
+{
+  const boxes = $$('.svc input'), out = $('#slipout'), PEN = $('.pen').outerHTML;
+  const add = () => {
+    const on = boxes.filter((b) => b.checked).map((b) => DATA.free[b.value]), sum = (k) => on.reduce((n, s) => n + (s[k] || 0), 0);
+    out.innerHTML = '<div class="sum">' + (on.map((s) => `<p>${s.name}<b>${s.req ? num(s.req) + ' requests' : s.tok ? num(s.tok) + ' tokens' : s.week ? num(s.week) + ' a week' : s.once ? s.once + ' in all' : 'not published'}</b></p>`).join('') || '<p>Nothing ticked yet</p>') + '</div>'
+      + `<div class="sum" style="border-top:2px dotted var(--pline);margin-top:10px"><p>Requests a day<b>${num(sum('req'))}</b></p><p>Tokens a day<b>${num(sum('tok'))}</b></p>${sum('week') ? `<p>Tokens a week<b>${num(sum('week'))}</b></p>` : ''}<p class="total">TOTAL<b>0.00</b>${PEN}</p></div>`;
+  };
+  for (const b of boxes) b.onchange = add;
+  for (const b of $$('[data-pre]')) b.onclick = () => { const list = b.dataset.pre.split(' '); for (const x of boxes) x.checked = list.includes(x.value); add(); };
+  add();
+}
+
+// 04: five checks ----------------------------------------------------------------------------------
+{
+  const NAME = ['The price is zero', 'Nothing can be charged later', 'The offer still runs', 'This use is allowed', 'Nothing extra is billed'];
+  const FINE = ['The list was read 3 hours ago. It may be 48 hours old at most.', 'Above the limit the service answers with an error.', 'It has no end date.', 'Any use is fine.', 'The app asks for no paid extras.'];
+  const OFFER = [
+    { say: 'It runs. And it is checked again right before the request leaves.' },
+    { at: 0, why: 'The list was read 72 hours ago. That is too old to believe.', say: 'Not used until the list was read again.' },
+    { at: 1, why: 'Above the free part the card would pay, and nobody confirmed that this is switched off.', say: 'Not used. You can confirm that paid use is off at the service.' },
+    { at: 2, why: 'The promotion ended yesterday.', say: 'Not used any more. Nothing for you to do.' },
+    { at: 3, why: 'Its terms allow testing only, and you use the app for business.', say: 'Not used while that is so.' },
+    { cost: true, say: 'The model is paused at once and you are told. It stays paused until you allow it again.' },
+  ];
+  const box = $('#checks');
+  const show = (i) => { const o = OFFER[i], bad = o.at ?? 9;
+    box.innerHTML = `<p>${safe($(`[data-o="${i}"] b`).textContent)}</p><ol>` + NAME.map((n, k) => `<li class="${k < bad ? 'ok' : k === bad ? 'no' : 'off'}"><b>${k + 1}</b><div>${n}<br><span>${k < bad ? FINE[k] : k === bad ? o.why : 'Not looked at any more.'}</span></div><em>${k < bad ? 'OK' : k === bad ? 'VOID' : ''}</em></li>`).join('') + (o.cost ? '<li class="no"><b>!</b><div>The answer came back<br><span>It reports a cost of $0.0004.</span></div><em>STOP</em></li>' : '') + `</ol><p class="verd">${o.cost ? 'PAUSED' : o.at == null ? 'RUNS AT' : 'NOT USED'}<b>${o.at == null && !o.cost ? '0.00' : 'VOID'}</b></p><p class="say2">${o.say}</p>`; };
+  $('#gate').onclick = (e) => { const b = e.target.closest('[data-o]'); if (b) { press($('#gate'), b); show(+b.dataset.o); } };
+  show(0);
+}
+
+// 05: the team -------------------------------------------------------------------------------------
+{
+  const go = $('#prun'), jobs = $$('#plan .job'), words = jobs.map((j) => $('em', j).textContent); let me = 0;
+  const set = (j, cls, html) => { j.classList.remove('on', 'ok'); if (cls) j.classList.add(cls); $('em', j).innerHTML = html; };
+  const work = async (j, ms) => { const w = words[jobs.indexOf(j)]; set(j, 'on', `<svg class="turn" aria-hidden="true"><use href="#mark"/></svg>${w} at work`); await wait(still.matches ? 0 : ms); };
+  const done = (j) => set(j, 'ok', `${icon('yes')}${words[jobs.indexOf(j)]}, done`);
+  go.onclick = async () => {
+    const stage = go.dataset.at || 'start';
+    if (stage === 'busy') return;
+    if (stage === 'ask') { done(jobs.at(-1)); $('em', jobs.at(-1)).innerHTML = `${icon('yes')}In your project`; go.textContent = 'Take it all back'; go.dataset.at = 'in'; return; }
+    if (stage === 'in') { jobs.forEach((j, i) => set(j, '', words[i])); go.textContent = 'Start the team'; go.dataset.at = 'start'; return; }
+    const id = ++me; go.dataset.at = 'busy'; go.textContent = 'The team is at work'; jobs.forEach((j, i) => set(j, '', words[i]));
+    for (let s = 0; s < 4; s++) { await Promise.all(jobs.filter((j) => +j.dataset.s === s).map(async (j, i) => { await work(j, 900 + i * 650); done(j); })); if (id !== me) return; }
+    $('em', jobs.at(-1)).textContent = 'Waits for you'; jobs.at(-1).classList.add('on'); go.textContent = 'Yes, put it in my project'; go.dataset.at = 'ask';
+  };
+}
+
+// 06: how far it may go ----------------------------------------------------------------------------
+{
+  const ROW = [['Read files', 'yyyy'], ['Change a file', 'nayy'], ["Run the project's own tests", 'naay'], ['Run any other program', 'naaa'], ['Delete a file', 'naaa'], ['Commit or merge', 'naaa'], ['Open a new web page', 'aaaa'], ['Press a button on a web page', 'aaaa']];
+  const SAY = ['Reads files, changes nothing.', 'Every change and every command waits for your yes.', 'Changes in the folder happen by themselves, commands still ask.', "Also runs the project's own tests, checks and builds by itself."];
+  const TAG = { y: ['yes', 'Does it'], a: ['ask', 'Asks you'], n: ['no', 'Refused'] };
+  const show = (t) => { $('#tsay').textContent = SAY[t]; $('#acts').innerHTML = ROW.map(([n, r]) => `<li><span>${n}</span><span class="tag ${r[t]}">${icon(TAG[r[t]][0])}${TAG[r[t]][1]}</span></li>`).join(''); };
+  $('#trust .seg').onclick = (e) => { const b = e.target.closest('button'); if (b) { press($('#trust'), b); show(+b.dataset.t); } };
+  show(1);
+}
+
+// 08: guess and tests ------------------------------------------------------------------------------
+{ const a = $('#m1'), b = $('#m2'), show = () => { $('#mo1').textContent = a.value; $('#mo2').textContent = b.value; $('#mr').textContent = Math.round((68 * 8 + a.value * b.value) / (8 + +b.value)); }; a.oninput = b.oninput = show; show(); }
+
+// 14: the long bill --------------------------------------------------------------------------------
+{
+  const q = $('#fq'), groups = $$('details.sv-grp'), all = $('#fall'), say = $('#fsay'), total = $$('.sv-grp li').length;
+  const find = () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean); let n = 0;
+    for (const g of groups) { const name = $('.sv-gt', g).textContent.toLowerCase(); let here = 0; for (const li of $$('li', g)) { const t = name + ' ' + li.textContent.toLowerCase(), hit = words.every((w) => t.includes(w)); li.hidden = !hit; here += hit; } n += here; g.hidden = !here; g.open = words.length ? here > 0 : false; }
+    say.textContent = words.length ? `${n} of ${total} features` : `${total} features`; $('#nofind').hidden = n > 0; all.textContent = words.length ? 'Show all again' : 'Open all';
+  };
+  q.oninput = find;
+  all.onclick = () => { if (q.value) { q.value = ''; find(); q.focus(); return; } const open = all.textContent === 'Open all'; for (const g of groups) g.open = open; all.textContent = open ? 'Close all' : 'Open all'; };
+  const jump = () => { const g = location.hash.startsWith('#f-') && document.getElementById(decodeURIComponent(location.hash.slice(1))); if (g) { g.open = true; g.scrollIntoView(); } };
+  addEventListener('hashchange', jump); jump();
+}
+{ const eye = new IntersectionObserver((e) => { for (const x of e) if (x.isIntersecting) { x.target.classList.add('draw'); eye.unobserve(x.target); } }, { threshold: .9 }); for (const p of $$('#billtotal, #endbill .total')) eye.observe(p); }
+})();
+
+</script>
+</body>
+</html>
