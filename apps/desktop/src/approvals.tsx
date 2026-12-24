@@ -44,7 +44,7 @@ function Details({ a }: { a: Approval }) {
               In the folder <code className="wrap-anywhere">{text("folder")}</code>.{" "}
             </>
           )}
-          {d.background === true && "It keeps running until you or the end of this job stops it."}
+          {d.background === true && "It keeps running after this job, until you stop it under Tools, stop the job, or close the app."}
         </p>
       )}
       {text("sql") && <Shown text={text("sql")} lang="sql" className="rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}

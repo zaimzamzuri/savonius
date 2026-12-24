@@ -111,7 +111,7 @@ fn question(a: &Value) -> String {
         out.push(format!("In the folder {}.", text(&d["folder"])));
     }
     if d["background"] == true {
-        out.push("It keeps running until you or the end of this job stops it.".into());
+        out.push("It keeps running after this job, until you stop it under Tools, stop the job, or close the app.".into());
     }
     out.extend(list("steps").iter().enumerate().map(|(i, s)| format!("  {}. {}", i + 1, text(s))));
     if d["agree"] == true {

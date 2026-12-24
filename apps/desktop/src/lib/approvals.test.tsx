@@ -22,6 +22,10 @@ test("a long line goes on below, so that nothing is out of sight on the right", 
   for (const box of boxes) expect(box).toContain("whitespace-pre-wrap");
 });
 
+test("a program that stays is said to outlive the job", () => {
+  expect(card({ tool: "run_command", details: { line: "npm run dev", background: true } })).toContain("keeps running after this job");
+});
+
 test("steps on a page are listed with its host", () => {
   const steps = ['type "tea" into the field "Search"', 'click the button "Buy" [4] at "Green tea"'];
   const html = card({ tool: "browser_interact", summary: `On shop.example: ${steps.join(", then ")}`, details: { url: "https://shop.example/a", steps, agree: true } });
