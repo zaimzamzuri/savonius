@@ -1,8 +1,8 @@
 # Status
 
-Updated on 24 December 2026, version 0.1.0, the first release.
+Updated on 25 December 2026, for version 0.2.0, which is not released yet.
 
-**In one sentence:** everything that was planned for the first version is built and tested against stand-ins, but no provider has been tried with a real account, so the app must not be called "fully integrated" yet.
+**In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
 
 ## Finished
 
@@ -20,6 +20,10 @@ Updated on 24 December 2026, version 0.1.0, the first release.
 | 9 Interface for other programs | OpenAI's Chat Completions with tools and answers in pieces, its own keys, the same money rules; a command line; tool servers (MCP) |
 | 10 Benchmarks | 36 tests with fixed rules, their own budget, results that move the starting guesses |
 | 11 Packaging and release | An installer, one line to install and update, builds on GitHub, a public repository under the AGPL-3.0, [the website](https://zaimzamzuri.my/savonius/) |
+| 12 Models on your own PC | llama.cpp as a program beside the app, several models at once, downloads from Hugging Face, a list of what fits, Optimize, work that goes on at home when the cloud is used up |
+| 13 Connections of your own | Services with an address and a key in OpenAI's or Anthropic's format, and as many APIs for other programs as you like, each with its own key, format and model |
+| 14 Web search with a free account | Tavily, with its monthly allowance counted. **Implemented, awaiting credentials** |
+| 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
 
 ## Packaging and release
 
@@ -32,6 +36,24 @@ Updated on 24 December 2026, version 0.1.0, the first release.
 | Backup, bringing back, chats as text | Finished. A file from another computer brings everything along except what was allowed there |
 | Review of the code | Three reviews, for money, for safety and for the browser of agents, all by AI models that had not written the code. What they found is fixed, with tests. No person outside of the project has reviewed it |
 | Where the files come from | GitHub builds them from the public code, with a checksum and a [proof of origin](https://docs.github.com/en/actions/concepts/security/artifact-attestations) |
+
+## Models on your own PC: what was really checked
+
+With the real llama.cpp, in the version that the app installs (b13692), and Qwen3.5 0.8B, on 25 December 2026 on a Mac with an M1:
+
+| | |
+|---|---|
+| Questions, answers in pieces, the count of tokens | Works |
+| A long text, and the same one again | Works. The second time llama.cpp takes it from its memory |
+| Tools: a call, the answer to it, and what the model makes of it | Works |
+| A fixed format (JSON schema) | Works |
+| Thinking: none, much, and a limit so that an answer always comes | Works |
+| A picture | Works |
+| Stopping in mid-answer, and the next question after that | Works |
+| Optimize, with and without a graphics card | Works. Two rounds of the same settings differ by less than 1% |
+| What llama.cpp writes into its log | Nothing of what was asked or answered |
+
+Everything else about it runs against a stand-in so far. **Still to be tried:** the same on Windows with a graphics card, a model that is larger than the card, two models at once, and a small model that guesses ahead for a large one.
 
 ## Providers: what was really checked
 
@@ -57,9 +79,8 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 
 ## Remaining
 
-1. A check of every provider with a real key. Each result goes into the table above with its date.
-2. Updates from inside the app.
-3. The checks of the window in the repository.
+1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date.
+2. The checks of the window in the repository.
 
 What comes after that is in the [roadmap](ROADMAP.md).
 
@@ -70,7 +91,9 @@ No fault is known that is not fixed. These limits are:
 - The installer is not signed, so Windows warns before it runs.
 - The first start after installing can take a few seconds longer, because the virus scanner looks at the new program.
 - Where Windows' *Controlled folder access* is on, projects in Documents, Pictures and similar folders cannot be changed until the app is allowed there. The app says so.
-- Only Windows is supported. The code avoids what only Windows has, but it was never built on another system, and there is no safe place for keys there yet.
+- Only Windows is supported. The engine also builds and passes its tests on a Mac, but there is no safe place for keys there yet, no package, and the app cannot read the memory of a Mac.
+- Version 0.1.0 cannot update itself. Everybody installs 0.2.0 once by hand.
+- The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
@@ -81,17 +104,19 @@ Real checks need keys from people who have an account at a provider. Nothing els
 
 ## Tests last executed
 
-On 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler:
+Version 0.2.0 so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 456 passed, 0 failed |
-| `cargo test --locked -p desktop` | 5 passed |
-| `cargo clippy --locked --all-targets`, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 21 passed |
+| `cargo test --locked` | 546 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
+| `npm run check`, `npm test` | types are right, 36 passed |
+| The two tests with the real llama.cpp | passed |
 
-The four tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start.
+Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
+
+Most tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start. Two start the real llama.cpp and run only by hand ([Tests](TESTING.md#tests-with-a-real-model-on-this-computer)).
 
 ## Next recommended action
 
-Connect OpenRouter and Groq with real keys, run *Full check* on both, and write the outcome into the table above.
+Run everything on Windows, with a model that is larger than the graphics card, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.

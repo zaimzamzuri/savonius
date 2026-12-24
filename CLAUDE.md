@@ -1,6 +1,6 @@
 # Savonius
 
-A Windows-first desktop workbench that gets as much work as possible done with free cloud model allowances. Rust core, SQLite, a local web interface in a Tauri window. How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Where it stands: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+A Windows-first desktop workbench that gets as much work as possible done with free cloud model allowances and with models on the user's own PC. Rust core, SQLite, a local web interface in a Tauri window. How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Where it stands: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 **Version 0.1.0 is the first release.** No provider was tried with a real key yet.
 
@@ -32,12 +32,16 @@ npm run pack                        the installer
 
 Where Windows' Controlled folder access is on, new programs cannot write under Documents. Then the build folder has to be elsewhere (`CARGO_TARGET_DIR`). Never switch that protection off.
 
-**A release:** raise the version in `Cargo.toml` and `apps/desktop/package.json`, give its section in `CHANGELOG.md` a date, and push a tag such as `v0.1.1`. GitHub then runs all checks, builds the installer, tries it on a fresh Windows, publishes it, and installs it once more from the website in one line.
+Tests never download a model, never start llama.cpp and never put anything on the graphics card: `local::pretend` stands in for it. The two in `local_models/real.rs` do, and only by hand ([docs/TESTING.md](docs/TESTING.md)).
+
+**A release:** raise the version in `Cargo.toml` and `apps/desktop/package.json`, give its section in `CHANGELOG.md` a date, and push a tag such as `v0.2.1`. GitHub then runs all checks, builds the installer, tries it on a fresh Windows, lets the app update itself with it, publishes it with a signed note, and installs it once more from the website in one line.
+
+The note is signed with the secrets `UPDATE_KEY` and `UPDATE_KEY_PASSWORD` of the repository. Their public half is `update_key` in `config/brand.json`. Never change that one: installed copies would refuse every new version. What the changelog says about a version is what the app shows its users.
 
 ## Conventions
 
 - The name of the product stands only in [config/brand.json](config/brand.json). Crates are named after what they do.
-- Knowledge about providers, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them.
+- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp and the recommended models.
 - Few dependencies. Comments say why, not what. No numbers without a source.
 - Words for users: plain English, short, and always what to do next.
 - Every fault that is fixed gets a test that would have caught it.

@@ -15,6 +15,9 @@ Everything the app keeps is in one folder on your computer:
 | `copies\` | Copies of projects that teams work in. Deleted a week after the job |
 | `backups\` | Copies of everything, unless you chose another folder |
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
+| `models\` | Models that run on this PC, unless you chose another folder |
+| `llama.cpp\` | The program that runs them |
+| `updates\` | The note about the newest version, and its installer until it has run |
 | `logs\` | One file a day, kept for 14 days |
 | `servers\` | Working folders of tool servers |
 | `providers\*.toml`, `prompts.toml`, `roles.toml`, `kits.toml`, `benchmarks.toml` | Your own versions of the app's data files, only if you made some |
@@ -24,7 +27,7 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql) and [migrations/0002_local.sql](../migrations/0002_local.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -37,6 +40,8 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `model_requests` | Every request: route, reasons for it, tokens, times, outcome |
 | `tool_executions`, `approvals`, `permissions` | Every tool call, every question to you, and your rules |
 | `artifacts` | Names and hashes of the files in `artifacts\` |
+| `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
+| `search_credits` | What web searches took from the free credits of a search service |
 | `benchmark_runs`, `benchmark_results` | Tests and their marks |
 | `mcp_servers`, `api_keys`, `audit` | Tool servers, hashes of keys for other programs, and a list of changes that matter for safety |
 
@@ -46,7 +51,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 
 - Times are UTC milliseconds, money is US dollars, and an unknown number is `NULL`, never 0.
 - One connection writes, in WAL mode, and foreign keys are on. A program that finds the database busy waits up to ten seconds.
-- What is left of an allowance is never stored. It is worked out from `quota_reservations` each time.
+- What is left of an allowance is never stored. It is worked out from `quota_reservations` each time, and for web searches from `search_credits`.
 - What the user deletes is gone from every table and from the disk, also the texts that tools were asked to work with.
 
 ## Changing the schema
@@ -56,6 +61,8 @@ Each file in `migrations/` is applied once, in order, in one transaction. Before
 ## Backups
 
 A backup is one SQLite file with everything, and any program for SQLite can open it ([decision 14](decisions/0014-backups.md)). To look into the live database, make a backup first and open that.
+
+Models on this PC and llama.cpp are not in it, because they can be downloaded again. Bringing a backup back leaves them, and what is known about them, as they are.
 
 ## How long things are kept
 

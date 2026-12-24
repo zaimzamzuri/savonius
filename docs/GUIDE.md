@@ -11,6 +11,8 @@ For everyone who uses the app. No programming needed.
 
 Connect as many accounts as you like, but only one per person at each service. Most of them forbid more, and the app does not help to get around that.
 
+No account at all? Then run a model [on your own PC](#models-on-your-own-pc).
+
 ## Five ways to ask
 
 | Mode | When |
@@ -22,6 +24,37 @@ Connect as many accounts as you like, but only one per person at each service. M
 | **Consensus** | Important questions. Different models answer, and you see what they agree on. |
 
 You can also pick one model yourself. The app then uses that one or tells you why it cannot. Everything around the answer keeps to it too: helpers, teams and summaries. Only Consensus always asks several.
+
+## Models on your own PC
+
+*This PC* runs open models on your own computer. They need no account, they have no limit, and what you write stays here.
+
+1. **Open *This PC*.** The app has looked at your graphics card, your RAM and your drives, and shows which models fit.
+2. **Press *Get it* beside "Best for this PC".** The first time, llama.cpp comes along. That is the free program that runs the models. All of this is several gigabytes. A download that was cut off goes on where it was, also after a restart.
+3. **Press *Optimize*.** The app gives the model real work and tries one setting after the other. What is clearly faster stays, and you see the numbers before and after. It takes ten minutes at most. Close games and videos first.
+4. **Ask.** The model is in the list of every chat. The first question loads it, and ten minutes after the last one it gives the memory back.
+
+What the marks mean:
+
+| | |
+|---|---|
+| **Fast here** | All of it fits on your graphics card |
+| **Runs well here** | The card does the heavy part and the RAM holds the rest. The model is made for that |
+| **Slow here** | It runs, but the part in RAM slows it down |
+| **Without a card** | The processor does all the work |
+| **Too large** | There is not enough memory for it |
+
+**What matters to you?** Optimize asks that first. *Balanced* is fast and remembers as much as costs no speed. *Fastest* remembers less of a long chat. *Longest memory* is for long work on code. Settings that could make answers worse are never tried.
+
+**Several models** stay in memory together as long as they fit. When a new one needs the room, the one that was not used for longest leaves first, and never in the middle of an answer.
+
+**When does the app take them by itself?** When no free model in the cloud can answer, so work goes on when the allowance is used up. Under Settings > Choosing models you can also compare them with the cloud, always take them first, or only use them when you pick them.
+
+**Other models:** type a name or paste an address from Hugging Face at the bottom of the page. You see the licence, the size, and how each variant would run here, before anything is downloaded. Model files (GGUF) that you put into the folder yourself show up too. The folder can be on any drive.
+
+**Everything by hand:** ⋯ > *Settings* beside a model has every value that Optimize works with, and more. A field that you leave empty is decided at each start, from what is free at that moment.
+
+**Ollama, LM Studio or another PC:** *Providers > Add your own* takes the address of any program that speaks OpenAI's or Anthropic's format, as many as you like. More in [Providers](PROVIDERS.md#add-a-service-of-your-own).
 
 ## Projects
 
@@ -52,7 +85,7 @@ To see the plan before any work starts, switch on *Show me the plan first* under
 
 The *Usage* page shows what is left of each account and when it comes back. If no free model is left, a job waits and goes on by itself. You can close the window meanwhile: the app offers to stay beside the clock.
 
-To get more out of what you have: use Instant for small things, start a new chat for a new topic (long chats are sent along again with every question), and connect a second or third service.
+To get more out of what you have: use Instant for small things, start a new chat for a new topic (long chats are sent along again with every question), and connect a second or third service. A model [on your own PC](#models-on-your-own-pc) has no limit at all.
 
 ## Which model is good at what?
 
@@ -62,7 +95,7 @@ The marks on the *Models* page start as a careful guess. Under *Benchmarks* the 
 
 *Tools* lists everything models can use on your computer, and lets you switch any of it off. Under *Tool servers* you can add programs that speak the Model Context Protocol (MCP). Paste the settings from their manual. The app shows exactly what would run and waits for your yes.
 
-Web search needs the address of a SearXNG server under Settings > Tools. Reading single web pages works without one.
+**Web search** needs one of two things under Settings > Tools: a free key from [Tavily](https://app.tavily.com), or the address of a SearXNG server of your own. Tavily gives 1,000 searches a month without a card. When they are used up, searching stops until the next month. Reading single web pages works without either.
 
 ### A browser for agents
 
@@ -86,7 +119,11 @@ The app makes a copy of everything once a week and keeps the last five. *Back up
 
 ## Use it from other programs
 
-Settings > Other programs opens an address on your computer that works like OpenAI's. Make a key there, then choose "OpenAI compatible" in your editor or chat program. More in [API.md](API.md).
+Settings > Other programs opens an address on your computer that works like OpenAI's and like Anthropic's. Make an API there for each program, as many as you like. Each has its own key, its own format and its own model: one that always answers, or whichever the app or the program picks. The app shows the lines to copy into the other program. More in [API.md](API.md).
+
+## New versions
+
+Once a day the app looks whether there is a new version. A line at the top says so, and *What is new* shows what changed. *Install and restart* brings it here, checks who made it, waits until nothing is at work, and opens the app again. Your chats, keys and settings stay. If you do not want the app to look by itself, switch that off under Settings > General. *Look now* is under Settings > About.
 
 ## When something does not work
 
@@ -96,6 +133,9 @@ Settings > Other programs opens an address on your computer that works like Open
 | "No provider is connected yet" | Connect an account under *Providers*. |
 | "Every free model that fits is busy or used up" | Wait until the time it names, or connect another service. |
 | A model is "paused" after a charge | The service reported a price. Look at your account there. The app does not use this model again until you allow it. |
+| "There is not enough free memory" for a model on this PC | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
+| A model on this PC does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
+| A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |

@@ -4,7 +4,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 
 ```
  window (React)          command line        editors and scripts
-      |  /api, a secret for each start  |            |  /v1, a key
+      |  /api, a secret for each start  |            |  /v1, a key for each
       +----------------+----------------+            |
                        |                             |
                  +-----v-----------------------------v-----+
@@ -16,11 +16,11 @@ One engine in Rust, one local database, and a web page as the window. The engine
                  |                  gateway     permissions |
                  |                     |           |        |
                  |   router  quotas  registry      |        |
-                 +-----+-----------------+---------+--------+
-                       |                 |         |
-                  providers            store   tools, mcp
-                       |                 |         |
-                  the internet        SQLite   this computer
+                 +--+---------------+---------+----+--------+
+                    |               |         |    |
+                providers         local     store  tools, mcp
+                    |               |         |    |
+              the internet     llama.cpp   SQLite  this computer
 ```
 
 ## The parts
@@ -29,10 +29,11 @@ One engine in Rust, one local database, and a web page as the window. The engine
 |---|---|---|
 | `domain` | Rules and types: what is free, how windows of allowances work, states, errors, events, hiding keys | Nothing. No files, network or database |
 | `store` | SQLite, migrations, the credential manager | `domain` |
-| `providers` | Two protocols (Chat Completions, Gemini), one data file per provider | `domain` |
+| `providers` | Three protocols (Chat Completions, Messages, Gemini), one data file per provider | `domain` |
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | A client for tool servers | `tools` |
+| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings | `tools` |
 | `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
 | `api` | Starts the engine and opens its doors over HTTP | `engine` |
 | `pages` | Carries the built window inside the program | `api` |
@@ -56,6 +57,17 @@ Knowledge that changes is data, not code: [config/](../config) holds provider pr
 
 Every finished step is written down before the next one starts. That is what makes the way back after a crash possible.
 
+## A model on this computer
+
+To the router and the gateway it is a provider like any other, with the id `this-pc` and [a profile](../config/providers/this-pc.toml). What is different happens between the choice and the request (`local_models.rs`):
+
+1. **Is it in memory?** If not, the app reads what is free on the card and in RAM. What a model needs is worked out from its file, and after its first start it is known.
+2. **Does it fit beside the others?** If not, the model that was not used for longest leaves, after it has finished its answers.
+3. **It starts** in a `llama-server` of its own, with a port and a key that nobody else knows, and with the settings that Optimize or the user chose. It ends together with the app, also after a crash.
+4. **The request goes there.** Afterwards the model stays until nobody has asked it for a while.
+
+llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
+
 ## Deep Work
 
 1. A strong model writes a plan: tasks with a role, a goal and what they depend on. A plan that does not hold together is sent back with the reasons.
@@ -76,4 +88,4 @@ All times are UTC milliseconds. Time is passed in as a dependency, so tests can 
 
 ## Why it is like this
 
-The reasons are in the [decisions](decisions/README.md). The most important ones: [the core knows no window](decisions/0001-core-without-a-window.md), [allowances are counted from a ledger](decisions/0002-sqlite-and-the-ledger.md), [how zero cost is kept](decisions/0003-how-zero-cost-is-kept.md), [one way for every tool](decisions/0007-tools-and-permissions.md) and [teams work in a copy](decisions/0008-a-copy-for-teams.md).
+The reasons are in the [decisions](decisions/README.md). The most important ones: [the core knows no window](decisions/0001-core-without-a-window.md), [allowances are counted from a ledger](decisions/0002-sqlite-and-the-ledger.md), [how zero cost is kept](decisions/0003-how-zero-cost-is-kept.md), [one way for every tool](decisions/0007-tools-and-permissions.md), [teams work in a copy](decisions/0008-a-copy-for-teams.md) and [models on this computer](decisions/0018-models-on-this-computer.md).

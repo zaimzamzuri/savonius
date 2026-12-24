@@ -21,3 +21,8 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [15](0015-what-a-yes-covers.md) | What a yes covers | 2026-12-24 |
 | [16](0016-a-browser-for-agents.md) | A browser for agents | 2026-12-24 |
 | [17](0017-a-public-release.md) | A public release | 2026-12-24 |
+| [18](0018-models-on-this-computer.md) | Models on this computer | 2026-12-25 |
+| [19](0019-optimize-measures.md) | Optimize measures instead of guessing | 2026-12-25 |
+| [20](0020-services-of-your-own.md) | Services of your own, and APIs for your programs | 2026-12-25 |
+| [21](0021-searching-with-a-free-account.md) | Searching the web with a free account | 2026-12-25 |
+| [22](0022-new-versions.md) | New versions from inside the app | 2026-12-25 |

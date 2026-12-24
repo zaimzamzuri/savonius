@@ -19,6 +19,7 @@ A route is out if anything here is true. Each reason is kept in plain words.
 - **Its allowance is used up**, in any of its windows, for what this request may need at most.
 - **It is resting** after an error, or it has already failed at this request.
 - **It is only practice**, and a real provider is connected.
+- **It is on your own computer**, and you want those only when you pick them.
 
 ## 3. Points for the rest
 
@@ -53,6 +54,17 @@ Then a few additions:
 | Little room for the answer | −0.05 |
 
 **The reserve.** When a quarter or less of a daily or longer allowance of a strong, rationed model is left, it is kept for hard tasks. It is used for others only if nothing else is free. Helper work such as titles never uses such a model.
+
+**Your own computers.** Models on this PC and services that run on your own computers have no price and no allowance, but your computer does the work. *Settings > Choosing models > Models on your own computers* says when they get their turn:
+
+| | |
+|---|---|
+| **When the free ones elsewhere are used up** (usual) | Only if no free model in the cloud can answer now |
+| **Like all others** | They get points like every other route |
+| **Before all others** | The cloud is asked only if none of them can do it |
+| **Only when I pick one** | Never by themselves |
+
+Loading a model takes time. So if a free one in the cloud is back within a minute, the app waits for that one, unless a model of your own is in memory already. Titles and other small helper work never load a model. How fast a model is on your computer cannot be guessed from what it does elsewhere, so its speed starts from the same careful number for all of them and then follows what is measured here.
 
 ## 4. Marks: a guess, then measurements
 

@@ -15,6 +15,8 @@ npm test                                          the logic of the window
 - **Rules** are plain functions with plain values: what is free, when an allowance starts again, which state may follow which.
 - **Everything with a provider** runs against `crates/mock`, a small server on this computer that speaks the real protocol. A test tells it what to do: answer, cut the line in mid-sentence, send broken tool calls, ask for a pause, stay silent, report a cost.
 - **Time** is a dependency. Tests set the clock and jump over midnight, a week or the end of a promotion.
+- **Models on this computer** are acted out by a stand-in that speaks like llama-server, and that runs out of memory, never gets ready or ends in mid-answer when a test says so. The computer is made up as well, so the tests know a card of 12 GB on a machine that has none. No test loads a real model or downloads one by itself. Two do when they are asked to, see below.
+- **New versions** are offered by a small server of the test, with a note that is signed by a key made only for tests.
 - **The browser of agents** is tried with the Edge or Chrome of the computer, on pages that the test serves itself. `TEST_BROWSER` names another one. Without any, these tests say so and end.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
@@ -24,9 +26,12 @@ npm test                                          the logic of the window
 
 | | Tests |
 |---|---|
-| What providers send | `providers/tests/wire.rs`, both adapters against the stand-in |
+| What providers send | `providers/tests/wire.rs`, all three adapters against the stand-in |
 | Allowances | `engine/quota_tests.rs`, `domain/quota.rs`, `domain/cost.rs`, `engine/gateway_tests.rs` |
 | Choosing a model | `engine/router_tests.rs`, `engine/gateway_tests.rs` |
+| Models on this computer | `local/src`, next to each part, `engine/local_models/tests.rs` |
+| Web search | `tools/tavily.rs`, `engine/search_tests.rs` |
+| New versions | `api/update.rs`, `api/tests/doors.rs` |
 | Tools | next to each tool in `tools/src`, `tools/browser/tests.rs`, `engine/toolbox_tests.rs`, `engine/agent_tests.rs` |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
@@ -45,12 +50,22 @@ At most four small questions for each account, on free models only and with all 
 
 After such a check, write its date and outcome into [the status](IMPLEMENTATION_STATUS.md). Until then an adapter is called "implemented, awaiting credentials".
 
+## Tests with a real model on this computer
+
+Two tests start the real llama.cpp with models that are already here. They ask questions, use a tool, fill in a form, show a picture, stop in mid-answer, and run Optimize. They keep the graphics card busy, so nothing starts them by itself:
+
+```
+REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --locked -p engine --lib local_models::real -- --ignored --nocapture --test-threads 1
+```
+
+`REAL_COMPUTER=48,12` says how many GB of RAM and of graphics memory they may count on, and `REAL_MINUTES=5` how long Optimize may take. On Windows' PowerShell, set these with `$env:NAME = "value"` first.
+
 ## Checks of the window and the installer
 
 The pages are also checked in a hidden browser, with a stand-in provider: every page in the light and the dark theme, contrast of all texts, keyboard, narrow windows, and the whole way of a job with tools and a team. The installer is tried on a Windows desktop nobody sees: install, start, update over an older version with data, remove with and without data. These scripts are not part of the repository yet.
 
-The installer has a second test, and that one is here: `scripts/try-install.ps1`. It refuses a download that was changed, installs, opens the app, asks a question in the terminal, updates, and removes everything again.
+Two more tests are here, and both need a Windows on which the app is not installed. `scripts/try-install.ps1` refuses a download that was changed, installs, opens the app, asks a question in the terminal, updates, and removes everything again. `scripts/try-update.mjs` lets an installed app find a new version, install it and come back, the way a click does it.
 
 ## On every change
 
-GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler ([ci.yml](../.github/workflows/ci.yml)), builds the installer, and puts it through `try-install.ps1`. A release goes out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards the app is installed from the website in one line, like a user would do it.
+GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler ([ci.yml](../.github/workflows/ci.yml)), builds the installer, and puts it through `try-install.ps1`. For a release, the installed app also has to update itself with the new installer. It goes out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards the app is installed from the website in one line, like a user would do it.

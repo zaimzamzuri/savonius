@@ -4,7 +4,7 @@ The app holds keys, reads files and lets models act on your computer. This page 
 
 ## What to keep in mind
 
-- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). For text that must not leave, set the *Sensitivity* of the project, or do not use it here.
+- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only [models on this PC](#models-on-this-pc) keep it here. For text that must not leave, set the *Sensitivity* of the project, pick such a model, or do not use it here.
 - **A program that you allow to run can do whatever you can do.** The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
 - **A yes that you let the app remember is about the command, not about the files it reads.** If you allowed `npm test` for good, it still runs after the tests were changed. The same goes for programs that Git starts at a commit.
 - **Models can be wrong or misled.** That is why nothing dangerous happens without your yes.
@@ -19,7 +19,7 @@ The app never buys anything, never signs up anywhere and never switches a paid s
 ## Keys
 
 - Keys are in the **Windows Credential Manager**. The database knows only that a key exists.
-- A key is sent only to the provider's own host, over an encrypted connection. Redirects are never followed, because they could carry the key somewhere else.
+- A key is sent only to the provider's own host, over an encrypted connection. Only a service of your own that is on this computer or in your own network may be reached without encryption. Redirects are never followed, because they could carry the key somewhere else.
 - Logs, error messages, tool results and everything a model reads are cleaned: keys in use are hidden whatever they look like, and so is anything that has the usual shape of a key.
 - Keys the app gives to your other programs are stored as a hash only. You see such a key once.
 - Backups contain no keys.
@@ -58,6 +58,24 @@ What the app cannot see: a script behind an ordinary link that shows no sign of 
 
 **Tool servers (MCP).** A server is somebody else's program. The app shows exactly what would be started and waits for your yes. If anything about it changes, it asks again. Shells are refused as servers. New or changed tools are not given to models before you have looked at them.
 
+**Web search.** With Tavily, the words that are searched for go there, and nothing else of the chat. A model chooses these words, so they can give away what a project is about. Tavily keeps them and may use parts of them to get better, says [its privacy policy](https://www.tavily.com/privacy). So a project marked "Not for training" or "Private" never searches there. It can only use a SearXNG server of your own.
+
+## Models on this PC
+
+- **llama.cpp is a program of other people**, and it runs with your rights. The app brings one fixed version, straight from its makers' releases on GitHub, and unpacks it only if the download has the fingerprint that is written down in this app ([config/llama.toml](../config/llama.toml)). A newer one comes only with a newer version of the app.
+- **Only this app reaches it.** Each model gets a port of its own on this computer and a key that changes at every start. It loads nothing from the internet by itself.
+- **It writes nothing of your words down.** What it says about itself stays in memory while it runs. Only when it does not start, its last lines go into the app's log. Your words are in neither.
+- **Model files come from Hugging Face**, and each one has to match the fingerprint that is written there. That proves the file is whole. It does not prove that its maker is honest: a file could be made to use a fault in llama.cpp, and a model can be trained to answer badly. So take models from people you know. The ones the app recommends are published by the makers of llama.cpp or by Unsloth, and the app names their exact state, so that nobody can swap them later.
+- **A model on this PC gets no more rights than others.** The same tools, the same questions, the same rules.
+
+## New versions
+
+- Once a day the app asks GitHub for a small note about the newest version. Nothing about you goes along. As with every web page, GitHub sees the address of your internet connection. *Settings > General* switches that off.
+- **The note must be signed** with the key whose other half is in this app. Without that signature nothing in it is even read. The note names the fingerprint of the installer, and the installer runs only if it is exactly that file.
+- So whoever takes over the page with the downloads still cannot give this app a false version. Whoever gets the signing key could. It is kept with the project's builds at GitHub and with its maker.
+- Older versions are refused, so nobody can bring back a hole that was closed.
+- Nothing is installed without your click.
+
 ## Backups from elsewhere
 
 A backup is a whole state of the app: besides your chats it says what is allowed, which programs run for tools and where keys go. Somebody could prepare one. So the app keeps a fingerprint of every backup that it made on this computer. Any other file brings chats, notes, projects, texts and numbers along, and nothing that has power:
@@ -66,7 +84,7 @@ A backup is a whole state of the app: besides your chats it says what is allowed
 - A provider description that would send a known provider's key to another address is left out. Providers that do not come with the app are switched off, and you see their address before you enter a key.
 - Projects wait until you have chosen their folder on this computer, because models may read everything in it. After that they ask before they change files.
 - Remembered yeses, the projects' own commands, keys for other programs and the yes for every tool server are gone. A "no" stays.
-- Costs, sites that may be opened, the browser of agents, the address for other programs and the settings for backups stay as they are here.
+- Costs, sites that may be opened, the browser of agents, the address for other programs, the folder for models and the settings for backups stay as they are here.
 - Jobs that were not finished are ended, and nothing can be "taken back" with files that lie on this computer.
 - A file with parts that the app never makes is refused.
 
@@ -93,8 +111,11 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 - Your questions and what belongs to them, to the provider that answers.
 - Every six hours the public model lists and limits of the providers you connected.
 - What you or a model with your permission fetches from the web, and what tool servers do that you added.
+- The words a model searches for, to Tavily or to your own search server, if you set one up.
+- What you look for on the page *This PC*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
+- Once a day the question whether there is a new version, to GitHub.
 
-Nothing else. There is no tracking, no crash report and no account with us. There is no automatic update yet either.
+Nothing else. There is no tracking, no crash report and no account with us.
 
 ## What is not there yet
 

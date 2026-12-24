@@ -11,9 +11,27 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A full check.** Up to four small questions tell you what really works at a service: answers in pieces, tools and fixed formats.
 - **Always today's models.** Model lists are read again every six hours. New free models appear by themselves, and models that begin to cost money are switched off.
 - **The fine print, up front.** Before you connect, you see what a service keeps, whether it learns from your text, and what it wants from you.
-- **Models on your own computer.** Any program with an OpenAI-style address, such as a local model server, can be added like a service.
-- **Add a service without code.** What the app knows about a service is one text file you can read, change or write yourself. A mistake in it is explained in words.
+- **Services of your own.** Type an address and, if it wants one, a key. The app finds the models and the format, OpenAI's or Anthropic's, by itself. Ollama, LM Studio, another PC or a service on the internet: as many as you like, all at the same time.
+- **Everything about a service can be changed.** What the app knows about it is one text file you can read, change or write yourself. A mistake in it is explained in words.
 - **Look around first.** Without any account, simple rules give practice answers, always marked as practice.
+
+## Models on your own PC
+
+- **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
+- **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
+- **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this PC and the quickest one.
+- **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
+- **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
+- **Larger than your graphics card.** What does not fit on the card goes into the RAM. Models that are made for that stay fast.
+- **One-click Optimize.** The app gives a model real work, tries one setting after the other, and keeps what is clearly faster. You see the numbers before and after, and everything that was tried.
+- **You say what matters.** Balanced, fastest or longest memory. Settings that could make answers worse are never tried.
+- **Tuned for this PC.** The settings are kept for each model. If the card, its driver or llama.cpp changes, the app offers to measure again.
+- **Several at once.** Models stay in memory together as long as they fit. When room is needed, the one that was not used for longest leaves first.
+- **There when needed.** A question loads its model, and after ten minutes of silence it gives the memory back.
+- **Goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first, or only when you ask for it.
+- **Pictures, tools and thinking,** where the model can do them. The app reads that from the model itself.
+- **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
+- **Your own files too.** Put model files (GGUF) into the folder, and they are there. The folder can be on any drive.
 
 ## Never a cent
 
@@ -99,7 +117,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Rules for this project.** Write down the style, the libraries to use and what must never be touched.
 - **Notes that last.** Models can keep notes about a project, and you can read, change and delete them.
 - **Finds the right file.** An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.
-- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it get its text.
+- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it, or models on your own PC, get its text. Even the words of a web search stay with your own search server.
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
@@ -108,7 +126,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
 - **Git.** Status, differences, history, branches, commits and merges.
-- **Web.** Read a page, or search the web through a search server of your own (SearXNG).
+- **Web.** Read a page, or search the web: with a free account at Tavily, which gives 1,000 searches a month and stops there, or with a search server of your own (SearXNG).
 - **Exact helpers.** Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.
 - **Only the tools a question needs.** Every tool's description costs allowance, so models get just the groups that fit.
 - **You see it before it happens.** The question shows the whole command, the folder, or every changed line.
@@ -164,10 +182,13 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 ## For your other programs
 
-- **One address for everything.** Editors, chat programs and scripts that know OpenAI's interface can use all your free models through one address on your computer.
+- **One address for everything.** Editors, chat programs and scripts that know OpenAI's or Anthropic's interface can use all your models through one address on your computer, those on this PC too.
+- **Many APIs at once.** Make one for each program: with its own name, key and format, and with its own model if you like. They all work at the same time.
+- **You say who answers.** One model for good, a free one that the app picks for each request, or whatever the program asks for.
 - **Pick by name.** Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.
 - **Tools, pictures and JSON.** Function calls, image input, JSON schemas and answers in pieces work as programs expect.
-- **A key for each program.** With a limit of requests a minute, and tied to one project if you like.
+- **Lines to copy.** The app shows address, key and model, ready to paste into the other program.
+- **Tied to a project, if you like.** Then the models can use the app's tools there, within the rules of that project.
 - **It cannot spend money.** No request from outside can switch the free rules off.
 - **Closed until you open it.** Then only this computer can reach it, unless you allow your network.
 
@@ -183,7 +204,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 - **Keys in the Windows safe.** They are in the Credential Manager, never in the database, the log or anything a model reads.
 - **Keys go to one place only.** A key is sent to its own service over an encrypted connection, and redirects are never followed.
-- **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow, and to nobody else.
+- **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow. Once a day it asks GitHub whether there is a new version, and you can switch that off.
 - **Text is never an order.** What stands in files, pages and answers of other models is marked as information and cannot change a rule.
 - **Nothing loads by itself.** Pictures from the internet in an answer are shown as links, so nobody can count or follow you with them.
 - **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start.
@@ -224,7 +245,8 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Small.** It uses the web part that is already in Windows instead of bringing a whole browser.
 - **Works in the background.** Close the window during a job, and the app offers to go on beside the clock until it is done.
 - **Starts with Windows,** if you want it to.
-- **Updates keep your data.** Run a newer installer over the old version.
+- **Updates with one click.** The app tells you about a new version and what changed. One click installs it and opens the app again, never in the middle of a job. Your chats, keys and settings stay.
+- **Signed updates.** A new version counts only if it carries the signature this app knows, and only if the file is exactly the one that was signed.
 - **Leaves cleanly.** Uninstall it like any app, and decide whether your chats and keys go too.
 
 ## Under the hood
