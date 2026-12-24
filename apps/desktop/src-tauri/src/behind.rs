@@ -15,18 +15,34 @@ pub fn protect() {}
 #[allow(unsafe_code)]
 mod here {
     use super::OWN;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows_sys::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetClassNameW, PostMessageW, WM_CLOSE};
     use windows_sys::core::BOOL;
 
-    /// From now on, whoever closes one of them closes the app's window instead, as if they had clicked on its cross.
-    /// This is about the windows that this thread has now, and calling it again does no harm.
+    /// Somebody wanted to close the app before it had a window.
+    static EARLY: AtomicBool = AtomicBool::new(false);
+
+    /// From now on, whoever closes one of them closes the app's window instead, as if they had clicked on its cross. This
+    /// is about the windows that this thread has now, so it is called again when there are more. If somebody could not
+    /// wait for the app's window, that one closes now.
     pub fn protect() {
-        for window in all().into_iter().filter(|w| !is_own(*w)) {
+        let (own, others): (Vec<HWND>, Vec<HWND>) = all().into_iter().partition(|w| is_own(*w));
+        for window in others {
             // SAFETY: the window belongs to this thread, and `instead` needs nothing that could be gone one day.
             unsafe { SetWindowSubclass(window, Some(instead), 1, 0) };
+        }
+        if EARLY.swap(false, Ordering::Relaxed) {
+            close(own);
+        }
+    }
+
+    fn close(own: Vec<HWND>) {
+        for window in own {
+            // SAFETY: a message without anything in it. If the window is gone by now, nothing happens.
+            unsafe { PostMessageW(window, WM_CLOSE, 0, 0) };
         }
     }
 
@@ -42,10 +58,9 @@ mod here {
             // SAFETY: Windows called this with these very values.
             return unsafe { DefSubclassProc(window, message, w, l) };
         }
-        for own in all().into_iter().filter(|w| is_own(*w)) {
-            // SAFETY: a message without anything in it. If the window is gone by now, nothing happens.
-            unsafe { PostMessageW(own, WM_CLOSE, 0, 0) };
-        }
+        let own: Vec<HWND> = all().into_iter().filter(|w| is_own(*w)).collect();
+        EARLY.store(own.is_empty(), Ordering::Relaxed);
+        close(own);
         0
     }
 
@@ -92,13 +107,18 @@ mod here {
                     let (class, none) = (class.as_ptr(), null_mut());
                     CreateWindowExW(0, class, null(), WS_POPUP, 0, 0, 0, 0, none, none, none, null())
                 };
-                let (own, helper) = (make(&own), make(&text("STATIC")));
-                protect();
+                let helper = make(&text("STATIC"));
                 protect();
                 SendMessageW(helper, WM_CLOSE, 0, 0);
-                assert_ne!(IsWindow(helper), 0, "the helper is gone");
+                let own = make(&own);
                 let mut message: MSG = std::mem::zeroed();
                 let mut heard = || PeekMessageW(&mut message, own, WM_CLOSE, WM_CLOSE, PM_REMOVE) != 0;
+                protect();
+                assert!(heard() && !heard(), "somebody could not wait for the window");
+                protect();
+                assert!(!heard(), "that was once");
+                SendMessageW(helper, WM_CLOSE, 0, 0);
+                assert_ne!(IsWindow(helper), 0, "the helper is gone");
                 assert!(heard() && !heard(), "the window has to hear it once");
                 SendMessageW(own, WM_CLOSE, 0, 0);
                 assert_eq!(IsWindow(own), 0, "the window itself closes as ever");

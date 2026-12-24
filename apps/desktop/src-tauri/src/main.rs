@@ -166,6 +166,8 @@ fn start() -> Result<i32, String> {
         .manage(desktop.clone())
         .build(tauri::generate_context!())
         .map_err(|e| format!("The window could not be prepared: {e}"))?;
+    // Right away: at the very first start it can take seconds until there is a window.
+    behind::protect();
     desktop.knows(app.handle().clone(), engine.clone(), address, &wishes.data);
     if let Some(engine) = &engine {
         tracing::info!("the desktop window of {} {VERSION}", brand().name);
@@ -185,6 +187,7 @@ fn start() -> Result<i32, String> {
                 if let Some(engine) = &engine {
                     api::Shell::dress(&*desktop, &engine.desk.settings.get());
                 }
+                // The web part has brought some of its own.
                 behind::protect();
             }
             RunEvent::MainEventsCleared => desktop.look_at_frame(),

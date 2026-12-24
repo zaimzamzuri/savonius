@@ -30,20 +30,26 @@ function Invoke-Setup([string]$Folder) {
   $script:code = $LASTEXITCODE
   "$said"
 }
-function Get-Window { Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+Add-Type -Namespace Win -Name User -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+'@
+function Get-App { Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1 }
+# Not only what Get-Process calls the main window: that can be one behind it that nobody sees.
+function Get-Window { if ([Win.User]::IsWindowVisible([Win.User]::FindWindow("The app's window", [NullString]::Value))) { Get-App } }
 function Get-Answer([string]$Path) { # from the engine inside of the open app
   try {
     $note = Get-Content -LiteralPath (Join-Path $own 'data\open.json') -Raw | ConvertFrom-Json
     Invoke-RestMethod -Uri "$($note.address)/api$Path" -Headers @{ authorization = "Bearer $($note.token)" }
   } catch { }
 }
-function Close-App([switch]$Everything) {
-  $open = Get-Window
-  if (-not $open) { return }
+function Close-App([string]$How, [switch]$Everything) {
+  $open = Get-App
+  if (-not $open) { Test-That 'it is open' $false; return }
   # taskkill closes every window that belongs to the program, also those behind it that nobody sees.
   if ($Everything) { taskkill.exe /PID $open.Id | Out-Null } else { [void]$open.CloseMainWindow() }
   $ended = $open.WaitForExit(40000)
-  Test-That "it ends when $(if ($Everything) { 'everything it has open' } else { 'its window' }) is closed" $ended
+  Test-That "it ends when $How" $ended
   if (-not $ended) {
     Get-ChildItem -Path (Join-Path $own 'data\logs') -Filter '*.log' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 20 } | Write-Host
     Stop-Process -Id $open.Id -Force
@@ -78,7 +84,7 @@ Test-That 'a question in the terminal gets a practice answer from the open app' 
 Write-Host '-- once more while it is open'
 $said = Invoke-Setup $Pack
 Test-That 'it asks to close the app and leaves it alone' (($script:code -eq 1) -and ($said -match 'It is open') -and [bool](Get-Window))
-Close-App
+Close-App 'its window is closed'
 
 Write-Host '-- an update'
 $null = Invoke-Setup $Pack
@@ -86,7 +92,13 @@ Test-That 'it installs over the old one' ($script:code -eq 0)
 $null = Wait-For 'the window' { Get-Window }
 $null = Wait-For 'the engine' { Get-Answer '/state' }
 Test-That 'the conversation is still there' (@(Get-Answer '/conversations').Count -eq 1)
-Close-App -Everything
+Close-App 'everything it has open is closed' -Everything
+# On a slow computer it takes seconds until the window is there.
+$web = Join-Path $own 'data\webview'
+$null = Wait-For 'the end of the web part' { Remove-Item -LiteralPath $web -Recurse -Force -ErrorAction SilentlyContinue; -not (Test-Path $web) } 40
+Start-Process -FilePath $exe
+$null = Wait-For 'the start' { $app = Get-App; $app -and $app.MainWindowHandle -ne 0 }
+Close-App 'it is closed while it still starts'
 
 Write-Host '-- remove it'
 Start-Process -FilePath (Join-Path $home_ 'uninstall.exe') -ArgumentList '/S' -Wait
