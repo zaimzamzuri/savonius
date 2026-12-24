@@ -1,0 +1,61 @@
+schema = 1
+id = "novai"
+name = "NovAI"
+version = "2026-12-23"
+summary = "Three small GLM models, 10 calls a day."
+website = "https://aiapi-pro.com"
+docs = ["https://aiapi-pro.com/free/index.html", "https://aiapi-pro.com/docs"]
+protocol = "openai_chat"
+base_url = "https://aiapi-pro.com/v1"
+class = "RECURRING_FREE"
+confidence = "unclear"
+overage = { kind = "stops" }
+overage_note = "The free models answer with an error (429) and do not use the balance."
+pricing = { proof = "catalogue", url = "https://aiapi-pro.com/v1/models", checked = "2026-12-23" }
+notes = [
+  "No company is named on its pages, and they disagree on the smallest top-up and on refunds. We advise against paying in.",
+]
+
+[privacy]
+keeps_data = true
+note = "What accounts without a top-up send may be recorded. It goes to companies in China."
+url = "https://aiapi-pro.com/privacy.html"
+
+[discovery]
+path = "/models"
+free = [{ at = "/pricing", is = "free" }]
+only = [{ at = "/type", absent = true }]
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "free"
+label = "Free account"
+limit = [
+  { metric = "requests", window = "minute", limit = 5, scope = "account", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 10, scope = "account", reset = { kind = "calendar", tz = "Asia/Hong_Kong" }, source = "published_provider_default" },
+]
+
+[[tier]]
+id = "topup"
+label = "Topped up once"
+class = "TOPUP_UNLOCKED_FREE"
+funded = true
+unlock = "Not advised, see the note."
+limit = [{ metric = "requests", window = "minute", limit = 10, scope = "model", source = "assumed" }]
+
+[[model]]
+id = "glm-4.7-flash"
+name = "GLM 4.7 Flash"
+caps = { input = ["text"], output = ["text"], context_window = 202000, tools = true }
+
+[[model]]
+id = "glm-4.6v-flash"
+name = "GLM 4.6V Flash"
+caps = { input = ["text", "image"], output = ["text"], context_window = 128000 }
+
+[[model]]
+id = "glm-4.1v-thinking-flash"
+name = "GLM 4.1V Thinking Flash"
+caps = { input = ["text", "image"], output = ["text"], context_window = 128000, reasoning = true }

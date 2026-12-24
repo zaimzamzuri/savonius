@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A hole in the safety
+    url: https://github.com/zaimzamzuri/savonius/security/advisories/new
+    about: Please report it in private.
+  - name: The guide
+    url: https://github.com/zaimzamzuri/savonius/blob/main/docs/GUIDE.md
+    about: Many questions are answered there.

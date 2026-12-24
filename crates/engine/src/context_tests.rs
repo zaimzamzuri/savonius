@@ -1,0 +1,144 @@
+use super::*;
+use crate::chats::{ConversationInput, Origin};
+use crate::shelf::Owner;
+use crate::testkit::Lab;
+use domain::chat::ToolCall;
+use mock::Reply;
+
+fn call(id: &str) -> ToolCall {
+    ToolCall { id: id.into(), name: "read_file".into(), arguments: "{}".into() }
+}
+fn asks(ids: &[&str]) -> Message {
+    Message { tool_calls: ids.iter().map(|i| call(i)).collect(), ..Message::assistant("") }
+}
+
+#[test]
+fn a_call_without_a_result_gets_one() {
+    let messages = vec![
+        Message::user("q"),
+        asks(&["a", "b"]),
+        Message::tool(&call("a"), "A"),
+        Message::tool(&call("x"), "nobody asked"),
+        Message::user("next"),
+    ];
+    let mended = mend(messages);
+    let shape: Vec<(Role, String)> = mended.iter().map(|m| (m.role, m.text())).collect();
+    assert_eq!(shape.len(), 5);
+    assert_eq!(shape[2].1, "A");
+    assert!(shape[3].0 == Role::Tool && shape[3].1.contains("stopped"));
+    assert_eq!(mended[3].tool_call_id.as_deref(), Some("b"));
+    assert_eq!(mend(mended.clone()), mended);
+}
+
+#[test]
+fn old_results_give_way_first() {
+    let long = "word ".repeat(4_000);
+    let mut before = vec![Message::user("old question"), Message::assistant(&long)];
+    let mut turn = vec![Message::user("now")];
+    for id in ["1", "2", "3"] {
+        turn.push(asks(&[id]));
+        turn.push(Message::tool(&call(id), &long));
+    }
+    let (b, t) = (before.clone(), turn.clone());
+    tighten(&mut before, &mut turn, 100_000);
+    assert_eq!((&before, &turn), (&b, &t), "nothing happens while there is room");
+    tighten(&mut before, &mut turn, 30_000);
+    assert!(turn[2].text().len() < 2_000 && turn[2].text().contains("Shortened"));
+    assert!(turn[4].text() == long && turn[6].text() == long && before.len() == 2);
+    tighten(&mut before, &mut turn, 6_000);
+    assert!(before.is_empty() && turn[4].text().len() < 700 && turn[6].text() == long, "the newest result stays whole");
+}
+
+#[tokio::test]
+async fn old_turns_keep_their_words_and_a_long_conversation_is_summed_up() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let c = lab.chats.create(&ConversationInput::default()).unwrap();
+    let add = |run: &str, m: Message| {
+        lab.chats.add(&c.id, &m, &Origin { run_id: Some(run.into()), ..Default::default() }).unwrap()
+    };
+    for run in ["r1", "r2", "r3"] {
+        add(run, Message::user(format!("question {run} {}", "filler ".repeat(300))));
+        add(run, asks(&[run]));
+        add(run, Message::tool(&call(run), "result ".repeat(1_000)));
+        add(run, Message::assistant(format!("answer {run}")));
+    }
+    add("now", Message::user("the new question"));
+    let get = || lab.chats.get(&c.id).unwrap();
+    let past = lab.past(&get(), "now", 50_000).unwrap();
+    let texts: Vec<String> = past.messages.iter().map(Message::text).collect();
+    assert_eq!(texts.len(), 2 + 2 + 4);
+    assert!(texts[1] == "answer r1" && texts[3] == "answer r2" && texts[6].contains("Shortened") && !past.left_out);
+    assert!(texts.iter().all(|t| !t.contains("the new question")));
+    let small = lab.past(&get(), "now", 900).unwrap();
+    assert!(small.left_out && small.messages.len() == 4);
+
+    assert!(!lab.summarize(&c.id, &Job::default(), false).await.unwrap(), "short enough as it is");
+    lab.mock("open").will("alpha", [Reply::Text("They talked about r1.".into())]);
+    assert!(lab.summarize(&c.id, &Job::default(), true).await.unwrap());
+    let asked = lab.mock("open").seen().last().unwrap().body.to_string();
+    assert!(asked.contains("question r1") && !asked.contains("result result"));
+    let now = get();
+    assert_eq!(now.summary, "They talked about r1.");
+    let past = lab.past(&now, "now", 50_000).unwrap();
+    assert!(!past.messages.iter().any(|m| m.text().contains("question r1")));
+    let system = lab.system(&Frame { summary: &now.summary, ..Default::default() });
+    assert!(system.contains("They talked about r1.") && !system.contains('{'), "{system}");
+}
+
+#[tokio::test]
+async fn attached_files_become_text_and_long_ones_can_be_read_on() {
+    let lab = Lab::empty();
+    let owner = Owner::default();
+    let long: String = (1..=5_000).map(|i| format!("entry {i}\n")).collect();
+    let doc = lab.shelf.add(&owner, "list.txt", "text/plain", long.as_bytes()).unwrap();
+    let picture = lab.shelf.add(&owner, "p.png", "image/png", &[1, 2, 3]).unwrap();
+    let kept = |id: &str| format!("{KEPT}{id}");
+    let message = Message {
+        parts: vec![
+            Part::Text { text: "look".into() },
+            Part::File { name: "list.txt".into(), mime: "text/plain".into(), data: kept(&doc.id) },
+            Part::Image { mime: "image/png".into(), data: kept(&picture.id) },
+            Part::File { name: "gone.txt".into(), mime: "text/plain".into(), data: kept("nothing") },
+        ],
+        ..Message::user("")
+    };
+    let out = &lab.unpack(vec![message.clone()], 5, 2_000)[0];
+    let Part::Text { text } = &out.parts[1] else { panic!() };
+    assert!(
+        text.contains("entry 1\n") && text.contains("entry 5000") && text.contains("only a part") && text.len() < 2_600
+    );
+    assert_eq!(out.parts[2], Part::Image { mime: "image/png".into(), data: "AQID".into() });
+    assert!(out.text().contains("gone.txt is no longer kept"));
+    let later = &lab.unpack(vec![message.clone()], 0, 2_000)[0];
+    assert!(later.text().contains("A picture was attached here"));
+
+    assert!(Attachments::of(&lab, std::slice::from_ref(&message), 1 << 20).is_none());
+    let scope = Scope { helpers: vec![Attachments::of(&lab, &[message], 2_000).unwrap()], ..Default::default() };
+    let read = |args: Value| {
+        let call = ToolCall { id: "c".into(), name: "read_attachment".into(), arguments: args.to_string() };
+        let (toolbox, scope) = (lab.toolbox.clone(), scope.clone());
+        async move { toolbox.call(&call, &scope).await.text }
+    };
+    assert!(read(json!({ "name": "list.txt", "start_line": 2_500 })).await.contains("2500: entry 2500"));
+    assert!(read(json!({ "name": "list.txt", "find": "ENTRY 4321" })).await.ends_with("4321: entry 4321"));
+    assert!(read(json!({ "name": "other.txt" })).await.starts_with("Error"));
+}
+
+#[tokio::test]
+async fn a_question_about_the_project_comes_with_places_to_look() {
+    let lab = Lab::empty();
+    let scope = lab.project(
+        &[("src/pay.rs", "/// Sends the invoice to the customer.\nfn send_invoice() {}\n"), ("tea.md", "Green tea\n")],
+        "READ_ONLY",
+    );
+    let (p, w) = (scope.project.clone().unwrap(), scope.workspace.clone().unwrap());
+    let cancel = CancellationToken::new();
+    let hits = lab.look_up(&p, &w, "Where does the invoice get sent to customers?", &cancel).await;
+    assert_eq!(hits[0].path, "src/pay.rs");
+    let (short, whole) = (lab.hints(&hits, true), lab.hints(&hits, false));
+    assert!(short.contains("- src/pay.rs:1-2  /// Sends the invoice") && !short.contains("fn send_invoice"));
+    assert!(whole.contains("fn send_invoice"));
+    assert!(lab.look_up(&p, &w, "ok, go", &cancel).await.is_empty(), "small talk needs no search");
+    let system = lab.system(&Frame { project: Some(&p), workspace: Some(&w), tools: true, ..Default::default() });
+    assert!(system.contains("src/pay.rs") && system.contains("read only") && !system.contains("\n\n\n"), "{system}");
+}

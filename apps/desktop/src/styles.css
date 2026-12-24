@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-strong: var(--strong);
+  --color-text: var(--text);
+  --color-soft: var(--soft);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-on: var(--on);
+  --color-tint: var(--tint);
+  --color-good: var(--good);
+  --color-good-tint: var(--good-tint);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+  --color-white: #fff;
+  --color-transparent: transparent;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  --font-head: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Noto Sans", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow-pop: 0 0 0 1px var(--line), 0 12px 32px -8px var(--shade), 0 2px 6px -2px var(--shade);
+  --shadow-card: 0 1px 2px 0 var(--shade-soft);
+  --animate-in: in 0.14s ease-out;
+}
+
+/* Every colour is written once, for light and for dark. Text keeps a contrast of at least 4.5 to 1 on all of them. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f6f5, #0c1110);
+  --panel: light-dark(#ffffff, #121817);
+  --raised: light-dark(#ffffff, #161e1c);
+  /* What is hovered, chosen or set apart: a little darker by day, a little lighter by night. */
+  --sunken: light-dark(#e8eeeb, #1f2927);
+  --line: light-dark(#dbe2df, #25302d);
+  --strong: light-dark(#b9c5c0, #3b4a46);
+  --text: light-dark(#13201c, #e6ecea);
+  --soft: light-dark(#4b5a55, #a9b6b2);
+  --faint: light-dark(#5d6b66, #8a9994);
+  --accent: light-dark(var(--own-day, oklch(0.513 0.1036 167.3)), var(--own-night, oklch(0.8 0.1036 167.3)));
+  --on: light-dark(#ffffff, #04170f);
+  --tint: light-dark(color-mix(in oklab, var(--accent) 11%, #ffffff), color-mix(in oklab, var(--accent) 16%, #121817));
+  --good: light-dark(#17713f, #6fd89c);
+  --good-tint: light-dark(#e0f3e7, #12291d);
+  --warn: light-dark(#8a5200, #f0b860);
+  --warn-tint: light-dark(#fdf0da, #2d2312);
+  --bad: light-dark(#b0261d, #ff958b);
+  --bad-tint: light-dark(#fce9e7, #351a17);
+  /* Eight colours for charts, in this order only: neighbours stay apart for colour-blind eyes too. Checked on --panel in both themes. */
+  --c1: light-dark(#257de0, #338ced);
+  --c2: light-dark(#f47230, #e76624);
+  --c3: light-dark(#00b894, #00a888);
+  --c4: light-dark(#f2a600, #d28e05);
+  --c5: light-dark(#ee7fac, #e24d8b);
+  --c6: light-dark(#008a17, #0aac23);
+  --c7: light-dark(#6a4ce2, #9887ef);
+  --c8: light-dark(#ec4647, #eb6263);
+  /* The strongest colour of a table that shows amounts by shade. Text in the usual colour stays readable on it. */
+  --heat: light-dark(color-mix(in oklab, var(--accent) 46%, #ffffff), color-mix(in oklab, var(--accent) 36%, #121817));
+  --shade: light-dark(rgb(19 32 28 / 0.2), rgb(0 0 0 / 0.65));
+  --shade-soft: light-dark(rgb(19 32 28 / 0.06), rgb(0 0 0 / 0.25));
+  font-size: var(--size, 15px);
+}
+/* A colour of the user's own. By day it is made dark enough to read, most of all a strong green, which looks lighter than
+   its number says. By night it is made light enough. */
+[style*="--own"] {
+  --own-day: oklch(from var(--own) min(l, calc(0.5 - 0.04 * max(0, cos((h - 135) * 1deg)))) c h);
+  --own-night: oklch(from var(--own) max(l, 0.8) c h);
+}
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+@layer base {
+  html, body, #root { height: 100%; }
+  /* What is placed freely in a page belongs to that page, and the frame around it can never be scrolled. Without this,
+     the hidden checkbox of a switch far down makes the whole window slide up when it gets the focus. */
+  #root { position: relative; overflow: clip; }
+  main, label, [data-body] { position: relative; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 { font-family: var(--font-head); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button:not(:disabled), select, summary, [role="menuitem"], label:has(input) { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  ::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+  ::placeholder { color: var(--faint); opacity: 1; }
+  * { scrollbar-width: thin; scrollbar-color: var(--strong) transparent; }
+  code, pre, kbd { font-family: var(--font-mono); font-size: 0.9em; font-variant-ligatures: none; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: light-dark(rgb(19 32 28 / 0.35), rgb(0 0 0 / 0.6)); }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  table { border-collapse: collapse; }
+}
+
+@keyframes in { from { opacity: 0; translate: 0 3px; } }
+@keyframes turn { to { rotate: 1turn; } }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* The mark is a rotor seen from above. It turns while something is at work. */
+.rotor { transform-origin: 50% 50%; transform-box: view-box; }
+.rotor.turning { animation: turn 1.6s linear infinite; }
+.writing > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.writing > :is(ul, ol):last-child > li:last-child::after,
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 0.15em;
+  vertical-align: -0.15em;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: blink 1s steps(2) infinite;
+}
+.pulse { animation: blink 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+[data-still] :is(*, ::before, ::after) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+
+/* Things that open above the page. In the lowest layer, so that each of them can say where it belongs. */
+@layer base {
+  [popover] {
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    background: var(--raised);
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-pop);
+  }
+}
+[popover]:popover-open { animation: var(--animate-in); }
+.tip {
+  pointer-events: none;
+  max-width: 20rem;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  border-radius: 0.45rem;
+  color: light-dark(#f3f6f5, #0c1110);
+  background: light-dark(#1c2a26, #e6ecea);
+  box-shadow: none;
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--strong);
+  background: var(--panel);
+  padding: 0.4rem 0.65rem;
+  font-size: 0.875rem;
+  &:hover { border-color: var(--faint); }
+  &:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  &[aria-invalid="true"] { border-color: var(--bad); }
+  &:disabled { opacity: 0.55; }
+}
+textarea.field { field-sizing: content; }
+select.field {
+  appearance: none;
+  padding-right: 1.9rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--soft) 50%), linear-gradient(-45deg, transparent 50%, var(--soft) 50%);
+  background-position: right 0.95rem center, right 0.65rem center;
+  background-size: 0.32rem 0.32rem;
+  background-repeat: no-repeat;
+}
+
+/* Text written by models. */
+.prose { line-height: 1.65; overflow-wrap: anywhere; }
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+.prose :is(p, ul, ol, blockquote, .block, table) { margin: 0.75em 0; }
+.prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.4em 0 0.5em; }
+.prose h1 { font-size: 1.4em; }
+.prose h2 { font-size: 1.22em; }
+.prose h3 { font-size: 1.08em; }
+.prose :is(h4, h5, h6) { font-size: 1em; }
+.prose ul { list-style: disc; padding-left: 1.4em; }
+.prose ol { list-style: decimal; padding-left: 1.6em; }
+.prose li { margin: 0.25em 0; }
+.prose li::marker { color: var(--faint); }
+.prose li > :is(p, ul, ol) { margin: 0.25em 0; }
+.prose li.task { list-style: none; margin-left: -1.3em; }
+.prose blockquote { border-left: 3px solid var(--strong); padding-left: 0.9em; color: var(--soft); }
+.prose :not(pre) > code { background: var(--sunken); border-radius: 0.3em; padding: 0.12em 0.35em; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
+.prose .grid-table { overflow-x: auto; }
+.prose table { font-size: 0.92em; min-width: 50%; margin: 0; }
+.prose :is(th, td) { border-bottom: 1px solid var(--line); padding: 0.4em 0.8em 0.4em 0; text-align: left; vertical-align: top; }
+.prose th { font-weight: 600; border-bottom-color: var(--strong); }
+.prose img { max-width: 100%; border-radius: 0.5rem; }
+
+/* Code. The colours carry no meaning of their own, so they stay calm. */
+.code { tab-size: 4; line-height: 1.55; }
+.code .k { color: light-dark(#8a2f7a, #e59ad3); }
+.code .s { color: light-dark(#17713f, #8fd8a4); }
+.code .c { color: var(--faint); font-style: italic; }
+.code .n { color: light-dark(#8a5200, #eebb74); }
+.code .f { color: light-dark(#1f5fa8, #8dbdf5); }
+.code .add { background: var(--good-tint); }
+.code .del { background: var(--bad-tint); }
+.code .hunk { color: var(--faint); }
+
+/* Rows that are not on the screen cost nothing. */
+.lazy { content-visibility: auto; contain-intrinsic-size: auto 5rem; }

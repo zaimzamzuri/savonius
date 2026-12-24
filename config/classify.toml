@@ -1,0 +1,15 @@
+# Words that show what a request is about. Used to pick a model without asking a model first.
+# Whole words, small letters. A phrase may have spaces. Add your own language here.
+
+[words]
+coding = ["code", "coding", "function", "bug", "debug", "compile", "refactor", "script", "regex", "sql", "api", "endpoint", "unit test", "unit tests", "stack trace", "exception", "class", "method", "npm", "cargo", "composer", "python", "javascript", "typescript", "php", "rust", "java", "golang", "html", "css", "react", "laravel", "docker", "git", "commit", "database", "query", "kod", "fungsi", "ralat", "pepijat", "código", "función", "fehler", "programmieren", "fonction"]
+review = ["review this", "code review", "review the", "check this code", "find problems", "find bugs", "audit", "proofread", "semak", "revisa", "überprüfe"]
+extraction = ["extract", "summarize", "summarise", "summary", "translate", "translation", "classify", "convert", "format this", "list all", "tl;dr", "title for", "terjemah", "terjemahkan", "ringkaskan", "ringkasan", "senaraikan", "traduce", "resume", "übersetze", "fasse zusammen", "traduire", "résume"]
+writing = ["write a", "write an", "essay", "blog", "article", "email", "letter", "story", "poem", "caption", "copywriting", "headline", "newsletter", "press release", "rewrite", "tulis", "karangan", "artikel", "surat", "cerita", "escribe", "schreibe", "écris"]
+reasoning = ["why", "prove", "proof", "analyze", "analyse", "analysis", "compare", "evaluate", "trade-off", "tradeoffs", "strategy", "calculate", "how many", "probability", "step by step", "root cause", "decide", "pros and cons", "kenapa", "mengapa", "analisis", "bandingkan", "kira", "por qué", "warum", "pourquoi"]
+
+[hard]
+words = ["entire", "whole project", "from scratch", "architecture", "production-ready", "production ready", "end-to-end", "end to end", "full application", "complete app", "refactor the", "migrate", "in depth", "in-depth", "comprehensive", "thorough", "detailed plan", "research", "design a system", "keseluruhan", "menyeluruh", "lengkap"]
+
+[easy]
+words = ["hi", "hello", "hey", "thanks", "thank you", "ok", "yes", "no", "good morning", "hai", "terima kasih", "selamat pagi", "hola", "gracias", "hallo", "danke", "bonjour", "merci"]

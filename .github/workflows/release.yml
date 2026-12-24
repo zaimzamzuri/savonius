@@ -1,0 +1,74 @@
+name: Release
+
+# A tag such as v0.1.0 runs all checks, publishes the installer that passed them, and then installs the app from the
+# website in one line, like a user would.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag is the version of the app, and its changes are written down
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          test "$(jq -r .version apps/desktop/package.json)" = "$v" || { echo "::error::apps/desktop/package.json is not version $v"; exit 1; }
+          grep -q "^version = \"$v\"" Cargo.toml || { echo "::error::Cargo.toml is not version $v"; exit 1; }
+          grep -q "^## $v, 20" CHANGELOG.md || { echo "::error::CHANGELOG.md has no date for $v"; exit 1; }
+
+  check:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: dist
+      # Anyone can check that the file was built here:  gh attestation verify Savonius-setup.exe -R zaimzamzuri/savonius
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/*-setup.exe
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          (cd dist && sha256sum -c ./*.sha256)
+          awk -v h="## $v, " 'index($0, h) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$(jq -r .name config/brand.json) $v" --notes-file notes.md --verify-tag
+
+  one-line:
+    needs: publish
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install it from the website in one line
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $brand = Get-Content config\brand.json -Raw | ConvertFrom-Json
+          irm "$($brand.website)win" | iex
+          $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$($brand.name)"
+          if ("v$($entry.DisplayVersion)" -ne $env:GITHUB_REF_NAME) { throw "installed: $($entry.DisplayVersion)" }
+          Start-Sleep -Seconds 10
+          if (-not (Get-Process -Name $brand.name -ErrorAction SilentlyContinue)) { throw 'it did not open' }
+          "Installed and open: $($brand.name) $($entry.DisplayVersion)"

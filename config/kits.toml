@@ -1,0 +1,81 @@
+# Groups of tools. A model gets the groups its task needs and can ask for another one, because the description of
+# every tool costs tokens with every request.
+#
+# project: offered in every conversation with a project. words: offered when one of them is in the message.
+
+[[kit]]
+id = "look"
+about = "read, list and search files"
+tools = ["list_directory", "read_file", "search_files", "search_in_files", "retrieve_relevant_context"]
+project = true
+
+[[kit]]
+id = "change"
+about = "create, change, move and delete files"
+tools = ["write_file", "apply_patch", "create_directory", "move_file", "delete_file"]
+project = true
+
+[[kit]]
+id = "run"
+about = "run programs, tests, checks and builds"
+tools = ["run_command", "run_tests", "lint_code", "compile_project", "inspect_process", "cancel_process"]
+project = true
+
+[[kit]]
+id = "check"
+about = "run tests and see what changed"
+tools = ["run_tests", "lint_code", "git_diff", "git_status"]
+
+[[kit]]
+id = "git"
+about = "history, changes, branches and commits"
+tools = ["git_status", "git_diff", "git_log", "git_show", "create_branch", "commit_changes", "merge_changes"]
+words = ["git", "commit", "commits", "branch", "branches", "diff", "merge", "history", "changed", "changes", "blame", "sejarah", "cabang", "cambios", "änderungen", "historique"]
+
+[[kit]]
+id = "web"
+about = "read web pages and search the web"
+tools = ["fetch_url", "web_search"]
+words = ["http", "https", "www", "web", "website", "url", "link", "online", "internet", "search the web", "look up", "latest", "today", "news", "laman", "cari", "terkini", "busca", "aktuell", "suche", "cherche"]
+
+[[kit]]
+id = "browser"
+about = "open pages in a browser, click, fill in forms and take pictures"
+tools = ["browser_open", "browser_inspect", "browser_interact"]
+words = ["browser", "click", "screenshot", "localhost", "web app", "klik", "pelayar", "tangkap layar", "klick", "bildschirmfoto", "navegador", "captura", "navigateur", "capture"]
+
+[[kit]]
+id = "database"
+about = "look into and change SQLite files"
+tools = ["inspect_schema", "execute_read_query", "execute_write_query"]
+words = ["sqlite", "database", "sql", "table", "tables", "query", "db", "pangkalan data", "jadual", "datenbank", "base de datos"]
+
+[[kit]]
+id = "documents"
+about = "read PDF, Word, Excel, PowerPoint and long texts"
+tools = ["extract_text", "search_document", "summarize_document"]
+words = ["pdf", "docx", "word", "xlsx", "excel", "spreadsheet", "pptx", "powerpoint", "slides", "document", "documents", "dokumen", "documento", "dokument"]
+
+[[kit]]
+id = "helpers"
+about = "exact sums, dates, tokens, JSON and text changes"
+tools = ["calculator", "date_time", "token_counter", "validate_json", "transform_text"]
+words = ["calculate", "calculator", "sum", "percent", "date", "time", "days", "weeks", "week", "tokens", "json", "base64", "sha256", "kira", "tarikh", "masa", "hari", "berechne", "datum", "calcula", "fecha"]
+
+[[kit]]
+id = "notes"
+about = "keep notes about the project"
+tools = ["remember"]
+words = ["remember", "note", "notes", "ingat", "catat", "nota", "recuerda", "merke", "notiz"]
+
+[[kit]]
+id = "team"
+about = "hand parts of the work to other agents that work at the same time"
+tools = ["delegate_task", "delegate_parallel", "check_progress", "cancel_task", "merge_results", "review_result"]
+words = ["agent", "agents", "delegate", "parallel", "team", "subtask", "subtasks", "ejen", "agenten", "agentes"]
+
+[[kit]]
+id = "engine"
+about = "see the free allowances and ask the user something"
+tools = ["check_quota", "request_approval"]
+words = ["quota", "allowance", "limit", "limits", "kuota"]

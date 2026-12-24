@@ -1,0 +1,237 @@
+# Everything Savonius does
+
+Savonius is a free Windows app that brings the free parts of many AI services together. This is the whole list, in plain words. What is not finished or not tried yet stands in the [status](IMPLEMENTATION_STATUS.md).
+
+## Free models in one place
+
+- **Eleven services built in.** OpenRouter, Groq, Google AI Studio, Kenari, Inferaft, dl.new, Experiential Labs, NVIDIA NIM, NovAI, AIHubMix and LLM Gateway, each with its free models, limits and rules written down and dated.
+- **Connected in a minute.** Pick a service, follow the link to its key page, paste the key. The app reads your account and its list of models.
+- **It asks what your account has.** One question, "Is there money or a payment card on this account?", tells the app what can be used safely.
+- **A tiny test question.** Press "Try it" and one short request shows whether the key works.
+- **A full check.** Up to four small questions tell you what really works at a service: answers in pieces, tools and fixed formats.
+- **Always today's models.** Model lists are read again every six hours. New free models appear by themselves, and models that begin to cost money are switched off.
+- **The fine print, up front.** Before you connect, you see what a service keeps, whether it learns from your text, and what it wants from you.
+- **Models on your own computer.** Any program with an OpenAI-style address, such as a local model server, can be added like a service.
+- **Add a service without code.** What the app knows about a service is one text file you can read, change or write yourself. A mistake in it is explained in words.
+- **Look around first.** Without any account, simple rules give practice answers, always marked as practice.
+
+## Never a cent
+
+- **Strict free mode from the start.** A model runs only when its price is proven to be zero, or the free part is known to stop by itself.
+- **Not sure means no.** An unknown price, an old price list or an offer that has ended is never treated as free.
+- **Checked twice.** The rules are checked when a model is chosen and again right before the request leaves.
+- **A charge stops it at once.** If an answer reports a cost, that model is paused and you are told.
+- **It notices a swap.** If a service answers with another model that could cost money, the model you asked for is paused.
+- **It notices a paid plan.** Signs of paid limits on an account you called free pause the whole account until you have looked.
+- **Offers end on time.** A promotion is used only until the day it really ends.
+- **Your purpose counts.** Say whether you use the app for yourself, for business or for research, and services that do not allow that are left out.
+- **It never buys anything.** The app cannot add credits, sign you up or switch on a paid service.
+- **The last word is yours.** Only you can lift the rule, and only for a model you pick by hand. The automatic choice never costs anything.
+
+## Your free allowance, counted for you
+
+- **Every limit in view.** Requests and tokens for a minute, five hours, a day, a week, a month or in all, for each account, with the time when they come back.
+- **Booked before it is used.** The most a request can need is held first and settled afterwards, so several agents at once cannot run over a limit.
+- **The service's own numbers win.** When a service reports that less is left, for example because another program used the same account, that number counts.
+- **A reserve for hard questions.** When little is left of a strong model, the rest is kept for the tasks that need it.
+- **Work goes on by itself.** When every free model is used up, a job waits and continues as soon as one is back.
+- **See where it went.** Charts by day, and tables by model, service and purpose: requests, tokens, the wait for the first word and what failed.
+- **Every request on record.** Open any of them to see the model, the reasons, the tokens and the outcome.
+
+## The right model for every question
+
+- **No extra request to choose.** The app decides on your computer in a moment. No model is asked, so choosing costs no allowance.
+- **"Why this model?" has an answer.** Each answer shows the reasons for the choice, and why the others were not taken.
+- **Small talk goes to small models.** Strong models with a small allowance are saved for questions that need them.
+- **Trouble does not reach you.** If a service is down or full, the next one takes over before you see a word, up to four in a row.
+- **Half an answer is not lost.** If a line breaks in mid-sentence, the text stays and another model goes on from there.
+- **It learns from what happens.** How often a model worked and how fast it was in the last two weeks counts at the next choice.
+- **Your weights.** Move the sliders for ability, allowance, reliability, speed and room, for each way of asking.
+- **Favourites and no-gos.** List the services you like and those that are never to be picked.
+- **Or choose yourself.** Pick one model, and only that one is used, for its helpers too.
+- **Knows more than English.** The words that show what a question is about cover several languages, and you can add your own.
+
+## Five ways to ask
+
+- **Instant.** Quick answers that use the least of your allowance.
+- **Smart.** The usual choice: looks at the question and finds a model that fits.
+- **Coding.** Works in a project: reads and changes files, runs commands and tests.
+- **Deep Work.** Gives a big job to a team with a plan, and checks the result.
+- **Consensus.** Asks different models the same thing and tells you what they agree on.
+
+## Chat
+
+- **Answers as they are written.** Text, tables, lists and code with colours appear word by word, and you can stop at any time.
+- **Files and pictures.** Attach documents, code or images. Models that cannot see pictures are left out for that question.
+- **Change a question.** Edit what you asked, and the answer is written again.
+- **Another try.** Ask again, with a stronger model or with one you choose.
+- **Branch off.** Go on from any answer in a new conversation.
+- **See how it was made.** A panel beside the chat shows the model, the reasons, the tokens and what is left of its allowance.
+- **Follow every step.** When a model reads files, runs a test or opens a page, you can open each step and read it.
+- **Find anything.** Ctrl+K searches all pages, projects and everything ever written in your chats.
+- **Keep order.** Pin, rename, archive or delete chats, and see only those of one project.
+- **Save a chat as text.** One click makes a file you can read anywhere.
+- **What every model should know.** Write once who you are and how you like your answers. It goes along with every question.
+- **Long chats stay affordable.** Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.
+
+## Deep Work: a team for big jobs
+
+- **A plan first.** A strong model splits the goal into tasks and says which depends on which. If you like, it waits for your yes before the work starts.
+- **Several agents at once.** Tasks that do not touch the same files run side by side.
+- **Twelve roles.** Architect, coder, debugger, tester, researcher, writer, reviewer and more, each with its own instructions and tools.
+- **Your files stay untouched.** The team works in a copy of your project until everything is finished.
+- **Tests and a second pair of eyes.** The project's own tests run, and a model of another family checks the result against your goal. What is wrong is repaired, at most twice.
+- **One question at the end.** You see all changes together and say yes or no. After a no, the result is kept for a week.
+- **Take it all back.** One click undoes the whole job.
+- **Watch it work.** The plan is drawn as boxes. Click one to see its model, its files and its report.
+- **Pause, stop, go on.** At any time, also after closing the app or after a crash.
+
+## Consensus: more than one opinion
+
+- **Two to five opinions.** Different models answer without seeing each other's text.
+- **Real differences only.** Models of the same family count as one opinion.
+- **What they agree on.** You get one answer, and you see where the models agree and where they do not.
+
+## Works in your projects
+
+- **A project is a folder.** Models see and change only what is inside it.
+- **Four levels of trust.** Look only, ask me first, may change files, may work alone. You choose for each project.
+- **Rules for this project.** Write down the style, the libraries to use and what must never be touched.
+- **Notes that last.** Models can keep notes about a project, and you can read, change and delete them.
+- **Finds the right file.** An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.
+- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it get its text.
+- **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
+- **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
+
+## 48 tools, and your yes
+
+- **Files.** Read, search, write, change, move and delete, always inside the project.
+- **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
+- **Git.** Status, differences, history, branches, commits and merges.
+- **Web.** Read a page, or search the web through a search server of your own (SearXNG).
+- **Exact helpers.** Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.
+- **Only the tools a question needs.** Every tool's description costs allowance, so models get just the groups that fit.
+- **You see it before it happens.** The question shows the whole command, the folder, or every changed line.
+- **A yes covers exactly what you saw.** Allow it once, for the chat, for the project or everywhere. "npm test" never allows anything more.
+- **A no with a hint.** Refuse, and tell the model what to do instead.
+- **Some things always ask.** Deleting folders, installing software, pushing code, publishing, and reading files that usually hold passwords.
+- **Take a change back.** The old state of every changed file is kept, and one click restores it.
+- **Written down before it runs.** Every call goes into a ledger first, so nothing runs twice after a crash.
+- **Rules you can read.** All your yeses and noes are in one list. A no always wins.
+- **Switch any tool off.** For good, or for one project.
+
+## A browser for agents
+
+- **Tries out what you build.** Agents open a page in Edge or Chrome, click, type, choose, scroll and check the result.
+- **Shows you pictures.** Screenshots appear in the chat, next to the steps that led there.
+- **Never your browser.** Agents get an empty browser of their own that is deleted afterwards. Your sign-ins, cookies and history are not in it.
+- **Asks first.** A new site asks you, and so does whatever could send or change something there, such as a button or a password. You read each step in words.
+- **Sites you trust.** List a site or a program on your own computer, such as localhost:3000, and nothing there asks. Pages from the internet still cannot reach that program, or anything else in your network.
+- **Finds script errors.** Agents can read what went wrong on your page.
+
+## Documents and data
+
+- **PDF, Word, Excel and PowerPoint.** Models read their text, search in them and sum up long ones.
+- **SQLite files.** Look at tables and ask questions. Changing data needs your yes.
+- **Long texts.** Large files go to models with room for them, or are read in parts.
+- **Fixed formats.** Get answers as JSON that follows a scheme you give.
+
+## Tool servers (MCP)
+
+- **Paste and go.** Paste the settings from a server's manual: a command, an address or the text for another app.
+- **You see what would run.** The exact program, its arguments and its settings, before it starts. If any of it changes, the app asks again.
+- **Five versions of the protocol.** From 2024-11-05 to 2026-07-28, over pipes and over HTTP.
+- **Called when needed.** Tools of a server come along when you name it, so they do not make every question longer.
+- **Free there too.** In strict free mode a server is used only when you have confirmed that it costs nothing.
+- **Secrets in the safe.** Keys for servers are kept in the Windows Credential Manager.
+
+## Models and playground
+
+- **Every free model in one table.** What it can do, how much it can read, its speed on your connection and what is left of it today.
+- **Marks for each kind of task.** From 0 to 100, first as a careful guess and later from your own tests. Move them if you know better.
+- **Compare side by side.** Send one question to several models and read the answers next to each other.
+- **Every setting.** Temperature, top P, seed, stop words, longest answer, thinking, tools and formats.
+- **See exactly what is sent.** The full request, before it leaves.
+
+## Tests of your own
+
+- **36 tests in 18 groups.** Reasoning, code, tools, long texts, languages, pictures and more, with fixed rules for every point.
+- **No model judges another.** The app marks the answers itself, so the same answer always gets the same points.
+- **Tests that know their place.** They never use more than half of a day's allowance, and they stand back while you work.
+- **Results that change the choice.** What a model showed on your computer counts more and more in the automatic choice.
+- **By itself, if you like.** New free models can be tested when nothing else is going on.
+- **Your own tests.** Add tests in a text file and see which free model does your kind of work best.
+
+## For your other programs
+
+- **One address for everything.** Editors, chat programs and scripts that know OpenAI's interface can use all your free models through one address on your computer.
+- **Pick by name.** Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.
+- **Tools, pictures and JSON.** Function calls, image input, JSON schemas and answers in pieces work as programs expect.
+- **A key for each program.** With a limit of requests a minute, and tied to one project if you like.
+- **It cannot spend money.** No request from outside can switch the free rules off.
+- **Closed until you open it.** Then only this computer can reach it, unless you allow your network.
+
+## In the terminal
+
+- **Ask from anywhere.** `savonius ask "What is a rotor?"` answers in the terminal, and text from other programs can be piped in.
+- **Give away a big job.** `savonius run "Add a dark theme" --project .` starts a team.
+- **For scripts.** `--json` prints every event as one line.
+- **Everything else too.** Connect services, list models, see what is left, make a backup and bring one back.
+- **Without a window.** `savonius serve` keeps the engine running, with the same window in your browser.
+
+## Private and careful
+
+- **Keys in the Windows safe.** They are in the Credential Manager, never in the database, the log or anything a model reads.
+- **Keys go to one place only.** A key is sent to its own service over an encrypted connection, and redirects are never followed.
+- **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow, and to nobody else.
+- **Text is never an order.** What stands in files, pages and answers of other models is marked as information and cannot change a rule.
+- **Nothing loads by itself.** Pictures from the internet in an answer are shown as links, so nobody can count or follow you with them.
+- **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start.
+- **A log without your words.** It has times, models and troubles. Never a key, and your text only if you switch that on.
+- **The limits are written down.** The security page says what protects you, and also what does not.
+
+## Backups
+
+- **Once a week, by itself.** The newest five are kept, in a folder you choose.
+- **Bring one back.** The present state is saved first, so you can change your mind.
+- **Move to another computer.** A backup from elsewhere brings chats, notes, projects and texts, but nothing that was allowed there.
+- **Keys are never inside.** You enter them once more on the new computer.
+- **All chats as text.** A zip file you can read without the app.
+- **Forget on purpose.** Delete chats that were not used for a while, by hand or by itself.
+
+## Made for your eyes and hands
+
+- **Light and dark.** Follows Windows or your choice.
+- **Your colour.** Choose one of the set or your own. Light and dark each get a shade that is easy to read.
+- **Text from 11 to 24.** Everything grows with it. More or less space, and less movement if you like.
+- **Keyboard first.** Every page can be used without a mouse.
+- **Small windows too.** The pages fit a narrow window beside your editor.
+- **Plain words.** Every message says what happened and what to do next.
+- **Search the settings.** Type a word and see every setting that has to do with it.
+
+## Yours to change
+
+- **Every text for models.** All instructions the app gives to models can be read and rewritten in the app.
+- **Roles.** Change what the twelve roles do, or add your own.
+- **Groups of tools.** Decide which tools come along, and which words call them.
+- **Limits.** Agents at once, tasks, requests, tokens, time, model calls and tool calls for a job.
+- **Patience.** How long to wait for the first word, for a used-up minute and for a slow answer.
+- **Back to the start.** Every change can be undone to the built-in version.
+
+## On Windows
+
+- **No administrator rights.** Installs for your user in one step.
+- **Small.** It uses the web part that is already in Windows instead of bringing a whole browser.
+- **Works in the background.** Close the window during a job, and the app offers to go on beside the clock until it is done.
+- **Starts with Windows,** if you want it to.
+- **Updates keep your data.** Run a newer installer over the old version.
+- **Leaves cleanly.** Uninstall it like any app, and decide whether your chats and keys go too.
+
+## Under the hood
+
+- **One engine in Rust.** Window, terminal and other programs all use the same one.
+- **One file for your data.** An SQLite database in one folder on your computer.
+- **Crash-proof work.** Every finished step is saved before the next one starts.
+- **Tested without the internet.** The tests act out used-up limits, broken lines, wrong answers, crashes and midnight.
+- **Few parts, all named.** The app lists the open-source work it is built from, with every licence.
+- **Free software.** Under the AGPL-3.0: read it, change it, pass it on.

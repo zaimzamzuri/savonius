@@ -1,0 +1,10 @@
+{
+  "name": "Savonius",
+  "slug": "savonius",
+  "tagline": "Free AI, from every direction.",
+  "about": "A free-first AI workbench for your desktop",
+  "identifier": "my.zaimzamzuri.savonius",
+  "website": "https://zaimzamzuri.my/savonius/",
+  "source": "https://github.com/zaimzamzuri/savonius",
+  "licence": "AGPL-3.0"
+}

@@ -1,0 +1,41 @@
+//! What the workbench does: keeps allowances, knows the routes, picks one, sends the request, runs tools and agents.
+
+pub mod agent;
+pub mod approvals;
+pub mod backup;
+pub mod bench;
+pub mod chats;
+pub mod classify;
+pub mod context;
+pub mod crew;
+pub mod desk;
+pub mod export;
+mod foreign;
+pub mod gateway;
+pub mod grade;
+pub mod helpers;
+pub mod hub;
+pub mod kits;
+pub mod library;
+pub mod merge;
+pub mod modes;
+pub mod paste;
+pub mod priors;
+pub mod projects;
+pub mod quota;
+pub mod registry;
+pub mod router;
+pub mod runs;
+pub mod servers;
+#[cfg(test)]
+mod servers_tests;
+pub mod settings;
+pub mod shelf;
+pub mod suite;
+pub mod tasks;
+#[cfg(test)]
+mod testkit;
+pub mod texts;
+pub mod tidy;
+pub mod toolbox;
+pub mod usage;

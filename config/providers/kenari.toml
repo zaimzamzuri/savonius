@@ -1,0 +1,76 @@
+schema = 1
+id = "kenari"
+name = "Kenari"
+version = "2026-12-23"
+summary = "Several open models. 50 free requests a day, or 1,000 after a one-time top-up of Rp10,000 (about US$0.60)."
+website = "https://kenari.id/en"
+docs = ["https://kenari.id/en/docs/free-models.md", "https://kenari.id/en/docs/rate-limits.md"]
+protocol = "openai_chat"
+base_url = "https://kenari.id/v1"
+class = "RECURRING_FREE"
+confidence = "checked"
+overage = { kind = "stops" }
+overage_note = "Used up means an error (429), never your balance."
+pricing = { proof = "catalogue", url = "https://kenari.id/v1/models", checked = "2026-12-23" }
+notes = [
+  "Limit the key to free models and leave its paid abilities off.",
+  "No company is named, only \"Made in Indonesia\". Top-ups are not refunded, so pay in the least.",
+  "The list of free models changes often.",
+]
+report = [{ metric = "requests", window = "minute", limit = "x-ratelimit-limit", remaining = "x-ratelimit-remaining", reset = "x-ratelimit-reset" }]
+alarm = [
+  { header = "x-kenari-balance-micro-idr", means = "Kenari took money from the balance for a request that had to be free." },
+  { header = "x-kenari-model-forwarded", means = "Kenari answered with another model, which may cost money." },
+]
+
+[privacy]
+keeps_data = false
+note = "Kenari says it does not store what you send. It does not say which company runs each model."
+url = "https://kenari.id/en/privacy"
+
+[discovery]
+path = "/models"
+free = [{ at = "/pricing/free", is = true }]
+only = [{ at = "/endpoints", has = "chat" }]
+
+[discovery.fields]
+context = ["/context_length"]
+max_output = ["/max_output_tokens"]
+input = ["/modalities/input"]
+output = ["/modalities/output"]
+levels = ["/reasoning_options"]
+retires = ["/sunset_at"]
+tools = [{ at = "/tool_call" }]
+reasoning = [{ at = "/reasoning" }]
+
+[live_limits]
+path = "https://kenari.id/api/public/pricing"
+value = [
+  { tier = "free", metric = "requests", window = "day", at = "/free_tier/daily" },
+  { tier = "free", metric = "requests", window = "minute", at = "/free_tier/rpm" },
+  { tier = "topup", metric = "requests", window = "day", at = "/free_tier/next/daily" },
+  { tier = "topup", metric = "requests", window = "minute", at = "/free_tier/next/rpm" },
+]
+
+[defaults]
+streaming = true
+json_mode = true
+
+[[tier]]
+id = "free"
+label = "Free account"
+limit = [
+  { metric = "requests", window = "minute", limit = 5, scope = "account", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 50, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+]
+
+[[tier]]
+id = "topup"
+label = "Topped up Rp10,000 once"
+class = "TOPUP_UNLOCKED_FREE"
+funded = true
+unlock = "Top up Rp10,000 once (QRIS from Rp1,000, crypto from US$1). The free models then answer 1,000 requests a day."
+limit = [
+  { metric = "requests", window = "minute", limit = 10, scope = "account", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 1000, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+]

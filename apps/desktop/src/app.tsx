@@ -1,0 +1,238 @@
+import {
+  Activity, Bot, Boxes, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Wrench,
+} from "lucide-react";
+import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
+import { Approvals } from "./approvals";
+import { Leaving } from "./leaving";
+import { Palette } from "./palette";
+import { moment } from "./lib/format";
+import { connection, returning } from "./lib/live";
+import { useAppState } from "./lib/state";
+import { usePlace } from "./lib/route";
+import type { State } from "./lib/types";
+import { AskHost, Button, Dialog, Empty, Link, Loading, TipHost, ToastHost, Trouble, cx, toast } from "./ui";
+import { Rotor } from "./ui/rotor";
+import { Safe } from "./ui/safe";
+import { Chat } from "./pages/chat";
+
+const Projects = lazy(() => import("./pages/projects"));
+const Runs = lazy(() => import("./pages/runs"));
+const Models = lazy(() => import("./pages/models"));
+const Providers = lazy(() => import("./pages/providers"));
+const Tools = lazy(() => import("./pages/tools"));
+const Playground = lazy(() => import("./pages/playground"));
+const Benchmarks = lazy(() => import("./pages/benchmarks"));
+const UsagePage = lazy(() => import("./pages/usage"));
+const SettingsPage = lazy(() => import("./pages/settings"));
+
+export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
+  { id: "chat", name: "Chat", icon: MessageSquare },
+  { id: "projects", name: "Projects", icon: FolderOpen },
+  { id: "runs", name: "Agent runs", icon: Bot },
+  { id: "models", name: "Models", icon: Boxes },
+  { id: "providers", name: "Providers", icon: Plug },
+  { id: "tools", name: "Tools", icon: Wrench },
+  { id: "playground", name: "Playground", icon: SlidersHorizontal },
+  { id: "benchmarks", name: "Benchmarks", icon: FlaskConical },
+  { id: "usage", name: "Usage", icon: Gauge },
+  { id: "settings", name: "Settings", icon: Cog },
+];
+
+/** The user's own look. The page already arrives with most of it. */
+function useLook(state: State | undefined) {
+  const look = state?.settings.look;
+  useEffect(() => {
+    if (!look) return;
+    const root = document.documentElement;
+    root.dataset.theme = look.theme;
+    root.dataset.density = look.density;
+    root.toggleAttribute("data-still", look.reduce_motion);
+    root.style.setProperty("--size", `${look.text_size}px`);
+    if (look.accent) root.style.setProperty("--own", look.accent);
+    else root.style.removeProperty("--own");
+  }, [look]);
+}
+
+/** Said once after the start that brought a backup back. */
+function WelcomeBack({ state }: { state: State }) {
+  const back = state.brought_back;
+  const start = String(state.started_at);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!back || sessionStorage.getItem("back") === start) return;
+    sessionStorage.setItem("back", start);
+    if (back.left_out.length) setOpen(true);
+    else toast(`The backup is back. ${moment(back.made_at)}.`, "good", "What was here before is a backup now too.", 12_000);
+  }, [back, start]);
+  if (!back || !open) return null;
+  const close = () => setOpen(false);
+  return (
+    <Dialog title="The backup is in" onClose={close} footer={<Button kind="main" data-first="" onClick={close}>Got it</Button>}>
+      <div className="flex flex-col gap-2.5 text-sm">
+        <p>The chats are here. The file was not made on this computer, so nothing that was allowed there holds here without you:</p>
+        <ul className="flex list-disc flex-col gap-1 pl-4.5 text-soft marker:text-faint">
+          {back.left_out.map((what) => (
+            <li key={what}>{what}</li>
+          ))}
+        </ul>
+        <p className="text-soft">What was here before is a backup now too.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+/** On the desktop the browser's menu is out of place. Text, fields, links and pictures keep it, because there it helps. */
+function useQuietMenu(on: boolean | undefined) {
+  useEffect(() => {
+    if (!on) return;
+    const quiet = (e: MouseEvent) => {
+      const useful = e.target instanceof Element && e.target.closest("input, textarea, a, img");
+      if (!useful && getSelection()?.isCollapsed !== false) e.preventDefault();
+    };
+    addEventListener("contextmenu", quiet);
+    return () => removeEventListener("contextmenu", quiet);
+  }, [on]);
+}
+
+function Rail({ state, page }: { state: State; page: string }) {
+  const waiting = state.approvals.length;
+  return (
+    <nav aria-label="Pages" className="flex w-19 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line px-1.5 py-2.5 [scrollbar-width:none]">
+      <Link to="/chat" aria-label={`${state.brand.name}: new conversation`} data-tip={state.at_work ? "At work. A click starts a new conversation." : "New conversation"} className="mb-1.5 rounded-xl p-2 text-text hover:bg-sunken">
+        <Rotor size={30} turning={state.at_work > 0} />
+      </Link>
+      {PAGES.map(({ id, name, icon: Glyph }) => {
+        const on = page === id;
+        return (
+          <Link
+            key={id}
+            to={`/${id}`}
+            aria-current={on ? "page" : undefined}
+            className={cx(
+              "relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.72rem] no-underline transition-colors in-data-[density=compact]:py-1",
+              on ? "bg-tint font-medium text-accent" : "text-soft hover:bg-sunken hover:text-text",
+              id === "settings" && "mt-auto",
+            )}
+          >
+            <Glyph size={18} strokeWidth={on ? 2.1 : 1.8} aria-hidden />
+            {name}
+            {id === "runs" && waiting > 0 && (
+              <span className="absolute top-0.5 right-3 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 text-[0.65rem] font-semibold text-panel">
+                <span className="sr-only">Questions for you: </span>
+                {waiting}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Screen({ page, state }: { page: string; state: State }) {
+  switch (page) {
+    case "chat":
+      return <Chat state={state} />;
+    case "projects":
+      return <Projects />;
+    case "runs":
+      return <Runs />;
+    case "models":
+      return <Models state={state} />;
+    case "providers":
+      return <Providers state={state} />;
+    case "tools":
+      return <Tools state={state} />;
+    case "playground":
+      return <Playground state={state} />;
+    case "benchmarks":
+      return <Benchmarks state={state} />;
+    case "usage":
+      return <UsagePage state={state} />;
+    case "settings":
+      return <SettingsPage state={state} />;
+    default:
+      return (
+        <main className="flex-1">
+          <Empty title="There is no such page" action={<Link to="/chat">Back to the chat</Link>} />
+        </main>
+      );
+  }
+}
+
+function Middle({ children }: { children: ReactNode }) {
+  return <div className="grid h-full place-items-center px-6">{children}</div>;
+}
+
+export function App() {
+  const { data: state, error, reload } = useAppState();
+  const line = connection.use();
+  const { page, path } = usePlace();
+  const [late, setLate] = useState(false);
+  const away = returning.use();
+  useLook(state);
+  useQuietMenu(state?.desktop);
+  useEffect(() => {
+    const name = PAGES.find((p) => p.id === page)?.name;
+    if (state) document.title = name && page !== "chat" ? `${name} · ${state.brand.name}` : state.brand.name;
+  }, [state, page]);
+  useEffect(() => {
+    if (line === "open") return setLate(false);
+    const t = setTimeout(() => setLate(true), 1500);
+    return () => clearTimeout(t);
+  }, [line]);
+
+  if (away)
+    return (
+      <Middle>
+        <Empty icon={RotateCcw} title="Bringing the backup back">
+          The app closes for a moment and starts again by itself. With years of chats this can take half a minute.
+        </Empty>
+      </Middle>
+    );
+  if (line === "stranger" || error?.status === 401)
+    return (
+      <Middle>
+        <Empty icon={Plug} title="This window belongs to an earlier start">
+          The app was started again and has a new address. Open it once more from the app itself or from the command line.
+        </Empty>
+      </Middle>
+    );
+  if (!state) return <Middle>{error ? <Trouble error={error} retry={reload} /> : <Loading />}</Middle>;
+  return (
+    <>
+      <div className="flex h-full">
+        <Rail state={state} page={page} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {late && line === "lost" && (
+            <div role="alert" className="flex items-center justify-center gap-2 bg-warn-tint px-4 py-1.5 text-sm">
+              <Activity size={15} aria-hidden className="text-warn" />
+              The engine does not answer. Trying again. If this stays, start the app once more.
+            </div>
+          )}
+          {state.problems.map((p) => (
+            <div key={p} role="alert" className="flex items-center justify-center gap-3 bg-warn-tint px-4 py-1.5 text-sm">
+              {p}
+            </div>
+          ))}
+          <div className="flex min-h-0 flex-1">
+            <Suspense fallback={<div className="flex-1"><Loading /></div>}>
+              <Safe place={path}>
+                <Screen page={page} state={state} />
+              </Safe>
+            </Suspense>
+          </div>
+        </div>
+      </div>
+      <Approvals state={state} />
+      <Palette />
+      <Leaving />
+      <WelcomeBack state={state} />
+      <AskHost />
+      <ToastHost />
+      <TipHost />
+    </>
+  );
+}
+
+export { Button };

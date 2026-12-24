@@ -1,0 +1,77 @@
+schema = 1
+id = "aihubmix"
+name = "AIHubMix"
+version = "2026-12-23"
+summary = "About 40 free models. Ten calls to try; the daily allowance needs a purchase, which starts at US$15."
+website = "https://aihubmix.com"
+docs = ["https://aihubmix.com/models/free", "https://docs.aihubmix.com/en/console/billing.md"]
+protocol = "openai_chat"
+base_url = "https://aihubmix.com/v1"
+class = "TRIAL_CREDIT"
+confidence = "partly"
+overage = { kind = "setting", setting = "Fallback models on the API key" }
+overage_note = "Used up means an error (429), unless the key has a list of fallback models. Then a paid model answers."
+pricing = { proof = "catalogue", url = "https://aihubmix.com/api/v1/models", checked = "2026-12-23" }
+uses = ["personal", "research"]
+notes = [
+  "The free page says any top-up from $1 counts, but the billing page asks for at least $15 each time.",
+  "Leave the key without fallback models and without a spending cap of 0 (0 means no limit there).",
+  "The terms allow personal use only. Business use needs their written consent.",
+]
+alarm = [
+  { header = "x-aihubmix-fallback", value = "true", means = "AIHubMix answered with a fallback model, which may cost money." },
+  { header = "x-aihubmix-model", names_model = true, means = "AIHubMix answered with another model than the free one." },
+]
+
+[privacy]
+note = "The makers of some free models may train on what you send."
+url = "https://aihubmix.com/legal/privacy"
+
+[discovery]
+path = "https://aihubmix.com/api/v1/models"
+prices = { at = "/pricing", unit = "million" }
+# Names that end in ":free" cost money here. Only "-free" is their mark.
+free = [{ at = "/model_id", ends = "-free" }, { at = "/retire_stage", is = "active" }]
+only = [{ at = "/types", has = "llm" }]
+
+[discovery.fields]
+id = "/model_id"
+name = ["/model_name"]
+context = ["/context_length"]
+max_output = ["/max_output"]
+input = ["/input_modalities"]
+output = ["/output_modalities"]
+tools = [{ at = "/features", has = "tools" }, { at = "/tool_call", is = true }]
+structured_output = [{ at = "/features", has = "structured_outputs" }]
+reasoning = [{ at = "/features", has = "thinking" }, { at = "/reasoning", is = true }]
+
+[live_limits]
+path = "https://aihubmix.com/call/free_quota_config"
+weights = "/data/weight_map"
+value = [
+  { tier = "trial", metric = "requests", window = "total", at = "/data/trial_unpaid_request_limit" },
+  { tier = "paid1", metric = "request_units", window = "day", at = "/data/daily_request_limit" },
+  { tier = "paid1", metric = "request_units", window = "minute", at = "/data/minute_limit" },
+  { tier = "paid1", metric = "tokens_total", window = "day", at = "/data/daily_token_limit" },
+]
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "trial"
+label = "Trial: ten calls in total"
+funded = false
+limit = [{ metric = "requests", window = "total", limit = 10, scope = "account", source = "published_provider_default" }]
+
+[[tier]]
+id = "paid1"
+label = "Bought credits once"
+class = "TOPUP_UNLOCKED_FREE"
+funded = true
+unlock = "Buy credits once. US$1 would count, but the smallest purchase in their documentation is US$15."
+limit = [
+  { metric = "request_units", window = "minute", limit = 10, scope = "account", source = "published_provider_default" },
+  { metric = "request_units", window = "day", limit = 100, scope = "account", source = "published_provider_default" },
+  { metric = "tokens_total", window = "day", limit = 1000000, scope = "account", source = "published_provider_default" },
+]

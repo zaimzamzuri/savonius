@@ -1,0 +1,244 @@
+{
+ "data": [
+  {
+   "id": "custom",
+   "name": "Custom Model",
+   "display_name": "Custom Model",
+   "created": 1704067200,
+   "description": "Custom model endpoint with user-provided base URL.",
+   "family": "llmgateway",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "GPT"
+   },
+   "top_provider": {
+    "is_moderated": true
+   },
+   "providers": [
+    {
+     "providerId": "llmgateway",
+     "externalId": "custom",
+     "inference_locations": [
+      "global"
+     ],
+     "streaming": true,
+     "vision": true,
+     "cancellation": true,
+     "tools": true,
+     "parallelToolCalls": false,
+     "json_output": true,
+     "web_search": true,
+     "web_search_native": false,
+     "web_search_forced_only": false,
+     "reasoning": false,
+     "supported_parameters": [
+      "temperature",
+      "max_tokens",
+      "top_p",
+      "frequency_penalty",
+      "presence_penalty"
+     ]
+    }
+   ],
+   "pricing": {
+    "prompt": "0",
+    "completion": "0",
+    "image": "0",
+    "request": "0",
+    "input_cache_read": "0",
+    "input_cache_write": "0",
+    "input_cache_write_1h": "0",
+    "internal_reasoning": "0"
+   },
+   "supported_parameters": [
+    "temperature",
+    "max_tokens",
+    "top_p",
+    "frequency_penalty",
+    "presence_penalty"
+   ],
+   "json_output": true,
+   "structured_outputs": false,
+   "free": false
+  },
+  {
+   "id": "auto",
+   "name": "Auto Route",
+   "display_name": "Auto Route",
+   "created": 1704067200,
+   "description": "Automatic model routing based on request characteristics.",
+   "family": "llmgateway",
+   "architecture": {
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "GPT"
+   },
+   "top_provider": {
+    "is_moderated": true
+   },
+   "providers": [
+    {
+     "providerId": "llmgateway",
+     "externalId": "auto",
+     "inference_locations": [
+      "global"
+     ],
+     "streaming": true,
+     "vision": true,
+     "cancellation": true,
+     "tools": true,
+     "parallelToolCalls": false,
+     "json_output": true,
+     "web_search": true,
+     "web_search_native": false,
+     "web_search_forced_only": false,
+     "reasoning": false,
+     "supported_parameters": [
+      "temperature",
+      "max_tokens",
+      "top_p",
+      "frequency_penalty",
+      "presence_penalty"
+     ]
+    }
+   ],
+   "pricing": {
+    "prompt": "0",
+    "completion": "0",
+    "image": "0",
+    "request": "0",
+    "input_cache_read": "0",
+    "input_cache_write": "0",
+    "input_cache_write_1h": "0",
+    "internal_reasoning": "0"
+   },
+   "supported_parameters": [
+    "temperature",
+    "max_tokens",
+    "top_p",
+    "frequency_penalty",
+    "presence_penalty"
+   ],
+   "json_output": true,
+   "structured_outputs": false,
+   "free": false
+  },
+  {
+   "id": "glm-4.7",
+   "name": "GLM-4.7",
+   "display_name": "GLM-4.7",
+   "created": 1766361600,
+   "description": "Latest GLM with enhanced reasoning capabilities.",
+   "family": "zai",
+   "architecture": {
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "GPT"
+   },
+   "top_provider": {
+    "is_moderated": true
+   },
+   "providers": [
+    {
+     "providerId": "zai",
+     "externalId": "glm-4.7",
+     "pricing": {
+      "prompt": "0.6e-6",
+      "completion": "2.2e-6",
+      "image": "0",
+      "request": "0",
+      "input_cache_read": "0.11e-6",
+      "input_cache_write": "0",
+      "input_cache_write_1h": "0",
+      "web_search": "0.01"
+     },
+     "inference_locations": [
+      "global"
+     ],
+     "context_length": 200000,
+     "streaming": true,
+     "vision": false,
+     "cancellation": true,
+     "tools": true,
+     "parallelToolCalls": false,
+     "json_output": true,
+     "web_search": true,
+     "web_search_native": true,
+     "web_search_forced_only": false,
+     "reasoning": true,
+     "max_output": 128000
+    },
+    {
+     "providerId": "novita",
+     "externalId": "zai-org/glm-4.7",
+     "pricing": {
+      "prompt": "0.6e-6",
+      "completion": "2.2e-6",
+      "image": "0",
+      "request": "0",
+      "input_cache_read": "0.11e-6",
+      "input_cache_write": "0",
+      "input_cache_write_1h": "0",
+      "web_search": "0.005"
+     },
+     "inference_locations": [
+      "global"
+     ],
+     "context_length": 204800,
+     "streaming": true,
+     "vision": false,
+     "cancellation": true,
+     "tools": true,
+     "parallelToolCalls": false,
+     "json_output": true,
+     "web_search": true,
+     "web_search_native": false,
+     "web_search_forced_only": false,
+     "reasoning": true,
+     "max_output": 128000,
+     "quantization": "fp8"
+    }
+   ],
+   "pricing": {
+    "prompt": "0.45e-6",
+    "completion": "2.0e-6",
+    "image": "0",
+    "request": "0",
+    "input_cache_read": "0",
+    "input_cache_write": "0",
+    "input_cache_write_1h": "0",
+    "web_search": "0.005",
+    "internal_reasoning": "0"
+   },
+   "context_length": 204800,
+   "max_output": 128000,
+   "supported_parameters": [
+    "temperature",
+    "max_tokens",
+    "top_p",
+    "response_format",
+    "tools",
+    "tool_choice",
+    "reasoning"
+   ],
+   "json_output": true,
+   "structured_outputs": false,
+   "free": false
+  }
+ ]
+}

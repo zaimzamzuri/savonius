@@ -1,0 +1,283 @@
+{
+ "data": [
+  {
+   "model_id": "auto",
+   "model_name": "Auto",
+   "developer_id": 12,
+   "desc": "AIHubMix Smart Router: Fill in the model name as auto, and t",
+   "pricing": {
+    "input": 2,
+    "output": 2
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "llm",
+   "features": "thinking,web,deepsearch,tools,function_calling,structured_outputs,long_context",
+   "input_modalities": "text,audio,image,video",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 1000000,
+   "release_date": "2024-01-01",
+   "last_updated": "2024-01-01",
+   "output_modalities": "text",
+   "reasoning": true,
+   "tool_call": true,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "muse-image-2",
+   "model_name": "Muse Image 2",
+   "developer_id": 34,
+   "desc": "Muse Image 2 is Meta’s latest image-generation model. It sup",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "billing_config",
+   "pricing_lines": [
+    {
+     "billable": "image_generation",
+     "unit": "image",
+     "cost_usd": 0.011,
+     "source": "billing_config"
+    }
+   ],
+   "has_zdr_provider": false,
+   "types": "image_generation",
+   "features": "",
+   "input_modalities": "text,image",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 0,
+   "release_date": "2026-12-17",
+   "last_updated": "2026-12-17",
+   "output_modalities": "image",
+   "vendor": "meta",
+   "open_weights": false,
+   "schema_checked": false,
+   "retire_stage": "active",
+   "pricing_status": "derived"
+  },
+  {
+   "model_id": "glm-5.3-free",
+   "model_name": "GLM 5.3 (free)",
+   "developer_id": 5,
+   "desc": "GLM-5.3 is a large-scale reasoning model from Z.ai, built fo",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "llm",
+   "features": "",
+   "input_modalities": "text",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 0,
+   "output_modalities": "text",
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "span-01-lite-free",
+   "model_name": "Span 01 Lite (free)",
+   "developer_id": 54,
+   "desc": "Span-01 Lite is a free, lightweight behavior scoring model d",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "decision",
+   "features": "",
+   "input_modalities": "text",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 0,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "elephant-1-free",
+   "model_name": "Elephant 1 (free)",
+   "developer_id": 53,
+   "desc": "Elephant 1 is a 9B decision model developed by Base Labs, Ba",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "decision",
+   "features": "",
+   "input_modalities": "text",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 0,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "coding-glm-5.3",
+   "model_name": "Coding GLM 5.3",
+   "developer_id": 5,
+   "desc": "GLM-5.3 is Z.ai’s reasoning model for coding and agentic wor",
+   "pricing": {
+    "cache_read": 0.03,
+    "input": 0.12,
+    "output": 0.44
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": true,
+   "types": "llm",
+   "features": "thinking,tools,function_calling,structured_outputs",
+   "input_modalities": "text",
+   "endpoints": "chat_completions,claude_api",
+   "max_output": 131072,
+   "context_length": 1048576,
+   "release_date": "2026-08-14",
+   "last_updated": "2026-08-14",
+   "output_modalities": "text",
+   "reasoning": true,
+   "tool_call": true,
+   "reasoning_options": [
+    {
+     "type": "toggle"
+    },
+    {
+     "type": "effort",
+     "values": [
+      "low",
+      "high",
+      "max"
+     ],
+     "default": "max"
+    }
+   ],
+   "interleaved": {
+    "anthropic.messages": true,
+    "openai.chat_completions": {
+     "field": "reasoning_content"
+    }
+   },
+   "vendor": "zhipu",
+   "open_weights": true,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "coding-glm-5.3-free",
+   "model_name": "Coding GLM 5.3 (free)",
+   "developer_id": 5,
+   "desc": "coding-glm-5.3-free is the open and free version of coding-g",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": true,
+   "types": "llm",
+   "features": "thinking,tools,function_calling,structured_outputs",
+   "input_modalities": "text",
+   "endpoints": "chat_completions,responses,claude_api",
+   "max_output": 131072,
+   "context_length": 1048576,
+   "release_date": "2026-08-14",
+   "last_updated": "2026-08-14",
+   "output_modalities": "text",
+   "reasoning": true,
+   "tool_call": true,
+   "reasoning_options": [
+    {
+     "type": "toggle"
+    },
+    {
+     "type": "effort",
+     "values": [
+      "low",
+      "high",
+      "max"
+     ],
+     "default": "max"
+    }
+   ],
+   "interleaved": {
+    "anthropic.messages": true,
+    "openai.chat_completions": {
+     "field": "reasoning_content"
+    }
+   },
+   "vendor": "zhipu",
+   "variant_of": "coding-glm-5.3",
+   "variant_kind": "pricing-tier",
+   "open_weights": true,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "coding-minimax-m3-free",
+   "model_name": "Coding MiniMax M3 (free)",
+   "developer_id": 18,
+   "desc": "coding-minimax-m3-free is a free and open version offered by",
+   "pricing": {
+    "input": 0,
+    "output": 0
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "llm",
+   "features": "thinking,tools,function_calling,structured_outputs,web",
+   "input_modalities": "text,image,video",
+   "endpoints": "chat_completions,responses,claude_api",
+   "max_output": 524288,
+   "context_length": 1000000,
+   "release_date": "2026-05-31",
+   "last_updated": "2026-05-31",
+   "output_modalities": "text",
+   "reasoning": true,
+   "tool_call": true,
+   "reasoning_options": [
+    {
+     "type": "toggle"
+    }
+   ],
+   "interleaved": {
+    "anthropic.messages": true,
+    "openai.chat_completions": {
+     "field": "reasoning_content"
+    },
+    "openai.responses": true
+   },
+   "vendor": "minimax",
+   "open_weights": true,
+   "schema_checked": false,
+   "retire_stage": "active"
+  },
+  {
+   "model_id": "meta-llama/llama-3.1-8b-instruct:free",
+   "model_name": "Llama 3.1 8B Instruct (free)",
+   "developer_id": 11,
+   "desc": "",
+   "pricing": {
+    "input": 0.02,
+    "output": 0.02
+   },
+   "pricing_source": "legacy_ratio",
+   "has_zdr_provider": false,
+   "types": "llm",
+   "features": "",
+   "input_modalities": "",
+   "endpoints": "",
+   "max_output": 0,
+   "context_length": 0,
+   "output_modalities": "text",
+   "schema_checked": false,
+   "retire_stage": "active"
+  }
+ ],
+ "message": "",
+ "success": true
+}

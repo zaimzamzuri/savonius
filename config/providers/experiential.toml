@@ -1,0 +1,70 @@
+schema = 1
+id = "experiential"
+name = "Experiential Labs"
+version = "2026-12-23"
+summary = "GPT-6 Luna and DeepSeek V4.1 Flash, 1 million tokens a day together, after a $1 card check."
+website = "https://www.experientiallabs.ai"
+docs = ["https://www.experientiallabs.ai/pricing", "https://docs.experientiallabs.ai/kb/free-models"]
+protocol = "openai_chat"
+base_url = "https://api.experientiallabs.ai/v1"
+class = "VERIFICATION_UNLOCKED_FREE"
+confidence = "partly"
+overage = { kind = "setting", setting = "Keep going on credits" }
+overage_note = "With \"Keep going on credits\" on, it goes on with paid use. New free accounts have it off."
+pricing = { proof = "catalogue", url = "https://docs.experientiallabs.ai/kb/credits-and-billing", checked = "2026-12-23" }
+notes = [
+  "What you send on the free plan is kept, used for training and sold in a form without names. This cannot be switched off.",
+  "Keep \"Keep going on credits\" off and buy no credits.",
+  "The $1 is a card check. The pages disagree on whether it is given back or becomes a credit.",
+]
+
+[privacy]
+trains_on_data = true
+keeps_data = true
+note = "Your text is stored, used for training and sold in a form without names. Never send private or client work."
+url = "https://www.experientiallabs.ai/privacy"
+
+# The account itself says which models are free for it.
+[discovery]
+path = "https://api.experientiallabs.ai/api/v1/credits"
+needs_key = true
+list = "/data/plan/free_core/models"
+may_be_missing = true
+free = [{ at = "/slug" }]
+
+[discovery.fields]
+id = "/slug"
+
+[account]
+path = "https://api.experientiallabs.ai/api/v1/credits"
+setting_off = [{ setting = "Keep going on credits", when = { at = "/data/plan/free_core/continue_on_credits", is = false } }]
+report = [{ metric = "tokens_total", window = "day", remaining = "/data/plan/free_core/today/remaining_tokens", reset = "/data/plan/free_core/today/resets_at" }]
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "verified"
+label = "Free account with a checked card"
+funded = true
+unlock = "Let them check a card with $1."
+limit = [
+  { metric = "requests", window = "minute", limit = 10, scope = "model", source = "published_provider_default" },
+  { metric = "tokens_input", window = "minute", limit = 250000, scope = "model", source = "published_provider_default" },
+  { metric = "tokens_total", window = "day", limit = 1000000, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+]
+
+[[model]]
+id = "gpt-6-luna"
+name = "GPT-6 Luna"
+refuses = ["temperature", "reasoning_effort"]
+caps = { input = ["text"], output = ["text"], context_window = 1050000, max_output = 128000, tools = true, structured_output = true }
+
+[[model]]
+id = "deepseek-v4.1-flash-1017"
+name = "DeepSeek V4.1 Flash 1017"
+caps = { input = ["text"], output = ["text"], context_window = 1048576, max_input = 655360, max_output = 393216, tools = true, structured_output = true, reasoning = true }
+
+[[model]]
+id = "clef"
+skip = "It makes decisions and does not chat."

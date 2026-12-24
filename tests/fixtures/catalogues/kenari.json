@@ -1,0 +1,336 @@
+{
+ "data": [
+  {
+   "aliases": [],
+   "context_length": 1048576,
+   "endpoints": [
+    "chat"
+   ],
+   "id": "gemini-3-8-flash",
+   "max_output_tokens": 65536,
+   "modalities": {
+    "input": [
+     "text",
+     "image",
+     "video",
+     "pdf",
+     "file"
+    ],
+    "output": [
+     "text"
+    ]
+   },
+   "name": "Gemini 3.8 Flash",
+   "object": "model",
+   "owned_by": "google",
+   "pricing": {
+    "cache_read": 600000000,
+    "cache_write": 300000000,
+    "currency": "IDR",
+    "free": false,
+    "input": 6000000000,
+    "output": 30000000000,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "pricing_lines": [
+    {
+     "billable": "cache_read",
+     "endpoint": "chat",
+     "micro_idr": 600000000,
+     "unit": "token_1m",
+     "variant": null
+    },
+    {
+     "billable": "cache_write",
+     "endpoint": "chat",
+     "micro_idr": 300000000,
+     "unit": "token_1m",
+     "variant": null
+    },
+    {
+     "billable": "input",
+     "endpoint": "chat",
+     "micro_idr": 6000000000,
+     "unit": "token_1m",
+     "variant": null
+    },
+    {
+     "billable": "output",
+     "endpoint": "chat",
+     "micro_idr": 30000000000,
+     "unit": "token_1m",
+     "variant": null
+    }
+   ],
+   "protocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+   ],
+   "reasoning": true,
+   "reasoning_options": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "reasoning_toggle": false,
+   "sunset_at": 1798088400,
+   "supported_reasoning_levels": [
+    "low",
+    "medium",
+    "high"
+   ],
+   "tool_call": true
+  },
+  {
+   "aliases": [],
+   "context_length": 128000,
+   "endpoints": [
+    "chat"
+   ],
+   "id": "glm-4-6v-flash:free",
+   "modalities": {
+    "input": [
+     "text",
+     "image",
+     "video",
+     "file"
+    ],
+    "output": [
+     "text"
+    ]
+   },
+   "name": "GLM-4.6V-Flash (Free)",
+   "object": "model",
+   "owned_by": "z-ai",
+   "pricing": {
+    "cache_read": null,
+    "cache_write": null,
+    "currency": "IDR",
+    "free": true,
+    "input": null,
+    "output": null,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "protocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+   ],
+   "reasoning_toggle": true,
+   "sunset_at": null,
+   "tool_call": true
+  },
+  {
+   "aliases": [],
+   "context_length": 200000,
+   "endpoints": [
+    "chat"
+   ],
+   "id": "glm-4-7-flash:free",
+   "max_output_tokens": 131072,
+   "modalities": {
+    "input": [
+     "text",
+     "file"
+    ],
+    "output": [
+     "text"
+    ]
+   },
+   "name": "GLM-4.7-Flash (Free)",
+   "object": "model",
+   "owned_by": "z-ai",
+   "pricing": {
+    "cache_read": 190000000,
+    "cache_write": null,
+    "currency": "IDR",
+    "free": true,
+    "input": 1100000000,
+    "output": 7700000000,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "protocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+   ],
+   "reasoning": true,
+   "reasoning_options": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "reasoning_toggle": true,
+   "sunset_at": null,
+   "supported_reasoning_levels": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "tool_call": true
+  },
+  {
+   "aliases": [],
+   "endpoints": [
+    "images"
+   ],
+   "id": "gpt-image-2",
+   "image_max_count": 4,
+   "image_transparent": true,
+   "modalities": {
+    "input": [
+     "text",
+     "image"
+    ],
+    "output": [
+     "image"
+    ]
+   },
+   "name": "GPT Image 2",
+   "object": "model",
+   "owned_by": "openai",
+   "pricing": {
+    "cache_read": null,
+    "cache_write": null,
+    "currency": "IDR",
+    "free": false,
+    "input": 0,
+    "output": 0,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "pricing_lines": [
+    {
+     "billable": "output_image",
+     "endpoint": "images",
+     "micro_idr": 125000000,
+     "unit": "image",
+     "variant": null
+    }
+   ],
+   "reasoning": false,
+   "reasoning_toggle": false,
+   "sunset_at": null,
+   "tool_call": false
+  },
+  {
+   "aliases": [],
+   "context_length": 1000000,
+   "endpoints": [
+    "chat"
+   ],
+   "id": "nemotron-3-5-super-vl:free",
+   "max_output_tokens": 8192,
+   "modalities": {
+    "input": [
+     "text",
+     "image",
+     "video",
+     "file"
+    ],
+    "output": [
+     "text"
+    ]
+   },
+   "name": "Nemotron 3.5 Super VL (Free)",
+   "object": "model",
+   "owned_by": "nvidia",
+   "pricing": {
+    "cache_read": null,
+    "cache_write": null,
+    "currency": "IDR",
+    "free": true,
+    "input": null,
+    "output": null,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "protocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+   ],
+   "reasoning": true,
+   "reasoning_options": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "reasoning_toggle": false,
+   "sunset_at": null,
+   "supported_reasoning_levels": [
+    "none",
+    "low",
+    "medium",
+    "high"
+   ],
+   "tool_call": true
+  },
+  {
+   "aliases": [],
+   "context_length": 524288,
+   "endpoints": [
+    "chat"
+   ],
+   "id": "solar-mini-4-5:free",
+   "max_output_tokens": 131072,
+   "modalities": {
+    "input": [
+     "text",
+     "file"
+    ],
+    "output": [
+     "text"
+    ]
+   },
+   "name": "Solar Mini 4.5 (Free)",
+   "object": "model",
+   "owned_by": "upstage",
+   "pricing": {
+    "cache_read": null,
+    "cache_write": null,
+    "currency": "IDR",
+    "free": true,
+    "input": null,
+    "output": null,
+    "tiers": [],
+    "unit": "micro_idr_per_1m_tokens"
+   },
+   "protocols": [
+    "openai-chat",
+    "openai-responses",
+    "anthropic-messages"
+   ],
+   "reasoning": true,
+   "reasoning_options": [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "reasoning_toggle": false,
+   "sunset_at": null,
+   "supported_reasoning_levels": [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ],
+   "tool_call": true
+  }
+ ],
+ "object": "list"
+}

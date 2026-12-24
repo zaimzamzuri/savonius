@@ -1,0 +1,258 @@
+use super::*;
+use crate::testkit::{DAILY, Lab, listed};
+use domain::chat::{Message, ToolSpec};
+use serde_json::json;
+
+fn ask(text: &str) -> ChatRequest {
+    ChatRequest { messages: vec![Message::user(text)], ..Default::default() }
+}
+
+fn names(d: &Decision) -> Vec<&str> {
+    d.candidates.iter().map(|c| c.view.route.name.as_str()).collect()
+}
+
+fn reason(d: &Decision, name: &str) -> String {
+    d.rejected.iter().find(|r| r.name == name).map(|r| r.reasons.join(" ")).unwrap_or_default()
+}
+
+const ALL: &str = "tools response_format structured_outputs";
+
+async fn shelf() -> Lab {
+    let mut lab = Lab::empty();
+    lab.add(
+        "one",
+        DAILY,
+        "",
+        vec![
+            listed("deepseek-v4.1-flash", 1_000_000, ALL),
+            listed("gpt-oss-20b", 128_000, ALL),
+            listed("glm-5.3", 200_000, ALL),
+            listed("gemma-4-31b", 128_000, "response_format"),
+        ],
+    )
+    .await;
+    lab
+}
+
+#[tokio::test]
+async fn hard_work_goes_to_strong_models_and_small_talk_to_quick_ones() {
+    let lab = shelf().await;
+    let hard = ask("Refactor the entire payment module in src/pay.rs from scratch with a new architecture and tests");
+    let d = lab.router.decide(&hard, &Job::of(&hard, Mode::Coding)).unwrap();
+    assert_eq!((d.kind, d.complexity), (TaskKind::Coding, Complexity::High));
+    assert_eq!(names(&d)[0], "deepseek-v4.1-flash");
+    let easy = ask("Translate \"good night\" to Malay");
+    let d = lab.router.decide(&easy, &Job::of(&easy, Mode::Instant)).unwrap();
+    assert_eq!(
+        names(&d)[0],
+        "gpt-oss-20b",
+        "{:?}",
+        d.candidates.iter().map(|c| (&c.view.route.name, c.score, c.parts)).collect::<Vec<_>>()
+    );
+    assert!(d.candidates[0].why.contains("summaries"), "{}", d.candidates[0].why);
+    let last = d.candidates.iter().find(|c| c.view.route.name == "glm-5.3").unwrap();
+    assert!(last.notes.iter().any(|n| n.text.contains("rationed")));
+}
+
+#[tokio::test]
+async fn the_same_facts_always_give_the_same_choice() {
+    let lab = shelf().await;
+    let r = ask("Why do cats purr?");
+    let first = lab.router.decide(&r, &Job::of(&r, Mode::Smart)).unwrap();
+    for _ in 0..5 {
+        assert_eq!(names(&lab.router.decide(&r, &Job::of(&r, Mode::Smart)).unwrap()), names(&first));
+    }
+}
+
+#[tokio::test]
+async fn what_a_request_needs_leaves_models_out() {
+    let lab = shelf().await;
+    let mut r = ask("What is in this folder?");
+    r.tools = vec![ToolSpec {
+        name: "list_directory".into(),
+        description: "Lists".into(),
+        parameters: json!({ "type": "object" }),
+    }];
+    let d = lab.router.decide(&r, &Job::default()).unwrap();
+    assert_eq!((names(&d).len(), reason(&d, "gemma-4-31b").as_str()), (3, "Tool calling: not supported."));
+    let long = ask(&"word ".repeat(140_000));
+    let d = lab.router.decide(&long, &Job::default()).unwrap();
+    assert!(reason(&d, "gpt-oss-20b").contains("Context: needs about"), "{:?}", d.rejected);
+    assert_eq!(names(&d), ["deepseek-v4.1-flash", "glm-5.3"]);
+    let d = lab.router.decide(&ask("Hi"), &Job { sensitivity: Sensitivity::NoTraining, ..Default::default() }).unwrap();
+    assert!(d.candidates.is_empty() && d.next_chance().is_none());
+    assert!(d.refusal(0).message.contains("Privacy"), "{}", d.refusal(0).message);
+}
+
+#[tokio::test]
+async fn the_last_part_of_a_rationed_model_is_kept_for_hard_work() {
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("glm-5.3", 200_000, ALL)]).await;
+    lab.add("two", DAILY, "", vec![listed("gemma-4-31b", 128_000, ALL)]).await;
+    let route = lab.registry.route(&lab.route_id("one", "glm-5.3")).unwrap().route;
+    let spend = |n: usize| {
+        for _ in 0..n {
+            let hold = lab.quotas.try_hold(&route, &Need::tokens(1, 1), "x", 1000).unwrap().unwrap();
+            lab.quotas.settle(&hold, crate::quota::Outcome::Used(&Default::default())).unwrap();
+        }
+    };
+    let medium = Job { kind: TaskKind::Coding, ..Default::default() };
+    let hard = Job { complexity: Complexity::High, ..medium.clone() };
+    let r = ask("x");
+    assert_eq!(names(&lab.router.decide(&r, &medium).unwrap()).len(), 2);
+    spend(80);
+    let d = lab.router.decide(&r, &medium).unwrap();
+    assert_eq!((names(&d), reason(&d, "glm-5.3").contains("Kept back")), (vec!["gemma-4-31b"], true));
+    assert!(names(&lab.router.decide(&r, &hard).unwrap()).contains(&"glm-5.3"));
+    // When nothing else is left, an answer is worth more than a reserve. But never for a title.
+    lab.registry.set_provider_enabled("two", false).unwrap();
+    let d = lab.router.decide(&r, &medium).unwrap();
+    assert!(names(&d) == ["glm-5.3"] && d.candidates[0].why.contains("normally saved"));
+    let title = Job { background: true, complexity: Complexity::Low, ..Default::default() };
+    assert!(lab.router.decide(&r, &title).unwrap().candidates.is_empty());
+    spend(20);
+    let d = lab.router.decide(&r, &hard).unwrap();
+    assert!(d.candidates.is_empty());
+    assert!(matches!(d.next_chance(), Some(Some(_))), "{:?}", d.rejected);
+    assert_eq!(d.refusal(0).kind, ErrorKind::QuotaExhausted);
+}
+
+#[tokio::test]
+async fn answers_shrink_to_fit_small_limits() {
+    let mut lab = Lab::empty();
+    let limits = r#"{ metric = "tokens_total", window = "minute", limit = 8000, scope = "model", source = "published_provider_default" }"#;
+    lab.add("one", limits, "", vec![listed("gpt-oss-120b", 131_072, ALL)]).await;
+    let r = ask(&"word ".repeat(3_000));
+    let hard = Job { complexity: Complexity::High, ..Default::default() };
+    let d = lab.router.decide(&r, &hard).unwrap();
+    let c = &d.candidates[0];
+    assert!(
+        c.input > 3_000 && c.max_output > 3_000 && c.input + c.max_output <= 8_000,
+        "{} + {}",
+        c.input,
+        c.max_output
+    );
+    // Too big for a minute is too big for ever: waiting would not help.
+    let d = lab.router.decide(&ask(&"word ".repeat(9_000)), &hard).unwrap();
+    assert!(d.candidates.is_empty() && d.next_chance().is_none(), "{:?}", d.rejected);
+    assert!(d.rejected[0].reasons[0].contains("more than the 8,000 allowed"), "{:?}", d.rejected);
+}
+
+#[tokio::test]
+async fn wishes_ratings_and_other_lines_count() {
+    let lab = shelf().await;
+    let r = ask("Write a poem");
+    let job = Job { kind: TaskKind::Writing, ..Default::default() };
+    lab.settings.change(|s| s.routing.avoid = vec!["deepseek".into()]).unwrap();
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert!(!names(&d).contains(&"deepseek-v4.1-flash") && reason(&d, "deepseek-v4.1-flash").contains("leave alone"));
+    lab.settings
+        .change(|s| s.routing.ratings = [("gpt-oss-20b".to_string(), [("writing".to_string(), 1.0)].into())].into())
+        .unwrap();
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert_eq!(names(&d)[0], "gpt-oss-20b");
+    assert!(d.candidates[0].why.contains("your rating"));
+    let d =
+        lab.router.decide(&r, &Job { other_than: vec!["gpt".into(), "glm".into(), "deepseek".into()], ..job }).unwrap();
+    assert_eq!(names(&d), ["gemma-4-31b"]);
+}
+
+#[tokio::test]
+async fn measured_results_win_over_guesses_in_the_end() {
+    let lab = shelf().await;
+    let of = |route: &str| lab.router.opinion(route, "gpt-oss-20b", TaskKind::Coding).unwrap();
+    let guess = of("mine");
+    assert_eq!((guess.source, guess.measured), ("starting guess", 0.0));
+    let add = |route: &str, test: &str, version: u32, score: f64| result(&lab, route, test, version, score);
+    // One lucky test moves the mark a little, and forty of them nearly all the way.
+    add("mine", "t0", 1, 1.0);
+    let one = of("mine");
+    assert!(one.mark > guess.mark && one.mark < guess.mark + 0.05, "{one:?}");
+    assert_eq!((one.source, one.tests), ("measured here", 1));
+    for i in 1..40 {
+        add("mine", &format!("t{i}"), 1, 1.0);
+    }
+    let many = of("mine");
+    assert!(many.mark > 0.93 && many.measured > 0.8 && many.tests == 40, "{many:?}");
+}
+
+/// A test result of now, straight into the books.
+fn result(lab: &Lab, route: &str, test: &str, version: u32, score: f64) {
+    let now = lab.clock.now();
+    lab.db
+        .write(|tx| {
+            tx.execute("INSERT OR IGNORE INTO benchmark_runs(id, profile, status, created_at) VALUES ('b', 'x', 'COMPLETED', ?1)", [now])?;
+            tx.execute(
+                "INSERT INTO benchmark_results(id, benchmark_run_id, route_id, canonical_id, benchmark_id, benchmark_version, category, kind, score, success, metrics_json, created_at)
+                 VALUES (?1, 'b', ?2, 'gpt-oss-20b', ?3, ?4, 'coding', 'coding', ?5, 1, '{}', ?6)",
+                store::params![domain::ids::new_id("res"), route, test, version, score, now],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_provider_is_judged_by_itself_and_the_others_only_move_the_start() {
+    let lab = shelf().await;
+    let of = |route: &str| lab.router.opinion(route, "gpt-oss-20b", TaskKind::Coding).unwrap();
+    let guess = of("mine").mark;
+    for i in 0..12 {
+        result(&lab, "good", &format!("t{i}"), 1, 1.0);
+        result(&lab, "bad", &format!("t{i}"), 1, 0.0);
+    }
+    let (good, bad, new) = (of("good"), of("bad"), of("mine"));
+    assert!(good.mark > bad.mark + 0.3, "{good:?} {bad:?}");
+    assert_eq!((new.source, new.tests), ("measured at another provider", 24));
+    assert!(new.mark < good.mark && new.mark > bad.mark && (new.mark - 0.5).abs() < (guess - 0.5).abs(), "{new:?}");
+    // The same question again counts a quarter, and never more than twice in all.
+    let before = of("good").measured;
+    for _ in 0..50 {
+        result(&lab, "good", "t0", 1, 1.0);
+    }
+    let after = of("good");
+    assert!(after.tests == 12 && after.measured > before && after.measured < before + 0.1, "{before} {after:?}");
+    // A better version of a test takes the place of the old one.
+    result(&lab, "good", "t1", 2, 0.0);
+    let newer = of("good");
+    assert!(newer.tests == 12 && newer.mark < after.mark);
+    assert!(of("bad").tests == 11, "its result for the old version no longer counts");
+}
+
+#[tokio::test]
+async fn nothing_connected_says_what_to_do() {
+    let lab = Lab::empty();
+    let d = lab.router.decide(&ask("Hi"), &Job::default()).unwrap();
+    assert!(d.refusal(0).message.contains("Providers page"));
+    let d = lab.router.decide(&ask("Hi"), &Job { pinned: Some("gone".into()), ..Default::default() }).unwrap();
+    assert!(d.refusal(0).message.contains("no longer in the list"), "{}", d.refusal(0).message);
+}
+
+#[tokio::test]
+async fn practice_answers_step_aside_for_real_ones() {
+    let mut lab = Lab::empty();
+    let practice = mock::Mock::start(std::time::Duration::ZERO).await.unwrap();
+    lab.registry.add_practice(&practice.base_url()).unwrap();
+    lab.registry.refresh(crate::registry::PRACTICE).await.unwrap();
+    let r = ask("Hi");
+    let d = lab.router.decide(&r, &Job::of(&r, Mode::Smart)).unwrap();
+    assert_eq!(d.candidates.len(), 3, "{:?}", d.rejected);
+    assert!(d.candidates.iter().all(|c| c.view.route.simulated));
+    lab.add("one", DAILY, "", vec![listed("gpt-oss-20b", 128_000, ALL)]).await;
+    let d = lab.router.decide(&r, &Job::of(&r, Mode::Smart)).unwrap();
+    assert_eq!(names(&d), ["gpt-oss-20b"]);
+}
+
+#[tokio::test]
+async fn a_model_asked_for_by_name_is_the_only_one_considered() {
+    let lab = shelf().await;
+    lab.settings.change(|s| s.routing.avoid = vec!["gemma-4-31b".into()]).unwrap();
+    let r = ask("Hello");
+    let job = Job { only: vec![lab.route_id("one", "gemma-4-31b")], ..Job::of(&r, Mode::Smart) };
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert_eq!(names(&d), ["gemma-4-31b"], "it was asked for, so the list of models to avoid does not count");
+    assert!(d.rejected.is_empty());
+    let job = Job { only: vec!["gone".into()], ..job };
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert!(d.candidates.is_empty() && !d.nothing_connected);
+}

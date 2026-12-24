@@ -1,0 +1,55 @@
+schema = 1
+id = "dlnew"
+name = "dl.new"
+version = "2026-12-23"
+summary = "DeepSeek V4.1 Flash, about 641,000 new tokens a week (repeated text counts for only 2%)."
+website = "https://dl.new"
+docs = ["https://dl.new/free", "https://dl.new/terms", "https://dl.new/docs/openai-compatible"]
+protocol = "openai_chat"
+base_url = "https://api.dl.new/v1"
+class = "RECURRING_FREE"
+confidence = "checked"
+overage = { kind = "stops" }
+overage_note = "It says: \"We never charge for usage on Free\"."
+pricing = { proof = "catalogue", url = "https://dl.new/free", checked = "2026-12-23" }
+notes = [
+  "Needs a GitHub account that is some months old. No card.",
+  "It refuses programs that pool several accounts. This app uses one account, but they may still refuse it.",
+  "Only the first requests of a session are read by a program there, to stop abuse.",
+]
+report = [{ metric = "tokens_total", window = "week", remaining = "x-dl-tokens-remaining", reset = "x-dl-quota-resets-at" }]
+
+[privacy]
+note = "It says it does not store what you send. The companies that run the model may differ."
+url = "https://dl.new/privacy"
+
+[discovery]
+path = "https://api.dl.new/v1/providers"
+list = "/providers/*/models"
+free = [{ at = "/access", is = "free" }]
+only = [{ at = "/status", is = "on" }]
+
+[discovery.fields]
+context = ["/contextWindow"]
+
+[live_limits]
+path = "https://api.dl.new/v1/plans"
+value = [{ tier = "free", metric = "tokens_total", window = "week", at = "/noCard/countedTokens" }]
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "free"
+label = "Free plan"
+funded = false
+limit = [
+  { metric = "tokens_total", window = "week", limit = 641000, scope = "account", reset = { kind = "calendar", weekday = "monday" }, weights = { cached = 0.02 }, source = "published_provider_default" },
+  { metric = "requests", window = "minute", limit = 30, scope = "account", source = "assumed" },
+]
+
+[[model]]
+id = "deepseek/deepseek-v4.1-flash-1214"
+name = "DeepSeek V4.1 Flash 1214"
+free = true
+caps = { input = ["text"], output = ["text"], context_window = 1048576, max_output = 65536, tools = true, reasoning = true }

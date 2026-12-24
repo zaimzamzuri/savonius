@@ -1,0 +1,666 @@
+//! Runs: every question the user asks is one. Started, watched, stopped, paused, and carried on after a crash.
+
+use crate::agent::Control;
+use crate::chats::{ConversationInput, KEPT, Origin};
+use crate::context::Attachments;
+use crate::crew::{Crew, Watch, own, waits};
+use crate::desk::Desk;
+use crate::modes::{Ending, copy_of, remove_copy};
+use crate::router::Job;
+use crate::tasks::{Permits, Tasks};
+use domain::chat::{Message, Part};
+use domain::clock::{DAY, MINUTE, local_time};
+use domain::error::{ErrorKind, ProviderError};
+use domain::event::RunEvent;
+use domain::ids::new_id;
+use domain::task::{Mode, RunStatus, TaskStatus};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use store::{Error, Result, Row, params};
+use tools::{Workspace, middle_cut};
+
+/// What the user chose for one run.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    /// This model and no other. Consensus takes no notice of it.
+    pub route_id: Option<String>,
+    pub effort: Option<String>,
+    /// Once more with a stronger model, and not with these.
+    pub harder: bool,
+    pub not_again: Vec<String>,
+    pub no_tools: bool,
+    /// Nobody is there to answer questions.
+    pub alone: bool,
+    /// The most this run may use. 0: as in the settings.
+    pub requests: u32,
+    pub tokens: u32,
+    /// When a run that ran out of allowance goes on by itself.
+    pub resume_at: Option<i64>,
+    /// How often the finished run was started again.
+    pub tries: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Run {
+    pub id: String,
+    pub conversation_id: Option<String>,
+    pub project_id: Option<String>,
+    pub mode: Mode,
+    pub status: RunStatus,
+    pub objective: String,
+    pub options: Options,
+    pub result: Value,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub started_at: Option<i64>,
+    pub completed_at: Option<i64>,
+    pub updated_at: i64,
+}
+
+/// A question as the user sends it.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Ask {
+    /// None: a new conversation.
+    pub conversation_id: Option<String>,
+    pub project_id: Option<String>,
+    pub text: String,
+    /// Ids of files that were uploaded before.
+    pub files: Vec<String>,
+    pub mode: Option<Mode>,
+    pub options: Options,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct RunFilter {
+    pub conversation_id: Option<String>,
+    pub project_id: Option<String>,
+    /// Only runs that are at work or can go on.
+    pub open: bool,
+    pub before: Option<i64>,
+    pub limit: Option<usize>,
+}
+
+pub struct Runs {
+    pub desk: Arc<Desk>,
+    pub tasks: Arc<Tasks>,
+    permits: Arc<Permits>,
+    live: Mutex<HashMap<String, Arc<Control>>>,
+    /// Two clicks at the same moment must not start the same thing twice.
+    starting: Mutex<()>,
+}
+
+fn read(r: &store::rusqlite::Row) -> store::rusqlite::Result<Run> {
+    Ok(Run {
+        id: r.get("id")?,
+        conversation_id: r.get("conversation_id")?,
+        project_id: r.get("project_id")?,
+        mode: r.get::<_, String>("mode")?.parse().unwrap_or_default(),
+        status: r.get::<_, String>("status")?.parse().unwrap_or(RunStatus::Failed),
+        objective: r.get("objective")?,
+        options: r.json("budget_json")?,
+        result: r
+            .get::<_, Option<String>>("result_json")?
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default(),
+        error: r.get("error")?,
+        created_at: r.get("created_at")?,
+        started_at: r.get("started_at")?,
+        completed_at: r.get("completed_at")?,
+        updated_at: r.get("updated_at")?,
+    })
+}
+
+impl Runs {
+    pub fn new(desk: Arc<Desk>) -> Self {
+        let tasks = Arc::new(Tasks::new(desk.db.clone(), desk.clock.clone(), desk.hub.clone()));
+        Self { desk, tasks, permits: Arc::default(), live: Mutex::default(), starting: Mutex::default() }
+    }
+
+    fn live(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Control>>> {
+        self.live.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    // Looking ------------------------------------------------------------------------------------
+
+    pub fn get(&self, id: &str) -> Result<Run> {
+        let found = self
+            .desk
+            .db
+            .read(|c| store::optional(c.prepare_cached("SELECT * FROM runs WHERE id = ?1")?.query_row([id], read)))?;
+        found.ok_or_else(|| Error::other("This run is no longer there."))
+    }
+
+    pub fn list(&self, f: &RunFilter) -> Result<Vec<Run>> {
+        self.desk.db.read(|c| {
+            let mut s = c.prepare_cached(
+                "SELECT * FROM runs WHERE (?1 IS NULL OR conversation_id = ?1) AND (?2 IS NULL OR project_id = ?2) AND (?3 IS NULL OR created_at < ?3)
+                   AND (NOT ?4 OR status IN ('CREATED', 'PLANNING', 'RUNNING', 'PAUSED', 'WAITING_FOR_APPROVAL', 'WAITING_FOR_QUOTA', 'INTERRUPTED'))
+                 ORDER BY created_at DESC, rowid DESC LIMIT ?5",
+            )?;
+            let limit = f.limit.unwrap_or(50).min(500) as i64;
+            let rows = s.query_map(params![f.conversation_id, f.project_id, f.before, f.open, limit], read)?;
+            Ok(rows.collect::<std::result::Result<_, _>>()?)
+        })
+    }
+
+    /// Everything there is to know about a run.
+    pub fn detail(&self, id: &str) -> Result<Value> {
+        // Asked before the state, because a run leaves this list only after its last state is written.
+        let at_work = self.live().contains_key(id);
+        let run = self.get(id)?;
+        let requests: Vec<Value> = self.desk.db.read(|c| {
+            let mut s = c.prepare_cached(
+                "SELECT q.id, q.task_id, q.purpose, q.route_id, coalesce(r.name, q.upstream_id), q.provider_id, q.status, q.input_tokens, q.output_tokens, q.latency_ms,
+                   q.error_message, q.why_json, q.simulated, q.created_at FROM model_requests q LEFT JOIN model_routes r ON r.id = q.route_id WHERE q.run_id = ?1 ORDER BY q.created_at, q.rowid",
+            )?;
+            let rows = s.query_map([id], |r| {
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?, "task_id": r.get::<_, Option<String>>(1)?, "purpose": r.get::<_, String>(2)?, "route_id": r.get::<_, String>(3)?,
+                    "model": r.get::<_, String>(4)?, "provider_id": r.get::<_, String>(5)?, "status": r.get::<_, String>(6)?, "input_tokens": r.get::<_, Option<i64>>(7)?,
+                    "output_tokens": r.get::<_, Option<i64>>(8)?, "latency_ms": r.get::<_, Option<i64>>(9)?, "error": r.get::<_, Option<String>>(10)?,
+                    "why": r.get::<_, Option<String>>(11)?.and_then(|t| serde_json::from_str::<Value>(&t).ok()), "simulated": r.get::<_, bool>(12)?, "created_at": r.get::<_, i64>(13)?
+                }))
+            })?;
+            Ok(rows.collect::<std::result::Result<_, _>>()?)
+        })?;
+        let copy = copy_of(&self.desk.data, id).is_some_and(|c| c.is_dir());
+        Ok(json!({
+            "run": run, "tasks": self.tasks.of_run(id)?, "tools": self.desk.toolbox.executions(id)?, "requests": requests,
+            "artifacts": self.desk.shelf.of_run(id)?, "events": self.desk.hub.history(id, 0)?, "has_copy": copy, "at_work": at_work,
+        }))
+    }
+
+    // Starting -----------------------------------------------------------------------------------
+
+    pub fn ask(self: &Arc<Self>, ask: &Ask) -> Result<Run> {
+        let _one = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        let desk = &self.desk;
+        let text = ask.text.trim();
+        if text.is_empty() && ask.files.is_empty() {
+            return Err(Error::other("Write something first."));
+        }
+        let mut parts = if text.is_empty() { vec![] } else { vec![Part::Text { text: text.into() }] };
+        for id in &ask.files {
+            let a = desk.shelf.get(id)?;
+            let (mime, data) = (a.mime, format!("{KEPT}{id}"));
+            parts.push(match mime.split('/').next() {
+                Some("image") if mime != "image/svg+xml" => Part::Image { mime, data },
+                Some("audio") => Part::Audio { mime, data },
+                _ => Part::File { name: a.name, mime, data },
+            });
+        }
+        let conversation = match &ask.conversation_id {
+            Some(id) => {
+                let old =
+                    self.list(&RunFilter { conversation_id: Some(id.clone()), open: true, ..Default::default() })?;
+                if old.iter().any(|r| r.status.is_active() || self.live().contains_key(&r.id)) {
+                    return Err(Error::other("An answer is still being written here. Stop it first, or wait for it."));
+                }
+                // An answer that never came is not needed any more. The work of a team is.
+                for r in old.iter().filter(|r| r.mode != Mode::DeepWork) {
+                    self.stop(&r.id)?;
+                }
+                let given = |new: &Option<String>| Some(new.clone().unwrap_or_default());
+                let input = ConversationInput {
+                    mode: ask.mode,
+                    route_id: given(&ask.options.route_id),
+                    project_id: ask.project_id.clone(),
+                    ..Default::default()
+                };
+                desk.chats.change(id, &input)?
+            }
+            None => desk.chats.create(&ConversationInput {
+                mode: ask.mode,
+                route_id: ask.options.route_id.clone(),
+                project_id: ask.project_id.clone(),
+                ..Default::default()
+            })?,
+        };
+        let id = new_id("run");
+        let now = desk.clock.now();
+        desk.db.write(|tx| {
+            tx.execute(
+                "INSERT INTO runs(id, conversation_id, project_id, mode, status, objective, budget_json, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'CREATED', ?5, ?6, ?7, ?7)",
+                params![id, conversation.id, conversation.project_id, conversation.mode.as_str(), text, serde_json::to_string(&ask.options)?, now],
+            )?;
+            Ok(())
+        })?;
+        let origin = Origin { run_id: Some(id.clone()), ..Default::default() };
+        desk.chats.add(&conversation.id, &Message { parts, ..Message::user("") }, &origin)?;
+        desk.hub.changed("conversations");
+        let run = self.get(&id)?;
+        self.launch(run.clone());
+        Ok(run)
+    }
+
+    /// Asks a question again, as it was or in other words. What came after it is taken away.
+    pub fn ask_again(self: &Arc<Self>, conversation_id: &str, n: i64, change: Ask) -> Result<Run> {
+        let all = self.desk.chats.messages(conversation_id, None, usize::MAX >> 1)?;
+        // Pressed on an answer, it means the question before it.
+        let at = all.iter().rev().find(|m| m.n <= n && m.message.role == domain::chat::Role::User);
+        let at = at.ok_or_else(|| Error::other("There is no question to ask again."))?;
+        let mut files = change.files;
+        let mut text = change.text;
+        if text.trim().is_empty() {
+            text = at.message.text();
+        }
+        if files.is_empty() {
+            let kept = |p: &Part| match p {
+                Part::Image { data, .. } | Part::Audio { data, .. } | Part::File { data, .. } => {
+                    data.strip_prefix(KEPT).map(str::to_string)
+                }
+                Part::Text { .. } => None,
+            };
+            files = at.message.parts.iter().filter_map(kept).collect();
+        }
+        let mut options = change.options;
+        if options.harder {
+            options.not_again.extend(all.iter().filter(|m| m.n > at.n).filter_map(|m| m.route_id.clone()));
+        }
+        let open = RunFilter { conversation_id: Some(conversation_id.into()), open: true, ..Default::default() };
+        if self.list(&open)?.iter().any(|r| r.status.is_active() || self.live().contains_key(&r.id)) {
+            return Err(Error::other("An answer is still being written here. Stop it first, or wait for it."));
+        }
+        self.desk.chats.cut_from(conversation_id, at.n)?;
+        self.ask(&Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change })
+    }
+
+    fn launch(self: &Arc<Self>, run: Run) {
+        let settings = self.desk.settings.get();
+        let own_limit = |own: u32, usual: u32| if own > 0 { own } else { usual };
+        let per_project = run.project_id.as_ref().and_then(|p| self.desk.projects.get(p).ok());
+        let requests = own_limit(
+            run.options.requests,
+            own_limit(per_project.map_or(0, |p| p.settings.run_requests), settings.agents.run_requests),
+        );
+        let tokens = own_limit(run.options.tokens, settings.agents.run_tokens);
+        // Every start gets the whole time, because waiting for an allowance can take a day.
+        let until = self.desk.clock.now() + settings.agents.run_minutes as i64 * MINUTE;
+        let control = Arc::new(Control::new(requests, tokens as u64, until));
+        if run.options.tries == 0
+            && let Ok((n, t)) = self.used(&run.id)
+        {
+            control.used(n, t);
+        }
+        self.live().insert(run.id.clone(), control.clone());
+        let me = self.clone();
+        tokio::spawn(async move {
+            let (inner, id, c) = (me.clone(), run.id.clone(), control.clone());
+            let work = tokio::spawn(async move { inner.work(run, c).await });
+            let result = work.await.unwrap_or_else(|e| {
+                Err(ProviderError::new(ErrorKind::UnknownProviderError, format!("The app made a mistake: {e}")))
+            });
+            if let Err(e) = me.close(&id, result) {
+                tracing::error!("the end of a run could not be written down: {e}");
+            }
+        });
+    }
+
+    fn used(&self, run_id: &str) -> Result<(u32, u64)> {
+        self.desk.db.read(|c| {
+            Ok(c.query_row(
+                "SELECT count(*), coalesce(sum(coalesce(input_tokens, 0) + coalesce(output_tokens, 0)), 0) FROM model_requests WHERE run_id = ?1",
+                [run_id],
+                |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)),
+            )?)
+        })
+    }
+
+    /// The people and things a run works with.
+    fn crew(self: &Arc<Self>, run: &Run, control: Arc<Control>) -> std::result::Result<Arc<Crew>, ProviderError> {
+        let desk = &self.desk;
+        let settings = desk.settings.get();
+        let project = run.project_id.as_ref().map(|p| desk.projects.get(p)).transpose().map_err(own)?.map(Arc::new);
+        let workspace: Option<Workspace> = match &project {
+            Some(p) => Some(p.workspace().map_err(|e| ProviderError::not_sent(ErrorKind::InvalidRequest, e))?),
+            None => None,
+        };
+        let base = Job {
+            mode: run.mode,
+            sensitivity: project.as_ref().map(|p| p.sensitivity).unwrap_or_default(),
+            prefer: project.as_ref().map(|p| p.settings.prefer.clone()).unwrap_or_default(),
+            avoid: project.as_ref().map(|p| p.settings.avoid.clone()).unwrap_or_default(),
+            // Teams, helpers and summaries keep to the model the user picked, but never leave strict free mode for it.
+            // Several opinions need several models.
+            only: run.options.route_id.iter().filter(|_| run.mode != Mode::Consensus).cloned().collect(),
+            ..Default::default()
+        };
+        let files = match (&run.conversation_id, run.mode) {
+            (Some(c), Mode::DeepWork | Mode::Consensus) => {
+                let mine = desk.chats.messages(c, None, 2_000).map_err(own)?;
+                let mine: Vec<Message> =
+                    mine.into_iter().filter(|m| m.run_id.as_ref() == Some(&run.id)).map(|m| m.message).collect();
+                Attachments::of(desk, &mine, 0)
+            }
+            _ => None,
+        };
+        // Agents have time. Somebody who waits in front of a chat does not.
+        let patience = if run.mode == Mode::DeepWork { 10 } else { 1 };
+        Ok(Arc::new(Crew {
+            desk: desk.clone(),
+            tasks: self.tasks.clone(),
+            permits: self.permits.clone(),
+            control,
+            run_id: run.id.clone(),
+            conversation_id: run.conversation_id.clone(),
+            goal: middle_cut(&run.objective, 6_000),
+            mode: run.mode,
+            project,
+            workspace,
+            copy: false,
+            claims: Arc::default(),
+            base,
+            effort: run.options.effort.clone(),
+            alone: run.options.alone,
+            answers_only: run.options.no_tools,
+            wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
+            watch: Some(self.watch(&run.id)),
+            files,
+            tries: run.options.tries,
+            live: Mutex::default(),
+        }))
+    }
+
+    /// Shows in the state of the run that it waits for an answer from the user.
+    fn watch(self: &Arc<Self>, id: &str) -> Watch {
+        let (me, id, waiting) = (Arc::downgrade(self), id.to_string(), Mutex::new(false));
+        Arc::new(move |status| {
+            let Some(me) = me.upgrade() else { return };
+            let mut waiting = waiting.lock().unwrap_or_else(|e| e.into_inner());
+            let next = match status {
+                TaskStatus::WaitingForApproval if !*waiting => RunStatus::WaitingForApproval,
+                TaskStatus::Running if *waiting => {
+                    let open = me.desk.approvals.pending().unwrap_or_default();
+                    if open.iter().any(|a| a.question.run_id.as_ref() == Some(&id)) {
+                        return;
+                    }
+                    RunStatus::Running
+                }
+                _ => return,
+            };
+            *waiting = next == RunStatus::WaitingForApproval;
+            let paused = me.live().get(&id).is_some_and(|c| c.is_paused());
+            let next = if paused && next == RunStatus::Running { RunStatus::Paused } else { next };
+            if let Err(e) = me.set(&id, next, "", None) {
+                tracing::error!("the state of a run could not be written: {e}");
+            }
+        })
+    }
+
+    async fn work(self: &Arc<Self>, run: Run, control: Arc<Control>) -> std::result::Result<Ending, ProviderError> {
+        self.set(&run.id, RunStatus::Running, "", None).map_err(own)?;
+        let event = RunEvent::RunStarted { mode: run.mode.as_str().into(), objective: middle_cut(&run.objective, 400) };
+        self.desk.hub.publish(&run.id, None, event);
+        let crew = self.crew(&run, control)?;
+        match run.mode {
+            Mode::DeepWork => crew.deep().await,
+            Mode::Consensus => crew.consensus().await,
+            _ => crew.solo(&run.options).await,
+        }
+    }
+
+    fn close(&self, id: &str, result: std::result::Result<Ending, ProviderError>) -> Result<()> {
+        let hub = &self.desk.hub;
+        let browsers = &self.desk.toolbox.browsers;
+        if result.as_ref().is_err_and(waits) {
+            // It goes on later, and so may its tasks in the background.
+            browsers.stop(id, "");
+        } else {
+            // A task that was given away in the background ends with its run. Nobody would see it any more or stop it.
+            let control = self.live().get(id).cloned();
+            control.inspect(|c| c.cancel.cancel());
+            browsers.stop_all_of(id);
+        }
+        // First the last state, then the way off the list of what is at work. Whoever asks for the list in between waits,
+        // so nobody sees a run that is neither at work nor over, and nobody lets one go on that is not quite done.
+        let mut live = self.live();
+        let news = self.write_end(id, result);
+        live.remove(id);
+        drop(live);
+        for event in news? {
+            hub.publish(id, None, event);
+        }
+        hub.forget(id);
+        hub.changed("runs");
+        hub.changed("conversations");
+        Ok(())
+    }
+
+    /// Writes down how it ended, and returns what there is to tell about it.
+    fn write_end(&self, id: &str, result: std::result::Result<Ending, ProviderError>) -> Result<Vec<RunEvent>> {
+        let leave = |why: Option<&str>| -> Result<()> {
+            for t in self.tasks.of_run(id)?.iter().filter(|t| !t.status.is_final()) {
+                self.tasks.set(&t.id, TaskStatus::Cancelled, why)?;
+            }
+            Ok(())
+        };
+        Ok(match result {
+            Ok(end) => {
+                leave(Some("There was nothing left for it: the run had to come to an end."))?;
+                self.finish(id, end.status, Some(&end.result), None)?;
+                vec![RunEvent::RunCompleted { status: end.status.as_str().into() }]
+            }
+            Err(e) if e.kind == ErrorKind::Cancelled => {
+                self.desk.toolbox.processes.stop_all_of(id);
+                leave(None)?;
+                self.finish(id, RunStatus::Cancelled, None, None)?;
+                vec![RunEvent::RunCancelled {}]
+            }
+            Err(e) if waits(&e) => {
+                let mut options = self.get(id)?.options;
+                // Not every provider says when. No route rests longer than this after "too many requests".
+                let until = e.retry_at.or(Some(self.desk.clock.now() + 10 * MINUTE));
+                options.resume_at = until;
+                self.keep_options(id, &options)?;
+                let next = RunStatus::WaitingForQuota;
+                let changed = self.change(id, next)?;
+                let event = RunEvent::RunChanged { status: next.as_str().into(), note: e.message, until };
+                if changed { vec![event] } else { vec![] }
+            }
+            Err(e) => {
+                self.finish(id, RunStatus::Failed, None, Some(&e.message))?;
+                vec![
+                    RunEvent::Error { kind: e.kind, message: e.message, advice: e.kind.advice().into() },
+                    RunEvent::RunCompleted { status: RunStatus::Failed.as_str().into() },
+                ]
+            }
+        })
+    }
+
+    fn keep_options(&self, id: &str, options: &Options) -> Result<()> {
+        self.desk.db.write(|tx| {
+            tx.execute("UPDATE runs SET budget_json = ?2 WHERE id = ?1", params![id, serde_json::to_string(options)?])?;
+            Ok(())
+        })
+    }
+
+    /// The only way a run changes its state.
+    fn change(&self, id: &str, next: RunStatus) -> Result<bool> {
+        let now = self.desk.clock.now();
+        self.desk.db.write(|tx| {
+            let old: String = tx.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0))?;
+            if !old.parse::<RunStatus>().is_ok_and(|old| old.may_become(next)) {
+                return Ok(false);
+            }
+            tx.execute(
+                "UPDATE runs SET status = ?2, updated_at = ?3, started_at = CASE WHEN ?2 = 'RUNNING' THEN coalesce(started_at, ?3) ELSE started_at END,
+                   completed_at = CASE WHEN ?4 THEN ?3 ELSE NULL END WHERE id = ?1",
+                params![id, next.as_str(), now, next.is_final()],
+            )?;
+            Ok(true)
+        })
+    }
+
+    fn set(&self, id: &str, next: RunStatus, note: &str, until: Option<i64>) -> Result<()> {
+        if self.change(id, next)? {
+            let event = RunEvent::RunChanged { status: next.as_str().into(), note: note.into(), until };
+            self.desk.hub.publish(id, None, event);
+            self.desk.hub.changed("runs");
+        }
+        Ok(())
+    }
+
+    fn finish(&self, id: &str, status: RunStatus, result: Option<&Value>, error: Option<&str>) -> Result<()> {
+        self.change(id, status)?;
+        self.desk.db.write(|tx| {
+            tx.execute(
+                "UPDATE runs SET result_json = coalesce(?2, result_json), error = ?3 WHERE id = ?1",
+                params![id, result.map(Value::to_string), error],
+            )?;
+            Ok(())
+        })
+    }
+
+    // Buttons ------------------------------------------------------------------------------------
+
+    pub fn stop(&self, id: &str) -> Result<()> {
+        let control = self.live().get(id).cloned();
+        if let Some(control) = control {
+            control.cancel.cancel();
+            // Somebody who paused and then stops must not wait for the pause to end.
+            control.pause(false);
+            return Ok(());
+        }
+        let run = self.get(id)?;
+        if run.status.is_final() {
+            return Ok(());
+        }
+        for t in self.tasks.of_run(id)? {
+            self.tasks.set(&t.id, TaskStatus::Cancelled, None)?;
+        }
+        self.finish(id, RunStatus::Cancelled, None, None)?;
+        self.desk.hub.publish(id, None, RunEvent::RunCancelled {});
+        self.desk.hub.changed("runs");
+        Ok(())
+    }
+
+    /// The step that is being done is finished, then nothing more happens until it goes on.
+    pub fn pause(&self, id: &str) -> Result<()> {
+        let control = self.live().get(id).cloned();
+        let control = control.ok_or_else(|| Error::other("This run is not at work."))?;
+        control.pause(true);
+        self.set(id, RunStatus::Paused, "", None)
+    }
+
+    pub fn resume(self: &Arc<Self>, id: &str) -> Result<Run> {
+        let _one = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(control) = self.live().get(id).cloned() {
+            control.pause(false);
+            self.set(id, RunStatus::Running, "", None)?;
+            return self.get(id);
+        }
+        let mut run = self.get(id)?;
+        if !run.status.can_resume() {
+            return Err(Error::other("This run is over. Ask again to start a new one."));
+        }
+        if run.status == RunStatus::PartiallyCompleted {
+            run.options.tries += 1;
+            if let Some(c) =
+                run.conversation_id.as_ref().filter(|_| run.mode != Mode::DeepWork && run.mode != Mode::Consensus)
+            {
+                let origin = Origin { run_id: Some(run.id.clone()), ..Default::default() };
+                self.desk.chats.add(c, &Message::user("Go on."), &origin)?;
+            }
+        }
+        run.options.resume_at = None;
+        self.keep_options(id, &run.options)?;
+        self.tasks.requeue(id)?;
+        self.launch(run);
+        self.get(id)
+    }
+
+    /// Does one failed task again and carries on from there.
+    pub fn retry_task(self: &Arc<Self>, task_id: &str) -> Result<Run> {
+        let task = self.tasks.get(task_id)?;
+        if self.live().contains_key(&task.run_id) {
+            return Err(Error::other("The run is still at work. Wait until it is done, or stop it first."));
+        }
+        self.resume(&task.run_id)
+    }
+
+    pub fn remove(&self, id: &str) -> Result<()> {
+        if self.live().contains_key(id) {
+            return Err(Error::other("Stop the run first."));
+        }
+        self.desk.db.write(|tx| {
+            tx.execute("DELETE FROM runs WHERE id = ?1", [id])?;
+            Ok(())
+        })?;
+        remove_copy(&self.desk.data, id);
+        self.desk.shelf.sweep()?;
+        Ok(())
+    }
+
+    pub fn at_work(&self) -> usize {
+        self.live().len()
+    }
+    pub fn at_work_ids(&self) -> Vec<String> {
+        self.live().keys().cloned().collect()
+    }
+
+    // Housekeeping -------------------------------------------------------------------------------
+
+    /// After the app was closed: nothing is at work any more, whatever the notes say.
+    pub fn recover(&self) -> Result<usize> {
+        let open = self.list(&RunFilter { open: true, limit: Some(500), ..Default::default() })?;
+        let mut n = 0;
+        for run in open.iter().filter(|r| r.status.is_active()) {
+            for t in self.tasks.of_run(&run.id)?.iter().filter(|t| t.status.is_active()) {
+                self.tasks.set(&t.id, TaskStatus::Queued, None)?;
+            }
+            self.set(&run.id, RunStatus::Interrupted, "The app was closed while this was at work.", None)?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// Now and then: goes on with runs whose allowance is back.
+    pub fn tick(self: &Arc<Self>) -> Result<usize> {
+        if !self.desk.settings.get().agents.go_on {
+            return Ok(0);
+        }
+        let now = self.desk.clock.now();
+        let mut n = 0;
+        for run in self.list(&RunFilter { open: true, limit: Some(200), ..Default::default() })? {
+            if run.status == RunStatus::WaitingForQuota && run.options.resume_at.is_some_and(|t| t <= now) {
+                tracing::info!(
+                    "run {} goes on, its allowance came back at {}",
+                    run.id,
+                    local_time(run.options.resume_at.unwrap_or(now), now)
+                );
+                self.resume(&run.id)?;
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    /// Copies of runs that ended a week ago or are gone.
+    pub fn sweep_copies(&self) -> Result<usize> {
+        let mut n = 0;
+        for entry in std::fs::read_dir(self.desk.data.join("copies")).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let id = name.trim_end_matches(".json");
+            let old = match self.get(id) {
+                Ok(run) => {
+                    run.status.is_final() && run.completed_at.is_some_and(|t| t < self.desk.clock.now() - 7 * DAY)
+                }
+                Err(_) => true,
+            };
+            if old {
+                remove_copy(&self.desk.data, id);
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+#[path = "runs_tests.rs"]
+mod tests;

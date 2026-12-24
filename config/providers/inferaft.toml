@@ -1,0 +1,48 @@
+schema = 1
+id = "inferaft"
+name = "Inferaft"
+version = "2026-12-23"
+summary = "DeepSeek V4.1 Flash with 5 million free tokens a day, until 30 March 2027."
+website = "https://inferaft.com"
+docs = ["https://inferaft.com/pricing", "https://inferaft.com/docs"]
+protocol = "openai_chat"
+base_url = "https://inferaft.com/v1"
+class = "TEMPORARY_FREE_PROMOTION"
+promotion_ends = "2027-03-30"
+confidence = "checked"
+overage = { kind = "charges" }
+overage_note = "It goes on with credits if the account holds any, and no switch for that was found."
+pricing = { proof = "listed", url = "https://inferaft.com/pricing", checked = "2026-12-23" }
+notes = [
+  "Do not buy credits or a plan here. They add no free tokens, and an account without them cannot be charged.",
+  "A young service (its web address is from September 2026). Expect hiccups.",
+  "One account for each person.",
+]
+
+[privacy]
+keeps_data = false
+note = "It says it does not store what you send. It says nothing about training. The models run in the US and Finland."
+url = "https://inferaft.com/privacy"
+
+[discovery]
+path = "/models"
+needs_key = true
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "free"
+label = "Free tokens, no credits on the account"
+funded = false
+limit = [
+  { metric = "tokens_total", window = "day", limit = 5000000, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+  { metric = "tokens_total", window = "5h", limit = 2000000, scope = "account", source = "published_provider_default" },
+  { metric = "concurrent", window = "in_flight", limit = 2, scope = "account", source = "published_provider_default" },
+]
+
+[[model]]
+id = "deepseek-v4.1-flash"
+name = "DeepSeek V4.1 Flash"
+free = true
+caps = { input = ["text"], output = ["text"], context_window = 1048560, max_output = 393216, tools = true, json_mode = true, reasoning = true }

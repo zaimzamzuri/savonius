@@ -1,0 +1,107 @@
+schema = 1
+id = "google"
+name = "Google AI Studio"
+version = "2026-12-23"
+summary = "Gemini models with a very long context. Free for projects without billing."
+website = "https://aistudio.google.com"
+key_url = "https://aistudio.google.com/api-keys"
+docs = ["https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/rate-limits", "https://aistudio.google.com/docs/terms"]
+protocol = "gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+auth = { kind = "header", name = "x-goog-api-key" }
+class = "RECURRING_FREE"
+confidence = "partly"
+overage = { kind = "charges" }
+overage_note = "A project with a billing account pays from the first token. A project without one gets an error (429) when the free part is used up."
+pricing = { proof = "listed", url = "https://aistudio.google.com/docs/pricing", checked = "2026-12-23" }
+notes = [
+  "Use a project without a billing account. The Projects page of AI Studio must show Free in the Billing Tier column.",
+  "Google shows the exact limits only after signing in (aistudio.google.com/rate-limit). You can enter them here.",
+  "People who are in the EEA, Switzerland or the United Kingdom may only use the paid service.",
+]
+
+[privacy]
+trains_on_data = true
+keeps_data = true
+note = "Google uses what you send on the free plan to improve its products, and people may read it. Do not send private text."
+url = "https://aistudio.google.com/docs/terms"
+
+[discovery]
+path = "/models?pageSize=1000"
+needs_key = true
+list = "/models"
+next = { at = "/nextPageToken", param = "pageToken" }
+only = [{ at = "/supportedGenerationMethods", has = "generateContent" }]
+
+[discovery.fields]
+id = "/name"
+strip = "models/"
+name = ["/displayName"]
+context = ["/inputTokenLimit"]
+max_input = ["/inputTokenLimit"]
+max_output = ["/outputTokenLimit"]
+reasoning = [{ at = "/thinking" }]
+
+[defaults]
+streaming = true
+tools = true
+parallel_tools = true
+structured_output = true
+json_mode = true
+reasoning = true
+input = ["text", "image", "audio", "video", "file"]
+output = ["text"]
+context_window = 1048576
+max_input = 1048576
+max_output = 65536
+
+[[tier]]
+id = "free"
+label = "Project without billing"
+funded = false
+limit = [
+  { metric = "requests", window = "minute", limit = 5, scope = "model", source = "assumed", note = "Google shows the real number after signing in." },
+  { metric = "requests", window = "day", scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "assumed", note = "Google shows the real number after signing in." },
+]
+
+[[tier]]
+id = "billed"
+label = "Project with billing"
+class = "PAID"
+funded = true
+
+[[model]]
+id = "gemini-helium"
+name = "Gemini Helium"
+free = true
+caps = { reasoning_levels = ["minimal", "low", "medium", "high", "xhigh"] }
+
+[[model]]
+id = "gemini-4-hydrogen"
+name = "Gemini 4 Hydrogen"
+free = true
+caps = { reasoning_levels = ["low", "medium", "high", "xhigh"] }
+
+[[model]]
+id = "gemini-3.8-flash"
+name = "Gemini 3.8 Flash"
+free = true
+caps = { reasoning_levels = ["low", "medium", "high"] }
+
+[[model]]
+id = "gemini-3.6-flash"
+name = "Gemini 3.6 Flash"
+free = true
+caps = { reasoning_levels = ["minimal", "low", "medium", "high"] }
+
+[[model]]
+id = "gemini-3.5-flash-lite"
+name = "Gemini 3.5 Flash-Lite"
+free = true
+caps = { reasoning_levels = ["minimal", "low", "medium", "high"] }
+
+[[model]]
+id = "gemini-3.1-flash-lite"
+name = "Gemini 3.1 Flash-Lite"
+free = true
+caps = { reasoning_levels = ["minimal", "low", "medium", "high"] }

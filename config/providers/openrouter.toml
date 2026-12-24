@@ -1,0 +1,83 @@
+schema = 1
+id = "openrouter"
+name = "OpenRouter"
+version = "2026-12-23"
+summary = "One key for the free models of many companies. The app uses only the ones that end in :free."
+website = "https://openrouter.ai"
+key_url = "https://openrouter.ai/settings/keys"
+docs = ["https://openrouter.ai/docs/api/reference/limits", "https://openrouter.ai/docs/guides/routing/model-variants/free"]
+protocol = "openai_chat"
+base_url = "https://openrouter.ai/api/v1"
+class = "RECURRING_FREE"
+confidence = "checked"
+good_start = true
+overage = { kind = "stops" }
+overage_note = "Used up means an error (429). There is no automatic change to a paid model."
+pricing = { proof = "catalogue", url = "https://openrouter.ai/api/v1/models", checked = "2026-12-23" }
+notes = [
+  "Make a key only for this app, and leave Auto Recharge, default plugins and your own provider keys (BYOK) off there.",
+  "Failed requests count against the daily allowance too.",
+  "Bought credits may expire after a year.",
+]
+
+[privacy]
+note = "The company behind each model decides. Some free ones keep or train on what you send."
+url = "https://openrouter.ai/docs/guides/privacy/provider-logging"
+
+[discovery]
+path = "/models"
+prices = { at = "/pricing", unit = "token" }
+free = [{ at = "/id", ends = ":free" }]
+# Names such as "latest" lead to other models, some of them paid.
+only = [{ at = "/architecture/output_modalities", has = "text" }, { at = "/alias_target", absent = true }]
+
+[discovery.fields]
+context = ["/context_length", "/top_provider/context_length"]
+max_output = ["/top_provider/max_completion_tokens"]
+input = ["/architecture/input_modalities"]
+output = ["/architecture/output_modalities"]
+levels = ["/reasoning/supported_efforts"]
+parameters = ["/supported_parameters"]
+retires = ["/expiration_date"]
+tools = [{ at = "/supported_parameters", has = "tools" }]
+parallel_tools = [{ at = "/supported_parameters", has = "parallel_tool_calls" }]
+structured_output = [{ at = "/supported_parameters", has = "structured_outputs" }]
+json_mode = [{ at = "/supported_parameters", has = "response_format" }]
+reasoning = [{ at = "/supported_parameters", has = "reasoning" }]
+
+[defaults]
+streaming = true
+
+[request]
+reasoning_field = "reasoning.effort"
+
+[account]
+path = "/key"
+tier = [
+  { id = "credits10", when = { at = "/data/free_model_daily_requests/limit", is = 1000 } },
+  { id = "free", when = { at = "/data/free_model_daily_requests/limit", is = 50 } },
+]
+report = [{ metric = "requests", window = "day", remaining = "/data/free_model_daily_requests/remaining", limit = "/data/free_model_daily_requests/limit" }]
+
+[[tier]]
+id = "free"
+label = "Free account"
+limit = [
+  { metric = "requests", window = "minute", limit = 20, scope = "account", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 50, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+]
+
+[[tier]]
+id = "credits10"
+label = "Bought $10 of credits once"
+class = "TOPUP_UNLOCKED_FREE"
+funded = true
+unlock = "Buy $10 of credits once (the fee is 5.5%). The free models then answer 1,000 requests a day instead of 50."
+limit = [
+  { metric = "requests", window = "minute", limit = 20, scope = "account", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 1000, scope = "account", reset = { kind = "calendar" }, source = "published_provider_default" },
+]
+
+[[model]]
+id = "scaledown/toolcall:free"
+skip = "It only writes tool calls, never an answer."

@@ -1,0 +1,19 @@
+name: Something is wrong
+description: A fault anywhere in the app.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, what happened, and what did you expect?
+      description: Please leave out keys and private texts.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app and of Windows
+      description: The app's version stands in Settings, About.
+      placeholder: 0.1.0, Windows 11
+    validations:
+      required: true

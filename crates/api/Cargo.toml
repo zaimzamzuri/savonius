@@ -1,0 +1,26 @@
+[package]
+name = "api"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+domain.workspace = true
+engine.workspace = true
+futures-util.workspace = true
+mock.workspace = true
+providers.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+store.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tools.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

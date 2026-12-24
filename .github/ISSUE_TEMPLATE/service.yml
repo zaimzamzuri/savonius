@@ -1,0 +1,33 @@
+name: A service works, or it does not
+description: You connected one of the services with your own account. Both outcomes help.
+title: "[service] "
+labels: [service]
+body:
+  - type: markdown
+    attributes:
+      value: "**Never post a key.** Thank you for trying it: the connections were built from public documents only."
+  - type: input
+    id: service
+    attributes:
+      label: Which service?
+      placeholder: Groq, Free plan
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What did "Full check" say?
+      description: "Providers, the menu of the service, Full check. Or in a terminal: savonius try"
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Limits that are different from what the app shows, models that are missing, an error text.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It stands in Settings, About.
+      placeholder: 0.1.0

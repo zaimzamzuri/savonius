@@ -1,0 +1,79 @@
+# Architecture
+
+One engine in Rust, one local database, and a web page as the window. The engine knows nothing about the window.
+
+```
+ window (React)          command line        editors and scripts
+      |  /api, a secret for each start  |            |  /v1, a key
+      +----------------+----------------+            |
+                       |                             |
+                 +-----v-----------------------------v-----+
+                 |  api      the two doors, events, log     |
+                 +-----------------------------------------+
+                 |  engine                                  |
+                 |   runs -> modes -> agents -> toolbox     |
+                 |                     |           |        |
+                 |                  gateway     permissions |
+                 |                     |           |        |
+                 |   router  quotas  registry      |        |
+                 +-----+-----------------+---------+--------+
+                       |                 |         |
+                  providers            store   tools, mcp
+                       |                 |         |
+                  the internet        SQLite   this computer
+```
+
+## The parts
+
+| Crate | What it does | Knows about |
+|---|---|---|
+| `domain` | Rules and types: what is free, how windows of allowances work, states, errors, events, hiding keys | Nothing. No files, network or database |
+| `store` | SQLite, migrations, the credential manager | `domain` |
+| `providers` | Two protocols (Chat Completions, Gemini), one data file per provider | `domain` |
+| `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
+| `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
+| `mcp` | A client for tool servers | `tools` |
+| `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
+| `api` | Starts the engine and opens its doors over HTTP | `engine` |
+| `pages` | Carries the built window inside the program | `api` |
+| `cli` | The command line | `api`, `pages` |
+| `desktop` ([apps/desktop/src-tauri](../apps/desktop/src-tauri)) | A window, an icon beside the clock, start with Windows | `api`, `pages` |
+
+The window is in [apps/desktop/src](../apps/desktop/src): React, TypeScript, Tailwind. It uses only `/api`, so it also runs in a browser.
+
+Knowledge that changes is data, not code: [config/](../config) holds provider profiles, starting guesses about models, the words that show what a question is about, roles, tool groups, everything the app says to models, and the benchmark tests. A file of the same kind in the data folder replaces or adds to each of them.
+
+## What happens to a question
+
+1. **A run is written down** (`runs.rs`). Every question is one. It can be stopped, paused and carried on.
+2. **The mode decides who works** (`modes.rs`): one agent, a team with a plan, or several voices.
+3. **The agent gathers what the model should read** (`context.rs`): the rules, the project, places in the files that fit, the conversation. Older parts are summed up when it gets long. It never sends more than fits.
+4. **The gateway asks for a route** (`gateway.rs`, `router.rs`). See [Routing](ROUTING.md).
+5. **The allowance is held** (`quota.rs`), the cost rules are checked once more, and the request goes out.
+6. **The answer streams** as events of one kind, whatever the provider's protocol is.
+7. **Tool calls** go through the gate (`toolbox.rs`). See [Tools](TOOL_CALLING.md). Then the model is asked again, until it is done or a limit is reached.
+8. **The hold is settled** with what was really used, the message is stored, and the run ends.
+
+Every finished step is written down before the next one starts. That is what makes the way back after a crash possible.
+
+## Deep Work
+
+1. A strong model writes a plan: tasks with a role, a goal and what they depend on. A plan that does not hold together is sent back with the reasons.
+2. The project is copied. Agents work in the copy, several at the same time where the tasks do not touch the same files.
+3. Each agent gets its own task and the reports it depends on, and hands in a report in a fixed form.
+4. The engine compares the copy with the project, runs the project's tests, and lets a model of another family check the result against the goal. Faults become repair tasks, at most twice.
+5. You are asked once, with all changes in view. If the project allows changes without a question, only deletions and files you changed yourself in the meantime are asked about. All files are written or none.
+
+The limits (agents at once, depth, time, requests) are settings. An agent cannot raise them.
+
+## Events
+
+Everything that happens is one stream of server-sent events (`GET /api/events`). Each event has an id, the run and the task it belongs to, and a type such as `route_selected`, `text_delta`, `tool_execution_completed` or `run_completed`. The single words of an answer only pass by. Everything else is kept, so a window that was closed can catch up.
+
+## Time and states
+
+All times are UTC milliseconds. Time is passed in as a dependency, so tests can jump to the next day. Runs, tasks and tool calls change their state only through one function that knows which changes are allowed.
+
+## Why it is like this
+
+The reasons are in the [decisions](decisions/README.md). The most important ones: [the core knows no window](decisions/0001-core-without-a-window.md), [allowances are counted from a ledger](decisions/0002-sqlite-and-the-ledger.md), [how zero cost is kept](decisions/0003-how-zero-cost-is-kept.md), [one way for every tool](decisions/0007-tools-and-permissions.md) and [teams work in a copy](decisions/0008-a-copy-for-teams.md).
