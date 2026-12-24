@@ -1,0 +1,294 @@
+import { ArrowDown, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, PanelRight, Scale, Users } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { patch, post } from "../../lib/api";
+import { load, useData } from "../../lib/data";
+import { go, usePlace } from "../../lib/route";
+import { rememberUi, useProjects } from "../../lib/state";
+import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/types";
+import { isActive } from "../../lib/words";
+import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt, cx } from "../../ui";
+import { Rotor } from "../../ui/rotor";
+import { Composer } from "./composer";
+import { Inspector } from "./inspector";
+import { ConversationList, conversationItems } from "./list";
+import { ModePicker, ModelPicker, ProjectPicker } from "./pickers";
+import { Turn, turnsOf } from "./turn";
+
+const IDEAS: { icon: typeof Users; title: string; text: string; mode: Mode }[] = [
+  { icon: FlaskConical, title: "Understand something", text: "Explain how a wind turbine turns moving air into electricity, step by step.", mode: "smart" },
+  { icon: FolderOpen, title: "Work in a project", text: "Look at this project and tell me what it does and how it is built.", mode: "coding" },
+  { icon: Scale, title: "Weigh several opinions", text: "SQLite or PostgreSQL for a small web app with one server? Give reasons.", mode: "consensus" },
+  { icon: Users, title: "Give a team a big job", text: "Write a short guide to backups for a small company: research, outline, text, check.", mode: "deep-work" },
+];
+
+function Welcome({ state, onPick }: { state: State; onPick: (text: string, mode: Mode) => void }) {
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 pt-[14vh] pb-6">
+      <Rotor size={52} />
+      <div className="text-center">
+        <h1 className="text-2xl">What would you like to do?</h1>
+        <p className="mt-1.5 text-sm text-soft">{state.ready > 0 ? `${state.ready} free models are ready.` : state.brand.tagline}</p>
+      </div>
+      <div className="grid w-full grid-cols-2 gap-2.5">
+        {IDEAS.map((i) => (
+          <button key={i.title} type="button" onClick={() => onPick(i.text, i.mode)} className="flex items-start gap-3 rounded-xl border border-line bg-panel p-3.5 text-left shadow-card transition-colors hover:border-accent">
+            <i.icon size={18} strokeWidth={1.7} aria-hidden className="mt-0.5 shrink-0 text-accent" />
+            <span>
+              <span className="block text-sm font-medium">{i.title}</span>
+              <span className="mt-0.5 block text-[0.8125rem] text-soft">{i.text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PracticeNote({ state }: { state: State }): ReactNode {
+  if (state.ready > 0) return null;
+  if (state.practice)
+    return (
+      <Notice action={<Link to="/providers" className="shrink-0 font-medium">Connect one for free</Link>}>
+        Practice mode: simple rules answer, not a language model. Real models need a free account at one of the providers.
+      </Notice>
+    );
+  return (
+    <Notice tone="warn" action={<Link to="/providers" className="shrink-0 font-medium">Providers</Link>}>
+      {state.accounts ? "None of your accounts has a free model ready right now." : "No provider is connected yet, so nobody can answer."}
+    </Notice>
+  );
+}
+
+export function Chat({ state }: { state: State }) {
+  const place = usePlace();
+  const id = place.parts[1] ?? null;
+  const at = Number(place.query.get("at")) || null;
+  const look = state.settings.look;
+  const ui = state.ui as { list?: boolean; inspector?: boolean; project?: string };
+  const [showList, setShowList] = useState(ui.list ?? true);
+  const [showInspector, setShowInspector] = useState(ui.inspector ?? false);
+  const [filter, setFilter] = useState(ui.project ?? "all");
+  const projects = useProjects().data;
+
+  const [open1, setOpen1] = useState<string | null>(null);
+  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", `run:${open1}`);
+  const open = id ? data : undefined;
+  const run = open?.runs.find((r) => isActive(r.status));
+  // Follows the run that is at work, so that the list of messages is read again whenever one of them is stored.
+  useEffect(() => setOpen1(run?.id ?? null), [run?.id]);
+
+  const [mode, setMode] = useState<Mode>(look.start_mode);
+  const [route, setRoute] = useState<string | null>(null);
+  const [project, setProject] = useState<string | null>(null);
+  const [fill, setFill] = useState<{ text: string; id: number } | null>(null);
+  const [inspected, setInspected] = useState<string | null>(null);
+  const conversation = open?.conversation;
+  useEffect(() => {
+    setInspected(null);
+    if (id) return;
+    setMode(look.start_mode);
+    setRoute(place.query.get("model"));
+    setProject(place.query.get("project") || (filter !== "all" && filter !== "none" ? filter : null));
+  }, [id, place.query.get("project"), place.query.get("model")]);
+  useEffect(() => {
+    if (!conversation) return;
+    setMode(conversation.mode);
+    setRoute(conversation.route_id);
+    setProject(conversation.project_id);
+  }, [conversation?.id, conversation?.mode, conversation?.route_id, conversation?.project_id]);
+
+  const turns = useMemo(() => (open ? turnsOf(open) : []), [open]);
+  const pickRoute = (r: string | null) => {
+    setRoute(r);
+    if (id) void attempt(() => patch(`/conversations/${id}`, { route_id: r ?? "" }));
+  };
+  const pickProject = (p: string | null) => {
+    setProject(p);
+    if (id) void attempt(() => patch(`/conversations/${id}`, { project_id: p ?? "" }));
+  };
+  const pickMode = (m: Mode) => {
+    setMode(m);
+    if (id) void attempt(() => patch(`/conversations/${id}`, { mode: m }));
+  };
+
+  const send = async (text: string, files: string[]) => {
+    const made = await attempt(() => post<Run>("/ask", { conversation_id: id, project_id: project ?? "", text, files, mode, options: { route_id: route } }));
+    if (!made?.conversation_id) return false;
+    stick.current = true;
+    setInspected(null);
+    await load(`/conversations/${made.conversation_id}`);
+    if (!id) go(`/chat/${made.conversation_id}`);
+    return true;
+  };
+  const again = useCallback(
+    async (n: number, text = "", options: RunOptions = {}) => {
+      if (!id) return;
+      stick.current = true;
+      setInspected(null);
+      await attempt(() => post(`/conversations/${id}/again`, { n, text, mode, options }));
+      await reload();
+    },
+    [id, mode, reload],
+  );
+  const inspect = useCallback((r: string) => {
+    setInspected((old) => {
+      const same = old === r;
+      setShowInspector((shown) => !(shown && same));
+      return r;
+    });
+  }, []);
+
+  // The page follows the answer while it is written, unless the reader has scrolled up to read something.
+  const scroller = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const top = useRef(0);
+  const [away, setAway] = useState(false);
+  const toEnd = () => {
+    const s = scroller.current;
+    if (s) s.scrollTop = s.scrollHeight;
+  };
+  const atEnd = (s: HTMLElement) => s.scrollHeight - s.scrollTop - s.clientHeight < 60;
+  const scrolled = (s: HTMLElement) => {
+    // Only going up stops it. The page can have grown since it last went to its end, and that is no wish to stay behind.
+    if (atEnd(s)) stick.current = true;
+    else if (s.scrollTop < top.current) stick.current = false;
+    top.current = s.scrollTop;
+    setAway(!stick.current);
+  };
+  useLayoutEffect(() => {
+    stick.current = !at;
+    if (!at) toEnd();
+  }, [id, !!open]);
+  useEffect(() => {
+    const s = scroller.current;
+    if (!inner.current || !s) return;
+    const watch = new ResizeObserver(() => (stick.current ? toEnd() : setAway(!atEnd(s))));
+    watch.observe(inner.current);
+    // A longer question below leaves less room above it.
+    watch.observe(s);
+    return () => watch.disconnect();
+  }, [id, !!open]);
+  useEffect(() => {
+    if (!at || !open) return;
+    const turn = [...document.querySelectorAll<HTMLElement>("[data-n]")].findLast((e) => Number(e.dataset.n) <= at);
+    turn?.scrollIntoView({ block: "center" });
+  }, [at, !!open]);
+
+  const lastRun = turns.at(-1)?.run?.id ?? null;
+  const busy = !!run;
+  const waiting = state.approvals.filter((a) => a.conversation_id === id && id);
+  const now = projects?.find((p) => p.id === project);
+  const hint = busy ? "You can already write the next question" : mode === "deep-work" ? "Describe the job for the team" : mode === "coding" && !project ? "Choose a project below, then say what to do" : "Ask anything";
+  const list = (on: boolean) => {
+    setShowList(on);
+    void rememberUi({ list: on });
+  };
+  const panel = (on: boolean) => {
+    setShowInspector(on);
+    void rememberUi({ inspector: on });
+  };
+  return (
+    <div className="relative flex min-w-0 flex-1">
+      {showList && (
+        <ConversationList
+          id={id}
+          project={filter}
+          onProject={(p) => {
+            setFilter(p);
+            void rememberUi({ project: p });
+          }}
+          onHide={() => list(false)}
+        />
+      )}
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
+          {!showList && <IconButton small icon={PanelLeftOpen} label="Show the conversations" onClick={() => list(true)} />}
+          <h1 className="min-w-0 truncate px-1.5 text-[0.95rem]">{conversation?.title ?? "New conversation"}</h1>
+          {now && (
+            <Link to={`/projects/${now.id}`} className="flex shrink-0 items-center gap-1.5 rounded-md bg-sunken px-2 py-0.5 text-[0.8rem] text-soft no-underline hover:text-text">
+              <FolderOpen size={13} aria-hidden /> {now.name}
+            </Link>
+          )}
+          <span className="flex-1" />
+          {conversation && (
+            <Pop role="menu" align="end" label="Conversation" trigger={(p) => <IconButton small icon={MoreHorizontal} label="More" {...p} />}>
+              {(close) => <Menu close={close} items={conversationItems(conversation, true)} />}
+            </Pop>
+          )}
+          <IconButton small icon={PanelRight} label={showInspector ? "Hide how it was made" : "Show how it was made"} on={showInspector} onClick={() => panel(!showInspector)} />
+        </header>
+        <div
+          ref={scroller}
+          className="min-h-0 flex-1 overflow-y-auto"
+          onScroll={(e) => scrolled(e.currentTarget)}
+          onClickCapture={(e) => {
+            // Whoever opens something wants to read it, so it stays where it is.
+            if ((e.target as Element).closest("[aria-expanded=false]")) stick.current = false;
+          }}
+        >
+          {!id ? (
+            <Welcome
+              state={state}
+              onPick={(text, m) => {
+                setMode(m);
+                setFill({ text, id: Date.now() });
+              }}
+            />
+          ) : (
+            <div ref={inner} className="mx-auto flex max-w-3xl flex-col gap-8 px-6 pt-6 pb-8 in-data-[density=compact]:gap-5">
+              {error && <Trouble error={error} retry={reload} />}
+              {!open && !error && <Loading />}
+              {turns.map((t, i) => (
+                <Turn
+                  key={t.key}
+                  turn={t}
+                  conversation={open!.conversation}
+                  steps={open!.steps}
+                  approvals={i === turns.length - 1 ? waiting : NONE}
+                  last={i === turns.length - 1}
+                  marked={!!at && (t.user?.n ?? 0) <= at && (turns[i + 1]?.user?.n ?? Infinity) > at}
+                  showThinking={look.show_thinking}
+                  inspected={showInspector && (inspected ?? lastRun) === t.run?.id}
+                  onInspect={inspect}
+                  onAgain={again}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="relative mx-auto w-full max-w-3xl px-6 pb-4">
+          {away && id && (
+            <Button
+              small
+              icon={ArrowDown}
+              className="absolute -top-10 left-1/2 -translate-x-1/2 rounded-full! shadow-card"
+              onClick={() => {
+                stick.current = true;
+                toEnd();
+              }}
+            >
+              To the end
+            </Button>
+          )}
+          <div className={cx("mb-2 empty:hidden")}>
+            <PracticeNote state={state} />
+          </div>
+          <Composer key={id ?? "new"} place={id ?? "new"} busy={busy} look={look} hint={hint} fill={fill} onSend={send} onStop={() => run && attempt(() => post(`/runs/${run.id}/cancel`))}>
+            <ModePicker mode={mode} onPick={pickMode} />
+            {mode === "consensus" ? (
+              <span className="px-2 text-[0.8125rem] text-faint" data-tip="Consensus always asks different models." tabIndex={0}>
+                Several models
+              </span>
+            ) : (
+              <ModelPicker route={route} onPick={pickRoute} />
+            )}
+            <ProjectPicker project={project} onPick={pickProject} />
+          </Composer>
+        </div>
+      </main>
+      {showInspector && <Inspector run={inspected ?? lastRun} onHide={() => panel(false)} />}
+    </div>
+  );
+}
+const NONE: never[] = [];

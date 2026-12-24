@@ -1,0 +1,106 @@
+# Tools
+
+What models can do on your computer, and the one way every tool call goes.
+
+## The way of a call
+
+Built-in tools, tools of the engine and tools of MCP servers all pass the same gate (`crates/engine/src/toolbox.rs`):
+
+1. **Name.** Only exact names. A tool that is switched off, or that the role of an agent may not use, does not exist.
+2. **Arguments.** Checked against the JSON schema of the tool. A mistake goes back to the model with one line that says what was wrong.
+3. **Plan.** The tool says what it would do, for example which file it changes and how, without doing it.
+4. **Ledger.** The call is written down as `REQUESTED`, with a hash of its arguments. What would be typed into a field for a password is left out.
+5. **Permission.** Your rules and the mode of the project decide: go on, ask, or no.
+6. **Work.** With a time limit (120 seconds for a command) and a size limit (24 KB of output for the model). Longer output is kept as a file, and the model gets the beginning and the end.
+7. **Result.** Keys are hidden, text from outside is marked as information, also what a page says in an error, and the ledger gets the outcome.
+
+Reading can happen side by side. Everything else waits for what came before it. When a model repeats the same call without anything having changed, it is told so, and after that it has to come to an end.
+
+After a crash, a call that was only requested can still be done. One that was running and may have changed something becomes `OUTCOME_UNKNOWN` and is never repeated by itself.
+
+## The tools
+
+| Group | Tools |
+|---|---|
+| **look** | `list_directory`, `read_file`, `search_files`, `search_in_files`, `retrieve_relevant_context` |
+| **change** | `write_file`, `apply_patch`, `create_directory`, `move_file`, `delete_file` |
+| **run** | `run_command`, `run_tests`, `lint_code`, `compile_project`, `inspect_process`, `cancel_process` |
+| **git** | `git_status`, `git_diff`, `git_log`, `git_show`, `create_branch`, `commit_changes`, `merge_changes` |
+| **web** | `fetch_url`, `web_search` |
+| **browser** | `browser_open`, `browser_inspect`, `browser_interact` |
+| **database** | `inspect_schema`, `execute_read_query`, `execute_write_query` (SQLite files) |
+| **documents** | `extract_text`, `search_document`, `summarize_document` (PDF, Word, Excel, PowerPoint) |
+| **helpers** | `calculator`, `date_time`, `token_counter`, `validate_json`, `transform_text` |
+| **notes** | `remember` |
+| **team** | `delegate_task`, `delegate_parallel`, `check_progress`, `cancel_task`, `merge_results`, `review_result` |
+| **engine** | `check_quota`, `request_approval` |
+
+The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
+
+## The browser
+
+`fetch_url` reads a page as it comes from the server. Many pages show little without their scripts, and some things have to be tried out: a form, a menu, a shop you are building. For those, models can use a real browser: the Edge or Chrome that is on your PC, without a window ([why](decisions/0016-a-browser-for-agents.md)).
+
+- **Every agent has a page of its own**, in an empty profile. Nobody is signed in there, and nothing of your own browser is in it. It is closed and deleted when the agent's task is done, at the latest at the end of the run, and after ten minutes without use. While a question waits for you, it stays open. At most three are open at the same time.
+- **The page is text.** Everything that can be used has a number:
+
+  ```
+  Page: Paper boats
+  http://localhost:3000/
+
+  [1 field "Your name": empty, required]
+  [2 field "How many": "1"]
+  [3 choice "Colour": "White", or "Red", "Blue"]
+  [4 button "Order"]
+  ```
+
+- **One call does many steps**, because each call costs a request: type into 1, choose in 3, click 4. They stop at the first that does not work, and at anything that is no longer what you agreed to. The answer says what is new on the page.
+- **Pictures are for you.** They appear in the chat and are kept with the run. Models get the text, also those that could see.
+- **Errors of the page's scripts** can be read, which helps when a model looks for a fault in your own site.
+- **A page of a program on your computer** opens once you have listed it under Settings > Tools, for example `localhost:3000`. Pages from the internet still cannot reach that program.
+- A page stays on its site. Another site has to be opened with `browser_open`, and that asks again. Other programs, passkeys, downloads, uploads, the camera, the microphone, the clipboard and your location are refused.
+
+Which browser is used stands under Settings > Tools > *Browser for agents*. Without one, these tools are not offered to models.
+
+## Permissions
+
+What the mode of a project means, for calls without a rule of yours:
+
+| | Look only | Ask me first | May change files | May work alone |
+|---|---|---|---|---|
+| Read files | yes | yes | yes | yes |
+| Change a file | no | asks | yes | yes |
+| The project's own tests, checks and builds | no | asks | asks | yes |
+| Any other program | no | asks | asks | asks |
+| Delete | no | asks | asks | asks |
+| Commit, merge | no | asks | asks | asks |
+| Open a web page | asks | asks | asks | asks |
+| Press a button on a web page, type a password, or anything else that could send or change something there | asks every time | asks every time | asks every time | asks every time |
+
+- A question can be answered for this one time, for the conversation, the project or everywhere. A yes that is kept covers exactly what you saw: this one command with every word of it, in this folder, or this one site. "cargo test" says nothing about "cargo test --all" ([why](decisions/0015-what-a-yes-covers.md)).
+- To allow more at once, write a rule yourself under *Tools > What is allowed*: "npm run *" covers every script of the project, and for tools that change files "src/" covers everything in that folder.
+- The question shows everything: all words of the command, the folder, whether it goes on in the background, and signs that you would otherwise not see. Only keys that the app itself keeps are hidden.
+- Sites listed under Settings > Tools do not ask, not even for a button. The exception is a project that is set to "look only": there, whatever could send something asks every time. Web search does not ask, because it goes to the search server you entered yourself.
+- What is dangerous asks every time, whatever was allowed before. The list is in [Security](SECURITY.md#tools).
+- A "no" beats every "yes". You see and change all rules under *Tools > What is allowed*.
+- When nobody is there to answer, as with a request from another program, a question counts as no.
+- In Deep Work, agents write in a copy of the project without asking. The finished work counts as one change of the project: you are asked once, with all of it in view, or not at all where models may change files. If it deletes files, or files you changed in the meantime, it always asks. A file that changes while the question is open makes the app ask again.
+
+## Taking changes back
+
+Before a file is changed, moved or deleted, its old state is kept. *Take this change back* restores it, as long as nobody has changed the file again since then. What a program did cannot be taken back, and the app says so. Neither can changes that were made on another computer, after you moved here with a backup.
+
+## Tool servers (MCP)
+
+*Tools > Tool servers* adds programs or addresses that speak the Model Context Protocol. You can paste what their manual gives you: the settings of another app, a command or an address.
+
+- Supported versions: 2026-07-28, 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, over pipes and over HTTP.
+- Before the first start you see the exact program, its arguments and variables. Any change needs a new yes, and what you had allowed for its tools ends with it.
+- Their tools get the name of the server in front, so they can never pose as a built-in tool.
+- What a server says about its tools can make a question stricter by itself, and milder only if you say that you believe this server.
+- Strict free mode uses a server only when you have confirmed that it costs nothing. The app cannot see that.
+- Not supported: signing in through a web page (OAuth; a token as a header works), the old transport with HTTP and SSE, servers that ask back during a call, and prompts and resources of servers.
+
+## Adding a built-in tool
+
+A tool is a name, a description, a JSON schema, a `plan` that changes nothing, and a `run`. Put it next to its relatives in `crates/tools/src`, add it to a group in `config/kits.toml`, and give it a test for each way it can go wrong. Whatever deletes, runs, sends or costs has to say so in its plan: the gate believes only that.

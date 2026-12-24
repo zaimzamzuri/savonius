@@ -1,0 +1,57 @@
+schema = 1
+id = "llmgateway"
+name = "LLM Gateway"
+version = "2026-12-23"
+summary = "Has no free models at the moment. With an account connected, the app uses them as soon as some come back."
+website = "https://llmgateway.io"
+docs = ["https://docs.llmgateway.io/resources/rate-limits", "https://docs.llmgateway.io/learn/billing"]
+protocol = "openai_chat"
+base_url = "https://api.llmgateway.io/v1"
+class = "RECURRING_FREE"
+confidence = "none"
+overage = { kind = "stops" }
+overage_note = "Free models answer with an error (429) and use no credits."
+pricing = { proof = "catalogue", url = "https://api.llmgateway.io/v1/models", checked = "2026-12-23" }
+notes = [
+  "On 23 December 2026 none of its 408 models was free, so a top-up ($10 and fees) buys nothing free today.",
+  "Many paid models there show a price of zero. Only their own free mark counts.",
+]
+report = [{ metric = "requests", window = "minute", limit = "ratelimit-limit", remaining = "ratelimit-remaining", reset = "ratelimit-reset" }]
+
+[privacy]
+trains_on_data = false
+note = "The gateway does not train on your text. The company that runs each model has its own rules."
+url = "https://llmgateway.io/legal/privacy"
+
+[discovery]
+path = "/models"
+free = [{ at = "/free", is = true }]
+only = [{ at = "/architecture/output_modalities", has = "text" }]
+
+[discovery.fields]
+name = ["/display_name", "/name"]
+context = ["/context_length"]
+max_output = ["/max_output"]
+input = ["/architecture/input_modalities"]
+output = ["/architecture/output_modalities"]
+parameters = ["/supported_parameters"]
+retires = ["/deactivated_at"]
+tools = [{ at = "/supported_parameters", has = "tools" }]
+structured_output = [{ at = "/structured_outputs", is = true }]
+json_mode = [{ at = "/json_output", is = true }]
+
+[defaults]
+streaming = true
+
+[[tier]]
+id = "free"
+label = "No balance"
+limit = [{ metric = "requests", window = "10m", limit = 5, scope = "model", source = "published_provider_default" }]
+
+[[tier]]
+id = "topup"
+label = "Any balance above zero"
+class = "TOPUP_UNLOCKED_FREE"
+funded = true
+unlock = "Pay in at least $10 (plus 5%). Not worth it while the free list is empty."
+limit = [{ metric = "requests", window = "minute", limit = 20, scope = "model", source = "published_provider_default" }]

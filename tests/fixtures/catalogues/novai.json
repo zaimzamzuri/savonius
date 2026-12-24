@@ -1,0 +1,47 @@
+{
+ "object": "list",
+ "data": [
+  {
+   "id": "glm-4.6v-flash",
+   "object": "model",
+   "owned_by": "zhipu",
+   "pricing": "free"
+  },
+  {
+   "id": "glm-4.7-flash",
+   "object": "model",
+   "owned_by": "zhipu",
+   "pricing": "free"
+  },
+  {
+   "id": "glm-4.1v-thinking-flash",
+   "object": "model",
+   "owned_by": "zhipu",
+   "pricing": "free"
+  },
+  {
+   "id": "cogview-3-flash",
+   "object": "model",
+   "owned_by": "zhipu",
+   "type": "image",
+   "pricing": "free"
+  },
+  {
+   "id": "cogvideox-flash",
+   "object": "model",
+   "owned_by": "zhipu",
+   "type": "video",
+   "pricing": "free"
+  },
+  {
+   "id": "glm-5",
+   "object": "model",
+   "owned_by": "zhipu"
+  },
+  {
+   "id": "glm-5.3-flash",
+   "object": "model",
+   "owned_by": "zhipu"
+  }
+ ]
+}

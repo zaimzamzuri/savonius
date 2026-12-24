@@ -1,0 +1,167 @@
+//! What models may do on this computer: the tools, the open questions, and what the user decided before.
+
+use super::{Input, Words};
+use crate::app::App;
+use crate::oops::Answer;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use engine::approvals::Verdict;
+use engine::toolbox::Offer;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tools::Category;
+use tools::permission::Say;
+
+type Here = State<Arc<App>>;
+
+pub fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/tools", get(list))
+        .route("/tools/{name}", axum::routing::patch(switch))
+        .route("/permissions", get(rules).post(add_rule))
+        .route("/permissions/{id}", delete(remove_rule))
+        .route("/approvals", get(pending))
+        .route("/approvals/{id}", get(one))
+        .route("/approvals/{id}/resolve", post(resolve))
+        .route("/processes", get(processes))
+        .route("/processes/{id}/stop", post(stop_process))
+}
+
+/// Every tool there is, the ones of tool servers included.
+pub fn every(app: &App) -> Vec<Offer> {
+    let own = tools::specs().iter().map(Offer::from);
+    own.chain(engine::helpers::known(&app.desk.words().kits)).chain(app.desk.servers.known()).collect()
+}
+
+async fn list(State(app): Here) -> Answer<Json<Value>> {
+    let settings = app.desk.settings.get();
+    let words = app.desk.words();
+    let counts: std::collections::HashMap<String, (i64, i64)> = app.desk.db.read(|c| {
+        let mut s = c.prepare("SELECT tool, count(*), sum(status = 'SUCCEEDED') FROM tool_executions GROUP BY 1")?;
+        Ok(s.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?.collect::<Result<_, _>>()?)
+    })?;
+    let browser = tools::browser::find(&settings.tools.browser);
+    let all = every(&app);
+    // Steps the app takes by itself are not in the list, but they show up in what happened. So do the tools of servers
+    // that are switched off now.
+    let mut titles: std::collections::BTreeMap<String, String> = app.desk.servers.titles().into_iter().collect();
+    titles.extend(all.iter().map(|o| (o.name.clone(), o.title.clone())));
+    titles.insert(engine::merge::NAME.into(), engine::merge::TITLE.into());
+    let mut groups: Vec<Value> = words.kits.kits.iter().map(|k| json!(k)).collect();
+    for server in app.desk.servers.names() {
+        let its = all.iter().filter(|o| o.category == Category::Mcp && o.source == server);
+        let its: Vec<&String> = its.map(|o| &o.name).collect();
+        if !its.is_empty() {
+            let about = format!("tools of the server \"{server}\"");
+            groups.push(json!({ "id": format!("server {server}"), "about": about, "tools": its }));
+        }
+    }
+    let out: Vec<Value> = all
+        .into_iter()
+        .map(|offer| {
+            let group = match offer.category {
+                Category::Mcp => Some(format!("server {}", offer.source)),
+                _ => words.kits.kits.iter().find(|k| k.tools.contains(&offer.name)).map(|k| k.id.clone()),
+            };
+            let (times, good) = counts.get(&offer.name).copied().unwrap_or_default();
+            // A tool that cannot work yet says what it is missing.
+            let missing = if offer.name == "web_search" && settings.tools.search_url.is_empty() {
+                Some("Needs the address of a SearXNG server (Settings > Tools).")
+            } else if offer.category == Category::Browser && browser.is_none() {
+                Some(tools::browser::NONE)
+            } else {
+                None
+            };
+            let mut v = json!(offer);
+            v["on"] = json!(!settings.tools.off.contains(&offer.name));
+            v["group"] = json!(group);
+            v["used"] = json!(times);
+            v["succeeded"] = json!(good);
+            v["missing"] = json!(missing);
+            v
+        })
+        .collect();
+    let browser = browser.map(|b| tools::browser::title(&b));
+    Ok(Json(json!({ "tools": out, "groups": groups, "titles": titles, "browser": browser })))
+}
+
+#[derive(Deserialize)]
+struct Switch {
+    on: bool,
+}
+
+async fn switch(State(app): Here, Path(name): Path<String>, Input(s): Input<Switch>) -> Answer<StatusCode> {
+    app.desk.settings.change(|all| {
+        all.tools.off.retain(|t| *t != name);
+        if !s.on {
+            all.tools.off.push(name);
+        }
+    })?;
+    app.desk.hub.changed("settings");
+    app.desk.hub.changed("tools");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn rules(State(app): Here) -> Answer<Json<Value>> {
+    Ok(Json(json!(app.desk.approvals.all_rules()?)))
+}
+
+#[derive(Deserialize)]
+struct NewRule {
+    tool: String,
+    #[serde(default)]
+    subject: Option<String>,
+    say: Say,
+    #[serde(default)]
+    project_id: Option<String>,
+}
+
+async fn add_rule(State(app): Here, Input(r): Input<NewRule>) -> Answer<StatusCode> {
+    let given = |t: Option<String>| t.filter(|t| !t.trim().is_empty());
+    let rule = tools::permission::Rule { tool: r.tool, subject: given(r.subject), say: r.say };
+    app.desk.approvals.add_rule(&rule, given(r.project_id).as_deref(), None, None)?;
+    app.desk.hub.changed("permissions");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_rule(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+    app.desk.approvals.remove_rule(&id)?;
+    app.desk.hub.changed("permissions");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn pending(State(app): Here) -> Answer<Json<Value>> {
+    Ok(Json(json!(app.desk.approvals.pending()?)))
+}
+
+async fn one(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
+    Ok(Json(json!(app.desk.approvals.get(&id)?)))
+}
+
+async fn resolve(State(app): Here, Path(id): Path<String>, Input(v): Input<Verdict>) -> Answer<StatusCode> {
+    app.desk.approvals.resolve(&id, v)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Look {
+    id: Option<String>,
+}
+
+/// Programs that agents left running in the background.
+async fn processes(State(app): Here, Words(q): Words<Look>) -> Json<Value> {
+    let all = &app.desk.toolbox.processes;
+    match q.id {
+        Some(id) => Json(json!(all.look(&id, 64 * 1024))),
+        None => Json(json!(all.list())),
+    }
+}
+
+async fn stop_process(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+    app.desk.toolbox.processes.stop(&id).await;
+    app.desk.hub.changed("processes");
+    Ok(StatusCode::NO_CONTENT)
+}

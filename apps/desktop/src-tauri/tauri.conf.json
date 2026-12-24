@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Savonius",
+  "mainBinaryName": "Savonius",
+  "identifier": "my.zaimzamzuri.savonius",
+  "build": {},
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "csp": null,
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "zaimzamzuri",
+    "category": "DeveloperTool",
+    "shortDescription": "A free-first AI workbench for your desktop",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/installer-side.bmp",
+        "installerHooks": "installer.nsh",
+        "languages": [
+          "English"
+        ],
+        "customLanguageFiles": {
+          "English": "installer-english.nsh"
+        }
+      }
+    },
+    "copyright": "© 2026 zaimzamzuri",
+    "homepage": "https://zaimzamzuri.my/savonius/"
+  }
+}

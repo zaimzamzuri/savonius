@@ -1,0 +1,926 @@
+{
+ "data": [
+  {
+   "id": "openai/gpt-6.2-cyber",
+   "canonical_slug": "openai/gpt-6.2-cyber-20261221",
+   "hugging_face_id": null,
+   "is_open_weight": false,
+   "name": "OpenAI: GPT-6.2 Cyber",
+   "created": 1797888342,
+   "description": "GPT-6.2 Cyber is a reasoning model from OpenAI for authorize",
+   "context_length": 1050000,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "GPT",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0.00004",
+    "completion": "0.0002",
+    "input_cache_read": "0.000002",
+    "input_cache_write": "0.00005",
+    "overrides": [
+     {
+      "min_prompt_tokens": 272000,
+      "prompt": "0.00008",
+      "completion": "0.0003",
+      "input_cache_read": "0.000004",
+      "input_cache_write": "0.0001"
+     }
+    ]
+   },
+   "top_provider": {
+    "context_length": 1050000,
+    "max_completion_tokens": 128000,
+    "is_moderated": true
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "include_reasoning",
+    "max_tokens",
+    "reasoning",
+    "response_format",
+    "seed",
+    "structured_outputs"
+   ],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/openai/gpt-6.2-cyber-20261221/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "reasoning": {
+    "mandatory": false
+   }
+  },
+  {
+   "id": "nvidia/nemotron-3.5-super-vl:free",
+   "canonical_slug": "nvidia/nemotron-3.5-super-vl-20261015",
+   "hugging_face_id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+   "is_open_weight": true,
+   "name": "NVIDIA: Nemotron 3.5 Super VL (free)",
+   "created": 1792076662,
+   "description": "NVIDIA Nemotron 3.5 Super VL is an open multimodal mixture-o",
+   "context_length": 1000000,
+   "architecture": {
+    "modality": "text+image+video->text",
+    "input_modalities": [
+     "text",
+     "image",
+     "video"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": 1000000,
+    "max_completion_tokens": 131072,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "include_reasoning",
+    "max_tokens",
+    "reasoning",
+    "response_format",
+    "seed",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_p"
+   ],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/nvidia/nemotron-3.5-super-vl-20261015/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "benchmarks": {
+    "design_arena": [
+     {
+      "arena": "agents",
+      "category": "codetovideo",
+      "elo": 851,
+      "win_rate": 19,
+      "rank": 38
+     },
+     {
+      "arena": "agents",
+      "category": "fullstack",
+      "elo": 1110,
+      "win_rate": 23.6,
+      "rank": 48
+     },
+     {
+      "arena": "agents",
+      "category": "mobileapps",
+      "elo": 1134,
+      "win_rate": 38.7,
+      "rank": 49
+     },
+     {
+      "arena": "agents",
+      "category": "pdf",
+      "elo": 1057,
+      "win_rate": 33,
+      "rank": 50
+     },
+     {
+      "arena": "agents",
+      "category": "spreadsheet",
+      "elo": 736,
+      "win_rate": 8.7,
+      "rank": 50
+     },
+     {
+      "arena": "models",
+      "category": "3d",
+      "elo": 1042,
+      "win_rate": 24.9,
+      "rank": 111
+     },
+     {
+      "arena": "models",
+      "category": "codecategories",
+      "elo": 1187,
+      "win_rate": 31,
+      "rank": 105
+     },
+     {
+      "arena": "models",
+      "category": "dataviz",
+      "elo": 1100,
+      "win_rate": 28.3,
+      "rank": 109
+     },
+     {
+      "arena": "models",
+      "category": "gamedev",
+      "elo": 1037,
+      "win_rate": 26,
+      "rank": 118
+     },
+     {
+      "arena": "models",
+      "category": "svg",
+      "elo": 1114,
+      "win_rate": 25.5,
+      "rank": 83
+     },
+     {
+      "arena": "models",
+      "category": "uicomponent",
+      "elo": 1131,
+      "win_rate": 31.7,
+      "rank": 89
+     },
+     {
+      "arena": "models",
+      "category": "website",
+      "elo": 1205,
+      "win_rate": 34.2,
+      "rank": 104
+     }
+    ],
+    "artificial_analysis": {
+     "intelligence_index": 13,
+     "coding_index": null,
+     "agentic_index": null,
+     "finance_and_accounting_index": 27,
+     "strategy_and_ops_index": 21,
+     "legal_index": 26,
+     "healthcare_and_medical_index": 20,
+     "engineering_index": 22,
+     "economics_index": 27,
+     "cyber_index": null,
+     "openness_index": 83,
+     "multilingual_index": null,
+     "decision_index": null,
+     "coding_agent_index": null
+    }
+   },
+   "reasoning": {
+    "mandatory": false
+   }
+  },
+  {
+   "id": "z-ai/glm-5.3",
+   "canonical_slug": "z-ai/glm-5.3-20260816",
+   "hugging_face_id": "zai-org/GLM-5.3",
+   "is_open_weight": true,
+   "name": "Z.ai: GLM 5.3",
+   "created": 1787086655,
+   "description": "GLM-5.3 is a large-scale reasoning model from Z.ai, built fo",
+   "context_length": 1048576,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0.0000000774",
+    "completion": "0.000001554",
+    "input_cache_read": "0.0000000765"
+   },
+   "top_provider": {
+    "context_length": 1048576,
+    "max_completion_tokens": 943718,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "logit_bias",
+    "logprobs",
+    "max_tokens",
+    "min_p",
+    "parallel_tool_calls",
+    "presence_penalty",
+    "reasoning",
+    "reasoning_effort",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "strict_tool_schemas",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_k",
+    "top_logprobs",
+    "top_p"
+   ],
+   "default_parameters": {
+    "temperature": 1,
+    "top_p": 0.95
+   },
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/z-ai/glm-5.3-20260816/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "benchmarks": {
+    "design_arena": [
+     {
+      "arena": "agents",
+      "category": "mobileapps",
+      "elo": 1181,
+      "win_rate": 52.2,
+      "rank": 35
+     },
+     {
+      "arena": "agents",
+      "category": "pdf",
+      "elo": 1213,
+      "win_rate": 55.1,
+      "rank": 21
+     },
+     {
+      "arena": "models",
+      "category": "3d",
+      "elo": 1255,
+      "win_rate": 55.1,
+      "rank": 32
+     },
+     {
+      "arena": "models",
+      "category": "asciiart",
+      "elo": 1178,
+      "win_rate": 46,
+      "rank": 29
+     },
+     {
+      "arena": "models",
+      "category": "codecategories",
+      "elo": 1337,
+      "win_rate": 52,
+      "rank": 34
+     },
+     {
+      "arena": "models",
+      "category": "dataviz",
+      "elo": 1247,
+      "win_rate": 50.6,
+      "rank": 39
+     },
+     {
+      "arena": "models",
+      "category": "gamedev",
+      "elo": 1240,
+      "win_rate": 50.4,
+      "rank": 35
+     },
+     {
+      "arena": "models",
+      "category": "svg",
+      "elo": 1292,
+      "win_rate": 50.7,
+      "rank": 24
+     },
+     {
+      "arena": "models",
+      "category": "uicomponent",
+      "elo": 1274,
+      "win_rate": 53.2,
+      "rank": 28
+     },
+     {
+      "arena": "models",
+      "category": "website",
+      "elo": 1328,
+      "win_rate": 52.1,
+      "rank": 32
+     },
+     {
+      "arena": "agents",
+      "category": "htmlslides",
+      "elo": 1189,
+      "win_rate": 39.1,
+      "rank": 7
+     },
+     {
+      "arena": "agents",
+      "category": "python-pptxslides",
+      "elo": 1189,
+      "win_rate": 42.7,
+      "rank": 14
+     },
+     {
+      "arena": "agents",
+      "category": "webapps",
+      "elo": 1270,
+      "win_rate": 54.2,
+      "rank": 11
+     }
+    ],
+    "artificial_analysis": {
+     "intelligence_index": null,
+     "coding_index": null,
+     "agentic_index": null,
+     "finance_and_accounting_index": null,
+     "strategy_and_ops_index": null,
+     "legal_index": null,
+     "healthcare_and_medical_index": null,
+     "engineering_index": 34,
+     "economics_index": null,
+     "cyber_index": 36,
+     "openness_index": 33,
+     "multilingual_index": null,
+     "decision_index": null,
+     "coding_agent_index": 40
+    }
+   },
+   "reasoning": {
+    "mandatory": true,
+    "default_enabled": true,
+    "supported_efforts": [
+     "max",
+     "high",
+     "low"
+    ],
+    "default_effort": "max"
+   }
+  },
+  {
+   "id": "z-ai/glm-5.3:free",
+   "canonical_slug": "z-ai/glm-5.3-20260816",
+   "hugging_face_id": "zai-org/GLM-5.3",
+   "is_open_weight": true,
+   "name": "Z.ai: GLM 5.3 (free)",
+   "created": 1787086655,
+   "description": "GLM-5.3 is a large-scale reasoning model from Z.ai, built fo",
+   "context_length": 1048576,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": 1048576,
+    "max_completion_tokens": 943718,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "max_tokens",
+    "min_p",
+    "presence_penalty",
+    "reasoning",
+    "reasoning_effort",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_k",
+    "top_p"
+   ],
+   "default_parameters": {
+    "temperature": 1,
+    "top_p": 0.95
+   },
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": "2027-01-07",
+   "links": {
+    "details": "/api/v1/models/z-ai/glm-5.3-20260816/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "benchmarks": {
+    "design_arena": [
+     {
+      "arena": "agents",
+      "category": "mobileapps",
+      "elo": 1181,
+      "win_rate": 52.2,
+      "rank": 35
+     },
+     {
+      "arena": "agents",
+      "category": "pdf",
+      "elo": 1213,
+      "win_rate": 55.1,
+      "rank": 21
+     },
+     {
+      "arena": "models",
+      "category": "3d",
+      "elo": 1255,
+      "win_rate": 55.1,
+      "rank": 32
+     },
+     {
+      "arena": "models",
+      "category": "asciiart",
+      "elo": 1178,
+      "win_rate": 46,
+      "rank": 29
+     },
+     {
+      "arena": "models",
+      "category": "codecategories",
+      "elo": 1337,
+      "win_rate": 52,
+      "rank": 34
+     },
+     {
+      "arena": "models",
+      "category": "dataviz",
+      "elo": 1247,
+      "win_rate": 50.6,
+      "rank": 39
+     },
+     {
+      "arena": "models",
+      "category": "gamedev",
+      "elo": 1240,
+      "win_rate": 50.4,
+      "rank": 35
+     },
+     {
+      "arena": "models",
+      "category": "svg",
+      "elo": 1292,
+      "win_rate": 50.7,
+      "rank": 24
+     },
+     {
+      "arena": "models",
+      "category": "uicomponent",
+      "elo": 1274,
+      "win_rate": 53.2,
+      "rank": 28
+     },
+     {
+      "arena": "models",
+      "category": "website",
+      "elo": 1328,
+      "win_rate": 52.1,
+      "rank": 32
+     },
+     {
+      "arena": "agents",
+      "category": "htmlslides",
+      "elo": 1189,
+      "win_rate": 39.1,
+      "rank": 7
+     },
+     {
+      "arena": "agents",
+      "category": "python-pptxslides",
+      "elo": 1189,
+      "win_rate": 42.7,
+      "rank": 14
+     },
+     {
+      "arena": "agents",
+      "category": "webapps",
+      "elo": 1270,
+      "win_rate": 54.2,
+      "rank": 11
+     }
+    ],
+    "artificial_analysis": {
+     "intelligence_index": null,
+     "coding_index": null,
+     "agentic_index": null,
+     "finance_and_accounting_index": null,
+     "strategy_and_ops_index": null,
+     "legal_index": null,
+     "healthcare_and_medical_index": null,
+     "engineering_index": 34,
+     "economics_index": null,
+     "cyber_index": 36,
+     "openness_index": 33,
+     "multilingual_index": null,
+     "decision_index": null,
+     "coding_agent_index": 40
+    }
+   },
+   "reasoning": {
+    "mandatory": true,
+    "default_enabled": true,
+    "supported_efforts": [
+     "max",
+     "high",
+     "low"
+    ],
+    "default_effort": "max"
+   }
+  },
+  {
+   "id": "nvidia/nemotron-3.5-lightning:free",
+   "canonical_slug": "nvidia/nemotron-3.5-lightning-20260807",
+   "hugging_face_id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+   "is_open_weight": true,
+   "name": "NVIDIA: Nemotron 3.5 Lightning (free)",
+   "created": 1786452751,
+   "description": "NVIDIA Nemotron 3.5 Lightning is an open mixture-of-experts ",
+   "context_length": 1000000,
+   "architecture": {
+    "modality": "text->text",
+    "input_modalities": [
+     "text"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Other",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": 1000000,
+    "max_completion_tokens": 65536,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "include_reasoning",
+    "max_tokens",
+    "reasoning",
+    "seed",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_p"
+   ],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/nvidia/nemotron-3.5-lightning-20260807/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "benchmarks": {
+    "design_arena": [],
+    "artificial_analysis": {
+     "intelligence_index": null,
+     "coding_index": null,
+     "agentic_index": null,
+     "finance_and_accounting_index": null,
+     "strategy_and_ops_index": null,
+     "legal_index": null,
+     "healthcare_and_medical_index": 9,
+     "engineering_index": null,
+     "economics_index": null,
+     "cyber_index": null,
+     "openness_index": 83,
+     "multilingual_index": null,
+     "decision_index": null,
+     "coding_agent_index": null
+    }
+   },
+   "reasoning": {
+    "mandatory": false
+   }
+  },
+  {
+   "id": "google/gemma-4-31b-it:free",
+   "canonical_slug": "google/gemma-4-31b-it-20260402",
+   "hugging_face_id": "google/gemma-4-31B-it",
+   "is_open_weight": true,
+   "name": "Google: Gemma 4 31B (free)",
+   "created": 1775148486,
+   "description": "Gemma 4 31B Instruct is Google DeepMind's 30.7B dense multim",
+   "context_length": 262144,
+   "architecture": {
+    "modality": "text+image+video->text",
+    "input_modalities": [
+     "image",
+     "text",
+     "video"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Gemma",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": 262144,
+    "max_completion_tokens": 32768,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "include_reasoning",
+    "max_tokens",
+    "reasoning",
+    "response_format",
+    "seed",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_p"
+   ],
+   "default_parameters": {
+    "temperature": 1,
+    "top_p": 0.95,
+    "top_k": 64,
+    "frequency_penalty": null,
+    "presence_penalty": null,
+    "repetition_penalty": null
+   },
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/google/gemma-4-31b-it-20260402/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ],
+   "benchmarks": {
+    "design_arena": [],
+    "artificial_analysis": {
+     "intelligence_index": null,
+     "coding_index": null,
+     "agentic_index": null,
+     "finance_and_accounting_index": null,
+     "strategy_and_ops_index": null,
+     "legal_index": null,
+     "healthcare_and_medical_index": null,
+     "engineering_index": null,
+     "economics_index": null,
+     "cyber_index": null,
+     "openness_index": 39,
+     "multilingual_index": null,
+     "decision_index": null,
+     "coding_agent_index": null
+    }
+   },
+   "reasoning": {
+    "mandatory": false,
+    "default_enabled": false
+   }
+  },
+  {
+   "id": "openrouter/auto",
+   "canonical_slug": "openrouter/auto",
+   "hugging_face_id": null,
+   "is_open_weight": false,
+   "name": "Auto Router",
+   "created": 1793885889,
+   "description": "Auto is OpenRouter’s flagship model router, built for genera",
+   "context_length": 2000000,
+   "architecture": {
+    "modality": "text+image+file+audio+video->text+image",
+    "input_modalities": [
+     "text",
+     "image",
+     "audio",
+     "file",
+     "video"
+    ],
+    "output_modalities": [
+     "text",
+     "image"
+    ],
+    "tokenizer": "Router",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "-1",
+    "completion": "-1"
+   },
+   "top_provider": {
+    "context_length": null,
+    "max_completion_tokens": 65536,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "logit_bias",
+    "logprobs",
+    "max_completion_tokens",
+    "max_tokens",
+    "min_p",
+    "parallel_tool_calls",
+    "presence_penalty",
+    "reasoning",
+    "reasoning_effort",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "strict_tool_schemas",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_k",
+    "top_logprobs",
+    "top_p",
+    "verbosity"
+   ],
+   "default_parameters": {},
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/openrouter/auto/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ]
+  },
+  {
+   "id": "openrouter/free",
+   "canonical_slug": "openrouter/free",
+   "hugging_face_id": "",
+   "is_open_weight": false,
+   "name": "Free Models Router",
+   "created": 1769917427,
+   "description": "The simplest way to get free inference. openrouter/free is a",
+   "context_length": 200000,
+   "architecture": {
+    "modality": "text+image->text",
+    "input_modalities": [
+     "text",
+     "image"
+    ],
+    "output_modalities": [
+     "text"
+    ],
+    "tokenizer": "Router",
+    "instruct_type": null
+   },
+   "pricing": {
+    "prompt": "0",
+    "completion": "0"
+   },
+   "top_provider": {
+    "context_length": null,
+    "max_completion_tokens": null,
+    "is_moderated": false
+   },
+   "per_request_limits": null,
+   "supported_parameters": [
+    "frequency_penalty",
+    "include_reasoning",
+    "logit_bias",
+    "logprobs",
+    "max_completion_tokens",
+    "max_tokens",
+    "min_p",
+    "parallel_tool_calls",
+    "presence_penalty",
+    "reasoning",
+    "reasoning_effort",
+    "repetition_penalty",
+    "response_format",
+    "seed",
+    "stop",
+    "structured_outputs",
+    "temperature",
+    "tool_choice",
+    "tools",
+    "top_k",
+    "top_logprobs",
+    "top_p"
+   ],
+   "default_parameters": {
+    "temperature": null,
+    "top_p": null,
+    "frequency_penalty": null
+   },
+   "supported_voices": null,
+   "knowledge_cutoff": null,
+   "expiration_date": null,
+   "links": {
+    "details": "/api/v1/models/openrouter/free/endpoints"
+   },
+   "endpoints": [
+    "/api/v1/chat/completions",
+    "/api/v1/completions",
+    "/api/v1/messages",
+    "/api/v1/responses"
+   ]
+  }
+ ]
+}

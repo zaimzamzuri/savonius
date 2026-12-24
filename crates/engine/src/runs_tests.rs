@@ -1,0 +1,306 @@
+use super::*;
+use crate::testkit::{DAILY, Lab, asked, ended, listed, question, results, use_tool, yes};
+use domain::clock::{Clock, ManualClock};
+use mock::Reply;
+use std::time::Duration;
+
+fn say(text: &str) -> Ask {
+    Ask { text: text.into(), ..Default::default() }
+}
+
+async fn until(what: &str, mut test: impl FnMut() -> bool) {
+    for _ in 0..1_000 {
+        if test() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("this never happens: {what}");
+}
+
+#[tokio::test]
+async fn stop_keeps_what_was_written() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.mock("open").will("alpha", [Reply::Hang("Once upon a time there was a ".into())]);
+    let run = runs.ask(&say("Tell me a story")).unwrap();
+    assert!(
+        runs.ask(&Ask { conversation_id: run.conversation_id.clone(), ..say("Another") }).is_err(),
+        "one at a time"
+    );
+    let mut watch = lab.hub.watch(None);
+    until("words arrive", || {
+        while let Ok(i) = watch.next.try_recv() {
+            if matches!(i.envelope.event, RunEvent::TextDelta { .. }) {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    runs.stop(&run.id).unwrap();
+    let run = ended(&runs, &run.id).await;
+    assert_eq!(run.status, RunStatus::Cancelled);
+    let all = lab.chats.messages(run.conversation_id.as_ref().unwrap(), None, 10).unwrap();
+    assert_eq!((all.len(), all[1].status.as_str()), (2, "partial"));
+    assert!(runs.resume(&run.id).is_err());
+    let events = lab.hub.history(&run.id, 0).unwrap();
+    assert!(matches!(events.last().unwrap().event, RunEvent::RunCancelled {}));
+}
+
+#[tokio::test]
+async fn an_empty_allowance_pauses_the_run_and_it_goes_on_by_itself() {
+    let clock = ManualClock::at(1_798_000_000_000);
+    let mut lab = Lab::at(clock.clone());
+    lab.add("open", DAILY, "", vec![listed("alpha", 128_000, "tools")]).await;
+    let runs = lab.runs();
+    lab.mock("open").will("alpha", [Reply::limited("Rate limit exceeded: free requests per day", 7_200)]);
+    let run = ended(&runs, &runs.ask(&say("Hello there")).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::WaitingForQuota);
+    let at = run.options.resume_at.unwrap();
+    assert!(at >= clock.now() + 7_200_000, "{at}");
+    clock.advance(3_600_000);
+    assert_eq!(runs.tick().unwrap(), 0, "not yet");
+    clock.advance(3_700_000);
+    lab.mock("open").will("alpha", [Reply::Text("Hello.".into())]);
+    assert_eq!(runs.tick().unwrap(), 1);
+    let run = ended(&runs, &run.id).await;
+    assert_eq!((run.status, run.options.resume_at), (RunStatus::Completed, None), "{:?}", runs.detail(&run.id));
+    assert_eq!(lab.chats.messages(run.conversation_id.as_ref().unwrap(), None, 10).unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_question_is_shown_in_the_state_of_the_run() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    let scope = lab.project(&[], "ASK_BEFORE_WRITE");
+    lab.mock("open").thinks(|b| {
+        Some(if results(b) == 0 {
+            use_tool("write_file", json!({ "path": "a.txt", "content": "x\n" }))
+        } else {
+            Reply::Text("Done.".into())
+        })
+    });
+    let ask = Ask {
+        conversation_id: scope.conversation_id.clone(),
+        project_id: scope.project.as_ref().map(|p| p.id.clone()),
+        ..say("Write a.txt")
+    };
+    let id = runs.ask(&ask).unwrap().id;
+    let q = question(&lab).await;
+    until("the run waits", || runs.get(&id).unwrap().status == RunStatus::WaitingForApproval).await;
+    yes(&lab, &q, true);
+    assert_eq!((ended(&runs, &id).await.status, lab.file("a.txt").as_str()), (RunStatus::Completed, "x\n"));
+    // Another program asks, and nobody is there to say yes.
+    let alone = Ask { options: Options { alone: true, ..Default::default() }, ..ask };
+    lab.mock("open").thinks(|b| {
+        Some(if results(b) == 0 {
+            use_tool("write_file", json!({ "path": "b.txt", "content": "x\n" }))
+        } else {
+            Reply::Text("I may not.".into())
+        })
+    });
+    ended(&runs, &runs.ask(&alone).unwrap().id).await;
+    assert!(lab.file("b.txt").starts_with('('));
+}
+
+#[tokio::test]
+async fn pause_waits_and_going_on_goes_on() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    let late = |r: Reply| Reply::Late(Duration::from_millis(200), Box::new(r));
+    let scope = lab.project(&[("a.txt", "one\n")], "READ_ONLY");
+    lab.mock("open")
+        .will("alpha", [late(use_tool("read_file", json!({ "path": "a.txt" }))), Reply::Text("One.".into())]);
+    let ask = Ask { conversation_id: scope.conversation_id.clone(), ..say("Read the file a.txt") };
+    let id = runs.ask(&ask).unwrap().id;
+    until("it is asked", || lab.mock("open").calls_to("alpha") == 1).await;
+    runs.pause(&id).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        (runs.get(&id).unwrap().status, lab.mock("open").calls_to("alpha")),
+        (RunStatus::Paused, 1),
+        "the step ends, then nothing"
+    );
+    runs.resume(&id).unwrap();
+    assert_eq!(ended(&runs, &id).await.status, RunStatus::Completed);
+}
+
+#[tokio::test]
+async fn asking_again_takes_away_the_old_answer() {
+    let lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
+    let runs = lab.runs();
+    for (m, text) in [("open", "From alpha."), ("other", "From beta.")] {
+        lab.mock(m).thinks(move |b| Some(Reply::Text(format!("{text} {}", asked(b)))));
+    }
+    let run = ended(&runs, &runs.ask(&say("Why is the sky blue?")).unwrap().id).await;
+    let c = run.conversation_id.unwrap();
+    let old = lab.chats.messages(&c, None, 10).unwrap();
+    // A stronger one, which must not be the same again.
+    let harder = Ask { options: Options { harder: true, ..Default::default() }, ..Default::default() };
+    ended(&runs, &runs.ask_again(&c, old[1].n, harder).unwrap().id).await;
+    let new = lab.chats.messages(&c, None, 10).unwrap();
+    assert_eq!((new.len(), new[0].message.text().as_str()), (2, "Why is the sky blue?"));
+    assert_ne!(new[1].route_id, old[1].route_id);
+    ended(&runs, &runs.ask_again(&c, new[0].n, say("Why is it red?")).unwrap().id).await;
+    let new = lab.chats.messages(&c, None, 10).unwrap();
+    assert!(new.len() == 2 && new[1].message.text().ends_with("Why is it red?"));
+}
+
+#[tokio::test]
+async fn a_failed_run_says_why_and_can_be_tried_again() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.mock("open").will("alpha", (0..4).map(|_| Reply::error(400, "This request makes no sense.")));
+    let run = ended(&runs, &runs.ask(&say("Hello there")).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::Failed);
+    assert!(run.error.as_ref().unwrap().contains("makes no sense"), "{:?}", run.error);
+    lab.mock("open").stage().script.clear();
+    lab.mock("open").thinks(|_| Some(Reply::Text("Hello.".into())));
+    runs.resume(&run.id).unwrap();
+    let run = ended(&runs, &run.id).await;
+    assert_eq!((run.status, run.error), (RunStatus::Completed, None));
+    runs.remove(&run.id).unwrap();
+    assert!(runs.get(&run.id).is_err() && runs.list(&RunFilter::default()).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_goes_on_later_also_when_nobody_says_when() {
+    let lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
+    let runs = lab.runs();
+    lab.settings.change(|s| (s.routing.max_wait_seconds, s.routing.max_attempts) = (0, 2)).unwrap();
+    for (m, model) in [("open", "alpha"), ("other", "beta")] {
+        lab.mock(m).will(model, [Reply::error(429, "Too many requests.")]);
+    }
+    let run = ended(&runs, &runs.ask(&say("Hello there")).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::WaitingForQuota);
+    let wait = run.options.resume_at.unwrap() - lab.clock.now();
+    assert!((1..=10 * 60_000).contains(&wait), "{wait}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_clicks_at_once_start_it_once() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.mock("open").will("alpha", (0..4).map(|_| Reply::error(400, "This request makes no sense.")));
+    let run = ended(&runs, &runs.ask(&say("Hello there")).unwrap().id).await;
+    lab.mock("open").stage().script.clear();
+    lab.mock("open").thinks(|_| Some(Reply::Late(Duration::from_millis(300), Box::new(Reply::Text("Hello.".into())))));
+    let before = lab.mock("open").calls_to("alpha");
+    let clicks: Vec<_> = (0..6)
+        .map(|_| {
+            let (runs, id) = (runs.clone(), run.id.clone());
+            std::thread::spawn({
+                let on = tokio::runtime::Handle::current();
+                move || {
+                    let _on = on.enter();
+                    runs.resume(&id).map(|_| ())
+                }
+            })
+        })
+        .collect();
+    for c in clicks {
+        c.join().unwrap().unwrap();
+    }
+    assert_eq!(ended(&runs, &run.id).await.status, RunStatus::Completed);
+    assert_eq!(lab.mock("open").calls_to("alpha") - before, 1);
+}
+
+/// The program dies in the middle of a job for a team. The next start goes on where it was.
+#[test]
+fn after_a_crash_nothing_is_lost_and_nothing_is_done_twice() {
+    let step = |key: &str, on: &[&str]| json!({ "key": key, "title": format!("Part {key}"), "role": "coder", "objective": format!("Do the part called {key}."), "depends_on": on, "files": [format!("{key}.txt")], "done_when": [] });
+    let plan = json!({ "summary": "-", "tasks": [step("a", &[]), step("b", &["a"]), step("c", &["b"])] });
+    let servers = tokio::runtime::Runtime::new().unwrap();
+    let lab = servers.block_on(Lab::with(&[("open", "alpha")]));
+    let stuck = Arc::new(Mutex::new(true));
+    let calls: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (s, log) = (stuck.clone(), calls.clone());
+    lab.mock("open").thinks(move |body| {
+        use crate::testkit::has_tool;
+        if has_tool(body, "submit_plan") {
+            log.lock().unwrap().push("plan".into());
+            return Some(use_tool("submit_plan", plan.clone()));
+        }
+        if has_tool(body, "submit_review") {
+            return Some(use_tool("submit_review", json!({ "ok": true, "problems": [] })));
+        }
+        let text = asked(body);
+        let Some((_, rest)) = text.split_once("Your task: Part ") else { return Some(Reply::Text("All done.".into())) };
+        let name = rest[..1].to_string();
+        let n = results(body);
+        log.lock().unwrap().push(format!("{name}{n}"));
+        if n == 0 {
+            return Some(use_tool(
+                "write_file",
+                json!({ "path": format!("{name}.txt"), "content": format!("{name}\n") }),
+            ));
+        }
+        // The second task has written its file and is about to report when the program dies.
+        Some(if name == "b" && *s.lock().unwrap() {
+            Reply::Hang("Almost ".into())
+        } else {
+            Reply::Text(format!("Report of {name}."))
+        })
+    });
+    let scope = lab.project(&[], "WORKSPACE_WRITE");
+    let ask = Ask {
+        conversation_id: scope.conversation_id.clone(),
+        project_id: scope.project.as_ref().map(|p| p.id.clone()),
+        mode: Some(Mode::DeepWork),
+        ..say("Write three files")
+    };
+
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let id = first.block_on(async {
+        let runs = lab.runs();
+        let id = runs.ask(&ask).unwrap().id;
+        until("the second task reports", || calls.lock().unwrap().contains(&"b1".to_string())).await;
+        id
+    });
+    first.shutdown_background();
+    std::thread::sleep(Duration::from_millis(100));
+
+    let desk = lab.start_again();
+    *stuck.lock().unwrap() = false;
+    servers.block_on(async {
+        let runs = Arc::new(Runs::new(desk.clone()));
+        desk.quotas.recover().unwrap();
+        desk.gateway.recover().unwrap();
+        desk.toolbox.recover().unwrap();
+        desk.approvals.recover().unwrap();
+        assert_eq!(runs.recover().unwrap(), 1);
+        assert_eq!(runs.get(&id).unwrap().status, RunStatus::Interrupted);
+        runs.resume(&id).unwrap();
+        let run = ended(&runs, &id).await;
+        assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&id));
+        assert_eq!(*calls.lock().unwrap(), ["plan", "a0", "a1", "b0", "b1", "b1", "c0", "c1"]);
+        for name in ["a", "b", "c"] {
+            assert_eq!(lab.file(&format!("{name}.txt")), format!("{name}\n"));
+        }
+        let writes = desk.toolbox.executions(&id).unwrap().iter().filter(|e| e["tool"] == "write_file").count();
+        assert_eq!(writes, 3);
+        assert_eq!(runs.sweep_copies().unwrap(), 0);
+    });
+}
+
+/// Whoever looks at a run sees it at work or over, never something in between.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_that_is_not_at_work_has_its_last_state() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.mock("open").thinks(|_| Some(Reply::Text("Done.".into())));
+    for n in 0..40 {
+        let id = runs.ask(&say(&format!("Question {n}"))).unwrap().id;
+        let looks = runs.clone();
+        let seen = tokio::task::spawn_blocking(move || {
+            loop {
+                let seen = looks.detail(&id).unwrap();
+                if seen["at_work"] == false {
+                    return seen["run"]["status"].clone();
+                }
+            }
+        });
+        assert_eq!(seen.await.unwrap(), "COMPLETED", "question {n}");
+    }
+}

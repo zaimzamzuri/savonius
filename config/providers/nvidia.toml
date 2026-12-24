@@ -1,0 +1,87 @@
+schema = 1
+id = "nvidia"
+name = "NVIDIA NIM"
+version = "2026-12-23"
+summary = "Many open models, for trying out and research only. Off unless you say that this is your use."
+website = "https://build.nvidia.com"
+key_url = "https://build.nvidia.com/settings/api-keys"
+docs = ["https://docs.api.nvidia.com/nim/docs/product"]
+protocol = "openai_chat"
+base_url = "https://integrate.api.nvidia.com/v1"
+class = "RESEARCH_ONLY"
+confidence = "partly"
+overage = { kind = "unknown" }
+overage_note = "No page says whether use above the limit can be charged, so use an account without a payment method."
+pricing = { proof = "listed", url = "https://docs.api.nvidia.com/nim/docs/product", checked = "2026-12-23" }
+uses = ["research"]
+notes = [
+  "The trial terms forbid real daily work and confidential text, and NVIDIA may use what you send to improve its models.",
+  "NVIDIA publishes no limits. The app starts with a careful guess.",
+]
+
+[privacy]
+trains_on_data = true
+keeps_data = true
+note = "NVIDIA may use what you send to improve its models. Nothing confidential is allowed."
+url = "https://docs.api.nvidia.com/nim/docs/product"
+
+[discovery]
+path = "/models"
+
+[discovery.fields]
+context = ["/context_window"]
+tools = [{ at = "/supports_tools" }]
+structured_output = [{ at = "/supports_structured_output" }]
+reasoning = [{ at = "/supports_thinking" }]
+
+[defaults]
+streaming = true
+output = ["text"]
+
+[[tier]]
+id = "trial"
+label = "Developer account without a payment method"
+funded = false
+limit = [{ metric = "requests", window = "minute", limit = 20, scope = "account", source = "assumed" }]
+
+[[model]]
+id = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+name = "Nemotron 3.5 Super VL"
+free = true
+caps = { input = ["text", "image"], context_window = 262144, max_output = 131072, tools = true, structured_output = true, reasoning = true }
+
+[[model]]
+id = "nvidia/nemotron-3.5-bolt-e4b"
+name = "Nemotron 3.5 Bolt"
+free = true
+caps = { input = ["text"], context_window = 65536, max_output = 65536, tools = true, structured_output = true }
+
+[[model]]
+id = "qwen/qwen4-35b-a3b"
+name = "Qwen 4 35B"
+free = true
+caps = { input = ["text", "image"], context_window = 1048576, max_output = 65536, tools = true, structured_output = true, reasoning = true }
+
+[[model]]
+id = "moonshotai/kimi-k3.1-pro"
+name = "Kimi K3.1 Pro"
+free = true
+caps = { input = ["text", "image"], context_window = 1048576, max_output = 65536, tools = true, reasoning = true }
+
+[[model]]
+id = "thinkingmachines/inkling-2-small"
+name = "Inkling 2 Small"
+free = true
+caps = { input = ["text", "image"], context_window = 1048576, max_output = 131072, tools = true, structured_output = true }
+
+[[model]]
+id = "nvidia/nemotron-3-ultra-550b-a55b"
+name = "Nemotron 3 Ultra"
+free = true
+caps = { input = ["text"], context_window = 1048576, max_output = 32768, reasoning = true }
+
+[[model]]
+id = "z-ai/glm-5.3-flash"
+name = "GLM 5.3 Flash"
+free = true
+caps = { input = ["text", "image"], context_window = 1048576 }

@@ -1,0 +1,12 @@
+[package]
+name = "pages"
+description = "The window's files, carried inside the program"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+api.workspace = true
+
+[lints]
+workspace = true

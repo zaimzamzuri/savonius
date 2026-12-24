@@ -1,0 +1,1039 @@
+//! The whole app from outside, through its two doors, with providers that run on this computer.
+
+use api::app::Plain;
+use api::{App, Asset, Pages, Start, StartError};
+use mock::folder::Folder;
+use mock::{Mock, Reply};
+use reqwest::{Client, Method, StatusCode};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use store::MemorySecrets;
+
+struct Paper;
+impl Pages for Paper {
+    fn find(&self, path: &str) -> Option<Asset> {
+        let (mime, text, forever) = match path {
+            "" => {
+                ("text/html; charset=utf-8", "<!doctype html><html data-theme=\"system\"><title>window</title>", false)
+            }
+            "assets/app-1a2b.js" => ("text/javascript", "1", true),
+            _ => return None,
+        };
+        Some(Asset { mime, bytes: text.as_bytes().into(), forever })
+    }
+}
+
+struct House {
+    app: Arc<App>,
+    secrets: Arc<MemorySecrets>,
+    address: String,
+    client: Client,
+    /// The last one, so that the app has let go of it when it is removed.
+    folder: Folder,
+}
+
+impl Drop for House {
+    fn drop(&mut self) {
+        self.app.close();
+    }
+}
+
+fn folder() -> Folder {
+    Folder::new(&domain::ids::new_id("savhouse"))
+}
+
+async fn start(folder: &std::path::Path, secrets: &Arc<MemorySecrets>) -> Result<Arc<App>, StartError> {
+    App::start(Start { data: folder.into(), secrets: secrets.clone(), shell: Arc::new(Plain), pace: Duration::ZERO })
+        .await
+}
+
+impl House {
+    async fn new() -> Self {
+        let folder = folder();
+        let secrets = Arc::new(MemorySecrets::default());
+        let app = start(&folder, &secrets).await.unwrap();
+        let address = api::open(&app, Arc::new(Paper), 0).await.unwrap();
+        let address = address.split("/#").next().unwrap().to_string();
+        Self { app, folder, secrets, address, client: Client::new() }
+    }
+
+    /// Ends the app and starts it again on the same data. `between` happens while it is closed.
+    async fn again(&mut self, between: impl FnOnce(&std::path::Path)) {
+        self.app.close();
+        // Something has to stand in its place, so that the last part of it can go. Then its lock is given back.
+        let other = folder();
+        let old = std::mem::replace(&mut self.app, start(&other, &Arc::default()).await.unwrap());
+        for _ in 0..200 {
+            if Arc::strong_count(&old) == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        drop(old);
+        between(&self.folder);
+        for _ in 0..200 {
+            match start(&self.folder, &self.secrets).await {
+                Ok(app) => {
+                    std::mem::replace(&mut self.app, app).close();
+                    let address = api::open(&self.app, Arc::new(Paper), 0).await.unwrap();
+                    self.address = address.split("/#").next().unwrap().to_string();
+                    return;
+                }
+                Err(StartError::AlreadyOpen(_)) => tokio::time::sleep(Duration::from_millis(25)).await,
+                Err(e) => panic!("{e}"),
+            }
+        }
+        panic!("it does not start again");
+    }
+
+    async fn call(&self, method: Method, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let mut r = self.client.request(method, format!("{}/api{path}", self.address)).bearer_auth(&self.app.token);
+        if let Some(body) = body {
+            r = r.json(&body);
+        }
+        let r = r.send().await.unwrap();
+        let status = r.status();
+        let text = r.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+    async fn get(&self, path: &str) -> Value {
+        let (status, body) = self.call(Method::GET, path, None).await;
+        assert!(status.is_success(), "GET {path}: {status} {body}");
+        body
+    }
+    async fn post(&self, path: &str, body: Value) -> Value {
+        let (status, answer) = self.call(Method::POST, path, Some(body)).await;
+        assert!(status.is_success(), "POST {path}: {status} {answer}");
+        answer
+    }
+    async fn refused(&self, method: Method, path: &str, body: Value) -> String {
+        let (status, answer) = self.call(method, path, Some(body)).await;
+        assert!(status.is_client_error() || status.is_server_error(), "{path}: {status} {answer}");
+        answer["error"]["message"].as_str().unwrap_or_default().to_string()
+    }
+
+    /// Waits until a run has come to an end, and returns it.
+    async fn ended(&self, run: &Value) -> Value {
+        let id = run["id"].as_str().unwrap();
+        for _ in 0..1_500 {
+            let d = self.get(&format!("/runs/{id}")).await;
+            if d["at_work"] == false {
+                return d["run"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the run does not end");
+    }
+
+    /// A provider with these models, and an account there.
+    async fn connect(&self, id: &str, models: Value) -> Mock {
+        let mock = Mock::start(Duration::ZERO).await.unwrap();
+        mock.stage().models = Some(json!({ "data": models }));
+        self.post("/profiles", json!({ "text": profile(id, &mock.base_url()) })).await;
+        let made = self
+            .post("/providers/connect", json!({ "provider_id": id, "key": "a-good-key-123", "funded": false }))
+            .await;
+        assert_eq!(made["account"]["status"], "WORKING", "{made}");
+        mock
+    }
+
+    /// Opens the door for other programs and makes a key.
+    async fn public(&self, scopes: Value) -> (String, String) {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (status, all) =
+            self.call(Method::PATCH, "/settings", Some(json!({ "api": { "on": true, "port": port } }))).await;
+        assert!(status.is_success(), "{all}");
+        let state = self.get("/state").await;
+        let key = self.post("/keys", json!({ "name": "Test", "scopes": scopes })).await;
+        (
+            state["api"]["address"].as_str().unwrap_or_else(|| panic!("{state}")).to_string(),
+            key["secret"].as_str().unwrap().to_string(),
+        )
+    }
+}
+
+fn model(id: &str, price: &str) -> Value {
+    json!({ "id": id, "name": id, "context_length": 128000, "pricing": { "prompt": price, "completion": price },
+        "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] }, "top_provider": { "max_completion_tokens": 8192 },
+        "supported_parameters": ["tools", "response_format", "structured_outputs"] })
+}
+
+fn profile(id: &str, base_url: &str) -> String {
+    format!(
+        r#"
+        schema = 1
+        id = "{id}"
+        name = "{id}"
+        version = "2026-12-23"
+        summary = "-"
+        website = "https://example.com"
+        protocol = "openai_chat"
+        base_url = "{base_url}"
+        class = "RECURRING_FREE"
+        overage = {{ kind = "stops" }}
+        pricing = {{ proof = "catalogue", url = "https://example.com", checked = "2026-12-23" }}
+        account = {{ path = "/key" }}
+        defaults = {{ streaming = true }}
+        [[tier]]
+        id = "free"
+        label = "Free"
+        limit = [{{ metric = "requests", window = "day", limit = 100, scope = "account", source = "published_provider_default" }}]
+        [discovery]
+        path = "/models"
+        prices = {{ at = "/pricing", unit = "token" }}
+        [discovery.fields]
+        context = ["/context_length"]
+        max_output = ["/top_provider/max_completion_tokens"]
+        input = ["/architecture/input_modalities"]
+        output = ["/architecture/output_modalities"]
+        tools = [{{ at = "/supported_parameters", has = "tools" }}]
+        structured_output = [{{ at = "/supported_parameters", has = "structured_outputs" }}]
+        json_mode = [{{ at = "/supported_parameters", has = "response_format" }}]
+        "#
+    )
+}
+
+/// The events of a stream as they arrive, until `last` says that it was the last one.
+async fn events(r: reqwest::Response, last: impl Fn(&Value) -> bool) -> Vec<Value> {
+    let mut r = r;
+    let (mut text, mut out) = (String::new(), Vec::new());
+    while let Ok(Ok(Some(piece))) = tokio::time::timeout(Duration::from_secs(20), r.chunk()).await {
+        text.push_str(&String::from_utf8_lossy(&piece));
+        while let Some((one, rest)) = text.split_once("\n\n").map(|(a, b)| (a.to_string(), b.to_string())) {
+            text = rest;
+            let Some(data) = one.lines().find_map(|l| l.strip_prefix("data: ")) else { continue };
+            let value = serde_json::from_str(data).unwrap_or(Value::String(data.into()));
+            let end = last(&value);
+            out.push(value);
+            if end {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_apps_own_window_gets_in() {
+    let h = House::new().await;
+    let page = h.client.get(&h.address).send().await.unwrap();
+    assert_eq!(page.status(), 200);
+    let policy = page.headers()["content-security-policy"].to_str().unwrap().to_string();
+    assert!(policy.contains("default-src 'none'") && policy.contains("frame-ancestors 'none'"));
+    let inner = h.client.get(format!("{}/models", h.address)).send().await.unwrap();
+    assert!(inner.text().await.unwrap().contains("window"), "addresses inside the window lead to its page");
+    let asset = h.client.get(format!("{}/assets/app-1a2b.js", h.address)).send().await.unwrap();
+    assert!(asset.headers()["cache-control"].to_str().unwrap().contains("immutable"));
+    assert_eq!(h.client.get(format!("{}/assets/no.js", h.address)).send().await.unwrap().status(), 404);
+
+    let state = format!("{}/api/state", h.address);
+    assert_eq!(h.client.get(&state).send().await.unwrap().status(), 401, "without the token");
+    assert_eq!(h.client.get(&state).bearer_auth("wrong").send().await.unwrap().status(), 401);
+    let good = || h.client.get(&state).bearer_auth(&h.app.token);
+    assert_eq!(good().send().await.unwrap().status(), 200);
+    // A web site that points its own name at this computer.
+    assert_eq!(good().header("host", "evil.example").send().await.unwrap().status(), 403);
+    assert_eq!(good().header("origin", "https://evil.example").send().await.unwrap().status(), 403);
+    assert_eq!(good().header("origin", &h.address).send().await.unwrap().status(), 200);
+    assert_eq!(h.client.get(&h.address).header("host", "evil.example").send().await.unwrap().status(), 403);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_is_answered_while_the_window_watches() {
+    let h = House::new().await;
+    let state = h.get("/state").await;
+    assert!(state["practice"] == true && state["accounts"] == 0, "{state}");
+    let stream = h.client.get(format!("{}/api/events", h.address)).bearer_auth(&h.app.token).send().await.unwrap();
+    let run = h.post("/ask", json!({ "text": "What is 12 * 7?", "mode": "instant" })).await;
+    let id = run["id"].clone();
+    let seen = events(stream, |e| e["type"] == "run_completed" && e["run_id"] == id).await;
+    let of = |kind: &str| seen.iter().filter(|e| e["type"] == kind).count();
+    assert!(
+        of("run_started") == 1 && of("route_selected") >= 1 && of("text_delta") >= 1 && of("message_completed") >= 1,
+        "{seen:?}"
+    );
+
+    let conversation = run["conversation_id"].as_str().unwrap();
+    let open = h.get(&format!("/conversations/{conversation}")).await;
+    let last = open["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((last["role"].as_str(), last["simulated"].as_bool()), (Some("assistant"), Some(true)), "{last}");
+    assert!(last["parts"].to_string().contains("84"), "{last}");
+    assert_eq!(open["runs"][0]["status"], "COMPLETED");
+
+    // A window that was away for a moment gets the rest from where it was.
+    let first = seen.iter().find(|e| e["type"] == "run_started").unwrap()["id"].as_u64().unwrap();
+    let again =
+        h.client.get(format!("{}/api/events?after={first}", h.address)).bearer_auth(&h.app.token).send().await.unwrap();
+    let rest = events(again, |e| e["type"] == "run_completed" && e["run_id"] == id).await;
+    assert!(rest[0]["reset"] == false && rest.iter().any(|e| e["type"] == "text_delta"));
+
+    // A window that opens in the middle of an answer gets all of it.
+    let slow = h.post("/ask", json!({ "text": "Tell me about yourself", "mode": "instant" })).await;
+    let late =
+        h.client.get(format!("{}/api/events?running=true", h.address)).bearer_auth(&h.app.token).send().await.unwrap();
+    let seen = events(late, |e| e["type"] == "run_completed" && e["run_id"] == slow["id"]).await;
+    let text: String = seen.iter().filter(|e| e["run_id"] == slow["id"]).filter_map(|e| e["text"].as_str()).collect();
+    let stored = h.get(&format!("/conversations/{}", slow["conversation_id"].as_str().unwrap())).await;
+    if !text.is_empty() {
+        assert_eq!(stored["messages"][1]["parts"][0]["text"], text.as_str());
+    }
+    h.call(Method::DELETE, &format!("/conversations/{}", slow["conversation_id"].as_str().unwrap()), None).await;
+
+    let list = h.get("/conversations").await;
+    assert_eq!(list[0]["id"], conversation);
+    assert!(!h.get("/search?q=12").await.as_array().unwrap().is_empty());
+    let (status, _) = h.call(Method::DELETE, &format!("/conversations/{conversation}"), None).await;
+    assert_eq!(status, 204);
+    assert!(h.get("/conversations").await.as_array().unwrap().is_empty());
+    assert!(h.get("/runs").await.as_array().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_is_connected_checked_and_takes_over_from_practice() {
+    let h = House::new().await;
+    let mock = Mock::start(Duration::ZERO).await.unwrap();
+    mock.stage().models =
+        Some(json!({ "data": [model("glm-5.3", "0"), model("gpt-oss-20b", "0"), model("gold-1", "0.00001")] }));
+    h.post("/profiles", json!({ "text": profile("groq", &mock.base_url()) })).await;
+    let why = h.refused(Method::POST, "/providers/connect", json!({ "provider_id": "groq", "key": "bad" })).await;
+    assert!(!why.is_empty());
+    let mine = |all: &Value| all.as_array().unwrap().iter().find(|p| p["id"] == "groq").unwrap().clone();
+    assert!(mine(&h.get("/providers").await)["accounts"].as_array().unwrap().is_empty(), "a wrong key is not kept");
+
+    let made =
+        h.post("/providers/connect", json!({ "provider_id": "groq", "key": "a-good-key-123", "funded": false })).await;
+    assert_eq!((made["report"]["models"].as_i64(), made["report"]["free"].as_i64()), (Some(3), Some(2)));
+    let account = made["account"]["id"].as_str().unwrap().to_string();
+    assert!(!h.get("/providers").await.to_string().contains("a-good-key-123"), "a key is never shown again");
+    let state = h.get("/state").await;
+    assert_eq!(
+        (state["practice"].as_bool(), state["accounts"].as_i64(), state["ready"].as_i64()),
+        (Some(false), Some(1), Some(2))
+    );
+
+    mock.will("", [Reply::Text("OK".into())]);
+    let tried = h.post("/providers/verify", json!({ "account_id": account })).await;
+    assert_eq!(tried["text"], "OK");
+    assert_eq!(mock.seen().last().unwrap().model(), "gpt-oss-20b", "a rationed model is not spent on a test");
+    let p = mine(&h.get("/providers").await);
+    assert_eq!((p["accounts"][0]["ready"].as_i64(), p["accounts"][0]["listed"].as_i64()), (Some(2), Some(3)));
+    let day = p["accounts"][0]["levels"].as_array().unwrap().iter().find(|l| l["window"] == "day").unwrap().clone();
+    assert_eq!((day["used"].as_f64(), day["limit"].as_f64()), (Some(1.0), Some(100.0)));
+
+    // The full check: an answer in pieces, a tool there and back, and a fixed format.
+    let call = Reply::Tools(vec![("add".into(), "{\"a\": 4817, \"b\": 2956}".into())]);
+    let numbers = (1..=20).map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
+    let city = "{\"city\": \"Lisbon\", \"country\": \"Portugal\"}";
+    mock.will("", [Reply::Text(numbers), call, Reply::Text("The sum is 7,773.".into()), Reply::Text(city.into())]);
+    let proof = h.post("/providers/prove", json!({ "account_id": account })).await;
+    let marks = |p: &Value| p["steps"].as_array().unwrap().iter().map(|s| s["ok"].as_bool()).collect::<Vec<_>>();
+    assert_eq!(marks(&proof), [Some(true); 3], "{proof}");
+    assert_eq!(mine(&h.get("/providers").await)["accounts"][0]["proof"], proof, "the result is kept");
+    let back = mock.seen().iter().rev().nth(1).unwrap().body["messages"].to_string();
+    assert!(back.contains("7773") && back.contains("tool_call_id"), "{back}");
+    // What goes wrong is said in plain words, and what cannot be asked is no failure.
+    mock.stage().models = Some(
+        json!({ "data": [{ "id": "gpt-oss-20b", "context_length": 128000, "pricing": { "prompt": "0", "completion": "0" }, "supported_parameters": ["response_format"] }] }),
+    );
+    mock.will("", [Reply::Text("Sure! One, two".into()), Reply::Text("Portugal".into())]);
+    let proof = h.post("/providers/prove", json!({ "account_id": account })).await;
+    assert_eq!(marks(&proof), [Some(false), None, Some(false)], "{proof}");
+    assert!(proof["steps"][0]["note"].as_str().unwrap().contains("Sure! One, two"), "{proof}");
+    assert!(proof["steps"][1]["note"].as_str().unwrap().contains("Tool calling"), "{proof}");
+    assert!(!h.refused(Method::POST, "/providers/prove", json!({ "account_id": "practice" })).await.is_empty());
+    mock.stage().models =
+        Some(json!({ "data": [model("glm-5.3", "0"), model("gpt-oss-20b", "0"), model("gold-1", "0.00001")] }));
+    h.post("/models/refresh", json!({ "account_id": account })).await;
+
+    assert_eq!(h.get("/models").await.as_array().unwrap().len(), 2);
+    let all = h.get("/models?all=true").await;
+    let gold = all.as_array().unwrap().iter().find(|m| m["upstream_id"] == "gold-1").unwrap().clone();
+    assert!(gold["costs"] == true && gold["ready"] == false && !gold["reasons"].as_array().unwrap().is_empty());
+    let plan = h.post("/models/explain", json!({ "text": "Write a poem", "mode": "smart" })).await;
+    assert_eq!(plan["candidates"].as_array().unwrap().len(), 2, "{plan}");
+    let id = plan["candidates"][0]["route_id"].as_str().unwrap();
+    h.call(Method::PATCH, "/models", Some(json!({ "id": id, "enabled": false }))).await;
+    let plan = h.post("/models/explain", json!({ "text": "Write a poem", "mode": "smart" })).await;
+    assert!(plan["candidates"].as_array().unwrap().iter().all(|c| c["route_id"] != id));
+
+    let used = h.get("/usage?days=1").await;
+    assert_eq!((used["total"]["requests"].as_i64(), used["purposes"][0]["id"].as_str()), (Some(7), Some("test")));
+    let (status, _) = h.call(Method::DELETE, &format!("/accounts/{account}"), None).await;
+    assert_eq!(status, 204);
+    assert!(h.get("/models").await.as_array().unwrap().is_empty());
+    assert_eq!(h.get("/providers/groq/profile").await["changed"], true);
+    h.call(Method::DELETE, "/providers/groq/profile", None).await;
+    let back = h.get("/providers/groq/profile").await;
+    assert!(back["changed"] == false && back["text"].as_str().unwrap().contains("api.groq.com"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_texts_and_files_can_be_changed_and_mistakes_change_nothing() {
+    let h = House::new().await;
+    let (_, all) = h
+        .call(Method::PATCH, "/settings", Some(json!({ "look": { "theme": "dark" }, "agents": { "workers": 2 } })))
+        .await;
+    assert_eq!(
+        (all["look"]["theme"].as_str(), all["agents"]["workers"].as_i64(), all["cost"]["strict_free"].as_bool()),
+        (Some("dark"), Some(2), Some(true))
+    );
+    assert!(h.refused(Method::PATCH, "/settings", json!({ "agents": { "workers": 0 } })).await.contains("Workers"));
+    assert!(
+        h.refused(Method::PATCH, "/settings", json!({ "agents": { "workers": "many" } }))
+            .await
+            .contains("cannot be used")
+    );
+    // The browser of agents is a program that is there, or none is named.
+    for wrong in ["C:\\nothing\\here.exe", "chrome.exe"] {
+        let why = h.refused(Method::PATCH, "/settings", json!({ "tools": { "browser": wrong } })).await;
+        assert!(why.contains("no such program"), "{why}");
+    }
+    let (_, all) = h.call(Method::PATCH, "/settings", Some(json!({ "agents": null }))).await;
+    assert_eq!((all["agents"]["workers"].as_i64(), all["look"]["theme"].as_str()), (Some(4), Some("dark")));
+
+    let page = h.client.get(&h.address).send().await.unwrap().text().await.unwrap();
+    assert!(
+        page.contains("data-theme=\"dark\"") && page.contains("--size:15px"),
+        "the page has its colours from the start: {page}"
+    );
+    h.call(Method::PATCH, "/ui", Some(json!({ "panel": true, "wide": 3 }))).await;
+    h.call(Method::PATCH, "/ui", Some(json!({ "wide": null }))).await;
+    assert_eq!(h.get("/state").await["ui"], json!({ "panel": true }));
+
+    let why = h.refused(Method::PUT, "/words/roles", json!({ "text": "this is not a list of roles" })).await;
+    assert!(why.contains("roles.toml"), "{why}");
+    let role = "[[role]]\nid = \"poet\"\ntitle = \"Poet\"\nkind = \"writing\"\nduty = \"You write verse.\"\n";
+    let (_, words) = h.call(Method::PUT, "/words/roles", Some(json!({ "text": role }))).await;
+    assert!(words["roles"].as_array().unwrap().iter().any(|r| r["id"] == "poet"), "{words}");
+    let (_, words) = h.call(Method::PUT, "/words/roles", Some(json!({ "text": "" }))).await;
+    assert!(
+        words["files"]["roles"]["text"].is_null()
+            && !words["roles"].as_array().unwrap().iter().any(|r| r["id"] == "poet")
+    );
+
+    let put = |name: &str, bytes: &'static [u8]| {
+        h.client.post(format!("{}/api/files?name={name}", h.address)).bearer_auth(&h.app.token).body(bytes).send()
+    };
+    let kept: Value = put("page.html", b"<script>alert(1)</script>").await.unwrap().json().await.unwrap();
+    let back = h
+        .client
+        .get(format!("{}/api/files/{}", h.address, kept["id"].as_str().unwrap()))
+        .bearer_auth(&h.app.token)
+        .send()
+        .await
+        .unwrap();
+    assert!(
+        back.headers()["content-disposition"].to_str().unwrap().starts_with("attachment"),
+        "a page is never shown inside the window"
+    );
+    assert_eq!(back.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(h.call(Method::DELETE, &format!("/files/{}", kept["id"].as_str().unwrap()), None).await.0, 204);
+
+    assert!(h.get("/tools").await["tools"].as_array().unwrap().len() > 20);
+    h.call(Method::PATCH, "/tools/run_command", Some(json!({ "on": false }))).await;
+    let tools = h.get("/tools").await;
+    let command = tools["tools"].as_array().unwrap().iter().find(|t| t["name"] == "run_command").unwrap().clone();
+    assert_eq!(command["on"], false);
+    let saved = h.post("/backup", json!({})).await;
+    assert!(saved["size"].as_i64().unwrap() > 10_000);
+    assert!(
+        h.refused(Method::POST, "/system/open", json!({ "what": "url", "url": "file:///C:/x.exe" }))
+            .await
+            .contains("web addresses")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_works_in_a_project_and_asks_before_it_changes_files() {
+    let h = House::new().await;
+    let root = h.folder.join("site");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    std::fs::write(root.join("Cargo.toml"), "").unwrap();
+    let project = h.post("/projects", json!({ "root": root })).await;
+    let id = project["id"].as_str().unwrap();
+    let detected = h.get(&format!("/projects/{id}")).await["detected"].clone();
+    assert_eq!(
+        (detected["run_tests"][1].as_str(), detected["lint_code"][1].as_str(), detected["compile_project"][1].as_str()),
+        (Some("test"), Some("clippy"), Some("build"))
+    );
+    assert_eq!(h.get(&format!("/projects/{id}/files")).await[0]["name"], "a.txt");
+    assert_eq!(h.get(&format!("/projects/{id}/file?path=a.txt")).await["text"], "one\n");
+    assert!(h.refused(Method::GET, &format!("/projects/{id}/file?path=../../x"), json!({})).await.contains("outside"));
+    h.post("/notes", json!({ "project_id": id, "kind": "decision", "text": "Use British spelling" })).await;
+    assert_eq!(h.get(&format!("/notes?project_id={id}")).await.as_array().unwrap().len(), 1);
+
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    let write = json!({ "path": "b.txt", "content": "two\n" }).to_string();
+    mock.will("gpt-oss-120b", [Reply::Tools(vec![("write_file".into(), write)]), Reply::Text("Done.".into())]);
+    let run = h.post("/ask", json!({ "text": "Create the file b.txt", "mode": "coding", "project_id": id })).await;
+    let mut open = Value::Null;
+    for _ in 0..1_000 {
+        open = h.get("/approvals").await;
+        if open.as_array().is_some_and(|a| !a.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let so_far = h.get(&format!("/runs/{}", run["id"].as_str().unwrap())).await;
+    assert!(!root.join("b.txt").exists() && open[0]["tool"] == "write_file", "{open} {so_far:#}");
+    h.call(
+        Method::POST,
+        &format!("/approvals/{}/resolve", open[0]["id"].as_str().unwrap()),
+        Some(json!({ "yes": true })),
+    )
+    .await;
+    assert_eq!(h.ended(&run).await["status"], "COMPLETED");
+    assert_eq!(std::fs::read_to_string(root.join("b.txt")).unwrap(), "two\n");
+    let detail = h.get(&format!("/runs/{}", run["id"].as_str().unwrap())).await;
+    let talk = h.get(&format!("/conversations/{}", run["conversation_id"].as_str().unwrap())).await;
+    let seen = &talk["steps"][0];
+    assert_eq!(
+        (seen["tool"].as_str(), seen["status"].as_str(), seen["changed_files"].as_bool()),
+        (Some("write_file"), Some("SUCCEEDED"), Some(true)),
+        "{seen}"
+    );
+    let step = detail["tools"].as_array().unwrap().iter().find(|t| t["tool"] == "write_file").unwrap().clone();
+    h.post(&format!("/executions/{}/undo", step["id"].as_str().unwrap()), json!({})).await;
+    assert!(!root.join("b.txt").exists(), "taken back");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_programs_ask_in_the_language_of_openai() {
+    let h = House::new().await;
+    let mock = h
+        .connect("groq", json!([model("gpt-oss-120b", "0"), model("gpt-oss-20b", "0"), model("gold-1", "0.00001")]))
+        .await;
+    let (address, key) = h.public(json!({})).await;
+    let models = format!("{address}/models");
+    assert_eq!(h.client.get(&models).send().await.unwrap().status(), 401);
+    assert_eq!(
+        h.client.get(&models).bearer_auth(&h.app.token).send().await.unwrap().status(),
+        401,
+        "the window's token opens only the window's door"
+    );
+    let list: Value = h.client.get(&models).bearer_auth(&key).send().await.unwrap().json().await.unwrap();
+    let ids: Vec<&str> = list["data"].as_array().unwrap().iter().filter_map(|m| m["id"].as_str()).collect();
+    assert!(
+        ids.contains(&"orchestrator/deep-work")
+            && ids.contains(&"groq/gpt-oss-120b")
+            && !ids.iter().any(|i| i.contains("gold")),
+        "{ids:?}"
+    );
+
+    let ask = |body: Value| h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&body).send();
+    mock.will("gpt-oss-20b", [Reply::Text("Hello there.".into())]);
+    let r = ask(json!({ "model": "gpt-oss-20b", "messages": [{ "role": "system", "content": "Be short." }, { "role": "user", "content": "Hi" }], "max_tokens": 50 })).await.unwrap();
+    assert_eq!(r.headers()["x-route-model"], "gpt-oss-20b");
+    let r: Value = r.json().await.unwrap();
+    assert_eq!(
+        (r["choices"][0]["message"]["content"].as_str(), r["choices"][0]["finish_reason"].as_str()),
+        (Some("Hello there."), Some("stop"))
+    );
+    assert!(r["usage"]["total_tokens"].as_i64().unwrap() > 0 && r["routing"]["provider"] == "groq");
+    assert_eq!(mock.seen().last().unwrap().body["messages"][0]["role"], "system");
+
+    // Tools of the program itself: the call goes out whole, and the conversation stays with the model that made it.
+    let tool = json!([{ "type": "function", "function": { "name": "weather", "description": "Weather", "parameters": { "type": "object", "properties": { "city": { "type": "string" } } } } }]);
+    mock.will("", [Reply::Tools(vec![("weather".into(), "{\"city\":\"Ipoh\"}".into())])]);
+    let talk = json!([{ "role": "user", "content": "How is the weather in Ipoh?" }]);
+    let r = ask(json!({ "model": "orchestrator/smart", "messages": talk, "tools": tool, "stream": true, "stream_options": { "include_usage": true } })).await.unwrap();
+    let pieces = events(r, |e| e == "[DONE]").await;
+    let call = pieces.iter().find_map(|p| p["choices"][0]["delta"]["tool_calls"].get(0)).unwrap().clone();
+    assert_eq!(
+        (call["function"]["name"].as_str(), call["function"]["arguments"].as_str()),
+        (Some("weather"), Some("{\"city\":\"Ipoh\"}"))
+    );
+    assert!(
+        pieces.iter().any(|p| p["choices"][0]["finish_reason"] == "tool_calls")
+            && pieces.iter().any(|p| p["usage"]["total_tokens"].is_number()),
+        "{pieces:?}"
+    );
+    let first = mock.seen().last().unwrap().model().to_string();
+    let talk = json!([talk[0], { "role": "assistant", "content": null, "tool_calls": [call] }, { "role": "tool", "tool_call_id": call["id"], "content": "Rain" }]);
+    mock.will("", [Reply::Text("It rains.".into())]);
+    let r: Value = ask(json!({ "model": "orchestrator/smart", "messages": talk, "tools": tool }))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(r["choices"][0]["message"]["content"], "It rains.");
+    assert_eq!(mock.seen().last().unwrap().model(), first);
+
+    mock.will("gpt-oss-120b", [Reply::Text("One two three four five six seven.".into())]);
+    let r = ask(
+        json!({ "model": "groq/gpt-oss-120b", "messages": [{ "role": "user", "content": "Count" }], "stream": true }),
+    )
+    .await
+    .unwrap();
+    let pieces = events(r, |e| e == "[DONE]").await;
+    let text: String = pieces.iter().filter_map(|p| p["choices"][0]["delta"]["content"].as_str()).collect();
+    assert_eq!(text, "One two three four five six seven.");
+
+    // What must not work, with a status that says so.
+    let status = |body: Value| async { ask(body).await.unwrap().status().as_u16() };
+    let hi = json!([{ "role": "user", "content": "Hi" }]);
+    assert_eq!(status(json!({ "model": "gold-1", "messages": hi })).await, 402, "a model that costs money");
+    assert_eq!(status(json!({ "model": "nothing", "messages": hi })).await, 404);
+    assert_eq!(status(json!({ "model": "orchestrator/magic", "messages": hi })).await, 404);
+    assert_eq!(status(json!({ "messages": [] })).await, 400);
+    let link = json!([{ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": "https://example.com/a.png" } }] }]);
+    assert_eq!(status(json!({ "messages": link })).await, 400, "a link would make a provider open something for us");
+    let foreign = h.client.get(&models).bearer_auth(&key).header("host", "evil.example").send().await.unwrap();
+    assert_eq!(foreign.status(), 403);
+
+    h.call(Method::PATCH, "/settings", Some(json!({ "api": { "requests_per_minute": 1 } }))).await;
+    let slow = h.client.get(&models).bearer_auth(&key).send().await.unwrap();
+    assert!(slow.status() == 429 && slow.headers().contains_key("retry-after"));
+    h.call(Method::PATCH, "/settings", Some(json!({ "api": { "on": false } }))).await;
+    assert!(h.get("/state").await["api"]["address"].is_null());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(h.client.get(&models).bearer_auth(&key).send().await.is_err(), "the door is closed again");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project() {
+    let h = House::new().await;
+    let root = h.folder.join("work");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("notes.txt"), "The code word is heron.\n").unwrap();
+    let project = h.post("/projects", json!({ "root": root, "permission_mode": "READ_ONLY" })).await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0")])).await;
+    let (address, key) = h.public(json!({ "project_id": project["id"] })).await;
+    let ask = |body: Value| h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&body).send();
+
+    mock.thinks(|body| {
+        let all = body["messages"].to_string();
+        Some(if body["tools"].is_array() && !all.contains("heron") {
+            Reply::Tools(vec![("read_file".into(), "{\"path\":\"notes.txt\"}".into())])
+        } else {
+            Reply::Text(if all.contains("heron") { "It is heron." } else { "Blue." }.into())
+        })
+    });
+    let r: Value = ask(json!({ "model": "orchestrator/coding", "messages": [{ "role": "user", "content": "Read notes.txt. What is the code word?" }] })).await.unwrap().json().await.unwrap();
+    assert_eq!(r["choices"][0]["message"]["content"], "It is heron.", "{r}");
+
+    mock.thinks(|_| Some(Reply::Text("Blue.".into())));
+    let r = ask(json!({ "model": "orchestrator/consensus", "messages": [{ "role": "user", "content": "Which colour?" }], "stream": true })).await.unwrap();
+    let pieces = events(r, |e| e == "[DONE]").await;
+    let text: String = pieces.iter().filter_map(|p| p["choices"][0]["delta"]["content"].as_str()).collect();
+    assert_eq!(text, "Blue.");
+    assert!(
+        h.get("/conversations").await.as_array().unwrap().is_empty(),
+        "they do not mix with the user's own conversations"
+    );
+    assert_eq!(h.get("/conversations?archived=true").await.as_array().unwrap().len(), 2);
+    assert_eq!(h.get("/runs").await.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_without_a_project_gets_answers_and_no_tools() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0")])).await;
+    let (address, key) = h.public(json!({})).await;
+    let names = |body: &Value| -> Vec<String> {
+        let all = body["tools"].as_array().cloned().unwrap_or_default();
+        all.iter().filter_map(|t| t["function"]["name"].as_str().map(Into::into)).collect()
+    };
+    mock.thinks(move |body| {
+        let step = |key: &str| {
+            json!({ "key": key, "title": key, "role": "researcher", "objective": "Look it up.", "depends_on": [], "files": [], "done_when": ["It is known."] })
+        };
+        let all = names(body);
+        let use_it = |name: &str, args: Value| Some(Reply::Tools(vec![(name.into(), args.to_string())]));
+        if all.iter().any(|n| n == "submit_plan") {
+            return use_it("submit_plan", json!({ "summary": "Two parts.", "tasks": [step("a"), step("b")] }));
+        }
+        if all.iter().any(|n| n == "submit_review") {
+            return use_it("submit_review", json!({ "ok": true, "problems": [] }));
+        }
+        Some(Reply::Text("Blue.".into()))
+    });
+    for mode in ["deep-work", "consensus"] {
+        let body = json!({ "model": format!("orchestrator/{mode}"), "messages": [{ "role": "user", "content": "Which colour does https://example.com have?" }] });
+        let r = h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&body).send();
+        let r: Value = r.await.unwrap().json().await.unwrap();
+        assert_eq!(r["choices"][0]["message"]["content"], "Blue.", "{r}");
+    }
+    let mut offered: Vec<String> = mock.seen().iter().flat_map(|s| names(&s.body)).collect();
+    offered.sort();
+    offered.dedup();
+    let among_agents = [
+        "cancel_task",
+        "check_progress",
+        "delegate_parallel",
+        "delegate_task",
+        "merge_results",
+        "review_result",
+        "submit_plan",
+        "submit_review",
+    ];
+    assert!(offered.iter().all(|n| among_agents.contains(&n.as_str())), "{offered:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_playground_shows_what_is_sent_and_runs_no_tool() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    let route = h.get("/models").await[0]["id"].clone();
+    let trial = json!({ "route_id": route, "tool_names": ["read_file"], "stream": true,
+        "request": { "messages": [{ "role": "system", "parts": [{ "type": "text", "text": "Be brief." }] }, { "role": "user", "parts": [{ "type": "text", "text": "Read a.txt" }] }], "temperature": 0.3, "max_output_tokens": 300 } });
+    let raw = h.post("/playground/preview", trial.clone()).await;
+    assert_eq!(
+        (
+            raw["body"]["temperature"].as_f64(),
+            raw["body"]["max_tokens"].as_i64(),
+            raw["body"]["tools"][0]["function"]["name"].as_str()
+        ),
+        (Some(0.3), Some(300), Some("read_file")),
+        "{raw}"
+    );
+    assert!(!raw.to_string().contains("a-good-key-123"));
+    mock.will("", [Reply::Tools(vec![("read_file".into(), "{\"path\":\"a.txt\"}".into())])]);
+    let r = h
+        .client
+        .post(format!("{}/api/playground", h.address))
+        .bearer_auth(&h.app.token)
+        .json(&trial)
+        .send()
+        .await
+        .unwrap();
+    let seen = events(r, |e| e["type"] == "done" || e["type"] == "failed").await;
+    let last = seen.last().unwrap();
+    assert_eq!(last["message"]["tool_calls"][0]["name"], "read_file", "{last}");
+    assert_eq!(mock.seen().len(), 1, "the call is shown, not run");
+    assert_eq!(h.get("/usage?days=1").await["purposes"][0]["id"], "playground");
+    // Somebody who leaves in the middle does not keep an allowance busy.
+    mock.will("", [Reply::Hang("Once upon a time".into())]);
+    let plain = json!({ "route_id": route, "stream": true, "request": { "messages": [{ "role": "user", "parts": [{ "type": "text", "text": "Tell a story" }] }] } });
+    let r = h
+        .client
+        .post(format!("{}/api/playground", h.address))
+        .bearer_auth(&h.app.token)
+        .json(&plain)
+        .send()
+        .await
+        .unwrap();
+    drop(events(r, |e| e["type"] == "text_delta").await);
+    for _ in 0..300 {
+        if h.get("/usage?days=1").await["running"] == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the request is still held");
+}
+
+/// Not a test: the test program starts itself with this one as a tool server.
+#[test]
+#[ignore = "a server for the next test"]
+fn pretend() {
+    if std::env::var("PRETEND_KEY").is_err() {
+        return;
+    }
+    eprintln!("the pad is open");
+    for line in std::io::stdin().lines() {
+        let m: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let Some(id) = m.get("id") else { continue };
+        let answer = match m["method"].as_str().unwrap() {
+            "initialize" => {
+                json!({ "result": { "protocolVersion": "2025-11-25", "capabilities": { "tools": {} }, "serverInfo": { "name": "pad", "version": "1" } } })
+            }
+            "tools/list" => {
+                json!({ "result": { "tools": [{ "name": "write", "title": "Write a note", "inputSchema": { "type": "object" } }] } })
+            }
+            _ => json!({ "error": { "code": -32601, "message": "no" } }),
+        };
+        let mut answer = answer;
+        answer["jsonrpc"] = json!("2.0");
+        answer["id"] = id.clone();
+        println!("{answer}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_server_is_pasted_looked_at_allowed_and_taken_away() {
+    let h = House::new().await;
+    let program = std::env::current_exe().unwrap();
+    let pasted = json!({ "mcpServers": { "Pad": { "command": program, "args": ["--exact", "pretend", "--ignored", "--nocapture"], "env": { "PRETEND_KEY": "a-secret-of-the-pad" } } } });
+    let mut draft = h.post("/servers/read", json!({ "text": pasted.to_string() })).await[0].clone();
+    assert_eq!(draft["config"]["secret_env"][0], "PRETEND_KEY", "{draft}");
+    draft["config"]["free"] = json!(true);
+    let made = h.post("/servers", draft).await;
+    assert_eq!((made["needs"].as_str(), made["status"].as_str()), (Some("approval"), Some("off")), "{made}");
+    let place = format!("/servers/{}", made["id"].as_str().unwrap());
+    assert!(h.refused(Method::POST, &format!("{place}/approve"), json!({ "hash": "x" })).await.contains("changed"));
+    let ready = h.post(&format!("{place}/approve"), json!({ "hash": made["hash"] })).await;
+    assert_eq!((ready["status"].as_str(), ready["running"].as_bool()), (Some("ready"), Some(true)), "{ready}");
+    let all = h.get("/tools").await;
+    let tool = all["tools"].as_array().unwrap().iter().find(|t| t["name"] == "pad__write").unwrap();
+    assert_eq!((tool["group"].as_str(), tool["on"].as_bool()), (Some("server Pad"), Some(true)));
+    assert_eq!(all["titles"]["pad__write"], "Write a note");
+    assert!(all["groups"].as_array().unwrap().iter().any(|g| g["id"] == "server Pad"));
+    assert!(h.get(&format!("{place}/log")).await["text"].as_str().unwrap().contains("the pad is open"));
+    // The secret went in and never comes out again.
+    for path in ["/servers", "/tools", "/log", "/state"] {
+        assert!(!h.get(path).await.to_string().contains("a-secret-of-the-pad"), "{path}");
+    }
+    let off = h.call(Method::PATCH, &place, Some(json!({ "enabled": false }))).await.1;
+    assert_eq!((off["enabled"].as_bool(), off["running"].as_bool()), (Some(false), Some(false)));
+    assert!(!h.get("/tools").await["tools"].to_string().contains("pad__write"));
+    assert_eq!(h.call(Method::DELETE, &place, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(h.get("/servers").await, json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_one_app_works_on_the_same_data_and_the_next_start_finds_everything() {
+    let mut h = House::new().await;
+    let _mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    match start(&h.folder, &h.secrets).await {
+        Err(StartError::AlreadyOpen(address)) => assert_eq!(address.as_deref(), Some(h.address.as_str())),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    assert_eq!(api::app::where_open(&h.folder).unwrap().1, h.app.token);
+    let run = h.post("/ask", json!({ "text": "Remember me" })).await;
+    h.ended(&run).await;
+    let old = h.app.token.clone();
+    h.again(|folder| assert!(api::app::where_open(folder).is_none())).await;
+    assert_ne!(h.app.token, old);
+    assert_eq!(h.get("/conversations").await.as_array().unwrap().len(), 1);
+    assert_eq!(h.get("/state").await["accounts"], 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_brings_everything_back_at_the_next_start() {
+    let mut h = House::new().await;
+    let _mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    let run = h.post("/ask", json!({ "text": "Before the backup" })).await;
+    h.ended(&run).await;
+    assert_eq!(h.get("/backups").await["items"], json!([]));
+    let made = h.post("/backup", json!({})).await;
+    assert_eq!((made["why"].as_str(), made["conversations"].as_i64()), (Some("you"), Some(1)), "{made}");
+    assert!(made["size"].as_i64() > Some(0) && std::path::Path::new(made["path"].as_str().unwrap()).is_file());
+    // The key is nowhere in it.
+    let bytes = std::fs::read(made["path"].as_str().unwrap()).unwrap();
+    assert!(!bytes.windows(14).any(|w| w == b"a-good-key-123"));
+
+    let run = h.post("/ask", json!({ "text": "After the backup" })).await;
+    h.ended(&run).await;
+    assert_eq!(h.get("/conversations").await.as_array().unwrap().len(), 2);
+    let answer = h.post("/backups/restore", json!({ "path": made["path"] })).await;
+    assert_eq!((answer["restarts"].as_bool(), &answer["backup"]["name"]), (Some(false), &made["name"]));
+    assert_eq!(h.get("/conversations").await.as_array().unwrap().len(), 2, "not before the next start");
+    h.again(|_| {}).await;
+    let chats = h.get("/conversations").await;
+    assert_eq!((chats.as_array().unwrap().len(), chats[0]["title"].as_str()), (1, Some("Before the backup")));
+    let state = h.get("/state").await;
+    assert_eq!((&state["brought_back"]["name"], state["accounts"].as_i64()), (&made["name"], Some(1)));
+    assert_eq!(state["problems"], json!([]));
+    assert_eq!(h.get("/providers").await.to_string().matches("\"FAILED\"").count(), 0);
+
+    // What was there before is one of the backups now. The next start knows nothing of all this.
+    let all = h.get("/backups").await;
+    let whys: Vec<_> = all["items"].as_array().unwrap().iter().map(|b| b["why"].as_str().unwrap()).collect();
+    assert_eq!(whys, ["before", "you"]);
+    h.again(|_| {}).await;
+    assert_eq!(h.get("/state").await["brought_back"], Value::Null);
+
+    // On another computer the keys are missing, and the app says so instead of asking without one.
+    h.secrets = Arc::default();
+    h.again(|_| {}).await;
+    assert!(h.get("/providers").await.to_string().contains("not on this computer"));
+    assert_eq!(h.get("/state").await["ready"], 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_can_come_from_elsewhere_and_only_backups_can_be_deleted() {
+    let h = House::new().await;
+    h.post("/conversations", json!({ "title": "A / strange: \"title\"" })).await;
+    let made = h.post("/backup", json!({})).await;
+    let bytes = std::fs::read(made["path"].as_str().unwrap()).unwrap();
+    let send = |name: &str, bytes: Vec<u8>| {
+        h.client.put(format!("{}/api/backups/{name}", h.address)).bearer_auth(&h.app.token).body(bytes).send()
+    };
+    let taken: Value = send("..%2F..%2FFrom%20the%20old%20PC.db", bytes.clone()).await.unwrap().json().await.unwrap();
+    assert_eq!((taken["name"].as_str(), &taken["made_at"]), (Some("From-the-old-PC.db"), &made["made_at"]));
+    let again: Value = send("..%2F..%2FFrom%20the%20old%20PC.db", bytes.clone()).await.unwrap().json().await.unwrap();
+    assert_eq!(again["name"], "From-the-old-PC-2.db");
+    let bad = send("photo.db", b"not at all".to_vec()).await.unwrap();
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    assert!(bad.text().await.unwrap().contains("not a backup"));
+    let cut = send("half.db", bytes[..bytes.len() / 2].to_vec()).await.unwrap();
+    assert_eq!(cut.status(), StatusCode::BAD_REQUEST, "{}", cut.text().await.unwrap());
+    let there = std::fs::read_dir(h.folder.join("backups")).unwrap().count();
+    assert_eq!((there, h.get("/backups").await["items"].as_array().unwrap().len()), (3, 3));
+
+    let path = |p: &str| format!("/backups?path={}", p.replace('%', "%25").replace('\\', "%5C").replace(' ', "%20"));
+    let other = h.folder.join("app.db").to_string_lossy().into_owned();
+    assert_eq!(h.call(Method::DELETE, &path(&other), None).await.0, StatusCode::NOT_FOUND);
+    let gone = h.call(Method::DELETE, &path(taken["path"].as_str().unwrap()), None).await;
+    assert_eq!((gone.0, h.get("/backups").await["items"].as_array().unwrap().len()), (StatusCode::NO_CONTENT, 2));
+    let why = h.refused(Method::POST, "/backups/restore", json!({ "path": taken["path"] })).await;
+    assert!(why.contains("not there"), "{why}");
+
+    // All chats as text, without the app.
+    let zip = h.client.get(format!("{}/api/conversations/export", h.address)).bearer_auth(&h.app.token);
+    let zip = zip.send().await.unwrap().error_for_status().unwrap().bytes().await.unwrap();
+    assert!(zip.starts_with(b"PK\x03\x04"));
+    assert!(String::from_utf8_lossy(&zip).contains("A strange title.md"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn backups_are_made_without_asking_and_a_damaged_database_is_named() {
+    let mut h = House::new().await;
+    assert!(!h.app.back_up_if_due().await, "there is nothing to keep yet");
+    h.post("/conversations", json!({ "title": "One" })).await;
+    let change = |v: Value| json!({ "data": v });
+    let set = |v: Value| h.call(Method::PATCH, "/settings", Some(change(v)));
+    assert!(set(json!({ "backup_every_days": 0 })).await.0.is_success());
+    assert!(!h.app.back_up_if_due().await);
+    assert!(set(json!({ "backup_every_days": 1, "backup_folder": "Backups" })).await.0.is_client_error());
+
+    // The folder cannot be used: the user hears about it until it works again.
+    std::fs::write(h.folder.join("file"), "x").unwrap();
+    let bad = h.folder.join("file").join("in");
+    assert!(set(json!({ "backup_every_days": 1, "backup_folder": bad })).await.0.is_success());
+    assert!(!h.app.back_up_if_due().await);
+    assert!(h.get("/state").await["problems"][0].as_str().unwrap().contains("could not make its backup"));
+    assert!(set(json!({ "backup_folder": null })).await.0.is_success());
+    assert!(h.app.back_up_if_due().await);
+    assert_eq!(h.get("/state").await["problems"], json!([]));
+    assert!(!h.app.back_up_if_due().await, "one a day is enough");
+    let made = h.get("/backups").await["items"][0].clone();
+    assert_eq!(made["why"], "itself");
+
+    // Broken while it was closed. The start says so in a way that lets the program offer the backup.
+    let backup = PathBuf::from(made["path"].as_str().unwrap());
+    h.again(|folder| {
+        std::fs::write(folder.join("app.db"), "nonsense ".repeat(1_000)).unwrap();
+        let secrets = Arc::default();
+        let tried = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(start(folder, &secrets)));
+        assert!(matches!(tried, Err(StartError::Damaged(_))), "{:?}", tried.map(|_| ()));
+        api::backup::plan(folder, &backup).unwrap();
+    })
+    .await;
+    assert_eq!(h.get("/conversations").await[0]["title"], "One");
+}
+
+#[tokio::test]
+async fn models_are_tested_from_the_window() {
+    let h = House::new().await;
+    let board = h.get("/benchmarks").await;
+    assert!(board["tests"].as_array().unwrap().len() > 30 && board["at_work"] == false && board["runs"] == json!([]));
+    let refused = h.refused(Method::POST, "/benchmarks/run", json!({ "profile": "quick" })).await;
+    assert!(refused.contains("Connect a provider first"), "{refused}");
+    let _mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    let wish = json!({ "tests": ["planning.two_workers"] });
+    let plan = h.post("/benchmarks/plan", wish.clone()).await;
+    assert_eq!((plan["tests"].as_u64(), plan["today"].as_u64()), (Some(1), Some(1)), "{plan}");
+    h.post("/benchmarks/run", wish).await;
+    let mut board = json!(null);
+    for _ in 0..500 {
+        board = h.get("/benchmarks").await;
+        if board["at_work"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(board["runs"][0]["status"], "COMPLETED", "{}", board["runs"]);
+    let route = board["results"][0]["route_id"].as_str().unwrap().to_string();
+    let shown = h.get(&format!("/benchmarks/results?route_id={route}&test=planning.two_workers")).await;
+    assert!(shown["question"]["ask"].as_str().unwrap().contains("Two people share six tasks"));
+    assert!(shown["results"][0]["metrics"]["answer"].is_string(), "{shown}");
+    let (status, _) = h.call(Method::DELETE, "/benchmarks/results", None).await;
+    assert!(status.is_success() && h.get("/benchmarks").await["results"] == json!([]));
+    assert!(h.get("/words").await["files"]["benchmarks"]["default"].as_str().unwrap().contains("[[test]]"));
+    let broken = h.refused(Method::PUT, "/words/benchmarks", json!({ "text": "[[test]]\nid = 4" })).await;
+    assert!(broken.contains("benchmarks.toml"), "{broken}");
+}
+
+/// A program around the engine that only writes down what it was asked for.
+#[derive(Default)]
+struct Frame {
+    window: bool,
+    seen: std::sync::Mutex<Vec<String>>,
+}
+impl api::Shell for Frame {
+    fn is_desktop(&self) -> bool {
+        self.window
+    }
+    fn show(&self) -> bool {
+        self.seen.lock().unwrap().push("show".into());
+        self.window
+    }
+    fn leave(&self, stay: bool) {
+        self.seen.lock().unwrap().push(format!("leave, stay: {stay}"));
+    }
+    fn dress(&self, settings: &engine::settings::Settings) {
+        self.seen.lock().unwrap().push(format!("theme: {}, stay: {}", settings.look.theme, settings.desktop.stay));
+    }
+}
+
+#[tokio::test]
+async fn a_second_start_asks_the_first_one_to_show_its_window() {
+    for window in [true, false] {
+        let folder = folder();
+        assert_eq!(api::app::knock(&folder).await, None, "nobody is there");
+        let shell = Arc::new(Frame { window, ..Default::default() });
+        let secrets = Arc::new(MemorySecrets::default());
+        let start =
+            Start { data: folder.to_path_buf(), secrets: secrets.clone(), shell: shell.clone(), pace: Duration::ZERO };
+        let app = App::start(start).await.unwrap();
+        assert_eq!(api::app::knock(&folder).await, None, "its door is not open yet");
+        let address = api::open(&app, Arc::new(Paper), 0).await.unwrap();
+        let house =
+            House { app, secrets, address: address.split("/#").next().unwrap().into(), client: Client::new(), folder };
+        assert!(matches!(
+            App::start(Start {
+                data: house.folder.to_path_buf(),
+                secrets: Arc::new(MemorySecrets::default()),
+                shell: Arc::new(Plain),
+                pace: Duration::ZERO
+            })
+            .await,
+            Err(StartError::AlreadyOpen(Some(a))) if a == house.address
+        ));
+        assert_eq!(api::app::knock(&house.folder).await, Some(window));
+        assert_eq!(house.get("/state").await["desktop"], window);
+
+        // What the frame has to know about the settings, it hears at the start and at every change.
+        let change = json!({ "look": { "theme": "dark" }, "desktop": { "stay": true } });
+        assert!(house.call(Method::PATCH, "/settings", Some(change)).await.0.is_success());
+        assert!(house.call(Method::POST, "/system/leave", Some(json!({ "stay": true }))).await.0.is_success());
+        assert!(house.call(Method::POST, "/system/leave", Some(json!({ "stay": false }))).await.0.is_success());
+        assert_eq!(
+            *shell.seen.lock().unwrap(),
+            [
+                "theme: system, stay: false",
+                "show",
+                "theme: dark, stay: true",
+                "leave, stay: true",
+                "leave, stay: false"
+            ]
+        );
+        house.app.close();
+        assert_eq!(api::app::knock(&house.folder).await, None, "it is closed");
+    }
+}
+
+#[tokio::test]
+async fn closing_the_window_asks_only_while_something_is_unfinished() {
+    let house = House::new().await;
+    assert_eq!(house.app.unfinished(), 0);
+    let mock = house.connect("slow", json!([model("slow/model:free", "0")])).await;
+    let late = Reply::Late(Duration::from_millis(600), Box::new(Reply::Text("Done.".into())));
+    mock.stage().script.insert(String::new(), [late].into());
+    let asked = house.post("/ask", json!({ "text": "Take your time", "mode": "instant" })).await;
+    for _ in 0..200 {
+        if house.app.unfinished() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(house.app.unfinished(), 1);
+    assert_eq!(house.ended(&asked).await["status"], "COMPLETED");
+    assert_eq!(house.app.unfinished(), 0);
+}

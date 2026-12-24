@@ -1,0 +1,315 @@
+import { ArrowUpFromLine, FileText, GitBranch, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
+import { memo, useState } from "react";
+import { ApprovalCard } from "../../approvals";
+import { post, save } from "../../lib/api";
+import { brief, time, until, when } from "../../lib/format";
+import { useRun } from "../../lib/live";
+import { Markdown } from "../../lib/markdown";
+import { go } from "../../lib/route";
+import type { Approval, Artifact, Conversation, OpenConversation, Part, Run, RunOptions, Step, Stored } from "../../lib/types";
+import { canResume, isActive, parseArgs } from "../../lib/words";
+import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, TextArea, attempt, cx } from "../../ui";
+import { Rotor } from "../../ui/rotor";
+import { Picture } from "./composer";
+import { StepLine } from "./steps";
+import { Team } from "./team";
+
+export interface TurnData {
+  key: string;
+  user: Stored | null;
+  replies: Stored[];
+  run: Run | undefined;
+  results: Map<string, Stored>;
+  pictures: Artifact[];
+}
+
+/** A question and everything that came of it. */
+export function turnsOf(open: OpenConversation): TurnData[] {
+  const runs = new Map(open.runs.map((r) => [r.id, r]));
+  const out: TurnData[] = [];
+  for (const m of open.messages) {
+    if (m.role === "user" || !out.length) out.push({ key: m.id, user: m.role === "user" ? m : null, replies: [], run: runs.get(m.run_id ?? ""), results: new Map(), pictures: [] });
+    if (m.role === "user") continue;
+    const turn = out[out.length - 1];
+    if (m.role === "tool" && m.tool_call_id) turn.results.set(m.tool_call_id, m);
+    else if (m.role === "assistant") turn.replies.push(m);
+    turn.run ??= runs.get(m.run_id ?? "");
+  }
+  for (const turn of out) turn.pictures = open.pictures.filter((p) => p.run_id === turn.run?.id);
+  return out;
+}
+
+export const textOf = (parts: Part[]) => parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
+const KEPT = "artifact:";
+
+function Files({ parts }: { parts: Part[] }) {
+  const files = parts.filter((p) => p.type !== "text");
+  if (!files.length) return null;
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      {files.map((p, i) => {
+        const id = p.data.startsWith(KEPT) ? p.data.slice(KEPT.length) : "";
+        if (p.type === "image" && id) return <Picture key={i} id={id} alt="Picture you added" className="max-h-56 max-w-72 rounded-xl border border-line object-contain" />;
+        const name = p.type === "file" ? p.name : p.type;
+        return (
+          <button key={i} type="button" onClick={() => attempt(() => save(`/files/${id}`, name))} className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[0.8125rem] hover:bg-sunken">
+            <FileText size={15} aria-hidden className="text-faint" />
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Question({ m, busy, onAgain }: { m: Stored; busy: boolean; onAgain: (n: number, text: string) => Promise<unknown> }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const text = textOf(m.parts);
+  if (edit !== null)
+    return (
+      <div className="ml-auto flex w-full max-w-[85%] flex-col gap-2">
+        <TextArea autoFocus aria-label="Your question" value={edit} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEdit(null)} className="rounded-2xl! px-4! py-2.5! text-[0.9375rem]!" />
+        <div className="flex items-center justify-end gap-2">
+          <span className="mr-auto text-[0.8rem] text-faint">What came after this question is replaced.</span>
+          <Button small kind="quiet" onClick={() => setEdit(null)}>
+            Cancel
+          </Button>
+          <Button small kind="main" disabled={!edit.trim()} onClick={() => onAgain(m.n, edit).then(() => setEdit(null))}>
+            Ask again
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="group flex flex-col items-end gap-1.5">
+      <Files parts={m.parts} />
+      {text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">{text}</div>}
+      <div className="-mt-0.5 flex h-6 items-center gap-0.5 text-[0.78rem] text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        <span className="mr-1">{when(m.created_at)}</span>
+        {text && <CopyButton text={text} />}
+        {!busy && <IconButton small icon={Pencil} label="Change the question" onClick={() => setEdit(text)} />}
+      </div>
+    </div>
+  );
+}
+
+function RunNote({ run, live, onAgain }: { run: Run; live: ReturnType<typeof useRun>; onAgain: () => void }) {
+  const status = live && !live.done ? live.status : run.status;
+  const error = live?.error ?? null;
+  const act = (what: string) => attempt(() => post(`/runs/${run.id}/${what}`));
+  const goOn = (
+    <Button small icon={Play} onClick={() => act("resume")}>
+      Go on
+    </Button>
+  );
+  switch (status) {
+    case "WAITING_FOR_QUOTA": {
+      const at = live?.until ?? run.options.resume_at ?? null;
+      return (
+        <Notice
+          tone="warn"
+          action={
+            <span className="flex gap-2">
+              <Button small onClick={() => act("resume")}>
+                Try now
+              </Button>
+              <Button small kind="quiet" onClick={() => act("cancel")}>
+                Stop
+              </Button>
+            </span>
+          }
+        >
+          {live?.note || run.error || "The free allowance is used up for the moment."}
+          <div className="text-soft">{at ? `It goes on by itself ${until(at)}, as long as the app is open.` : "It goes on when there is something left again."}</div>
+        </Notice>
+      );
+    }
+    case "INTERRUPTED":
+      return (
+        <Notice tone="warn" action={goOn}>
+          The app was closed while it was working. Everything up to then is saved, and nothing runs twice.
+        </Notice>
+      );
+    case "PAUSED":
+      return <Notice action={goOn}>Paused.</Notice>;
+    case "FAILED":
+      return (
+        <Notice
+          tone="bad"
+          action={
+            <Button small icon={RotateCcw} onClick={onAgain}>
+              Ask again
+            </Button>
+          }
+        >
+          {error?.message ?? run.error ?? "It did not work out."}
+          {error?.advice && <div className="text-soft">{error.advice}</div>}
+        </Notice>
+      );
+    case "PARTIALLY_COMPLETED":
+      return (
+        <Notice tone="warn" action={canResume(status) && goOn}>
+          {run.error ?? "Not everything could be finished."}
+        </Notice>
+      );
+    case "CANCELLED":
+      return <p className="text-sm text-faint">You stopped this.</p>;
+    default:
+      return null;
+  }
+}
+
+function Thinking({ chars }: { chars: number }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-faint">
+      <Rotor size={16} turning /> Thinking{chars > 0 && `, ${brief(chars)} characters so far`}
+    </p>
+  );
+}
+
+interface Props {
+  turn: TurnData;
+  conversation: Conversation;
+  steps: Step[];
+  approvals: Approval[];
+  last: boolean;
+  marked: boolean;
+  showThinking: boolean;
+  inspected: boolean;
+  onInspect: (run: string) => void;
+  onAgain: (n: number, text?: string, options?: RunOptions) => Promise<unknown>;
+}
+export const Turn = memo(function Turn({ turn, conversation, steps, approvals, last, marked, showThinking, inspected, onInspect, onAgain }: Props) {
+  const { user, replies, run, results, pictures } = turn;
+  const lastCall = replies.findLastIndex((r) => r.tool_calls?.length);
+  const live = useRun(run && (last || isActive(run.status)) ? run.id : null);
+  const busy = !!run && (live ? !live.done && isActive(live.status) : isActive(run.status));
+  const stored = new Set(replies.map((r) => r.id));
+  const calls = new Set(replies.flatMap((r) => r.tool_calls?.map((c) => c.id) ?? []));
+  const main = live?.main;
+  const writing = main && !(main.stored && stored.has(main.stored)) ? main.text : "";
+  const running = live?.steps.filter((s) => !s.task && !calls.has(s.call)) ?? [];
+  const byCall = new Map(steps.filter((s) => s.run_id === run?.id).map((s) => [s.call_id, s]));
+  const answer = replies.findLast((r) => textOf(r.parts));
+  const label = answer?.route_label ?? replies.at(-1)?.route_label;
+  const practice = replies.some((r) => r.simulated);
+  const used = replies.reduce((n, r) => n + (r.usage?.input_tokens ?? 0) + (r.usage?.output_tokens ?? 0), 0);
+  const team = run && (run.mode === "deep-work" || run.mode === "consensus");
+  const n = user?.n ?? replies[0]?.n ?? 0;
+  const again = (options?: RunOptions) => void onAgain(n, undefined, options);
+  const pinned = conversation.route_id ? { route_id: conversation.route_id } : {};
+  return (
+    <article className={cx("lazy flex flex-col gap-1.5 rounded-xl", marked && "outline-2 outline-offset-8 outline-accent")} data-n={n}>
+      {user && <Question m={user} busy={busy} onAgain={onAgain} />}
+      <div className="group flex flex-col gap-3">
+        {team && <Team run={run} live={live} />}
+        {replies.map((r, i) => {
+          const text = textOf(r.parts);
+          return (
+            <div key={r.id} className="flex flex-col gap-2">
+              {text && <Markdown text={text} />}
+              {r.tool_calls?.length ? (
+                <div className="-mx-2">
+                  {r.tool_calls.map((c) => {
+                    const step = byCall.get(c.id);
+                    const now = live?.steps.find((s) => s.call === c.id && !s.task);
+                    return (
+                      <StepLine
+                        key={c.id}
+                        name={c.name}
+                        args={parseArgs(c.arguments)}
+                        raw={c.arguments}
+                        status={(busy && now?.status) || step?.status || null}
+                        summary={step?.summary ?? now?.summary}
+                        error={step?.error}
+                        ms={step?.duration_ms}
+                        result={textOf(results.get(c.id)?.parts ?? [])}
+                        execution={step?.id}
+                        run={run?.id}
+                        changed={step?.changed_files}
+                        undone={step?.undone}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+              {i === lastCall && pictures.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {pictures.map((p) => (
+                    <button key={p.id} type="button" onClick={() => attempt(() => save(`/files/${p.id}`, p.name))} data-tip="Save this picture">
+                      <Picture id={p.id} alt={p.name} className="max-h-80 max-w-full rounded-xl border border-line object-contain" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {r.status === "partial" && !busy && <p className="text-sm text-faint">The answer ends here because it was interrupted.</p>}
+            </div>
+          );
+        })}
+        {writing && <Markdown text={writing} live={busy} />}
+        {running.length > 0 && (
+          <div className="-mx-2">
+            {running.map((s) => (
+              <StepLine key={s.call} name={s.name} args={null} summary={s.summary} status={s.status} ms={s.ms} execution={s.execution} run={run?.id} />
+            ))}
+          </div>
+        )}
+        {approvals.map((a) => (
+          <ApprovalCard key={a.id} a={a} />
+        ))}
+        {busy && !writing && !approvals.length && !running.some((s) => s.status === "RUNNING") && (
+          <Thinking chars={showThinking ? (main?.thinking ?? 0) : 0} />
+        )}
+        {busy && live?.note && <p className="text-sm text-soft">{live.note}{live.until ? ` It goes on ${until(live.until)}.` : ""}</p>}
+        {live?.warnings.map((w, i) => (
+          <Notice key={i} tone="warn">
+            {w.message}
+          </Notice>
+        ))}
+        {run && last && <RunNote run={run} live={live} onAgain={() => again(pinned)} />}
+        {!busy && replies.length > 0 && (
+          <footer className={cx("flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}>
+            {practice ? <Badge tone="warn" tip="A rule wrote this, not a language model.">practice</Badge> : null}
+            <button type="button" onClick={() => run && onInspect(run.id)} className="truncate rounded-md px-1 hover:text-text" data-tip="Why this model?">
+              {label ?? "Assistant"}
+            </button>
+            <span aria-hidden>·</span>
+            <span>{time(replies.at(-1)!.created_at)}</span>
+            {used > 0 && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{brief(used)} tokens</span>
+              </>
+            )}
+            <span className="ml-auto flex items-center">
+              {answer && <CopyButton text={textOf(answer.parts)} label="Copy the answer" />}
+              <Pop role="menu" align="end" side="top" label="Again" trigger={(p) => <IconButton small icon={RotateCcw} label="Answer again" {...p} />}>
+                {(close) => (
+                  <Menu
+                    close={close}
+                    className="w-72"
+                    items={[
+                      { label: "Once more", icon: RotateCcw, pick: () => again(pinned) },
+                      { label: "With a stronger model", note: "Uses more of a rationed allowance.", icon: ArrowUpFromLine, pick: () => again({ harder: true, not_again: answer?.route_id ? [answer.route_id] : [] }) },
+                      { label: "With another model", note: "Not the one that just answered.", icon: ListRestart, pick: () => again({ not_again: answer?.route_id ? [answer.route_id] : [] }) },
+                    ]}
+                  />
+                )}
+              </Pop>
+              <IconButton
+                small
+                icon={GitBranch}
+                label="Go on from here in a new conversation"
+                onClick={async () => {
+                  const made = await attempt(() => post<Conversation>(`/conversations/${conversation.id}/branch`, { upto: replies.at(-1)!.n }));
+                  if (made) go(`/chat/${made.id}`);
+                }}
+              />
+              {run && <IconButton small icon={PanelRight} label="How this answer was made" on={inspected} onClick={() => onInspect(run.id)} />}
+            </span>
+          </footer>
+        )}
+      </div>
+    </article>
+  );
+});

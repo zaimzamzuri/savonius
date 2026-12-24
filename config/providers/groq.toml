@@ -1,0 +1,89 @@
+schema = 1
+id = "groq"
+name = "Groq"
+version = "2026-12-23"
+summary = "Very fast answers. Small limits: about 8,000 tokens a minute for each model."
+website = "https://groq.com"
+key_url = "https://console.groq.com/keys"
+docs = ["https://console.groq.com/docs/rate-limits", "https://console.groq.com/docs/models"]
+protocol = "openai_chat"
+base_url = "https://api.groq.com/openai/v1"
+class = "RECURRING_FREE"
+confidence = "partly"
+good_start = true
+overage = { kind = "charges" }
+overage_note = "The Free plan has no payment method and stops with an error (429). The Developer plan pays for every token."
+pricing = { proof = "listed", url = "https://console.groq.com/docs/rate-limits", checked = "2026-12-23" }
+notes = [
+  "Stay on the Free plan and add no payment method.",
+  "Groq's terms say the service is not for consumer use.",
+]
+report = [
+  { metric = "requests", window = "day", limit = "x-ratelimit-limit-requests", remaining = "x-ratelimit-remaining-requests", reset = "x-ratelimit-reset-requests" },
+  { metric = "tokens_total", window = "minute", limit = "x-ratelimit-limit-tokens", remaining = "x-ratelimit-remaining-tokens", reset = "x-ratelimit-reset-tokens" },
+]
+alarm = [{ header = "x-ratelimit-limit-tokens", above = 100000, account = true, means = "Groq reports the limits of a paid plan for this key." }]
+
+[privacy]
+trains_on_data = false
+note = "Groq says it does not train on your text. It may keep logs for up to 30 days against abuse."
+url = "https://console.groq.com/docs/your-data"
+
+[discovery]
+path = "/models"
+needs_key = true
+only = [{ at = "/active", is = true }]
+
+[discovery.fields]
+context = ["/context_window"]
+max_output = ["/max_completion_tokens"]
+
+[defaults]
+streaming = true
+json_mode = true
+output = ["text"]
+
+[request]
+max_tokens_field = "max_completion_tokens"
+no_schema_with_tools = true
+no_schema_in_stream = true
+
+[[tier]]
+id = "free"
+label = "Free plan"
+funded = false
+limit = [
+  { metric = "requests", window = "minute", limit = 10, scope = "model", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 100, scope = "model", source = "published_provider_default" },
+  { metric = "tokens_total", window = "minute", limit = 8000, scope = "model", weights = { cached = 0.0 }, source = "published_provider_default" },
+  { metric = "tokens_total", window = "day", limit = 200000, scope = "model", weights = { cached = 0.0 }, source = "published_provider_default" },
+]
+
+[[tier]]
+id = "developer"
+label = "Developer plan"
+class = "PAID"
+funded = true
+
+[[model]]
+id = "openai/gpt-oss-120b"
+name = "GPT-OSS 120B"
+free = true
+caps = { input = ["text"], context_window = 131072, max_output = 65536, tools = true, parallel_tools = false, structured_output = true, reasoning = true, reasoning_levels = ["low", "medium", "high"] }
+
+[[model]]
+id = "openai/gpt-oss-20b"
+name = "GPT-OSS 20B"
+free = true
+caps = { input = ["text"], context_window = 131072, max_output = 65536, tools = true, parallel_tools = false, structured_output = true, reasoning = true, reasoning_levels = ["low", "medium", "high"] }
+
+[[model]]
+id = "qwen/qwen3.8-27b"
+name = "Qwen 3.8 27B"
+free = true
+note = "A preview model. Groq may remove it at short notice."
+caps = { input = ["text", "image"], context_window = 131072, max_output = 16384, tools = true, parallel_tools = true, structured_output = true, reasoning = true }
+
+[[model]]
+id = "openai/gpt-oss-safeguard-20b"
+skip = "It judges texts and does not chat."

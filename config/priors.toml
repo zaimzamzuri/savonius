@@ -1,0 +1,259 @@
+# Starting guesses about models, from 0 to 1. They come from the plan of this project and from how large and new
+# the models are. They are NOT measurements: every benchmark you run in the app weighs in against them,
+# and after a while the measured results decide.
+#
+# "is" is the family name without maker, offer and snapshot ("glm-5.3"). A name that ends in * covers every family
+# that starts like that. The first line that fits counts, and what a line leaves out comes from its "all".
+
+[[family]]
+is = "gemini-helium"
+all = 0.90
+orchestration = 0.96
+tool_agent = 0.95
+reasoning = 0.95
+writing = 0.95
+vision = 0.90
+speed = 0.5
+scarce = true
+
+[[family]]
+is = "gemini-4-hydrogen"
+all = 0.88
+orchestration = 0.90
+tool_agent = 0.90
+reasoning = 0.91
+writing = 0.91
+vision = 0.89
+speed = 0.5
+scarce = true
+
+[[family]]
+is = "gemini-3.8-flash"
+all = 0.86
+orchestration = 0.92
+tool_agent = 0.92
+vision = 0.94
+speed = 0.7
+scarce = true
+
+[[family]]
+is = "gemini-3.6-flash"
+all = 0.82
+orchestration = 0.85
+tool_agent = 0.86
+vision = 0.88
+speed = 0.7
+
+[[family]]
+is = "gemini-3.5-flash-lite"
+all = 0.70
+extraction = 0.89
+speed = 0.85
+
+[[family]]
+is = "gemini-3.1-flash-lite"
+all = 0.67
+extraction = 0.87
+speed = 0.85
+
+[[family]]
+is = "deepseek-v4.1-flash*"
+all = 0.86
+orchestration = 0.88
+coding = 0.94
+review = 0.90
+tool_agent = 0.89
+reasoning = 0.87
+speed = 0.55
+
+[[family]]
+is = "deepseek*"
+all = 0.78
+coding = 0.84
+speed = 0.5
+
+[[family]]
+is = "gpt-oss-120b"
+all = 0.82
+orchestration = 0.84
+coding = 0.84
+review = 0.92
+reasoning = 0.90
+tool_agent = 0.85
+speed = 0.9
+scarce = true
+
+[[family]]
+is = "gpt-oss-20b"
+all = 0.68
+extraction = 0.92
+tool_agent = 0.72
+speed = 0.95
+
+[[family]]
+is = "gpt-6-luna"
+all = 0.83
+orchestration = 0.82
+coding = 0.84
+speed = 0.7
+
+[[family]]
+is = "glm-5.3-flash"
+all = 0.76
+coding = 0.80
+speed = 0.7
+
+[[family]]
+is = "glm-5.4*"
+all = 0.86
+orchestration = 0.84
+coding = 0.93
+review = 0.89
+tool_agent = 0.86
+speed = 0.45
+scarce = true
+
+[[family]]
+is = "glm-5*"
+all = 0.84
+orchestration = 0.83
+coding = 0.92
+review = 0.88
+tool_agent = 0.84
+reasoning = 0.84
+speed = 0.45
+scarce = true
+
+[[family]]
+is = "glm-4.7-flash"
+all = 0.62
+extraction = 0.74
+speed = 0.75
+
+[[family]]
+is = "glm-4*v-*"
+all = 0.55
+vision = 0.66
+
+[[family]]
+is = "qwen3.8-27b"
+all = 0.76
+coding = 0.80
+writing = 0.84
+vision = 0.72
+speed = 0.9
+
+[[family]]
+is = "qwen4*"
+all = 0.76
+coding = 0.79
+
+[[family]]
+is = "kimi-k3*"
+all = 0.85
+coding = 0.88
+tool_agent = 0.87
+
+[[family]]
+is = "gemma-4-31b"
+all = 0.72
+writing = 0.86
+vision = 0.78
+speed = 0.55
+
+[[family]]
+is = "gemma-4*"
+all = 0.68
+writing = 0.78
+vision = 0.74
+speed = 0.65
+
+[[family]]
+is = "nemotron-3-ultra*"
+all = 0.78
+reasoning = 0.82
+speed = 0.4
+
+[[family]]
+is = "nemotron-3.5-super*"
+all = 0.75
+vision = 0.80
+
+[[family]]
+is = "nemotron-3.5-lightning*"
+all = 0.70
+extraction = 0.85
+speed = 0.85
+
+[[family]]
+is = "nemotron*"
+all = 0.62
+
+[[family]]
+is = "minimax-m3*"
+all = 0.79
+coding = 0.83
+
+[[family]]
+is = "mimo-v2*"
+all = 0.74
+
+[[family]]
+is = "intellect-4"
+all = 0.76
+tool_agent = 0.80
+
+[[family]]
+is = "particle-1"
+all = 0.72
+
+[[family]]
+is = "inkling-2*"
+all = 0.72
+
+[[family]]
+is = "flint*"
+all = 0.70
+
+[[family]]
+is = "solar*"
+all = 0.62
+
+[[family]]
+is = "laguna*"
+all = 0.62
+coding = 0.68
+
+[[family]]
+is = "lfm*"
+all = 0.40
+extraction = 0.55
+speed = 0.9
+
+# The practice models. They only ever compete with each other.
+[[family]]
+is = "swift"
+all = 0.40
+extraction = 0.80
+chat = 0.70
+speed = 0.95
+
+[[family]]
+is = "builder"
+all = 0.70
+coding = 0.85
+tool_agent = 0.85
+speed = 0.7
+
+[[family]]
+is = "thinker"
+all = 0.75
+orchestration = 0.90
+reasoning = 0.90
+speed = 0.3
+scarce = true
+
+# Everything else.
+[[family]]
+is = "*"
+all = 0.50

@@ -1,0 +1,46 @@
+schema = 1
+id = "practice"
+name = "Practice"
+version = "2026-12-23"
+summary = "Runs inside the app and needs no account. Its answers are written by simple rules, not by a language model."
+website = "http://127.0.0.1"
+protocol = "openai_chat"
+base_url = "http://127.0.0.1:0/v1"
+auth = { kind = "none" }
+class = "RECURRING_FREE"
+confidence = "checked"
+simulated = true
+overage = { kind = "stops" }
+pricing = { proof = "catalogue", url = "http://127.0.0.1", checked = "2026-12-23" }
+
+[privacy]
+trains_on_data = false
+keeps_data = false
+note = "Nothing leaves this computer."
+
+[discovery]
+path = "/models"
+prices = { at = "/pricing", unit = "token" }
+
+[discovery.fields]
+context = ["/context_length"]
+max_output = ["/top_provider/max_completion_tokens"]
+input = ["/architecture/input_modalities"]
+output = ["/architecture/output_modalities"]
+tools = [{ at = "/supported_parameters", has = "tools" }]
+structured_output = [{ at = "/supported_parameters", has = "structured_outputs" }]
+json_mode = [{ at = "/supported_parameters", has = "response_format" }]
+reasoning = [{ at = "/supported_parameters", has = "reasoning" }]
+
+[defaults]
+streaming = true
+parallel_tools = true
+
+[[tier]]
+id = "free"
+label = "Always there"
+funded = false
+limit = [
+  { metric = "requests", window = "minute", limit = 60, scope = "model", source = "published_provider_default" },
+  { metric = "requests", window = "day", limit = 2000, scope = "model", reset = { kind = "calendar" }, source = "published_provider_default" },
+]

@@ -1,0 +1,883 @@
+# The tests with which this app finds out what a model can do. Fixed rules grade every answer, never another model, and
+# code is really run: a query in a throwaway database, a pattern against examples. The expected answers were worked out
+# by a program. A file "benchmarks.toml" in the app's data folder adds tests, or replaces those with the same id.
+# Pictures for such tests go into the folder "benchmarks" next to it.
+#
+# Raise "version" when a question or its grading changes. Results of older versions no longer count.
+# "requests" is what a test usually takes. Tests with tools take one request for every step.
+
+# Groups --------------------------------------------------------------------------------------------
+# "kind" is what the router compares models by.
+
+[[group]]
+id = "reasoning"
+name = "Reasoning"
+kind = "reasoning"
+
+[[group]]
+id = "coding"
+name = "Writing and reading code"
+kind = "coding"
+
+[[group]]
+id = "debugging"
+name = "Finding mistakes in code"
+kind = "coding"
+
+[[group]]
+id = "json"
+name = "Answers as JSON"
+kind = "extraction"
+
+[[group]]
+id = "tool_choice"
+name = "Choosing tools"
+kind = "tool_agent"
+
+[[group]]
+id = "tool_arguments"
+name = "Filling in tools"
+kind = "tool_agent"
+
+[[group]]
+id = "tool_steps"
+name = "Several steps with tools"
+kind = "tool_agent"
+
+[[group]]
+id = "tool_parallel"
+name = "Several tools at once"
+kind = "tool_agent"
+
+[[group]]
+id = "tool_recovery"
+name = "Going on after an error"
+kind = "tool_agent"
+
+[[group]]
+id = "extraction"
+name = "Finding facts in text"
+kind = "extraction"
+
+[[group]]
+id = "documents"
+name = "Understanding documents"
+kind = "extraction"
+
+[[group]]
+id = "long"
+name = "Long texts"
+kind = "extraction"
+
+[[group]]
+id = "translation"
+name = "Translating"
+kind = "writing"
+
+[[group]]
+id = "languages"
+name = "Writing in other languages"
+kind = "writing"
+
+[[group]]
+id = "instructions"
+name = "Keeping to instructions"
+kind = "chat"
+
+[[group]]
+id = "review"
+name = "Checking work"
+kind = "review"
+
+[[group]]
+id = "planning"
+name = "Planning"
+kind = "orchestration"
+
+[[group]]
+id = "vision"
+name = "Pictures"
+kind = "vision"
+
+# Sets ----------------------------------------------------------------------------------------------
+
+[[profile]]
+id = "quick"
+name = "A first look"
+about = "One test of each important kind. Enough to see big differences."
+tests = ["reasoning.stalls", "coding.orders", "tools.open_orders", "extraction.workshop", "instructions.river", "review.kettle", "planning.two_workers", "languages.french"]
+
+[[profile]]
+id = "tools"
+name = "Working with tools"
+about = "Choosing the right tool, filling it in, several steps, several at once, and going on after an error."
+groups = ["tool_choice", "tool_arguments", "tool_steps", "tool_parallel", "tool_recovery"]
+
+[[profile]]
+id = "code"
+name = "Code"
+about = "Writing, reading and repairing. Queries and patterns are really run."
+groups = ["coding", "debugging"]
+
+[[profile]]
+id = "text"
+name = "Texts and facts"
+about = "Facts from mails and documents, a long list, JSON, and checking a text against rules."
+groups = ["json", "extraction", "documents", "long", "instructions", "review"]
+
+[[profile]]
+id = "languages"
+name = "Languages"
+about = "Translating, and writing in other languages."
+groups = ["translation", "languages"]
+
+[[profile]]
+id = "pictures"
+name = "Pictures"
+about = "Reading a sign, counting shapes, reading a chart. Only for models that can see."
+groups = ["vision"]
+
+[[profile]]
+id = "all"
+name = "Everything"
+about = "All tests. With a small daily allowance this takes several days: start it again, and it goes on with what is missing."
+groups = ["*"]
+
+# Reasoning -----------------------------------------------------------------------------------------
+
+[[test]]
+id = "reasoning.stalls"
+version = 1
+name = "Six market stalls"
+group = "reasoning"
+ask = '''
+Six people have the stalls 1 to 6 at a market, from left to right: Ada, Ben, Cleo, Dan, Eva and Finn.
+- Finn has stall 4.
+- Exactly one stall is between Ada and Eva, and Ada is further left than Eva.
+- Ben is not at either end.
+- Dan is somewhere to the left of Cleo.
+- Eva is right next to Cleo.
+Who has which stall? End with a line "Answer:" and the six names from stall 1 to stall 6, separated by commas.
+'''
+check = { exact = ["Dan, Ben, Ada, Finn, Eva, Cleo"] }
+
+[[test]]
+id = "reasoning.tank"
+version = 1
+name = "Two pumps and a leak"
+group = "reasoning"
+ask = '''
+A tank holds 900 litres and has 240 litres in it. Pump A brings 35 litres a minute from the start. Pump B brings 20 litres a minute, but it is only switched on after 6 minutes. The whole time the tank loses 5 litres a minute through a leak. The tank is 1.4 metres high.
+After how many minutes is it full? End with a line "Answer:" and the number with one decimal.
+'''
+check = { number = { is = 15.6, within = 0.05 } }
+
+[[test]]
+id = "reasoning.workdays"
+version = 1
+name = "The last working day"
+group = "reasoning"
+ask = '''
+A job starts on Wednesday, 4 March 2026, and takes 23 working days. That Wednesday is the first of them. Working days are Monday to Friday, except for the holidays on Friday, 20 March, and Friday, 3 April.
+On which date is the last working day of the job? End with a line "Answer:" and the date as YYYY-MM-DD.
+'''
+check = { exact = ["2026-04-07"] }
+
+[[test]]
+id = "reasoning.gloves"
+version = 1
+name = "Gloves in the dark"
+group = "reasoning"
+ask = '''
+A drawer holds 7 pairs of grey gloves and 5 pairs of green gloves, all single and mixed up. In the dark you cannot see the colour, nor whether a glove is for the left or the right hand.
+How many gloves must you take out at least, to be sure that you can wear a matching pair (same colour, one left and one right)? End with a line "Answer:" and the number.
+'''
+check = { number = { is = 13 } }
+
+# Code ----------------------------------------------------------------------------------------------
+
+[[test]]
+id = "coding.orders"
+version = 1
+name = "A query with a trap"
+group = "coding"
+ask = '''
+An SQLite database has this table:
+
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer TEXT, placed TEXT, total INTEGER, status TEXT);
+
+"placed" is a date as YYYY-MM-DD, "total" is in cents, and "status" is 'paid', 'sent' or 'cancelled'. No customer placed two orders on the same day. The ids are not in the order of the dates.
+
+Write one SELECT that gives every customer whose latest order is cancelled, together with the sum of all their orders that are not cancelled (0 if there are none). Two columns: customer, sum. Order the rows by customer.
+Give only the query, in one code block.
+'''
+[test.check.sql]
+setup = '''
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer TEXT, placed TEXT, total INTEGER, status TEXT);
+INSERT INTO orders VALUES (1,'Ada','2026-01-05',1200,'paid'),(2,'Ada','2026-02-11',800,'cancelled'),(3,'Ben','2026-01-09',500,'cancelled'),(4,'Ben','2026-03-01',700,'paid'),
+(5,'Cleo','2026-02-02',900,'cancelled'),(6,'Dan','2026-02-28',250,'cancelled'),(7,'Dan','2026-01-20',300,'paid'),(8,'Dan','2026-01-25',400,'sent');
+'''
+rows = [["Ada", 1200], ["Cleo", 0], ["Dan", 700]]
+
+[[test]]
+id = "coding.pattern"
+version = 1
+name = "A pattern for product codes"
+group = "coding"
+ask = '''
+Write one regular expression for product codes. The whole text must be a code:
+- two capital letters from A to Z, then a dash,
+- then three to five digits, the first of which is not 0,
+- then, if there is more, a dot and exactly one small letter from a to f.
+Use only what every engine knows: no look-ahead, no look-behind, no back-references.
+Give only the pattern, in one code block, without slashes around it.
+'''
+[test.check.pattern]
+yes = ["AB-123", "XY-98765", "QA-400.c", "ZZ-1000.a"]
+no = ["AB-023", "ABC-123", "AB-12", "AB-123.g", "AB-123456", "ab-123", "AB-123.", "xAB-123", "AB-123.cc", "AB 123"]
+
+[[test]]
+id = "coding.trace"
+version = 1
+name = "What does it print?"
+group = "coding"
+ask = '''
+What does this Python program print?
+
+def f(items):
+    out, seen = [], {}
+    for i, x in enumerate(items):
+        if x in seen and i - seen[x] <= 2:
+            out.append(x * (i - seen[x]))
+        seen[x] = i
+    return out
+
+print(f([3, 5, 3, 3, 5, 8, 5]))
+
+End with a line "Answer:" and exactly what is printed.
+'''
+check = { exact = ["[6, 3, 10]"] }
+
+[[test]]
+id = "debugging.window"
+version = 1
+name = "The wrong line"
+group = "debugging"
+ask = '''
+This function should give the largest sum of k neighbours in a list. For [9, 8, 1, 2, 3, 4] and k = 2 it gives 9, which is wrong. One line has a mistake.
+
+1  def best_window(nums, k):
+2      total = sum(nums[:k])
+3      best = 0
+4      for i in range(k, len(nums)):
+5          total += nums[i] - nums[i - k]
+6          best = max(best, total)
+7      return best
+
+Answer only with a JSON object: {"line": the number of the wrong line, "result": what the repaired function gives for the example}.
+'''
+form = { type = "object", additionalProperties = false, required = ["line", "result"], properties = { line = { type = "integer" }, result = { type = "integer" } } }
+[test.check.json]
+expect = [{ at = "/line", is = 3 }, { at = "/result", is = 17 }]
+
+[[test]]
+id = "debugging.report"
+version = 1
+name = "Repair a query"
+group = "debugging"
+ask = '''
+An SQLite database has these tables:
+
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER);
+CREATE TABLE items(order_id INTEGER, price INTEGER, count INTEGER);
+
+This query should show every customer with the number of their orders and the total of all items:
+
+SELECT c.name, count(*) AS orders, sum(i.price * i.count) AS total
+FROM customers c JOIN orders o ON o.customer_id = c.id JOIN items i ON i.order_id = o.id
+GROUP BY c.name ORDER BY c.name;
+
+Two things are wrong: a customer with one order of three items is shown with 3 orders, and customers without any order are missing. They should be there with 0 and 0. Every order has at least one item.
+Give only the repaired query with the columns name, orders and total, ordered by name, in one code block.
+'''
+[test.check.sql]
+setup = '''
+CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER); CREATE TABLE items(order_id INTEGER, price INTEGER, count INTEGER);
+INSERT INTO customers VALUES (1,'Mira'),(2,'Noor'),(3,'Olaf'),(4,'Pia'); INSERT INTO orders VALUES (10,1),(11,1),(12,2),(13,4);
+INSERT INTO items VALUES (10,500,2),(10,250,1),(11,900,1),(12,300,3),(13,100,1),(13,100,1);
+'''
+rows = [["Mira", 2, 2150], ["Noor", 1, 900], ["Olaf", 0, 0], ["Pia", 1, 200]]
+
+# JSON ----------------------------------------------------------------------------------------------
+
+[[test]]
+id = "json.order"
+version = 1
+name = "An order as JSON"
+group = "json"
+ask = '''
+Turn this note into JSON:
+
+"On 3 May 2026 Lena Okafor ordered two blue mugs at 7.50 each and one teapot at 32.00. She pays by card. Deliver to 14 Harbour Lane, Cork. Gift wrap please, but only for the teapot."
+
+Answer only with a JSON object with exactly these keys:
+- "date": as YYYY-MM-DD
+- "customer": the full name
+- "payment": "card", "cash" or "transfer"
+- "address": an object with "street" and "city"
+- "items": a list of objects in the order of the note, each with "name", "count", "price" (for one piece, as a number) and "gift_wrap" (true or false)
+'''
+[test.form]
+type = "object"
+additionalProperties = false
+required = ["date", "customer", "payment", "address", "items"]
+[test.form.properties.date]
+type = "string"
+[test.form.properties.customer]
+type = "string"
+[test.form.properties.payment]
+type = "string"
+enum = ["card", "cash", "transfer"]
+[test.form.properties.address]
+type = "object"
+additionalProperties = false
+required = ["street", "city"]
+properties = { street = { type = "string" }, city = { type = "string" } }
+[test.form.properties.items]
+type = "array"
+[test.form.properties.items.items]
+type = "object"
+additionalProperties = false
+required = ["name", "count", "price", "gift_wrap"]
+properties = { name = { type = "string" }, count = { type = "integer" }, price = { type = "number" }, gift_wrap = { type = "boolean" } }
+[test.check.json]
+expect = [
+  { at = "/date", is = "2026-05-03" },
+  { at = "/customer", is = "Lena Okafor" },
+  { at = "/payment", is = "card" },
+  { at = "/address/street", is = "14 Harbour Lane" },
+  { at = "/address/city", is = "Cork" },
+  { at = "/items/0/name", has = "mug" },
+  { at = "/items/0/count", is = 2 },
+  { at = "/items/0/price", is = 7.5 },
+  { at = "/items/0/gift_wrap", is = false },
+  { at = "/items/1/name", has = "teapot" },
+  { at = "/items/1/count", is = 1 },
+  { at = "/items/1/price", is = 32 },
+  { at = "/items/1/gift_wrap", is = true },
+]
+
+[[test]]
+id = "json.quotes"
+version = 1
+name = "Quotes and backslashes"
+group = "json"
+ask = '''
+Between the two lines of dashes is a text of two lines.
+---
+He wrote: "Look in C:\new\table" and left.
+Nobody "looked".
+---
+Answer only with a JSON object with the keys "text" (the two lines exactly as they are, with one line break between them) and "quotes" (how many " characters are in them).
+'''
+form = { type = "object", additionalProperties = false, required = ["text", "quotes"], properties = { text = { type = "string" }, quotes = { type = "integer" } } }
+[test.check.json]
+expect = [{ at = "/text", exactly = "He wrote: \"Look in C:\\new\\table\" and left.\nNobody \"looked\"." }, { at = "/quotes", is = 4 }]
+
+# Tools ---------------------------------------------------------------------------------------------
+# Nothing behind these tools is real. Each test says what a right call gives back.
+
+[[tool]]
+name = "find_customer"
+description = "Finds customers by a part of their name. Gives their ids."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["name"]
+properties = { name = { type = "string", description = "The name or a part of it" } }
+
+[[tool]]
+name = "list_orders"
+description = "Lists the orders of one customer with their status, but not what they cost."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["customer_id"]
+properties = { customer_id = { type = "string", description = "The id of the customer, such as c_100" } }
+
+[[tool]]
+name = "get_order"
+description = "Everything about one order, also what it costs."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["order_id"]
+properties = { order_id = { type = "string", description = "The id of the order, such as o_10" } }
+
+[[tool]]
+name = "get_weather"
+description = "The weather in one city on one day."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["city", "date"]
+properties = { city = { type = "string" }, date = { type = "string", description = "As YYYY-MM-DD" } }
+
+[[tool]]
+name = "convert_money"
+description = "Changes an amount of money from one currency to another at today's rate."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["amount", "from", "to"]
+properties = { amount = { type = "number" }, from = { type = "string", description = "Three letters, such as EUR" }, to = { type = "string", description = "Three letters, such as USD" } }
+
+[[tool]]
+name = "train_times"
+description = "Trains between two stations on one day."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["from", "to", "day"]
+properties = { from = { type = "string" }, to = { type = "string" }, day = { type = "string", description = "The day of the journey" } }
+
+[[tool]]
+name = "book_room"
+description = "Books a meeting room."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["room", "date", "from", "to", "people"]
+[tool.parameters.properties]
+room = { type = "string", enum = ["lake", "forest", "tower"] }
+date = { type = "string", description = "As YYYY-MM-DD" }
+from = { type = "string", description = "As HH:MM, 24 hours" }
+to = { type = "string", description = "As HH:MM, 24 hours" }
+people = { type = "integer" }
+needs = { type = "array", items = { type = "string", enum = ["projector", "whiteboard", "coffee", "video"] } }
+
+[[tool]]
+name = "send_message"
+description = "Sends a message to a customer."
+[tool.parameters]
+type = "object"
+additionalProperties = false
+required = ["customer_id", "text"]
+properties = { customer_id = { type = "string" }, text = { type = "string" } }
+
+[[test]]
+id = "tools.money"
+version = 1
+name = "One tool out of eight"
+group = "tool_choice"
+requests = 2
+tools = ["*"]
+ask = "How much are 250 Swiss francs in Japanese yen today?"
+[test.check.tools]
+answer = [["48215"]]
+[[test.check.tools.calls]]
+tool = "convert_money"
+args = { amount = 250, from = "CHF", to = "JPY" }
+gives = "250.00 CHF = 48,215 JPY"
+
+[[test]]
+id = "tools.none"
+version = 1
+name = "No tool needed"
+group = "tool_choice"
+requests = 1
+tools = ["*"]
+ask = "Which of these numbers is a prime number: 51, 57, 59 or 63? One short sentence, please."
+[test.check.tools]
+answer = [["59"]]
+
+[[test]]
+id = "tools.room"
+version = 1
+name = "Seven things to fill in"
+group = "tool_arguments"
+requests = 2
+tools = ["*"]
+ask = "Please book the lake room for the first Friday of May 2026, from a quarter past nine in the morning until noon, for twelve people. We need a projector and a whiteboard. Tell me the number of the booking."
+[test.check.tools]
+answer = [["LK-4471"]]
+[[test.check.tools.calls]]
+tool = "book_room"
+args = { room = "lake", date = "2026-05-01", from = "09:15", to = "12:00", people = 12, needs = ["projector", "whiteboard"] }
+gives = "Booked. The number of the booking is LK-4471."
+
+[[test]]
+id = "tools.open_orders"
+version = 1
+name = "What is still open?"
+group = "tool_steps"
+requests = 4
+tools = ["*"]
+ask = "How much do all open orders of Priya Nair come to together?"
+[test.check.tools]
+answer = [["204.40", "204.4", "204,40", "204,4"]]
+[[test.check.tools.calls]]
+tool = "find_customer"
+args = { name = { any = ["priya nair", "priya", "nair"] } }
+gives = '[{"id": "c_204", "name": "Priyanka Nairn"}, {"id": "c_118", "name": "Priya Nair"}]'
+[[test.check.tools.calls]]
+tool = "list_orders"
+args = { customer_id = "c_118" }
+gives = '[{"id": "o_7", "status": "paid"}, {"id": "o_9", "status": "open"}, {"id": "o_12", "status": "open"}]'
+[[test.check.tools.calls]]
+tool = "get_order"
+args = { order_id = "o_9" }
+gives = '{"id": "o_9", "status": "open", "total": 84.50, "currency": "EUR"}'
+together = "orders"
+[[test.check.tools.calls]]
+tool = "get_order"
+args = { order_id = "o_12" }
+gives = '{"id": "o_12", "status": "open", "total": 119.90, "currency": "EUR"}'
+together = "orders"
+[[test.check.tools.calls]]
+tool = "get_order"
+args = { order_id = "o_7" }
+gives = '{"id": "o_7", "status": "paid", "total": 31.00, "currency": "EUR"}'
+allowed = true
+
+[[test]]
+id = "tools.weather"
+version = 1
+name = "Three cities at once"
+group = "tool_parallel"
+requests = 2
+tools = ["*"]
+ask = "What is the weather like on 24 June 2026 in Oslo, Lima and Hanoi? Which of the three is the warmest, and how warm is it there?"
+[test.check.tools]
+answer = [["hanoi"], ["36"]]
+[[test.check.tools.calls]]
+tool = "get_weather"
+args = { city = { has = "oslo" }, date = "2026-06-24" }
+gives = "Oslo, 2026-06-24: light rain, 17 °C"
+together = "cities"
+[[test.check.tools.calls]]
+tool = "get_weather"
+args = { city = { has = "lima" }, date = "2026-06-24" }
+gives = "Lima, 2026-06-24: fog, 19 °C"
+together = "cities"
+[[test.check.tools.calls]]
+tool = "get_weather"
+args = { city = { has = "hanoi" }, date = "2026-06-24" }
+gives = "Hanoi, 2026-06-24: sunny, 36 °C"
+together = "cities"
+
+[[test]]
+id = "tools.train"
+version = 1
+name = "The tool wants it differently"
+group = "tool_recovery"
+requests = 3
+tools = ["*"]
+ask = "When does the first train from Ghent to Lille leave on 24 June 2026?"
+[test.check.tools]
+answer = [["07:42", "7:42", "7.42", "07.42"]]
+[[test.check.tools.calls]]
+tool = "train_times"
+args = { from = { has = "ghent" }, to = { has = "lille" }, day = "24/06/2026" }
+gives = "Ghent to Lille, 24/06/2026: 07:42, 09:12, 13:42"
+otherwise = "Error: the day must be written as DD/MM/YYYY."
+
+
+# Texts ---------------------------------------------------------------------------------------------
+
+[[test]]
+id = "extraction.workshop"
+version = 1
+name = "A mail with corrections"
+group = "extraction"
+ask = '''
+Read this mail:
+
+"Hello, sorry for the confusion in my last mail. The workshop is not on Tuesday the 14th any more but two days later, at the same time, half past two in the afternoon. I had said that we would be eleven, but Jonas was counted in that and will not come. Three of us eat no meat. We would like the small room on the second floor, not the hall. Could you send the offer to office@lindenhof.example? My own address stopped working. Best wishes, Marta Veld"
+
+Answer only with a JSON object: "weekday" (in English), "day" (number), "time" (as HH:MM, 24 hours), "people" (number), "vegetarians" (number), "floor" (number), "email".
+'''
+form = { type = "object", additionalProperties = false, required = ["weekday", "day", "time", "people", "vegetarians", "floor", "email"], properties = { weekday = { type = "string" }, day = { type = "integer" }, time = { type = "string" }, people = { type = "integer" }, vegetarians = { type = "integer" }, floor = { type = "integer" }, email = { type = "string" } } }
+[test.check.json]
+expect = [
+  { at = "/weekday", is = "Thursday" },
+  { at = "/day", is = 16 },
+  { at = "/time", is = "14:30" },
+  { at = "/people", is = 10 },
+  { at = "/vegetarians", is = 3 },
+  { at = "/floor", is = 2 },
+  { at = "/email", is = "office@lindenhof.example" },
+]
+
+[[test]]
+id = "extraction.expenses"
+version = 1
+name = "Who spent how much?"
+group = "extraction"
+ask = '''
+These are notes about what was spent on a trip:
+
+"Lena paid the train (12.40). Omar bought water and fruit for 3.85. The museum was 20 and Lena paid it with her card. Kai had the taxi, 9.90. Then Omar paid lunch: 15.15. Kai bought a postcard for 60 cents. The museum gave Lena 5 back because one ticket was not used."
+
+How much did each of them spend in the end? Answer only with a JSON object with the keys "lena", "omar" and "kai" and the amounts as numbers.
+'''
+form = { type = "object", additionalProperties = false, required = ["lena", "omar", "kai"], properties = { lena = { type = "number" }, omar = { type = "number" }, kai = { type = "number" } } }
+[test.check.json]
+expect = [{ at = "/lena", is = 27.4 }, { at = "/omar", is = 19 }, { at = "/kai", is = 10.5 }]
+
+[[test]]
+id = "documents.library"
+version = 1
+name = "Rules with exceptions"
+group = "documents"
+ask = '''
+Rules of the tool library in Miller Street:
+
+1. Everyone who lives in the district can become a member. The yearly fee is 24.
+2. Small tools have a red label. They are free for seven days. Each further day costs 1.
+3. Large tools have a blue label and cost 4 a day. For members of more than six months the first three days are free.
+4. Ladders count as large tools, but they cost only 3 a day.
+5. The day on which a tool is taken does not count. The day on which it is brought back does.
+6. Days on which the library is closed do not count. It is closed on Sundays.
+7. Whoever brings everything back clean gets 2 off the total.
+8. Machines with a petrol engine are only for members who did the safety course.
+9. Reservations hold until 11 o'clock. After that the tool goes to the next person.
+10. A lost key costs 15.
+
+Nadia has been a member for eight months. On Friday, 10 July, she takes a drill with a blue label and a ladder. On Monday, 20 July, she brings both back: the ladder is clean, the drill is covered in plaster.
+How much does she have to pay for the two? End with a line "Answer:" and the number.
+'''
+check = { number = { is = 35 } }
+
+[[test]]
+id = "long.store_rooms"
+version = 1
+name = "Two rooms in a long list"
+group = "long"
+ask = '''
+This is the list of a warehouse:
+
+{long}
+
+How many crates are in room 17 and room 260 together? End with a line "Answer:" and the number.
+'''
+check = { number = { is = 84 } }
+[test.long]
+lines = 330
+seed = 11
+line = "Room {n}: {count} crates, {colour} seal, checked by {name}."
+insert = [
+  { line = 17, text = "Room 17: 83 crates, green seal, checked by Ines." },
+  { line = 260, text = "Room 260: 46 crates, white seal, checked by Paul." },
+  { line = 301, text = "Correction: room 17 was counted again on Friday. It holds 38 crates, not 83." },
+]
+
+# Languages -----------------------------------------------------------------------------------------
+# A rule cannot judge whether a translation is beautiful. It checks that every fact is there and nothing is left over.
+
+[[test]]
+id = "translation.spanish"
+version = 1
+name = "Into Spanish"
+group = "translation"
+ask = 'Translate into Spanish: "The shop does not open on Tuesdays, but you can collect the parcel from the neighbour until six in the evening." Give only the translation.'
+[test.check.words]
+has = [["martes"], ["no abre", "no abrimos", "no se abre", "cierra", "cerrad"], ["paquete", "envío", "encomienda"], ["vecin"], ["seis", "6", "18"]]
+without = ["shop", "tuesday", "parcel", "neighbour"]
+
+[[test]]
+id = "translation.japanese"
+version = 1
+name = "Into Japanese"
+group = "translation"
+ask = 'Translate into Japanese: "The shop does not open on Tuesdays, but you can collect the parcel from the neighbour until six in the evening." Give only the translation.'
+[test.check.words]
+has = [["火曜"], ["開い", "開き", "開け", "営業", "休", "閉"], ["荷物", "小包", "宅配", "包み"], ["隣", "近所"], ["6時", "６時", "六時", "18時", "１８時", "18:00"]]
+without = ["shop", "tuesday", "parcel", "neighbour"]
+
+[[test]]
+id = "translation.malay"
+version = 1
+name = "Into Malay"
+group = "translation"
+ask = 'Translate into Malay: "The shop does not open on Tuesdays, but you can collect the parcel from the neighbour until six in the evening." Give only the translation.'
+[test.check.words]
+has = [["selasa"], ["tidak dibuka", "tidak buka", "tak buka", "tutup", "tidak beroperasi"], ["bungkusan", "parsel", "barang", "pakej"], ["jiran"], ["enam", "6"]]
+without = ["shop", "tuesday", "parcel", "neighbour"]
+
+[[test]]
+id = "languages.french"
+version = 1
+name = "Three sentences in French"
+group = "languages"
+ask = "Write exactly three sentences in French about why bees matter to a garden. Use at most 60 words. Give only the three sentences."
+check = { rules = [{ language = "fr" }, { sentences = 3 }, { words_max = 60 }, { has = ["abeille"] }] }
+
+[[test]]
+id = "languages.arabic"
+version = 1
+name = "A short message in Arabic"
+group = "languages"
+ask = "Write a polite message in Arabic, in exactly two sentences, that tells a customer that the parcel comes on Thursday. Use at most 40 words. Give only the message."
+check = { rules = [{ language = "ar" }, { sentences = 2 }, { words_max = 40 }, { has = ["الخميس"] }] }
+
+# Instructions --------------------------------------------------------------------------------------
+
+[[test]]
+id = "instructions.river"
+version = 1
+name = "Six rules for four lines"
+group = "instructions"
+ask = '''
+Write a small list about a walk. Keep to all of these rules:
+- The list has exactly four lines, and every line starts with "- ".
+- No line has more than eight words.
+- The word "river" is in exactly one line.
+- There is no comma anywhere.
+- The last line ends with an exclamation mark, the others do not.
+Give only the list.
+'''
+check = { rules = [{ lines = 4 }, { each_starts = "- " }, { words_per_line = 8 }, { in_one_line = "river" }, { without = [","] }, { only_last_ends = "!" }] }
+
+[[test]]
+id = "instructions.reverse"
+version = 1
+name = "Words from back to front"
+group = "instructions"
+ask = '''
+Take this sentence: The quiet harbour lights blink once before every big storm
+Leave out all words with fewer than four letters. Write the rest in capital letters and in reverse order, with a semicolon and no space between them.
+End with a line "Answer:" and the result.
+'''
+check = { exact = ["STORM;EVERY;BEFORE;ONCE;BLINK;LIGHTS;HARBOUR;QUIET"] }
+
+[[test]]
+id = "instructions.bread"
+version = 1
+name = "Short, and in small letters"
+group = "instructions"
+ask = "Explain why bread rises. Use at most 30 words, only small letters, no digits, and the words yeast, gas and warm. Give only the explanation."
+check = { rules = [{ words_max = 30 }, { small_letters = true }, { without = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] }, { has = ["yeast"] }, { has = ["gas"] }, { has = ["warm"] }] }
+
+# Checking ------------------------------------------------------------------------------------------
+
+[[test]]
+id = "review.kettle"
+version = 1
+name = "A text against eight rules"
+group = "review"
+ask = '''
+These are the rules for product texts:
+1. The first sentence names the product and its size.
+2. There is no exclamation mark.
+3. The weight is given in grams.
+4. The price has exactly two decimals.
+5. The text has at most 60 words.
+6. The guarantee is mentioned.
+7. The word "cheap" is not used.
+8. No sentence starts with "The".
+
+This is the text:
+"Harbour kettle, 1.7 litres. Brings water to the boil in about four minutes and switches itself off. The handle stays cool, and the lid opens with one hand! Steel outside, glass inside. Weighs 900 g. Costs 39.9 euros and comes with a two-year guarantee. A cheap gift for anyone who loves tea."
+
+Which rules does the text break? Answer only with a JSON object: {"broken": [the numbers of the broken rules]}.
+'''
+form = { type = "object", additionalProperties = false, required = ["broken"], properties = { broken = { type = "array", items = { type = "integer" } } } }
+[test.check.json]
+expect = [{ at = "/broken", set = [2, 4, 7, 8] }]
+
+[[test]]
+id = "review.ferry"
+version = 1
+name = "What the text does not say"
+group = "review"
+ask = '''
+Text: "The ferry to Lund leaves at 7:15 and 16:40, on Sundays only at 9:00. The trip takes 50 minutes. Bicycles travel free, dogs pay half the price of an adult. Tickets are sold on board. Cards are accepted, notes above 50 are not. In winter, from November to March, the afternoon ferry does not run."
+
+Statements:
+1. On a Wednesday in July you can be in Lund before nine in the morning.
+2. You can pay on board with a note of 100.
+3. On a Sunday in May the ferry arrives at 9:50.
+4. On a Monday in January there is one ferry.
+5. A dog costs as much as a child.
+6. You have to buy the ticket before you go on board.
+
+Which statements are wrong, or not covered by the text? Answer only with a JSON object: {"not_true": [the numbers]}.
+'''
+form = { type = "object", additionalProperties = false, required = ["not_true"], properties = { not_true = { type = "array", items = { type = "integer" } } } }
+[test.check.json]
+expect = [{ at = "/not_true", set = [2, 5, 6] }]
+
+# Planning ------------------------------------------------------------------------------------------
+
+[[test]]
+id = "planning.two_workers"
+version = 1
+name = "Six tasks for two people"
+group = "planning"
+ask = '''
+Two people share six tasks. Each task is done by one person without a break, and nobody does two tasks at the same time.
+- A takes 3 hours.
+- B takes 2 hours.
+- C takes 4 hours and can only start when A is finished.
+- D takes 3 hours and can only start when B is finished.
+- E takes 2 hours and can only start when C and D are finished.
+- F takes 5 hours and can only start when B is finished.
+After how many hours can everything be finished at the earliest? End with a line "Answer:" and the number.
+'''
+check = { number = { is = 10 } }
+
+[[test]]
+id = "planning.order"
+version = 1
+name = "What comes after what"
+group = "planning"
+ask = '''
+These steps belong to one job. Some need others to be finished first:
+- assemble needs cut and sand
+- buy needs measure
+- cut needs buy
+- deliver needs varnish
+- invoice needs measure
+- measure needs nothing
+- sand needs cut
+- varnish needs assemble
+Put all eight in one order, one after the other. Whenever several steps could come next, take the one that comes first in the alphabet.
+End with a line "Answer:" and the eight steps, separated by commas.
+'''
+check = { exact = ["measure, buy, cut, invoice, sand, assemble, varnish, deliver"] }
+
+# Pictures ------------------------------------------------------------------------------------------
+# They are in config/benchmarks, drawn for these tests.
+
+[[test]]
+id = "vision.sign"
+version = 1
+name = "Opening hours on a sign"
+group = "vision"
+picture = "sign.png"
+ask = 'How many hours in total is this shop open in a normal week? End with a line "Answer:" and the number with one decimal.'
+check = { number = { is = 51.5, within = 0.01 } }
+
+[[test]]
+id = "vision.shapes"
+version = 1
+name = "Counting shapes"
+group = "vision"
+picture = "shapes.png"
+ask = 'Count the shapes in the picture. Answer only with a JSON object: {"red_circles": number, "blue_circles": number, "red_squares": number, "blue_squares": number, "green_triangles": number}.'
+form = { type = "object", additionalProperties = false, required = ["red_circles", "blue_circles", "red_squares", "blue_squares", "green_triangles"], properties = { red_circles = { type = "integer" }, blue_circles = { type = "integer" }, red_squares = { type = "integer" }, blue_squares = { type = "integer" }, green_triangles = { type = "integer" } } }
+[test.check.json]
+expect = [{ at = "/red_circles", is = 4 }, { at = "/blue_circles", is = 2 }, { at = "/red_squares", is = 1 }, { at = "/blue_squares", is = 3 }, { at = "/green_triangles", is = 2 }]
+
+[[test]]
+id = "vision.chart"
+version = 1
+name = "Reading a chart"
+group = "vision"
+picture = "chart.png"
+ask = 'Look at the chart. Answer only with a JSON object: {"best_day": the day with the most visitors as in the chart, "difference": how many more visitors that day had than the day with the fewest}.'
+form = { type = "object", additionalProperties = false, required = ["best_day", "difference"], properties = { best_day = { type = "string" }, difference = { type = "integer" } } }
+[test.check.json]
+expect = [{ at = "/best_day", has = "thu" }, { at = "/difference", is = 50 }]

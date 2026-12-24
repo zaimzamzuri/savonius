@@ -1,0 +1,68 @@
+# Database and files
+
+Everything the app keeps is in one folder on your computer:
+
+```
+%LOCALAPPDATA%\my.zaimzamzuri.savonius\data
+```
+
+`--data FOLDER` uses another one, for the app and for the command line. *Settings > Data* opens the folder.
+
+| | |
+|---|---|
+| `app.db` | The database (SQLite) |
+| `artifacts\` | Attached files, files that agents made, long results, and old versions of changed files |
+| `copies\` | Copies of projects that teams work in. Deleted a week after the job |
+| `backups\` | Copies of everything, unless you chose another folder |
+| `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
+| `logs\` | One file a day, kept for 14 days |
+| `servers\` | Working folders of tool servers |
+| `providers\*.toml`, `prompts.toml`, `roles.toml`, `kits.toml`, `benchmarks.toml` | Your own versions of the app's data files, only if you made some |
+| `lock`, `open.json` | Show that the app is running |
+
+Keys are not here. They are in the Windows Credential Manager.
+
+## Tables
+
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql).
+
+| Tables | What they hold |
+|---|---|
+| `settings` | Only what differs from the defaults |
+| `providers`, `provider_accounts`, `models`, `model_routes`, `route_state` | What you connected, what is there, and how it did lately. For a key only the name of its entry in the credential manager |
+| `quota_buckets`, `quota_reservations` | Allowances, and the ledger they are counted from |
+| `projects`, `memories`, `documents`, `document_chunks` | Folders with their rules, notes, and the search index |
+| `conversations`, `messages` | Chats |
+| `runs`, `tasks`, `task_dependencies`, `run_events`, `checkpoints` | What was asked for, the plan, what happened, and where to go on after a crash |
+| `model_requests` | Every request: route, reasons for it, tokens, times, outcome |
+| `tool_executions`, `approvals`, `permissions` | Every tool call, every question to you, and your rules |
+| `artifacts` | Names and hashes of the files in `artifacts\` |
+| `benchmark_runs`, `benchmark_results` | Tests and their marks |
+| `mcp_servers`, `api_keys`, `audit` | Tool servers, hashes of keys for other programs, and a list of changes that matter for safety |
+
+`messages_fts`, `memories_fts` and `document_chunks_fts` are indexes for the full-text search.
+
+## Rules
+
+- Times are UTC milliseconds, money is US dollars, and an unknown number is `NULL`, never 0.
+- One connection writes, in WAL mode, and foreign keys are on. A program that finds the database busy waits up to ten seconds.
+- What is left of an allowance is never stored. It is worked out from `quota_reservations` each time.
+- What the user deletes is gone from every table and from the disk, also the texts that tools were asked to work with.
+
+## Changing the schema
+
+Each file in `migrations/` is applied once, in order, in one transaction. Before that the app makes a copy (`app.before-N.db`). A file that has been released is never changed: a new one is added. Data written by a newer version of the app is refused with a clear message instead of being guessed at.
+
+## Backups
+
+A backup is one SQLite file with everything, and any program for SQLite can open it ([decision 14](decisions/0014-backups.md)). To look into the live database, make a backup first and open that.
+
+## How long things are kept
+
+| | Usual | Setting |
+|---|---|---|
+| Chats | Until you delete them | Settings > Data |
+| Details of jobs (steps, events) | 90 days | Settings > Data |
+| Log | 14 days | Settings > Data |
+| Rows of the ledger | 40 days, those of one-time allowances for good | |
+| Backups made by the app | The last five | Settings > Data |

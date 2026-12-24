@@ -1,0 +1,18 @@
+{
+ "free_tier": {
+  "daily": 50,
+  "next": {
+   "daily": 1000,
+   "rpm": 10
+  },
+  "plan": {
+   "daily": 0,
+   "rpm": 25
+  },
+  "referral_cashback_pct": 0.1,
+  "rpm": 5,
+  "threshold_idr": 10000
+ },
+ "items": [],
+ "usd_idr_rate": 18000.0
+}

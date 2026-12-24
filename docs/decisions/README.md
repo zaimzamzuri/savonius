@@ -1,0 +1,23 @@
+# Decisions
+
+Each file says what was decided, why, what else was possible and what follows from it.
+
+| | Decision | Date |
+|---|---|---|
+| [1](0001-core-without-a-window.md) | The core knows nothing about the window; the window speaks HTTP | 2026-12-23 |
+| [2](0002-sqlite-and-the-ledger.md) | SQLite, and allowances counted from a ledger | 2026-12-23 |
+| [3](0003-how-zero-cost-is-kept.md) | How zero cost is kept | 2026-12-23 |
+| [4](0004-provider-knowledge-is-data.md) | What is known about providers is data | 2026-12-23 |
+| [5](0005-routing-with-reasons.md) | Routing: reasons first, then points | 2026-12-23 |
+| [6](0006-changing-models-in-mid-answer.md) | When another model may take over | 2026-12-23 |
+| [7](0007-tools-and-permissions.md) | One way for every tool | 2026-12-23 |
+| [8](0008-a-copy-for-teams.md) | Teams work in a copy of the project | 2026-12-23 |
+| [9](0009-tokens-are-the-budget.md) | What a model gets to read | 2026-12-23 |
+| [10](0010-the-toolchain-on-this-pc.md) | Building on a PC without Visual Studio | 2026-12-23 |
+| [11](0011-tool-servers.md) | Tool servers from outside | 2026-12-24 |
+| [12](0012-benchmarks.md) | Tests graded by fixed rules, with a budget of their own | 2026-12-24 |
+| [13](0013-the-desktop-program.md) | The desktop program and its installer | 2026-12-24 |
+| [14](0014-backups.md) | Backups in one file, brought back at a start | 2026-12-24 |
+| [15](0015-what-a-yes-covers.md) | What a yes covers | 2026-12-24 |
+| [16](0016-a-browser-for-agents.md) | A browser for agents | 2026-12-24 |
+| [17](0017-a-public-release.md) | A public release | 2026-12-24 |

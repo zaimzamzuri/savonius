@@ -1,0 +1,444 @@
+//! Decides what a model gets to read: what the task needs, as little as possible, and never more than fits.
+//! Free allowances are counted in tokens, so everything that is left out here is work that can still be done today.
+
+use crate::chats::{Conversation, KEPT, Stored};
+use crate::desk::Desk;
+use crate::gateway::Order;
+use crate::library::{Hit, Note, overview};
+use crate::projects::Project;
+use crate::router::Job;
+use crate::toolbox::{Helper, Offer, Scope, Work};
+use base64::Engine;
+use domain::brand::brand;
+use domain::chat::{ChatRequest, Message, Part, Role};
+use domain::clock::format_time;
+use domain::task::{Complexity, Mode, TaskKind};
+use domain::tokens::{estimate_message, estimate_text};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Duration;
+use store::Result;
+use tokio_util::sync::CancellationToken;
+use tools::permission::PermissionMode;
+use tools::{Access, Category, Failure, Output, Plan, SideEffect, Workspace, document_text, middle_cut};
+
+/// What goes into the instructions at the top of a request. The order never changes, so that providers can reuse them.
+#[derive(Default)]
+pub struct Frame<'a> {
+    pub mode: Mode,
+    pub project: Option<&'a Project>,
+    pub workspace: Option<&'a Workspace>,
+    pub copy: bool,
+    pub tools: bool,
+    pub notes: &'a [Note],
+    pub summary: &'a str,
+    /// What only this agent is told.
+    pub role: &'a str,
+}
+
+/// Earlier messages that go along with a question.
+#[derive(Debug, Default)]
+pub struct Past {
+    pub messages: Vec<Message>,
+    /// There was no room for some, and no summary stands in for them.
+    pub left_out: bool,
+}
+
+/// Pictures are sent again for so many questions. After that the model has its own words about them.
+const PICTURES_FOR: usize = 3;
+const OLD_RESULT: usize = 1_600;
+const OLD_FILE: usize = 6_000;
+
+pub fn weight(messages: &[Message]) -> u32 {
+    messages.iter().map(estimate_message).sum()
+}
+
+impl Desk {
+    pub fn system(&self, f: &Frame) -> String {
+        let texts = &self.words().texts;
+        let day = format_time(self.clock.now()).chars().take(10).collect::<String>();
+        let mut parts = vec![texts.fill("base", &[("app", &brand().name), ("date", &day)])];
+        if f.mode == Mode::Instant {
+            parts.push(texts.fill("instant", &[]));
+        }
+        if f.tools {
+            parts.push(texts.fill("tools", &[]));
+        }
+        if let (Some(p), Some(w)) = (f.project, f.workspace) {
+            let system = match std::env::consts::OS {
+                "windows" => "Windows",
+                "macos" => "macOS",
+                _ => "Linux",
+            };
+            let values = [
+                ("name", p.name.as_str()),
+                ("system", system),
+                ("description", p.description.trim()),
+                ("overview", &overview(w)),
+            ];
+            parts.push(texts.fill("project", &values));
+            if f.copy {
+                parts.push(texts.fill("copy", &[]));
+            } else if p.permission_mode == PermissionMode::ReadOnly {
+                parts.push(texts.fill("read_only", &[]));
+            }
+        }
+        let own = self.settings.get().data.instructions.trim().to_string();
+        if !own.is_empty() {
+            parts.push(texts.fill("instructions", &[("text", &own)]));
+        }
+        if let Some(text) = f.project.map(|p| p.instructions.trim()).filter(|t| !t.is_empty()) {
+            parts.push(texts.fill("project_instructions", &[("text", text)]));
+        }
+        if !f.notes.is_empty() {
+            let list: Vec<String> = f.notes.iter().map(|n| format!("- ({}) {}", n.kind, n.text)).collect();
+            parts.push(texts.fill("notes", &[("text", &list.join("\n"))]));
+        }
+        if !f.role.is_empty() {
+            parts.push(f.role.to_string());
+        }
+        if !f.summary.is_empty() {
+            parts.push(texts.fill("summary", &[("text", f.summary)]));
+        }
+        parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
+    }
+
+    /// Earlier turns, newest first until the room is full. Of old ones only the words stay: what the tools said then
+    /// can be asked for again.
+    pub fn past(&self, conversation: &Conversation, run_id: &str, room: u32) -> Result<Past> {
+        let all = self.chats.messages(&conversation.id, None, 2_000)?;
+        let earlier =
+            all.into_iter().filter(|m| m.n > conversation.summary_upto && m.run_id.as_deref() != Some(run_id));
+        let turns = turns(earlier.collect());
+        let mut left = room;
+        let mut kept: Vec<Vec<Message>> = Vec::new();
+        let count = turns.len();
+        for (age, turn) in turns.into_iter().rev().enumerate() {
+            let messages = turn.into_iter().map(|m| m.message);
+            let messages: Vec<Message> = if age == 0 {
+                let mut last: Vec<Message> = messages.collect();
+                last.iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, OLD_RESULT));
+                mend(last)
+            } else {
+                let words = messages.filter(|m| m.role != Role::Tool && m.tool_calls.is_empty());
+                words.map(|m| Message { continuation: None, ..m }).collect()
+            };
+            let messages = self.unpack(messages, if age + 1 < PICTURES_FOR { usize::MAX } else { 0 }, OLD_FILE);
+            let cost = weight(&messages);
+            if cost > left {
+                break;
+            }
+            left -= cost;
+            kept.push(messages);
+        }
+        let left_out = kept.len() < count;
+        Ok(Past { messages: kept.into_iter().rev().flatten().collect(), left_out })
+    }
+
+    /// Puts attached files into the messages: pictures and sound as they are, everything else as its text,
+    /// which every model can read. `most`: characters of one file.
+    pub fn unpack(&self, messages: Vec<Message>, pictures: usize, most: usize) -> Vec<Message> {
+        let encode = |bytes: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let mut left = pictures;
+        let mut part = |part: Part| -> Part {
+            let id = |data: &str| data.strip_prefix(KEPT).map(str::to_string);
+            let gone = |name: &str| Part::Text { text: format!("[The attached file {name} is no longer kept.]") };
+            match part {
+                Part::Image { mime, data } => match id(&data) {
+                    Some(_) if left == 0 => Part::Text { text: "[A picture was attached here.]".into() },
+                    Some(id) => {
+                        left -= 1;
+                        self.shelf.bytes(&id).map_or_else(|_| gone(""), |b| Part::Image { mime, data: encode(b) })
+                    }
+                    None => Part::Image { mime, data },
+                },
+                Part::Audio { mime, data } => match id(&data) {
+                    Some(id) => {
+                        self.shelf.bytes(&id).map_or_else(|_| gone(""), |b| Part::Audio { mime, data: encode(b) })
+                    }
+                    None => Part::Audio { mime, data },
+                },
+                Part::File { name, mime, data } => match id(&data) {
+                    Some(id) => match self.shelf.bytes(&id) {
+                        Ok(bytes) => Part::Text { text: file_text(&name, bytes, most) },
+                        Err(_) => gone(&name),
+                    },
+                    None => Part::File { name, mime, data },
+                },
+                text => text,
+            }
+        };
+        let mut out = messages;
+        // The newest pictures come first when not all of them may go along.
+        for message in out.iter_mut().rev() {
+            message.parts = std::mem::take(&mut message.parts).into_iter().map(&mut part).collect();
+        }
+        out
+    }
+
+    /// Places in the project that fit the words of a question. A folder that was never read takes a while,
+    /// so this waits only a moment and works with what is there.
+    pub async fn look_up(&self, project: &Project, w: &Workspace, text: &str, cancel: &CancellationToken) -> Vec<Hit> {
+        let telling = text.split(|c: char| !c.is_alphanumeric()).filter(|t| t.chars().count() > 3).count();
+        if !self.settings.get().context.retrieve || project.settings.no_index || telling < 2 {
+            return vec![];
+        }
+        let (library, id, folder, cancel) = (self.library.clone(), project.id.clone(), w.clone(), cancel.clone());
+        let read = tokio::task::spawn_blocking(move || library.refresh(&id, &folder, &cancel));
+        if let Ok(Ok(Err(e))) = tokio::time::timeout(Duration::from_millis(1_500), read).await {
+            tracing::warn!("the project could not be read into the search index: {e}");
+        }
+        self.library.search(&project.id, text, 6).unwrap_or_default()
+    }
+
+    /// The places as a note under the question. With tools a model can look for itself, so it only gets to know where.
+    pub fn hints(&self, hits: &[Hit], tools: bool) -> String {
+        if hits.is_empty() {
+            return String::new();
+        }
+        let mut left = self.settings.get().context.retrieve_tokens;
+        let mut out = Vec::new();
+        for h in hits {
+            let place = format!("{}:{}-{}", h.path, h.first_line, h.last_line);
+            let text = if tools {
+                let line = h.text.lines().map(str::trim).find(|l| l.len() > 3).unwrap_or("");
+                format!("- {place}  {}", line.chars().take(100).collect::<String>())
+            } else {
+                format!("--- {place}\n{}", h.text.trim_end())
+            };
+            let cost = estimate_text(&text);
+            if cost > left {
+                break;
+            }
+            left -= cost;
+            out.push(text);
+        }
+        self.words().texts.fill("hints", &[("text", &out.join("\n"))])
+    }
+
+    /// Sums up the older part of a conversation once it is long, so that later questions need not carry it along.
+    /// `now`: also a shorter one, because there was no room for it.
+    pub async fn summarize(&self, conversation_id: &str, job: &Job, now: bool) -> Result<bool> {
+        let c = self.chats.get(conversation_id)?;
+        let limit = self.settings.get().context.summarize_above;
+        let all = self.chats.messages(conversation_id, None, 2_000)?;
+        let turns = turns(all.into_iter().filter(|m| m.n > c.summary_upto).collect());
+        let as_words = |turn: &[Stored]| -> String {
+            let mut out = String::new();
+            for m in turn.iter().filter(|m| m.message.role != Role::Tool) {
+                let text = m.message.text();
+                if !text.is_empty() {
+                    let who = if m.message.role == Role::User { "User" } else { "Assistant" };
+                    out.push_str(&format!("{who}: {}\n\n", middle_cut(&text, 6_000)));
+                }
+            }
+            out
+        };
+        let words: Vec<(i64, String)> = turns.iter().map(|t| (t.last().map_or(0, |m| m.n), as_words(t))).collect();
+        let total: u32 = words.iter().map(|(_, w)| estimate_text(w)).sum();
+        // The newest turns always stay as they are.
+        if words.len() < 3 || (total < limit && !now) {
+            return Ok(false);
+        }
+        let mut text = if c.summary.is_empty() { String::new() } else { format!("Summary so far: {}\n\n", c.summary) };
+        let (mut upto, mut taken) = (0, 0);
+        for (n, words) in words.iter().take(words.len() - 2) {
+            if taken > total / 2 || taken > 30_000 {
+                break;
+            }
+            taken += estimate_text(words);
+            text.push_str(words);
+            upto = *n;
+        }
+        let texts = &self.words().texts;
+        let request = ChatRequest {
+            messages: vec![Message::system(texts.fill("summarize", &[])), Message::user(text)],
+            max_output_tokens: Some(1_500),
+            ..Default::default()
+        };
+        let job = Job {
+            kind: TaskKind::Extraction,
+            complexity: Complexity::Low,
+            mode: Mode::Instant,
+            background: job.only.is_empty(),
+            sensitivity: job.sensitivity,
+            avoid: job.avoid.clone(),
+            only: job.only.clone(),
+            ..Default::default()
+        };
+        let mut order = Order::new(request, job, "summary");
+        order.quiet = true;
+        order.conversation_id = Some(conversation_id.into());
+        match self.gateway.ask(order, &|_| {}).await {
+            Ok(answer) => {
+                self.chats.set_summary(conversation_id, answer.response.message.text().trim(), upto)?;
+                Ok(true)
+            }
+            Err(e) => {
+                tracing::info!("no summary this time: {:?}", e.kind);
+                Ok(false)
+            }
+        }
+    }
+}
+
+/// Everything from one question to the next.
+fn turns(messages: Vec<Stored>) -> Vec<Vec<Stored>> {
+    let mut out: Vec<Vec<Stored>> = Vec::new();
+    for m in messages {
+        if m.message.role == Role::User || out.is_empty() {
+            out.push(vec![]);
+        }
+        if let Some(last) = out.last_mut() {
+            last.push(m);
+        }
+    }
+    out
+}
+
+/// Cuts the words of a message in the middle.
+pub fn shorten(m: &mut Message, most: usize) {
+    for part in &mut m.parts {
+        if let Part::Text { text } = part
+            && text.len() > most + 200
+        {
+            *text = format!("{}\n[Shortened. Use the tool again if you need all of it.]", middle_cut(text, most));
+        }
+    }
+}
+
+/// Every tool call has to be followed by its result, or providers refuse the whole conversation.
+/// One that never got a result, because it was stopped, gets one that says so.
+pub fn mend(messages: Vec<Message>) -> Vec<Message> {
+    let mut out: Vec<Message> = Vec::with_capacity(messages.len());
+    let mut open = Vec::new();
+    let close = |out: &mut Vec<Message>, open: &mut Vec<domain::chat::ToolCall>| {
+        out.extend(open.drain(..).map(|call| Message::tool(&call, "Not done: the user stopped the work here.")));
+    };
+    for m in messages {
+        if m.role == Role::Tool {
+            let before = open.len();
+            open.retain(|c: &domain::chat::ToolCall| Some(&c.id) != m.tool_call_id.as_ref());
+            // A result nobody asked for is as bad as a missing one.
+            if open.len() < before {
+                out.push(m);
+            }
+            continue;
+        }
+        close(&mut out, &mut open);
+        open.clone_from(&m.tool_calls);
+        out.push(m);
+    }
+    close(&mut out, &mut open);
+    out
+}
+
+/// Makes room in the running work: older results first, then all but the newest, then the conversation before it.
+pub fn tighten(before: &mut Vec<Message>, turn: &mut [Message], room: u32) {
+    let asks: Vec<usize> = turn.iter().enumerate().filter(|(_, m)| !m.tool_calls.is_empty()).map(|(i, _)| i).collect();
+    let total = |before: &[Message], turn: &[Message]| weight(before) + weight(turn);
+    if total(before, turn) <= room / 2 {
+        return;
+    }
+    let mut cut = |keep: usize, most: usize| {
+        let upto = if asks.len() > keep { asks[asks.len() - keep.max(1)] } else { 0 };
+        let old = turn[..upto].iter_mut().filter(|m| m.role == Role::Tool);
+        old.for_each(|m| shorten(m, most));
+    };
+    cut(2, OLD_RESULT);
+    if total(before, turn) > room {
+        let upto = asks.last().copied().unwrap_or(0);
+        turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, 400));
+    }
+    while total(before, turn) > room && !before.is_empty() {
+        // Whole turns, so that no result is left without its call.
+        let next = before.iter().skip(1).position(|m| m.role == Role::User).map_or(before.len(), |i| i + 1);
+        before.drain(..next);
+    }
+}
+
+fn file_text(name: &str, bytes: Vec<u8>, most: usize) -> String {
+    match document_text(name, bytes) {
+        Ok(text) if text.trim().is_empty() => format!("[The attached file {name} has no text that can be read.]"),
+        Ok(text) => {
+            let cut = middle_cut(&text, most);
+            let note = if cut.len() < text.len() { " (only a part of it)" } else { "" };
+            format!("[Attached file {name}{note}]\n{cut}\n[End of {name}]")
+        }
+        Err(e) => format!("[The attached file {name} could not be read: {e}]"),
+    }
+}
+
+/// Lets a model read on in an attached file that was too long to go along.
+pub struct Attachments {
+    /// Name and text.
+    pub files: Vec<(String, String)>,
+}
+
+impl Attachments {
+    /// Only files longer than what goes along anyway.
+    pub fn of(desk: &Desk, messages: &[Message], most: usize) -> Option<Arc<dyn Helper>> {
+        let mut files = Vec::new();
+        for part in messages.iter().flat_map(|m| &m.parts) {
+            if let Part::File { name, data, .. } = part
+                && let Some(id) = data.strip_prefix(KEPT)
+                && let Ok(bytes) = desk.shelf.bytes(id)
+                && let Ok(text) = document_text(name, bytes)
+                && text.len() > most
+            {
+                files.push((name.clone(), text));
+            }
+        }
+        if files.is_empty() { None } else { Some(Arc::new(Self { files })) }
+    }
+}
+
+pub fn attachment_offer(names: &[&String]) -> Offer {
+    Offer {
+            name: "read_attachment".into(),
+            title: "Read an attached file".into(),
+            description: "Reads on in an attached file of which you only got a part. Give a line to start from, or words to look for.".into(),
+            category: Category::Documents,
+            access: Access::Free,
+            side_effect: SideEffect::ReadOnly,
+            timeout_ms: 10_000,
+            idempotent: true,
+            needs_project: false,
+            returns: "Lines of the file with their numbers.".into(),
+            source: "built in".into(),
+            input: json!({ "type": "object", "required": ["name"], "additionalProperties": false, "properties": {
+                "name": { "type": "string", "enum": names, "description": "The file." },
+                "start_line": { "type": "integer", "minimum": 1, "description": "The first line to read." },
+                "find": { "type": "string", "description": "Only the places with these words." } } }),
+        }
+}
+
+impl Helper for Attachments {
+    fn offers(&self, _: &Scope) -> Vec<Offer> {
+        vec![attachment_offer(&self.files.iter().map(|f| &f.0).collect::<Vec<_>>())]
+    }
+
+    fn plan(&self, _: &str, args: &Value, _: &Scope) -> tools::Result<Plan> {
+        Ok(Plan::new(Access::Free, format!("Read on in {}", args["name"].as_str().unwrap_or(""))))
+    }
+
+    fn run<'a>(&'a self, _: &'a str, args: &'a Value, _: &'a Plan, _: &'a Scope) -> Work<'a> {
+        Box::pin(async move {
+            let name = args["name"].as_str().unwrap_or("");
+            let text = self.files.iter().find(|f| f.0 == name).map(|f| f.1.as_str());
+            let text = text.ok_or_else(|| Failure::invalid("There is no such file."))?;
+            let start = args["start_line"].as_u64().unwrap_or(1) as usize;
+            let find = args["find"].as_str().unwrap_or("").to_lowercase();
+            let numbered = text.lines().enumerate().skip(start - 1);
+            let fits = numbered.filter(|(_, l)| find.is_empty() || l.to_lowercase().contains(&find));
+            let lines: Vec<String> =
+                fits.take(if find.is_empty() { 400 } else { 60 }).map(|(i, l)| format!("{}: {l}", i + 1)).collect();
+            let out = if lines.is_empty() { "Nothing there.".into() } else { lines.join("\n") };
+            Ok(Output { untrusted: true, ..Output::new(format!("{} lines", lines.len()), out) })
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

@@ -1,0 +1,29 @@
+{
+ "data": {
+  "daily_request_limit": 100,
+  "daily_token_limit": 1000000,
+  "minute_limit": 10,
+  "paid_threshold_usd": 1,
+  "trial_unpaid_request_limit": 10,
+  "weight_map": {
+   "coding-glm-5-turbo-free": 2,
+   "coding-glm-5.3-flash-free": 2,
+   "coding-glm-5.3-free": 2,
+   "coding-glm-5.4-free": 2,
+   "coding-kim-3-free": 5,
+   "gemini-3-flash-preview-free": 3,
+   "gemini-3.1-flash-image-preview-free": 10,
+   "gpt-4.1-free": 5,
+   "gpt-4.1-mini-free": 3,
+   "gpt-4.1-nano-free": 2,
+   "gpt-4o-free": 5,
+   "k2.6-code-preview-free": 2,
+   "qwen3.6-plus-preview-free": 2,
+   "step-3.7-flash-free": 1,
+   "wan3.0-video-free": 10,
+   "wan3.0-video-prime-free": 10
+  }
+ },
+ "message": "",
+ "success": true
+}

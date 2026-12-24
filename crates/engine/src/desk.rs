@@ -1,0 +1,164 @@
+//! Everything an agent works with, put together once when the app starts.
+
+use crate::approvals::Approvals;
+use crate::chats::Chats;
+use crate::gateway::Gateway;
+use crate::hub::Hub;
+use crate::kits::Kits;
+use crate::library::Library;
+use crate::projects::Projects;
+use crate::quota::Quotas;
+use crate::registry::Registry;
+use crate::router::Router;
+use crate::servers::Servers;
+use crate::settings::Shared;
+use crate::shelf::Shelf;
+use crate::suite::Suite;
+use crate::texts::Texts;
+use crate::toolbox::Toolbox;
+use domain::brand::brand;
+use domain::clock::SharedClock;
+use domain::redact::Redactor;
+use providers::{Client, Timeouts};
+use std::path::PathBuf;
+use std::sync::{Arc, RwLock};
+use store::{Db, Error, Result, SecretStore};
+
+/// What the engine needs from the program around it.
+pub struct Outfit {
+    pub db: Arc<Db>,
+    pub clock: SharedClock,
+    pub secrets: Arc<dyn SecretStore>,
+    /// The app's own folder.
+    pub data: PathBuf,
+    /// The name it gives itself on the internet.
+    pub user_agent: String,
+    pub timeouts: Timeouts,
+}
+
+/// The lists and texts the user can replace.
+#[derive(Default)]
+pub struct Words {
+    pub kits: Kits,
+    pub texts: Texts,
+    pub suite: Suite,
+    /// What is wrong with the user's files.
+    pub problems: Vec<String>,
+}
+
+pub struct Desk {
+    pub db: Arc<Db>,
+    pub clock: SharedClock,
+    pub settings: Shared,
+    pub redactor: Arc<Redactor>,
+    pub quotas: Arc<Quotas>,
+    pub registry: Arc<Registry>,
+    pub router: Arc<Router>,
+    pub gateway: Arc<Gateway>,
+    pub hub: Arc<Hub>,
+    pub approvals: Arc<Approvals>,
+    pub projects: Arc<Projects>,
+    pub chats: Arc<Chats>,
+    pub library: Arc<Library>,
+    pub shelf: Shelf,
+    pub toolbox: Arc<Toolbox>,
+    pub servers: Arc<Servers>,
+    pub data: PathBuf,
+    words: RwLock<Arc<Words>>,
+}
+
+impl Desk {
+    pub fn new(o: Outfit) -> Result<Self> {
+        let Outfit { db, clock, secrets, data, user_agent, timeouts } = o;
+        let settings = Shared::load(db.clone())?;
+        let redactor = Arc::new(Redactor::default());
+        let client = Client::new(&user_agent, timeouts, clock.clone()).map_err(|e| Error::other(e.to_string()))?;
+        let quotas = Arc::new(Quotas::new(db.clone(), clock.clone()));
+        let registry = Arc::new(Registry::new(
+            db.clone(),
+            clock.clone(),
+            secrets.clone(),
+            redactor.clone(),
+            settings.clone(),
+            client.clone(),
+            quotas.clone(),
+            Some(data.clone()),
+        )?);
+        let router =
+            Arc::new(Router::new(db.clone(), clock.clone(), settings.clone(), registry.clone(), quotas.clone()));
+        let gateway = Arc::new(Gateway::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            registry.clone(),
+            quotas.clone(),
+            router.clone(),
+            redactor.clone(),
+            client,
+        ));
+        let hub = Arc::new(Hub::new(db.clone(), clock.clone()));
+        let approvals = Arc::new(Approvals::new(db.clone(), clock.clone(), hub.clone(), redactor.clone()));
+        let shelf = Shelf::new(db.clone(), clock.clone(), &data);
+        let toolbox = Arc::new(Toolbox::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            redactor.clone(),
+            hub.clone(),
+            approvals.clone(),
+            shelf.clone(),
+            &user_agent,
+        )?);
+        let me = mcp::Me {
+            name: brand().slug.clone(),
+            title: brand().name.clone(),
+            version: user_agent.split('/').nth(1).unwrap_or("0").into(),
+        };
+        let servers = Arc::new(Servers::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            secrets,
+            redactor.clone(),
+            hub.clone(),
+            shelf.clone(),
+            &data,
+            me,
+        )?);
+        let desk = Self {
+            projects: Arc::new(Projects::new(db.clone(), clock.clone())),
+            chats: Arc::new(Chats::new(db.clone(), clock.clone())),
+            library: Arc::new(Library::new(db.clone(), clock.clone())),
+            words: RwLock::default(),
+            db,
+            clock,
+            settings,
+            redactor,
+            quotas,
+            registry,
+            router,
+            gateway,
+            hub,
+            approvals,
+            shelf,
+            toolbox,
+            servers,
+            data,
+        };
+        desk.reload_words();
+        Ok(desk)
+    }
+
+    pub fn words(&self) -> Arc<Words> {
+        self.words.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Reads the user's own texts, roles, tool groups and tests again.
+    pub fn reload_words(&self) {
+        let (kits, mut problems) = Kits::load(Some(&self.data));
+        let (texts, more) = Texts::load(Some(&self.data));
+        let (suite, faults) = Suite::load(Some(&self.data));
+        problems.extend(more.into_iter().chain(faults));
+        *self.words.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Words { kits, texts, suite, problems });
+    }
+}

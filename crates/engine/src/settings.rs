@@ -1,0 +1,487 @@
+//! Everything the user can change. Each value has a default, and one that makes no sense is refused with a reason.
+
+use domain::cost::CostPolicy;
+use domain::task::Mode;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+use store::{Db, Error, Result};
+
+/// How much each side of a route counts when routes are compared. They need not add up to 1.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Weights {
+    pub capability: f64,
+    pub quota: f64,
+    pub reliability: f64,
+    pub speed: f64,
+    pub context: f64,
+}
+
+impl Weights {
+    const fn new(capability: f64, quota: f64, reliability: f64, speed: f64, context: f64) -> Self {
+        Self { capability, quota, reliability, speed, context }
+    }
+    pub fn total(&self) -> f64 {
+        self.capability + self.quota + self.reliability + self.speed + self.context
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Routing {
+    pub weights: BTreeMap<String, Weights>,
+    /// The last part of a scarce, strong model's allowance that only hard tasks may use.
+    pub reserve: f64,
+    /// How many measured results weigh as much as the starting guess about a model.
+    pub guess_weight: f64,
+    pub max_attempts: u32,
+    /// How long a request may wait for a short limit to pass before it gives up.
+    pub max_wait_seconds: u32,
+    /// Providers the user would rather have, best first. A nudge, not an order.
+    pub prefer: Vec<String>,
+    /// Model lines, families or providers the router leaves alone.
+    pub avoid: Vec<String>,
+    /// The user's own marks from 0 to 1: family, then the kind of task or "all".
+    pub ratings: BTreeMap<String, BTreeMap<String, f64>>,
+    /// Requests at the same time to one account where the provider names no number.
+    pub per_account: u32,
+}
+
+impl Default for Routing {
+    fn default() -> Self {
+        let weights = [
+            (Mode::Instant, Weights::new(0.25, 0.25, 0.15, 0.30, 0.05)),
+            (Mode::Smart, Weights::new(0.40, 0.25, 0.15, 0.10, 0.10)),
+            (Mode::Coding, Weights::new(0.50, 0.20, 0.15, 0.05, 0.10)),
+            (Mode::DeepWork, Weights::new(0.50, 0.20, 0.18, 0.02, 0.10)),
+            (Mode::Consensus, Weights::new(0.50, 0.20, 0.18, 0.02, 0.10)),
+        ];
+        Self {
+            weights: weights.into_iter().map(|(m, w)| (m.as_str().to_string(), w)).collect(),
+            reserve: 0.25,
+            guess_weight: 8.0,
+            max_attempts: 4,
+            max_wait_seconds: 75,
+            prefer: vec![],
+            avoid: vec![],
+            ratings: BTreeMap::new(),
+            per_account: 3,
+        }
+    }
+}
+
+impl Routing {
+    pub fn weights(&self, mode: Mode) -> Weights {
+        self.weights.get(mode.as_str()).copied().unwrap_or(Weights::new(0.40, 0.25, 0.15, 0.10, 0.10))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Network {
+    pub first_answer_seconds: u32,
+    pub silence_seconds: u32,
+    /// How often the model lists are read again.
+    pub refresh_hours: u32,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self { first_answer_seconds: 150, silence_seconds: 150, refresh_hours: 6 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    pub workers: u32,
+    pub per_project: u32,
+    pub depth: u32,
+    pub children: u32,
+    pub model_calls: u32,
+    pub tool_calls: u32,
+    pub task_minutes: u32,
+    pub run_minutes: u32,
+    /// How many different models give an independent answer in Consensus.
+    pub voices: u32,
+    /// Times a task is done again when the check finds something wrong.
+    pub repairs: u32,
+    /// Show the plan and wait for a yes before the agents start.
+    pub approve_plan: bool,
+    /// Agents work in a copy of the project, and all changes are shown together at the end.
+    pub copies: bool,
+    /// The most requests and tokens for one run. 0: no limit besides the free allowances.
+    pub run_requests: u32,
+    pub run_tokens: u32,
+    /// A run that had to stop for lack of allowance goes on by itself when it is back.
+    pub go_on: bool,
+}
+
+impl Default for Agents {
+    fn default() -> Self {
+        Self {
+            workers: 4,
+            per_project: 4,
+            depth: 2,
+            children: 8,
+            model_calls: 15,
+            tool_calls: 20,
+            task_minutes: 15,
+            run_minutes: 120,
+            voices: 3,
+            repairs: 2,
+            approve_plan: false,
+            copies: true,
+            run_requests: 80,
+            run_tokens: 0,
+            go_on: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Context {
+    /// The part of a model's window that the conversation may fill.
+    pub fill: f64,
+    /// Tokens kept free for the answer.
+    pub answer_tokens: u32,
+    /// The oldest messages are summed up once the conversation is longer than this many tokens.
+    pub summarize_above: u32,
+    /// Files and notes that fit the question are added on their own.
+    pub retrieve: bool,
+    pub retrieve_tokens: u32,
+}
+
+impl Default for Context {
+    fn default() -> Self {
+        Self { fill: 0.7, answer_tokens: 4_096, summarize_above: 60_000, retrieve: true, retrieve_tokens: 6_000 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tools {
+    pub command_seconds: u32,
+    pub output_kb: u32,
+    /// Hosts a web tool may open without asking. "*.example.com" covers every name below it.
+    pub hosts: Vec<String>,
+    /// Address of a SearXNG server for web search. Empty: no web search.
+    pub search_url: String,
+    /// The program agents use as their browser. Empty: Edge, Chrome or a similar one, whichever is found first.
+    pub browser: String,
+    /// Tools that are switched off everywhere.
+    pub off: Vec<String>,
+}
+
+impl Default for Tools {
+    fn default() -> Self {
+        Self {
+            command_seconds: 120,
+            output_kb: 24,
+            hosts: vec![],
+            search_url: String::new(),
+            browser: String::new(),
+            off: vec![],
+        }
+    }
+}
+
+/// The tests that find out what a model can do. They have a budget of their own, so that they never take what the user needs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bench {
+    /// The most requests to one account within 24 hours.
+    pub requests_a_day: u32,
+    /// The part of every daily, weekly or monthly allowance that tests leave alone.
+    pub leave: f64,
+    /// How long a test may wait for a limit per minute to pass.
+    pub wait_seconds: u32,
+    /// New free models are tested by themselves while nothing else is going on.
+    pub automatic: bool,
+}
+
+impl Default for Bench {
+    fn default() -> Self {
+        Self { requests_a_day: 40, leave: 0.5, wait_seconds: 90, automatic: false }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Api {
+    pub on: bool,
+    pub port: u16,
+    /// Also for other computers on the same network. They need a key as well.
+    pub network: bool,
+    pub requests_per_minute: u32,
+}
+
+impl Default for Api {
+    fn default() -> Self {
+        Self { on: false, port: 8080, network: false, requests_per_minute: 60 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Look {
+    /// "system", "light" or "dark".
+    pub theme: String,
+    pub accent: String,
+    pub text_size: u32,
+    /// "comfortable" or "compact".
+    pub density: String,
+    pub reduce_motion: bool,
+    pub send_with: String,
+    pub show_thinking: bool,
+    pub start_mode: Mode,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            theme: "system".into(),
+            accent: String::new(),
+            text_size: 15,
+            density: "comfortable".into(),
+            reduce_motion: false,
+            send_with: "enter".into(),
+            show_thinking: true,
+            start_mode: Mode::Smart,
+        }
+    }
+}
+
+/// The desktop app's own window. A browser has no use for these.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Desktop {
+    /// The app goes on without its window when that is closed. An icon beside the clock brings it back.
+    pub stay: bool,
+    /// Blinks in the taskbar when something is done or has a question and the user is in another window.
+    pub call: bool,
+    /// Starts together with the system, in the background.
+    pub autostart: bool,
+    /// The command line can be called by its name in every terminal.
+    pub terminal: bool,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Self { stay: false, call: true, autostart: false, terminal: false }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Data {
+    /// The practice provider answers. Switched off by itself when the first real account works.
+    pub practice: bool,
+    /// Conversations nobody used for so many days are deleted, unless they are pinned. 0: never.
+    pub keep_chat_days: u32,
+    /// Days the details of finished runs are kept. 0: for good.
+    pub keep_run_days: u32,
+    pub keep_log_days: u32,
+    /// The least important thing the log still says: "error", "warn", "info" or "debug".
+    pub log_level: String,
+    /// The log also has the words of questions and answers. Only for finding a fault.
+    pub log_words: bool,
+    /// Extra instructions for every conversation.
+    pub instructions: String,
+    /// Days between two copies of everything that the app makes by itself. 0: none.
+    pub backup_every_days: u32,
+    /// How many of those are kept. Copies the user made stay until the user deletes them.
+    pub keep_backups: u32,
+    /// Where copies go. Empty: into the app's own folder.
+    pub backup_folder: String,
+}
+
+impl Default for Data {
+    fn default() -> Self {
+        Self {
+            practice: true,
+            keep_chat_days: 0,
+            keep_run_days: 90,
+            keep_log_days: 14,
+            log_level: "info".into(),
+            log_words: false,
+            instructions: String::new(),
+            backup_every_days: 7,
+            keep_backups: 5,
+            backup_folder: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub cost: CostPolicy,
+    pub routing: Routing,
+    pub network: Network,
+    pub agents: Agents,
+    pub context: Context,
+    pub tools: Tools,
+    pub bench: Bench,
+    pub api: Api,
+    pub look: Look,
+    pub desktop: Desktop,
+    pub data: Data,
+}
+
+impl Settings {
+    /// The first thing that is wrong, in words a person can act on.
+    pub fn check(&self) -> std::result::Result<(), String> {
+        let within = |name: &str, value: f64, low: f64, high: f64| {
+            if value.is_finite() && (low..=high).contains(&value) {
+                Ok(())
+            } else {
+                Err(format!("{name} must be between {low} and {high}."))
+            }
+        };
+        for (mode, w) in &self.routing.weights {
+            for value in [w.capability, w.quota, w.reliability, w.speed, w.context] {
+                within(&format!("The router weights for \"{mode}\""), value, 0.0, 10.0)?;
+            }
+            if w.total() <= 0.0 {
+                return Err(format!("At least one router weight for \"{mode}\" must be above zero."));
+            }
+        }
+        for (family, marks) in &self.routing.ratings {
+            for mark in marks.values() {
+                within(&format!("Your rating of {family}"), *mark, 0.0, 1.0)?;
+            }
+        }
+        within("The reserve", self.routing.reserve, 0.0, 0.9)?;
+        within("The weight of the starting guess", self.routing.guess_weight, 0.0, 1000.0)?;
+        within("Attempts", self.routing.max_attempts as f64, 1.0, 10.0)?;
+        within("The longest wait", self.routing.max_wait_seconds as f64, 0.0, 3600.0)?;
+        within("Requests at the same time to one account", self.routing.per_account as f64, 1.0, 32.0)?;
+        within("The time until the first answer", self.network.first_answer_seconds as f64, 5.0, 1800.0)?;
+        within("The longest silence", self.network.silence_seconds as f64, 5.0, 1800.0)?;
+        within("Hours between two looks at the model lists", self.network.refresh_hours as f64, 1.0, 168.0)?;
+        within("Workers", self.agents.workers as f64, 1.0, 32.0)?;
+        within("Workers for one project", self.agents.per_project as f64, 1.0, 32.0)?;
+        within("The depth of delegation", self.agents.depth as f64, 0.0, 4.0)?;
+        within("Tasks in one run", self.agents.children as f64, 1.0, 64.0)?;
+        within("Model calls for one task", self.agents.model_calls as f64, 1.0, 200.0)?;
+        within("Tool calls for one task", self.agents.tool_calls as f64, 0.0, 500.0)?;
+        within("Minutes for one task", self.agents.task_minutes as f64, 1.0, 1440.0)?;
+        within("Minutes for one run", self.agents.run_minutes as f64, 1.0, 10080.0)?;
+        within("Voices", self.agents.voices as f64, 2.0, 5.0)?;
+        within("Repairs", self.agents.repairs as f64, 0.0, 10.0)?;
+        within("Requests for one run", self.agents.run_requests as f64, 0.0, 10_000.0)?;
+        within("The part of the window", self.context.fill, 0.1, 0.95)?;
+        within("Tokens for the answer", self.context.answer_tokens as f64, 256.0, 1_000_000.0)?;
+        within("Seconds for one command", self.tools.command_seconds as f64, 1.0, 3600.0)?;
+        within("Kilobytes of tool output", self.tools.output_kb as f64, 4.0, 1024.0)?;
+        within("Requests a day for tests", self.bench.requests_a_day as f64, 0.0, 100_000.0)?;
+        within("What tests leave of an allowance", self.bench.leave, 0.0, 1.0)?;
+        within("The longest wait of a test", self.bench.wait_seconds as f64, 0.0, 3600.0)?;
+        within("The port", self.api.port as f64, 1024.0, 65535.0)?;
+        within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;
+        within("The text size", self.look.text_size as f64, 11.0, 24.0)?;
+        within("Days between two backups", self.data.backup_every_days as f64, 0.0, 365.0)?;
+        within("Backups to keep", self.data.keep_backups as f64, 1.0, 100.0)?;
+        if !self.data.backup_folder.is_empty() && !std::path::Path::new(&self.data.backup_folder).is_absolute() {
+            return Err("The folder for backups is written in full, like D:\\Backups.".into());
+        }
+        if !matches!(self.look.theme.as_str(), "system" | "light" | "dark") {
+            return Err("The theme is \"system\", \"light\" or \"dark\".".into());
+        }
+        let accent = self.look.accent.strip_prefix('#').unwrap_or("x");
+        let is_colour = accent.len() == 6 && accent.bytes().all(|b| b.is_ascii_hexdigit());
+        if !self.look.accent.is_empty() && !is_colour {
+            return Err("The accent colour is written like #0c7c5d.".into());
+        }
+        if !matches!(self.data.log_level.as_str(), "error" | "warn" | "info" | "debug") {
+            return Err("The log says \"error\", \"warn\", \"info\" or \"debug\".".into());
+        }
+        if !matches!(self.look.density.as_str(), "comfortable" | "compact") {
+            return Err("The density is \"comfortable\" or \"compact\".".into());
+        }
+        if !matches!(self.look.send_with.as_str(), "enter" | "ctrl_enter") {
+            return Err("Messages are sent with \"enter\" or with \"ctrl_enter\".".into());
+        }
+        if !self.tools.search_url.is_empty() && !self.tools.search_url.starts_with("http") {
+            return Err("The address of the search server must start with http:// or https://.".into());
+        }
+        Ok(())
+    }
+}
+
+/// The settings in force, shared by every part of the engine.
+#[derive(Clone)]
+pub struct Shared {
+    db: Arc<Db>,
+    now: Arc<RwLock<Arc<Settings>>>,
+}
+
+impl Shared {
+    pub fn load(db: Arc<Db>) -> Result<Self> {
+        // Settings that can no longer be read are set aside, never silently mixed with new ones.
+        let settings = match db.setting::<Settings>("settings") {
+            Ok(found) => found.unwrap_or_default(),
+            Err(_) => {
+                let old: Option<serde_json::Value> = db.setting("settings")?;
+                db.set_setting("settings_unreadable", &old)?;
+                Settings::default()
+            }
+        };
+        Ok(Self { db, now: Arc::new(RwLock::new(Arc::new(settings))) })
+    }
+    pub fn get(&self) -> Arc<Settings> {
+        self.now.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    pub fn set(&self, settings: Settings) -> Result<()> {
+        settings.check().map_err(Error::Other)?;
+        self.db.set_setting("settings", &settings)?;
+        *self.now.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(settings);
+        Ok(())
+    }
+    pub fn change(&self, change: impl FnOnce(&mut Settings)) -> Result<()> {
+        let mut settings = (*self.get()).clone();
+        change(&mut settings);
+        self.set(settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_defaults_are_allowed_and_survive_a_round_trip() {
+        let settings = Settings::default();
+        settings.check().unwrap();
+        assert!(settings.cost.strict_free);
+        let db = Arc::new(Db::memory().unwrap());
+        let shared = Shared::load(db.clone()).unwrap();
+        shared.change(|s| s.look.theme = "dark".into()).unwrap();
+        assert_eq!(Shared::load(db).unwrap().get().look.theme, "dark");
+    }
+
+    #[test]
+    fn nonsense_is_refused_and_changes_nothing() {
+        let db = Arc::new(Db::memory().unwrap());
+        let shared = Shared::load(db.clone()).unwrap();
+        assert!(shared.change(|s| s.agents.workers = 0).unwrap_err().to_string().contains("Workers"));
+        assert!(shared.change(|s| s.routing.reserve = f64::NAN).is_err());
+        assert!(shared.change(|s| s.api.port = 80).is_err());
+        assert!(shared.change(|s| s.look.accent = "#12345\"".into()).is_err());
+        assert!(shared.change(|s| s.look.density = "huge".into()).is_err());
+        assert_eq!(*shared.get(), Settings::default());
+    }
+
+    #[test]
+    fn missing_and_unreadable_settings_fall_back_to_the_defaults() {
+        let db = Arc::new(Db::memory().unwrap());
+        db.set_setting("settings", &serde_json::json!({ "agents": { "workers": 2 }, "something_new": 1 })).unwrap();
+        let settings = Shared::load(db.clone()).unwrap().get();
+        assert_eq!((settings.agents.workers, settings.agents.children), (2, 8));
+        db.set_setting("settings", &serde_json::json!({ "agents": "broken" })).unwrap();
+        assert_eq!(*Shared::load(db.clone()).unwrap().get(), Settings::default());
+        assert!(db.setting::<serde_json::Value>("settings_unreadable").unwrap().is_some());
+    }
+}

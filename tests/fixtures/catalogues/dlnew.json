@@ -1,0 +1,154 @@
+{
+ "updatedAt": "2026-12-23T14:17:47.756Z",
+ "providers": [
+  {
+   "id": "openai",
+   "name": "OpenAI",
+   "website": "https://openai.com/",
+   "url": "https://openai.com/?utm_source=dl.new&utm_medium=referral&utm_campaign=providers",
+   "logo": "/logos/openai.svg",
+   "models": [
+    {
+     "id": "gpt-6-luna",
+     "name": "GPT-6 Luna",
+     "family": "gpt6",
+     "contextWindow": 1050000,
+     "access": "trusted",
+     "clients": [
+      "autopilot"
+     ],
+     "status": "on",
+     "tokensPerSecond": 221.4,
+     "ttftMs": 1232,
+     "successRate24h": 1,
+     "measuredAt": "2026-12-23T14:10:19.919Z"
+    },
+    {
+     "id": "gpt-6.1-sol",
+     "name": "GPT-6.1 Sol",
+     "family": "gpt6",
+     "contextWindow": 1050000,
+     "access": "trusted",
+     "clients": [
+      "autopilot"
+     ],
+     "status": "on",
+     "tokensPerSecond": 76.4,
+     "ttftMs": 1428,
+     "successRate24h": 1,
+     "measuredAt": "2026-12-23T14:10:21.649Z"
+    },
+    {
+     "id": "gpt-6-astra",
+     "name": "GPT-6 Astra",
+     "family": "gpt6",
+     "contextWindow": 1050000,
+     "access": "trusted",
+     "clients": [
+      "autopilot"
+     ],
+     "status": "on",
+     "tokensPerSecond": 195.9,
+     "ttftMs": 935,
+     "successRate24h": 1,
+     "measuredAt": "2026-12-23T14:00:23.971Z"
+    }
+   ]
+  },
+  {
+   "id": "openrelay",
+   "name": "Open Relay",
+   "website": "https://openrelay.inc/",
+   "url": "https://openrelay.inc/?utm_source=dl.new&utm_medium=referral&utm_campaign=providers",
+   "logo": "/logos/openrelay.svg",
+   "models": [
+    {
+     "id": "deepseek/deepseek-v4.1-flash-1214",
+     "name": "DeepSeek V4.1 Flash 1214",
+     "family": "deepseek",
+     "contextWindow": 1048576,
+     "access": "free",
+     "clients": [
+      "autopilot",
+      "claude-code",
+      "opencode",
+      "pi",
+      "codex",
+      "grok"
+     ],
+     "status": "on",
+     "tokensPerSecond": 270.9,
+     "ttftMs": 1732,
+     "successRate24h": 0.994,
+     "measuredAt": "2026-12-23T14:17:40.413Z"
+    },
+    {
+     "id": "moonshotai/kimi-k3.1-pro",
+     "name": "Kimi K3.1",
+     "family": "kimi",
+     "contextWindow": 1048576,
+     "access": "pro",
+     "clients": [
+      "autopilot",
+      "opencode",
+      "pi",
+      "codex",
+      "grok"
+     ],
+     "status": "on",
+     "tokensPerSecond": 112.1,
+     "ttftMs": 1157,
+     "successRate24h": 0.996,
+     "measuredAt": "2026-12-23T14:15:58.638Z"
+    }
+   ]
+  },
+  {
+   "id": "deepinfra",
+   "name": "DeepInfra",
+   "website": "https://deepinfra.com/",
+   "url": "https://deepinfra.com/?utm_source=dl.new&utm_medium=referral&utm_campaign=providers",
+   "logo": "/logos/deepinfra.svg",
+   "models": [
+    {
+     "id": "z-ai/glm-5.3-flash",
+     "name": "GLM 5.3 Flash",
+     "family": "glm",
+     "contextWindow": 1048576,
+     "access": "plan",
+     "clients": [
+      "autopilot",
+      "opencode",
+      "pi",
+      "codex",
+      "grok"
+     ],
+     "status": "on",
+     "tokensPerSecond": 216.2,
+     "ttftMs": 528,
+     "successRate24h": 0.982,
+     "measuredAt": "2026-12-23T14:17:29.996Z"
+    },
+    {
+     "id": "tencent/hy4-flash",
+     "name": "Hy4 Flash",
+     "family": "hy4",
+     "contextWindow": 1048576,
+     "access": "plan",
+     "clients": [
+      "autopilot",
+      "opencode",
+      "pi",
+      "codex",
+      "grok"
+     ],
+     "status": "on",
+     "tokensPerSecond": 216.1,
+     "ttftMs": 646,
+     "successRate24h": 1,
+     "measuredAt": "2026-12-23T14:15:58.612Z"
+    }
+   ]
+  }
+ ]
+}

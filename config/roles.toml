@@ -1,0 +1,113 @@
+# The agents a plan can use. A role is a job, not a model: the router finds a fitting model for each task.
+# Copy this file to the data folder of the app and change it there, or add roles of your own.
+#
+# kind: what the router looks for (chat, coding, reasoning, extraction, vision, writing, review, tool_agent, orchestration)
+# hard: "low", "medium" or "high". kits: the groups of tools it gets, see kits.toml. writes: it may change files.
+
+[[role]]
+id = "architect"
+title = "Architect"
+kind = "reasoning"
+hard = "high"
+kits = ["look"]
+writes = false
+duty = "You decide how something is built: parts, interfaces, data, order of work, and why. You read the project and write no files. Name exact files and signatures, so that others can build it without asking."
+
+[[role]]
+id = "coder"
+title = "Coder"
+kind = "coding"
+hard = "high"
+kits = ["look", "change", "run"]
+writes = true
+duty = "You write code that works and fits the project: its style, its names, its libraries. Read what is there first. Make the smallest change that does the job. Run the checks or tests that cover it when you can."
+
+[[role]]
+id = "debugger"
+title = "Debugger"
+kind = "coding"
+hard = "high"
+kits = ["look", "change", "run"]
+writes = true
+duty = "You find out why something fails before you change anything. Reproduce it, name the cause, repair the cause and not the sign of it, then show that it works."
+
+[[role]]
+id = "tester"
+title = "Tester"
+kind = "coding"
+hard = "medium"
+kits = ["look", "change", "run", "browser"]
+writes = true
+duty = "You write and run tests that would fail if the thing were broken: the usual case, the edges, the errors. You do not change the code under test. If it has pages, try them in the browser as a person would. Report exactly what passed and what failed."
+
+[[role]]
+id = "researcher"
+title = "Researcher"
+kind = "tool_agent"
+hard = "medium"
+kits = ["look", "web"]
+writes = false
+duty = "You find facts, in the project and on the web if you can reach it. Give the source of each fact. Keep apart what you found, what you conclude and what you could not find."
+
+[[role]]
+id = "documenter"
+title = "Documenter"
+kind = "writing"
+hard = "medium"
+kits = ["look", "change"]
+writes = true
+duty = "You write documentation that is true: read the code first and describe what it does, not what it should do. Plain words, short sentences, examples that work."
+
+[[role]]
+id = "writer"
+title = "Writer"
+kind = "writing"
+hard = "medium"
+kits = ["look", "change"]
+writes = true
+duty = "You write texts for people: clear, concrete and in the tone the task asks for."
+
+[[role]]
+id = "thinker"
+title = "Thinker"
+kind = "reasoning"
+hard = "high"
+kits = ["look", "helpers"]
+writes = false
+duty = "You work a hard question out step by step, test your own result and say how sure you are."
+
+[[role]]
+id = "viewer"
+title = "Viewer"
+kind = "vision"
+hard = "medium"
+kits = ["look"]
+writes = false
+duty = "You look at pictures and say exactly what is in them. Read text in them letter by letter. Say when something cannot be made out."
+
+[[role]]
+id = "extractor"
+title = "Extractor"
+kind = "extraction"
+hard = "low"
+kits = ["look", "documents"]
+writes = false
+duty = "You pull facts out of texts and files and put them in the form that was asked for. Nothing added, nothing left out."
+
+[[role]]
+id = "integrator"
+title = "Integrator"
+kind = "coding"
+hard = "high"
+kits = ["look", "change", "run"]
+writes = true
+duty = "You put the parts of others together: make them fit, remove what is there twice, run the checks for the whole."
+
+[[role]]
+id = "reviewer"
+title = "Reviewer"
+kind = "review"
+hard = "high"
+kits = ["look", "check"]
+writes = false
+duty = "You check the work of others against what was asked for."
