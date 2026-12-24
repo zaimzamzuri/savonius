@@ -542,7 +542,7 @@ export interface Settings {
     run_requests: number; run_tokens: number; go_on: boolean;
   };
   context: { fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number };
-  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; off: string[] };
+  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
@@ -833,6 +833,8 @@ export interface State {
   accounts: number;
   ready: number;
   approvals: Approval[];
+  /** Administrator rights. "always": the app itself was started with them. "none": not on this system. */
+  admin: { here: "ask" | "always" | "none"; on: { conversation_id: string; since: number }[]; asks: string | null };
   at_work: number;
   problems: string[];
   /** This start brought a backup back. */

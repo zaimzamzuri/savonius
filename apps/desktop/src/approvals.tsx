@@ -1,8 +1,9 @@
 // Questions from agents. One that belongs to the open conversation is shown there. All others wait here, in the corner.
 
-import { ChevronRight, ShieldQuestion } from "lucide-react";
+import { ChevronRight, ShieldAlert, ShieldQuestion } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { post } from "./lib/api";
+import { plural } from "./lib/format";
 import { Code } from "./lib/highlight";
 import { go, usePlace } from "./lib/route";
 import type { Approval, State } from "./lib/types";
@@ -24,6 +25,8 @@ function Details({ a }: { a: Approval }) {
   // What a tool of a server is given: all of it, because that server gets it.
   const given = d.arguments && typeof d.arguments === "object" && Object.keys(d.arguments).length ? Object.entries(d.arguments) : null;
   const conflicts = Array.isArray(d.conflicts) ? (d.conflicts as string[]) : [];
+  // Files of the project that would run with administrator rights. An agent may have written them.
+  const runs = Array.isArray(d.runs) ? (d.runs as { path: string; text: string | null; lines: number; cut: boolean }[]) : [];
   return (
     <>
       {given && (
@@ -37,6 +40,17 @@ function Details({ a }: { a: Approval }) {
         </dl>
       )}
       {text("line") && <Shown text={text("line")} lang="sh" className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}
+      {d.admin === true && <p className="font-mono text-[0.8rem] wrap-anywhere text-faint">{text("program")}</p>}
+      {runs.map((r) => (
+        <div key={r.path}>
+          <p className="mb-1 text-sm">
+            It runs <code className="wrap-anywhere">{r.path}</code>, a file of your project
+            {r.text === null ? ". It is not a text, so what it does cannot be shown." : ` (${plural(r.lines, "line")}):`}
+          </p>
+          {r.text !== null && <Shown text={r.text} lang={r.path.split(".").pop()} className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3 py-2 text-[0.8rem]" />}
+          {r.cut && <p className="mt-1 text-sm font-medium text-warn">It is long, so only its beginning and its end are shown. Open the file to read all of it.</p>}
+        </div>
+      ))}
       {((text("folder") && text("folder") !== ".") || d.background === true) && (
         <p className="text-sm">
           {text("folder") && text("folder") !== "." && (
@@ -106,6 +120,8 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
   const given = !!a.details?.arguments;
   // Steps on a web page are listed one by one, and an address stands below anyway.
   const url = a.details?.url;
+  const admin = a.details?.admin === true;
+  const Glyph = admin ? ShieldAlert : ShieldQuestion;
   const listed = Array.isArray(a.details?.steps) || (typeof url === "string" && a.summary.includes(url.slice(0, 100)));
   const answer = async (yes: boolean) => {
     setBusy(true);
@@ -119,14 +135,14 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
   return (
     <section aria-label="Question" className={cx("flex flex-col gap-2.5 rounded-xl border border-warn/50 bg-panel p-3.5 shadow-card", className)}>
       <header className="flex items-start gap-2.5">
-        <ShieldQuestion size={18} aria-hidden className="mt-0.5 shrink-0 text-warn" />
+        <Glyph size={18} aria-hidden className="mt-0.5 shrink-0 text-warn" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[0.95rem] wrap-anywhere">{a.title}</h3>
           {a.summary && !listed && !(given ? a.summary.startsWith(a.title) : a.summary === a.title) && <p className="text-sm wrap-anywhere whitespace-pre-wrap text-soft">{a.summary}</p>}
         </div>
       </header>
       <Details a={a} />
-      {a.why && <p className="text-[0.8125rem] text-faint">{a.why}</p>}
+      {a.why && <p className={admin ? "text-sm font-medium" : "text-[0.8125rem] text-faint"}>{a.why}</p>}
       {refusing && <Input autoFocus placeholder="What should it do instead? (You can leave this empty)" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void answer(false)} />}
       <div className="flex flex-wrap items-center gap-2">
         {refusing ? (
@@ -141,7 +157,7 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
         ) : (
           <>
             <Button kind="main" small busy={busy} onClick={() => answer(true)}>
-              {a.tool === "plan" ? "Start" : "Allow"}
+              {a.tool === "plan" ? "Start" : a.details?.windows_asks === true ? "Allow, then Windows asks" : "Allow"}
             </Button>
             <Button small onClick={() => setRefusing(true)}>
               No

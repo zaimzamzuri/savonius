@@ -9,6 +9,7 @@ import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/t
 import { isActive } from "../../lib/words";
 import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
+import { Rights, RightsNote } from "./admin";
 import { Composer } from "./composer";
 import { Inspector } from "./inspector";
 import { ConversationList, conversationItems } from "./list";
@@ -218,6 +219,7 @@ export function Chat({ state }: { state: State }) {
             </Link>
           )}
           <span className="flex-1" />
+          {id && <Rights state={state} id={id} project={now} />}
           {conversation && (
             <Pop role="menu" align="end" label="Conversation" trigger={(p) => <IconButton small icon={MoreHorizontal} label="More" {...p} />}>
               {(close) => <Menu close={close} items={conversationItems(conversation, true)} />}
@@ -278,8 +280,9 @@ export function Chat({ state }: { state: State }) {
               To the end
             </Button>
           )}
-          <div className={cx("mb-2 empty:hidden")}>
+          <div className={cx("mb-2 flex flex-col gap-2 empty:hidden")}>
             <PracticeNote state={state} />
+            {id && <RightsNote state={state} id={id} />}
           </div>
           <Composer key={box} place={box} busy={busy} look={look} hint={hint} onSend={send} onStop={() => run && attempt(() => post(`/runs/${run.id}/cancel`))}>
             <ModePicker mode={mode} onPick={pickMode} />

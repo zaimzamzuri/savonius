@@ -1,10 +1,10 @@
-import { Archive, ArchiveRestore, Download, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Search as Glass, SquarePen, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Download, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Search as Glass, ShieldAlert, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { patch, remove, save } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { era } from "../../lib/format";
 import { go } from "../../lib/route";
-import { useProjects } from "../../lib/state";
+import { useAppState, useProjects } from "../../lib/state";
 import type { Conversation } from "../../lib/types";
 import { isActive, runWord } from "../../lib/words";
 import { Dot, IconButton, Link, Menu, Pop, Select, Trouble, ask, attempt, cx } from "../../ui";
@@ -39,6 +39,7 @@ export function conversationItems(c: Conversation, open: boolean) {
 export function ConversationList({ id, project, onProject, onHide }: { id: string | null; project: string; onProject: (p: string) => void; onHide: () => void }) {
   const [archived, setArchived] = useState(false);
   const projects = useProjects().data ?? [];
+  const rights = useAppState().data?.admin.on;
   const path = `/conversations?limit=300${archived ? "&archived=true" : ""}${project === "all" ? "" : `&project=${encodeURIComponent(project === "none" ? "" : project)}`}`;
   const { data, error, reload } = useData<Conversation[]>(path, "conversations", "runs");
   const groups = useMemo(() => {
@@ -74,6 +75,7 @@ export function ConversationList({ id, project, onProject, onHide }: { id: strin
                   <li key={c.id} className={cx("group relative rounded-lg", open ? "bg-sunken" : "hover:bg-sunken/60")}>
                     <Link to={`/chat/${c.id}`} aria-current={open ? "true" : undefined} className={cx("flex items-center gap-2 px-2 py-1.5 pr-8 text-sm text-text no-underline in-data-[density=compact]:py-1", open && "font-medium")}>
                       <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                      {rights?.some((r) => r.conversation_id === c.id) && <ShieldAlert size={14} role="img" aria-label="Administrator rights are on" className="shrink-0 text-warn" />}
                       {word && <Dot tone={word[1]} pulse={isActive(c.run_status)} label={word[0]} />}
                     </Link>
                     <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100">

@@ -351,6 +351,12 @@ function ToolPart() {
       <Text path="tools.search_url" label="Your own search server" placeholder="https://…" note="The address of a SearXNG server, for example one on your own computer. It works beside Tavily or without it." />
       {state.settings.tools.search_url && <Pick path="tools.search_first" label="Search the web with" note="If the first one cannot answer, the other one is asked." options={[["tavily", "Tavily first"], ["own", "My own server first"]]} />}
       <Text path="tools.browser" label="Browser for agents" placeholder={found ?? "C:\\…\\chrome.exe"} note="Empty: the first that is found. Edge, Chrome and browsers built like them work. Agents always get an empty profile that is deleted afterwards, never yours." />
+      {state.admin.here !== "none" && (
+        <>
+          <Toggle path="tools.admin_ask" label="Agents may ask for administrator rights" note="When Windows refuses something without them. You see every such command and decide, and Windows asks you once for each chat. Off: only in a chat where you have switched them on yourself, with the shield above the messages." />
+          <Number path="tools.admin_minutes" label="Administrator rights end after" unit="minutes" note="Without use. 0: only when you switch them off, or close the app." />
+        </>
+      )}
       <Aside>
         Which tools are on, and what they may do without asking, is on the <Link to="/tools">Tools page</Link>.
       </Aside>
