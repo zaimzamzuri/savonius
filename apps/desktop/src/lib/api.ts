@@ -26,6 +26,12 @@ export class Problem extends Error {
 export const asProblem = (e: unknown): Problem =>
   e instanceof Problem ? e : new Problem("window", e instanceof Error ? e.message : String(e));
 
+/** For a form with a field for the key. The usual advice would send people to the page they are on. */
+export function atKey(e: unknown): Problem {
+  const p = asProblem(e);
+  return p.kind === "authentication_failed" ? new Problem(p.kind, p.message, "The key was refused. Check the one you gave here, then try again.", p.status) : p;
+}
+
 export async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { authorization: `Bearer ${token}` };
   let data: BodyInit | undefined;

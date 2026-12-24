@@ -28,7 +28,7 @@ export function Leaving() {
       }
     >
       <p>In the background, the window goes away and the work goes on. An icon beside the clock brings the window back.</p>
-      <p className="mt-2 text-sm text-soft">If you close the app, jobs stop where they are, and you can let them go on after the next start. The settings can make the background the rule.</p>
+      <p className="mt-2 text-sm text-soft">If you close the app, jobs and downloads stop where they are and can go on after the next start. Only Optimize has to begin again. The settings can make the background the rule.</p>
     </Dialog>
   );
 }

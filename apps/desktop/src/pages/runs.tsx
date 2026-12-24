@@ -267,6 +267,8 @@ function sentence(e: LiveEvent, titles: Map<string, string>): string | null {
       return `New file: ${e.name}`;
     case "waiting":
       return `Waiting: ${e.reason}`;
+    case "loading":
+      return e.reason || null;
     case "warning":
       return e.message;
     case "error":

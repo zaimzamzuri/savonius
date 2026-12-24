@@ -48,8 +48,15 @@ function PracticeNote({ state }: { state: State }): ReactNode {
   if (state.ready > 0) return null;
   if (state.practice)
     return (
-      <Notice action={<Link to="/providers" className="shrink-0 font-medium">Connect one for free</Link>}>
-        Practice mode: simple rules answer, not a language model. Real models need a free account at one of the providers.
+      <Notice
+        action={
+          <span className="flex shrink-0 flex-col font-medium">
+            <Link to="/providers">Connect one for free</Link>
+            <Link to="/this-pc">Run one on this PC</Link>
+          </span>
+        }
+      >
+        Practice mode: simple rules answer, not a language model. Real models need a free account at one of the providers, or they run on this PC.
       </Notice>
     );
   return (

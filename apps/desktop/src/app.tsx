@@ -1,5 +1,5 @@
 import {
-  Activity, Bot, Boxes, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Wrench,
+  Activity, Bot, Boxes, CircleArrowUp, Cpu, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Wrench,
 } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
 import { Approvals } from "./approvals";
@@ -10,6 +10,7 @@ import { connection, returning } from "./lib/live";
 import { useAppState } from "./lib/state";
 import { usePlace } from "./lib/route";
 import type { State } from "./lib/types";
+import { UpdateBar, useUpdate } from "./update";
 import { AskHost, Button, Dialog, Empty, Link, Loading, TipHost, ToastHost, Trouble, cx, toast } from "./ui";
 import { Rotor } from "./ui/rotor";
 import { Safe } from "./ui/safe";
@@ -19,6 +20,7 @@ const Projects = lazy(() => import("./pages/projects"));
 const Runs = lazy(() => import("./pages/runs"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
+const ThisPc = lazy(() => import("./pages/local"));
 const Tools = lazy(() => import("./pages/tools"));
 const Playground = lazy(() => import("./pages/playground"));
 const Benchmarks = lazy(() => import("./pages/benchmarks"));
@@ -31,6 +33,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "runs", name: "Agent runs", icon: Bot },
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
+  { id: "this-pc", name: "This PC", icon: Cpu },
   { id: "tools", name: "Tools", icon: Wrench },
   { id: "playground", name: "Playground", icon: SlidersHorizontal },
   { id: "benchmarks", name: "Benchmarks", icon: FlaskConical },
@@ -141,6 +144,8 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Models state={state} />;
     case "providers":
       return <Providers state={state} />;
+    case "this-pc":
+      return <ThisPc state={state} />;
     case "tools":
       return <Tools state={state} />;
     case "playground":
@@ -170,6 +175,7 @@ export function App() {
   const { page, path } = usePlace();
   const [late, setLate] = useState(false);
   const away = returning.use();
+  const update = useUpdate().data;
   useLook(state);
   useQuietMenu(state?.desktop);
   useEffect(() => {
@@ -187,6 +193,14 @@ export function App() {
       <Middle>
         <Empty icon={RotateCcw} title="Bringing the backup back">
           The app closes for a moment and starts again by itself. With years of chats this can take half a minute.
+        </Empty>
+      </Middle>
+    );
+  if (update?.step === "installing")
+    return (
+      <Middle>
+        <Empty icon={CircleArrowUp} title={`Installing version ${update.news?.version ?? ""}`}>
+          The app closes for a moment and opens again by itself. Everything you have here stays.
         </Empty>
       </Middle>
     );
@@ -215,6 +229,7 @@ export function App() {
               {p}
             </div>
           ))}
+          <UpdateBar state={state} />
           <div className="flex min-h-0 flex-1">
             <Suspense fallback={<div className="flex-1"><Loading /></div>}>
               <Safe place={path}>

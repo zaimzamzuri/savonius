@@ -208,7 +208,12 @@ fn start() -> Result<i32, String> {
     });
     // Tool servers and answers on their way get a moment to end well.
     runtime.shutdown_timeout(Duration::from_millis(1_500));
-    if desktop.again.load(Ordering::Relaxed) {
+    let new = desktop.setup.get().map(|setup| system::install(setup, &wishes.data));
+    if let Some(Err(e)) = &new {
+        // This version starts once more and says that the new one is not here.
+        tracing::error!("the installer could not be started: {e}");
+    }
+    if desktop.again.load(Ordering::Relaxed) || matches!(new, Some(Err(_))) {
         // The new one waits until this one has given back its data.
         let same = std::env::args_os().skip(1).filter(|a| a != "--background");
         let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(same).spawn());

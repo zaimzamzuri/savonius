@@ -42,6 +42,8 @@ pub struct Desktop {
     moved: AtomicBool,
     /// After its end the program starts once more.
     pub again: AtomicBool,
+    /// After its end this installer puts a new version in its place.
+    pub setup: OnceLock<PathBuf>,
 }
 
 impl Shell for Desktop {
@@ -75,14 +77,24 @@ impl Shell for Desktop {
     }
 
     fn restart(&self) -> bool {
-        let Some(handle) = self.handle.get().cloned() else { return false };
         self.again.store(true, Ordering::Relaxed);
-        std::thread::spawn(move || {
-            // The page gets its answer first.
-            std::thread::sleep(Duration::from_millis(600));
-            let _ = handle.clone().run_on_main_thread(move || handle.state::<Arc<Desktop>>().end());
-        });
-        true
+        self.end_soon()
+    }
+
+    fn cannot_update(&self) -> Option<&'static str> {
+        (!system::is_installed())
+            .then_some("This copy was not put here by the installer. Get the new version from the website.")
+    }
+
+    fn install(&self, setup: PathBuf) -> Result<(), String> {
+        if system::line_is_busy() {
+            return Err("The command line is still at work in a terminal. End it there and try again.".into());
+        }
+        if !self.end_soon() {
+            return Err("The app is still starting. Try again in a moment.".into());
+        }
+        let _ = self.setup.set(setup);
+        Ok(())
     }
 
     fn dress(&self, settings: &Settings) {
@@ -159,6 +171,16 @@ impl Desktop {
 
     fn engine(&self) -> Option<&Arc<App>> {
         self.engine.get()?.as_ref()
+    }
+
+    /// The page gets its answer first. False: the program is not that far yet.
+    fn end_soon(&self) -> bool {
+        let Some(handle) = self.handle.get().cloned() else { return false };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(600));
+            let _ = handle.clone().run_on_main_thread(move || handle.state::<Arc<Desktop>>().end());
+        });
+        true
     }
 
     fn window(&self) -> Option<WebviewWindow> {

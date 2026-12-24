@@ -1,0 +1,129 @@
+// One model that is on this computer.
+
+import { Brain, CircleStop, Eye, FileText, Gauge, ListChecks, MessageSquare, MoreHorizontal, Play, SlidersHorizontal, Trash2, Wrench, Zap } from "lucide-react";
+import { useState } from "react";
+import { get, post, query } from "../../lib/api";
+import { brief, percent, size, when } from "../../lib/format";
+import { FIT, gain, lies, speeds } from "../../lib/local";
+import { go } from "../../lib/route";
+import type { Facts, LocalModel, LocalView } from "../../lib/types";
+import { Badge, Button, Card, Dialog, Dot, IconButton, Menu, Notice, Pop, type Tone, ask, attempt } from "../../ui";
+import { Wrong } from "./engine";
+import { FoundDialog, OptimizeDialog } from "./optimize";
+import { TuningDialog } from "./tuning";
+
+export function Abilities({ facts, sees }: { facts: Pick<Facts, "tools" | "thinks">; sees: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-faint">
+      {sees && <Eye size={14} role="img" aria-label="Sees pictures" data-tip="Sees pictures" />}
+      {facts.tools && <Wrench size={13} role="img" aria-label="Uses tools" data-tip="Uses tools" />}
+      {facts.thinks && <Brain size={14} role="img" aria-label="Thinks before it answers" data-tip="Thinks before it answers" />}
+    </span>
+  );
+}
+
+const STATES: Record<LocalModel["state"], [Tone, string]> = {
+  off: ["plain", "not in memory"],
+  loading: ["accent", "is being loaded"],
+  ready: ["good", "in memory"],
+  busy: ["good", "is answering"],
+  leaving: ["plain", "is leaving the memory"],
+};
+
+type Open = "settings" | "optimize" | "found" | null;
+export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView; idle: number; minutes: number }) {
+  const [open, setOpen] = useState<Open>(null);
+  const [log, setLog] = useState<string | null>(null);
+  const close = () => setOpen(null);
+  const [tone, word] = STATES[m.state];
+  const [fitTone, fit, fitNote] = FIT[m.fit];
+  const here = m.state === "ready" || m.state === "busy";
+  const able = v.engine.state === "ready" && !v.optimizing && !m.coming;
+  const load = (anyway = false) => attempt(() => post("/local/models/start", { id: m.id, anyway }));
+  const leave = () => attempt(() => post("/local/models/stop", { id: m.id }));
+  const forget = async () => {
+    const yes = await ask({ title: `Delete ${m.title}?`, text: `Its files are deleted from the drive, ${size(m.size)}. The chats with it stay.`, yes: "Delete", bad: true });
+    if (yes !== null) await attempt(() => post("/local/models/delete", { id: m.id }), "Deleted.");
+  };
+  // The numbers of Optimize belong to the settings it found. With others they say nothing.
+  const o = m.outcome;
+  const measured = o && JSON.stringify(o.after.tuning) === JSON.stringify(m.tuning) ? o : null;
+  const faster = measured ? gain(measured) : 0;
+  const where = m.ran ? lies(m.ran.taken, m.tuning.eyes_in_ram) : "";
+  return (
+    <Card className="flex flex-col gap-2.5 p-4">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-64 flex-1">
+          <h3 className="flex flex-wrap items-center gap-2 text-[0.95rem]">
+            <Dot tone={tone} pulse={m.state === "loading" || m.state === "busy"} />
+            {m.title}
+            <Badge tone={fitTone} tip={fitNote}>
+              {fit}
+            </Badge>
+            <Abilities facts={m.facts} sees={m.eyes.length > 0 && m.tuning.eyes !== ""} />
+          </h3>
+          <p className="mt-0.5 text-[0.8375rem] text-soft">
+            {m.coming ? "Its files are still on their way" : word} · {size(m.size)} · remembers {brief(m.context)} tokens · {where || `needs about ${size(m.need.all)} of memory`}
+          </p>
+          {measured && (
+            <p className="text-[0.8375rem] text-soft">
+              {speeds(measured.after)}
+              {faster >= 0.01 && <span className="text-good">, {percent(faster)} faster since Optimize</span>}
+              {m.tuned_at && <span className="text-faint"> (measured {when(m.tuned_at)})</span>}
+            </p>
+          )}
+          {!o && able && !m.problem && <p className="text-[0.8375rem] text-faint">Runs with the usual settings. Optimize finds the best ones for this PC.</p>}
+        </div>
+        <div className="flex items-center gap-1.5">
+          {m.state === "loading" || here ? (
+            <Button small icon={CircleStop} tip={here ? "Gives its memory back. The next question loads it again." : undefined} onClick={leave}>
+              {here ? "Take it out" : "Stop"}
+            </Button>
+          ) : (
+            <Button small icon={Play} tip="The first question does this by itself" disabled={!able || m.state === "leaving"} onClick={() => load()}>
+              Load it
+            </Button>
+          )}
+          <Button small kind={o && m.tuned_here !== false ? "plain" : "main"} icon={Gauge} disabled={!able} onClick={() => setOpen("optimize")}>
+            Optimize
+          </Button>
+          <Pop role="menu" align="end" label={`More for ${m.title}`} trigger={(p) => <IconButton {...p} small icon={MoreHorizontal} label={`More for ${m.title}`} />}>
+            {(shut) => (
+              <Menu
+                close={shut}
+                items={[
+                  { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(m.route_id)}`) },
+                  { label: "Settings", icon: SlidersHorizontal, note: "Memory, card, threads and more, by hand", disabled: !!v.optimizing, pick: () => setOpen("settings") },
+                  o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
+                  !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
+                  here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`/local/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
+                  { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget() },
+                ]}
+              />
+            )}
+          </Pop>
+        </div>
+      </div>
+      {m.problem && !m.coming && <Wrong text={m.problem} />}
+      {m.tuned_here === false && able && (
+        <Notice
+          action={
+            <Button small icon={Gauge} onClick={() => setOpen("optimize")}>
+              Optimize again
+            </Button>
+          }
+        >
+          The graphics card, its driver or llama.cpp has changed since Optimize ran. Other settings may be better now.
+        </Notice>
+      )}
+      {open === "optimize" && <OptimizeDialog m={m} minutes={minutes} onClose={close} />}
+      {open === "found" && o && <FoundDialog m={m} onClose={close} />}
+      {open === "settings" && <TuningDialog m={m} idle={idle} onClose={close} />}
+      {log !== null && (
+        <Dialog title={`What llama.cpp wrote about ${m.title}`} width="52rem" onClose={() => setLog(null)}>
+          <pre className="max-h-[60vh] overflow-auto rounded-lg bg-sunken p-3 text-[0.78rem] whitespace-pre-wrap">{log || "Nothing so far."}</pre>
+        </Dialog>
+      )}
+    </Card>
+  );
+}

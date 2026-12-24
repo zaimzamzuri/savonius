@@ -98,6 +98,7 @@ export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen
 }
 
 export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wide }: { route: string | null; onPick: (id: string | null) => void; side?: "top" | "bottom"; wide?: boolean; automatic?: boolean }) {
+  const none = automatic ? "Automatic" : "Choose a model";
   const { data = [] } = useModels();
   const m = data.find((x) => x.id === route);
   return (
@@ -107,7 +108,7 @@ export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wi
       trigger={(p) => (
         <Button kind={wide ? "plain" : "quiet"} small={!wide} className={wide ? "w-full justify-between" : trigger} data-tip={wide ? undefined : "Which model answers"} {...p}>
           {!wide && (route ? <Boxes size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />)}
-          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56")}>{route ? (m ? `${m.name} · ${m.provider}` : "A model that is gone") : "Automatic"}</span>
+          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56")}>{route ? (m ? `${m.name} · ${m.provider}` : "A model that is gone") : none}</span>
           <ChevronDown size={13} aria-hidden />
         </Button>
       )}

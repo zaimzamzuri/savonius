@@ -545,6 +545,16 @@ export function Meter({ left, label, className }: { left: number | null; label: 
   );
 }
 
+/** How far something is. The number stands beside it. */
+export function Bar({ done, all, label, className }: { done: number; all: number; label: string; className?: string }) {
+  const part = all > 0 ? Math.max(0, Math.min(1, done / all)) : 0;
+  return (
+    <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} className={cx("block h-1.5 overflow-hidden rounded-full bg-sunken", className)}>
+      <span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${part * 100}%` }} />
+    </span>
+  );
+}
+
 export function Empty({ icon: Glyph, title, children, action }: { icon?: Icon; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-6 py-14 text-center">

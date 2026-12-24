@@ -246,7 +246,7 @@ function Allowances() {
   const { data, error, reload } = useData<{ account_id: string; label: string; provider: string; levels: Level[] }[]>("/quotas", "usage", "providers", "models");
   if (error) return <Trouble error={error} retry={reload} />;
   if (!data) return <Loading />;
-  if (!data.length) return <Empty icon={Gauge} title="No account yet" action={<Link to="/providers">Connect a provider</Link>} />;
+  if (!data.length) return <Empty icon={Gauge} title="No account with an allowance yet" action={<Link to="/providers">Connect a provider</Link>} />;
   return (
     <>
       <p className="text-sm text-soft">

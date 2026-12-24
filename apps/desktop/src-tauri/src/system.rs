@@ -25,6 +25,44 @@ fn bin() -> Option<PathBuf> {
     std::env::current_exe().ok()?.parent().map(|p| p.join("bin")).filter(|b| b.is_dir())
 }
 
+/// Whether this copy was put here by the installer. Only then can the installer of a new version take its place.
+pub fn is_installed() -> bool {
+    let beside = |name: &str| std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(name).is_file()));
+    cfg!(windows) && beside("uninstall.exe") == Some(true)
+}
+
+/// Whether the command line is at work in some terminal. Windows would not let the installer replace it then.
+pub fn line_is_busy() -> bool {
+    let files = bin().and_then(|b| std::fs::read_dir(b).ok()).into_iter().flatten().flatten();
+    files.map(|f| f.path()).any(|f| std::fs::OpenOptions::new().write(true).open(f).is_err())
+}
+
+/// The options for the installer of a new version: no questions, no new shortcuts, and the app is opened afterwards. A
+/// folder of the user's own goes along. It has to be the last thing, because everything after "/ARGS" is for the app.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn update_line(data: Option<&Path>) -> String {
+    let mut line = "/S /NS /UPDATE /R".to_string();
+    if let Some(data) = data {
+        let data = data.to_string_lossy();
+        // A backslash right before the closing quote would take its meaning away.
+        let end = if data.ends_with('\\') { "\\" } else { "" };
+        line.push_str(&format!(" /ARGS --data \"{data}{end}\""));
+    }
+    line
+}
+
+/// Starts the installer of a new version. This program has to end right after that, because its file is replaced.
+#[cfg(windows)]
+pub fn install(setup: &Path, data: &Path) -> Result<()> {
+    use std::os::windows::process::CommandExt;
+    let own = (data != api::app::usual_folder()).then_some(data);
+    std::process::Command::new(setup).raw_arg(update_line(own)).spawn().map(drop)
+}
+#[cfg(not(windows))]
+pub fn install(_setup: &Path, _data: &Path) -> Result<()> {
+    Err(std::io::Error::other("there is no installer for this system"))
+}
+
 /// The line with which Windows starts the app.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn start_line(data: &Path) -> Result<String> {
@@ -125,7 +163,16 @@ pub fn clean_up(keys: bool) -> std::result::Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::path_list;
+    use super::{path_list, update_line};
+
+    #[test]
+    fn the_installer_opens_the_app_with_the_same_data() {
+        use std::path::Path;
+        assert_eq!(update_line(None), "/S /NS /UPDATE /R");
+        let own = update_line(Some(Path::new(r"D:\My chats")));
+        assert_eq!(own, r#"/S /NS /UPDATE /R /ARGS --data "D:\My chats""#);
+        assert!(update_line(Some(Path::new(r"D:\"))).ends_with(r#"--data "D:\\""#));
+    }
 
     #[test]
     fn only_the_own_folder_goes_into_the_path_and_out_of_it() {

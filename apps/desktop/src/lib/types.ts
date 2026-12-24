@@ -206,6 +206,7 @@ export type LiveEvent = { id?: number; seq: number; run_id: string; task_id?: st
   | { type: "approval_resolved"; approval_id: string; state: string }
   | { type: "artifact_added"; artifact_id: string; name: string }
   | { type: "waiting"; reason: string; until: number | null }
+  | { type: "loading"; reason: string }
   | { type: "usage_reported"; usage: Usage }
   | { type: "warning"; code: string; message: string }
   | { type: "error"; kind: string; message: string; advice: string }
@@ -406,7 +407,20 @@ export interface Provider {
   enabled: boolean;
   /** Its description is a file in the app's folder and did not come with the app. */
   own: boolean;
+  /** The user added it by its address, so the form can change it. */
+  from_form: boolean;
   accounts: Account[];
+}
+/** A service of the user's own, as the form knows it. */
+export interface Service {
+  name: string;
+  address: string;
+  format: "openai_chat" | "anthropic_messages" | "gemini" | null;
+  money: "own_computer" | "free" | "unknown";
+  context: number | null;
+  tools: boolean | null;
+  images: boolean;
+  models: string[];
 }
 export interface RefreshReport {
   models: number;
@@ -519,6 +533,7 @@ export interface Settings {
     avoid: string[];
     ratings: Record<string, Record<string, number>>;
     per_account: number;
+    own_computers: "last" | "mixed" | "first" | "never";
   };
   network: { first_answer_seconds: number; silence_seconds: number; refresh_hours: number };
   agents: {
@@ -527,14 +542,15 @@ export interface Settings {
     run_requests: number; run_tokens: number; go_on: boolean;
   };
   context: { fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number };
-  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; browser: string; off: string[] };
+  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; off: string[] };
+  local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
   look: {
     theme: "system" | "light" | "dark"; accent: string; text_size: number; density: "comfortable" | "compact";
     reduce_motion: boolean; send_with: "enter" | "ctrl_enter"; show_thinking: boolean; start_mode: Mode;
   };
-  desktop: { stay: boolean; call: boolean; autostart: boolean; terminal: boolean };
+  desktop: { stay: boolean; call: boolean; autostart: boolean; terminal: boolean; look_for_updates: boolean };
   data: { practice: boolean; keep_chat_days: number; keep_run_days: number; keep_log_days: number; log_level: "error" | "warn" | "info" | "debug"; log_words: boolean; instructions: string; backup_every_days: number; keep_backups: number; backup_folder: string };
 }
 export interface Backup {
@@ -550,6 +566,257 @@ export interface Backup {
   problem: string | null;
   /** The app made it on this computer. Any other brings chats along, but nothing that gives power. */
   ours: boolean;
+}
+
+/** An address for one of the user's other programs. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  hint: string;
+  scopes: {
+    format: "openai" | "anthropic";
+    /** Null: the program chooses. Otherwise a name from the list for programs. */
+    model: string | null;
+    project_id: string | null;
+  };
+  created_at: number;
+  last_used_at: number | null;
+}
+export interface WebSearch {
+  tavily: { plan: string; used: number; limit: number | null; left: number; charges: boolean; checked_at: number; hint: string; problem: string | null } | null;
+  /** The address of a search server of the user's own. */
+  own: string | null;
+}
+
+export interface VersionChange {
+  version: string;
+  date: string;
+  text: string;
+}
+export interface UpdateView {
+  version: string;
+  /** This copy of the app knows where to look and whose signature counts. */
+  possible: boolean;
+  /** Why it cannot put a new version in its own place. */
+  cannot: string | null;
+  looked_at: number;
+  /** Why the last look found nothing out. */
+  in_vain: string | null;
+  step: "none" | "looking" | "loading" | "waiting" | "installing";
+  done: number;
+  /** Why nothing of it comes at the moment. */
+  waits: string | null;
+  problem: string | null;
+  waits_for: string[];
+  news: { version: string; size: number | null; changes: VersionChange[]; hidden: boolean } | null;
+  /** The version before this one, until the user has seen what changed. */
+  updated: { from: string; changes: VersionChange[] } | null;
+}
+
+// Models on this computer ------------------------------------------------------------------------
+
+export type Fit = "card" | "shared" | "slow" | "ram" | "too_large";
+export type Goal = "balanced" | "fastest" | "longest";
+export type Ahead = "repeats" | "own" | "helper";
+/** How a model runs. Null: llama.cpp decides. */
+export interface Tuning {
+  context: number | null;
+  card_layers: number | null;
+  card_spare: number | null;
+  experts: "auto" | "ram" | "layers";
+  processor_share: number | null;
+  threads: number | null;
+  reading_threads: number | null;
+  batch: number | null;
+  micro_batch: number | null;
+  ahead: Ahead[];
+  ahead_most: number | null;
+  /** A path. Null: the first one there is. Empty: none. */
+  helper: string | null;
+  eyes: string | null;
+  eyes_in_ram: boolean;
+  exact: "f16" | "q8" | "q4" | null;
+  at_once: number | null;
+  remember: number | null;
+  load: "map" | "read" | "lock" | null;
+  idle_minutes: number | null;
+  extra: string;
+}
+export interface Taken {
+  card: number;
+  ram: number;
+  eyes: number;
+  layers: [number, number] | null;
+}
+export interface Trial {
+  tuning: Tuning;
+  /** In tokens a second. */
+  speed: { reading: number; writing: number; rewriting: number };
+  /** Seconds for one step of an agent. */
+  step: number;
+  apart: number;
+  taken: Taken;
+}
+export interface Tried {
+  what: string;
+  trial: Trial | null;
+  kept: boolean;
+  why: string;
+}
+export interface Outcome {
+  goal: Goal;
+  before: Trial;
+  after: Trial;
+  tried: Tried[];
+  cut: boolean;
+}
+export interface Facts {
+  name: string;
+  architecture: string;
+  licence: string;
+  context: number;
+  layers: number;
+  weights: number;
+  experts: number;
+  tools: boolean;
+  thinks: boolean;
+  predicts: boolean;
+}
+export interface Need {
+  all: number;
+  core: number;
+  experts: boolean;
+}
+export interface Extra {
+  label: string;
+  path: string;
+  size: number;
+}
+export interface LocalModel {
+  id: string;
+  /** Its id in the list of all models. */
+  route_id: string;
+  title: string;
+  name: string;
+  label: string;
+  place: string;
+  size: number;
+  facts: Facts;
+  eyes: Extra[];
+  helpers: Extra[];
+  state: "off" | "loading" | "ready" | "busy" | "leaving";
+  /** Some of its files are still on their way. */
+  coming: boolean;
+  problem: string | null;
+  need: Need;
+  fit: Fit;
+  tuning: Tuning;
+  /** Tokens it remembers with these settings. */
+  context: number;
+  abilities: { context: number; tools: boolean; pictures: boolean; efforts: string[] } | null;
+  /** The last start with these settings. */
+  ran: { taken: Taken; loading: number; engine: string } | null;
+  outcome: Outcome | null;
+  tuned_at: number | null;
+  used_at: number | null;
+  /** False: the card, its driver or llama.cpp is another one since then. */
+  tuned_here: boolean | null;
+}
+export interface Remote {
+  path: string;
+  size: number;
+}
+export interface LocalPick {
+  id: string;
+  name: string;
+  about: string;
+  repo: string;
+  licence: string;
+  files: Remote[];
+  eyes: Remote | null;
+  helper: Remote | null;
+  facts: Facts;
+  size: number;
+  need: Need;
+  fit: Fit;
+  best: "overall" | "quick" | null;
+  here: boolean;
+  page: string;
+}
+export interface LocalDownload {
+  id: string;
+  repo: string;
+  name: string;
+  size: number;
+  state: "waiting" | "loading" | "stopped" | "failed";
+  problem: string | null;
+  done?: number;
+  speed?: number | null;
+  /** Why nothing comes at the moment. It is tried again by itself. */
+  waits?: string | null;
+}
+export interface LocalEngine {
+  state: "missing" | "old" | "ready";
+  there: { build: string; name: string; card: boolean; devices: string[] } | null;
+  old: string | null;
+  /** The build that fits this computer best. */
+  first: string | null;
+  version: string;
+  released: string;
+  licence: string;
+  page: string;
+  choices: { id: string; name: string; size: number; card: boolean; fits: boolean }[];
+  work: { name: string; size: number; done: number; waits: string | null } | null;
+  problem: string | null;
+}
+export interface Machine {
+  processor: { name: string; cores: number; fast_cores: number; threads: number };
+  memory: { total: number; free: number };
+  cards: { name: string; memory: number; free: number | null; driver: string; busy: number | null }[];
+}
+export interface Drive {
+  path: string;
+  total: number;
+  free: number;
+  kind: "ssd" | "disk" | "unknown";
+}
+export interface LocalView {
+  folder: {
+    path: string;
+    /** It is the one in the app's own folder. */
+    usual: boolean;
+    room: number | null;
+    /** A drive that would suit models better. */
+    better: string | null;
+  };
+  engine: LocalEngine;
+  models: LocalModel[];
+  picks: LocalPick[];
+  downloads: LocalDownload[];
+  optimizing: { id: string; title: string; goal: Goal; what: string; tried: Tried[]; begun: number; until: number } | null;
+  machine: Machine;
+  drives: Drive[];
+}
+/** One line of a search on Hugging Face. */
+export interface FoundRepo {
+  repo: string;
+  licence: string;
+  gated: boolean;
+  downloads: number;
+  likes: number;
+  updated: string;
+  architecture: string;
+  context: number;
+  pictures: boolean;
+  tools: boolean;
+}
+export interface RepoPage extends FoundRepo {
+  page: string;
+  variants: { label: string; size: number; files: Remote[]; fit: Fit }[];
+  eyes: { label: string; file: Remote }[];
+  helpers: { label: string; file: Remote }[];
+  /** The variant most people take. */
+  usual: string | null;
 }
 
 export interface State {

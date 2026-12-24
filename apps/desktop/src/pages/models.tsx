@@ -5,7 +5,7 @@ import { useData } from "../lib/data";
 import { brief, compact, day, number, percent, plural, took, until, when } from "../lib/format";
 import { Outside } from "../lib/markdown";
 import { go, usePlace } from "../lib/route";
-import { change } from "../lib/state";
+import { atHome, change } from "../lib/state";
 import type { Capabilities, Mark, Model, State } from "../lib/types";
 import { Badge, Button, Card, Dialog, Dot, Empty, Link, Loading, Meter, Notice, Page, Search, Select, Switch, type Tone, Trouble, attempt, cx, toast } from "../ui";
 import { Levels } from "./chat/inspector";
@@ -173,18 +173,18 @@ export function ModelDialog({ m, state, onClose }: { m: Model; state: State; onC
         {m.note && <Notice>{m.note}</Notice>}
         <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
           <Block title="Free allowance">
-            <Levels levels={m.levels} />
+            <Levels levels={m.levels} home={atHome(m)} />
           </Block>
           <Block title="Price">
             <p className="text-sm">
-              {m.free ? "Free for you, proven by " : m.costs ? "Costs money: " : "Not proven to be free. "}
+              {atHome(m) ? "Nobody charges for it" : m.free ? "Free for you, proven by " : m.costs ? "Costs money: " : "Not proven to be free. "}
               {m.costs
                 ? Object.entries(m.prices)
                     .filter(([, v]) => v > 0)
                     .map(([k, v]) => `${k} $${number(v)}`)
                     .join(", ") + " per million tokens"
-                : m.price_url && <Outside href={m.price_url}>the provider's page</Outside>}
-              {m.price_checked_at && <span className="text-faint">, read {when(m.price_checked_at)}</span>}
+                : !atHome(m) && m.price_url && <Outside href={m.price_url}>the provider's page</Outside>}
+              {!atHome(m) && m.price_checked_at && <span className="text-faint">, read {when(m.price_checked_at)}</span>}
             </p>
             {m.scarce && <p className="mt-1 text-[0.8125rem] text-faint">A strong model with a small allowance. The last quarter of it is kept for hard tasks.</p>}
           </Block>

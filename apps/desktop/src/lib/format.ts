@@ -54,6 +54,11 @@ export function moment(t: number): string {
   return text[0].toUpperCase() + text.slice(1);
 }
 export const day = (t: number) => (Math.abs(daysAgo(t)) < 300 ? date : dateYear).format(t);
+/** For a day that came as text. Empty if it is none. */
+export const dayOf = (text: string) => {
+  const t = Date.parse(text);
+  return Number.isNaN(t) ? "" : day(t);
+};
 /** The heading a conversation is listed under. */
 export function era(t: number): string {
   const days = daysAgo(t);

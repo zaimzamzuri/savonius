@@ -7,6 +7,8 @@ import type { Mode, Model, Project, Settings, State, Tool } from "./types";
 export const useAppState = () =>
   useData<State>("/state", "state", "settings", "approvals", "providers", "models", "runs");
 export const useModels = () => useData<Model[]>("/models", "models", "providers", "usage");
+/** It runs on a computer of the user, so there is no price and no allowance. */
+export const atHome = (m: Pick<Model, "class">) => m.class === "OWN_COMPUTER";
 export const useProjects = () => useData<Project[]>("/projects", "projects");
 export const useTools = () => useData<{ tools: Tool[]; titles: Record<string, string>; groups: { id: string; about: string; tools: string[] }[]; browser: string | null }>("/tools", "tools", "words", "settings");
 

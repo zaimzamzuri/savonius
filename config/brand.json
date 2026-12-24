@@ -6,5 +6,7 @@
   "identifier": "my.zaimzamzuri.savonius",
   "website": "https://zaimzamzuri.my/savonius/",
   "source": "https://github.com/zaimzamzuri/savonius",
+  "updates": "https://github.com/zaimzamzuri/savonius/releases/latest/download/update.json",
+  "update_key": "",
   "licence": "AGPL-3.0"
 }

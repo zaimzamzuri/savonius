@@ -1,17 +1,18 @@
-import { ArrowDown, ArrowUp, Download, FolderOpen, KeyRound, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, FolderOpen, RotateCcw, X } from "lucide-react";
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { asProblem, get, post, put, remove, save } from "../lib/api";
-import { touch, useData } from "../lib/data";
-import { when } from "../lib/format";
+import { asProblem, get, post, put, save } from "../lib/api";
+import { useData } from "../lib/data";
 import { CodeBlock, Outside } from "../lib/markdown";
 import { go, usePlace } from "../lib/route";
-import { MODES, change, useModels, useProjects, useTools } from "../lib/state";
+import { MODES, change, useModels, useTools } from "../lib/state";
 import type { Mode, State } from "../lib/types";
-import { Badge, Button, Card, CopyButton, Dialog, Empty, Field, Fold, IconButton, Input, Link, Loading, Notice, Page, Search, Segments, Select, Switch, Tabs, TextArea, Trouble, ask, attempt, cx, toast } from "../ui";
+import { Badge, Button, Card, CopyButton, Empty, Fold, IconButton, Input, Link, Loading, Notice, Page, Search, Segments, Select, Switch, Tabs, TextArea, Trouble, ask, attempt, cx, toast } from "../ui";
 import { Browse } from "../ui/folder";
 import { Rotor } from "../ui/rotor";
+import { Versions } from "../update";
+import { Apis } from "./apis";
 import { Backups } from "./backups";
-import { ProjectPicker } from "./chat/pickers";
+import { WebSearch } from "./web-search";
 
 const Here = createContext<{ state: State; words: string[] }>(null!);
 const at = (from: unknown, path: string) => path.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], from);
@@ -177,6 +178,7 @@ const General = () => (
         <Toggle path="desktop.autostart" label="Start together with Windows" note="In the background, only with the icon beside the clock." />
       </>
     )}
+    <Toggle path="desktop.look_for_updates" label="Look for new versions" note="Asks GitHub once a day whether there is a newer version, and says nothing about you. Nothing is installed before you click on it." />
   </>
 );
 function LookPart() {
@@ -288,6 +290,12 @@ function Choosing() {
           </div>
         )}
       </Row>
+      <Pick
+        path="routing.own_computers"
+        label="Models on your own computers"
+        note="When the app takes them by itself. They cost nothing and need no internet, but your computer does the work."
+        options={[["last", "When the free ones elsewhere are used up"], ["mixed", "Like all others"], ["first", "Before all others"], ["never", "Only when I pick one"]]}
+      />
       <Names path="routing.prefer" ordered label="Providers you like" note="A little push for them, best first. Not a promise: a used-up provider is still left out." options={providers} add="Add a provider" />
       <Names path="routing.avoid" label="Leave out" note="Providers or model lines that are never picked by themselves. You can still pick them by hand." options={[...providers, ...families]} add="Add a provider or model line" />
       <Number path="routing.reserve" part label="Kept for hard tasks" note="This part of a strong model's small allowance is only used for hard tasks." />
@@ -331,6 +339,7 @@ const Memory = () => (
 );
 function ToolPart() {
   const found = useTools().data?.browser;
+  const { state, words } = useContext(Here);
   return (
     <>
       <Number path="tools.command_seconds" label="Time for one command" unit="seconds" />
@@ -338,7 +347,9 @@ function ToolPart() {
       <Row<string[]> path="tools.hosts" wide label="Web pages without asking" note="Agents may read these and also click there. One name in each line. *.example.com stands for all names below it, and localhost:3000 for a program you are building. Any other page asks you first.">
         {(value, save) => <Draft key={value.join()} value={value.join("\n")} label="Web pages without asking" rows={2} placeholder={"docs.python.org\n*.wikipedia.org\nlocalhost:3000"} onDone={(t) => save(t.split(/\s+/).filter(Boolean))} />}
       </Row>
-      <Text path="tools.search_url" label="Web search" placeholder="https://…" note="The address of a SearXNG server, for example one on your own computer. Without it there is no web search." />
+      {words.every((w) => "web search tavily key free searches".includes(w)) && <WebSearch />}
+      <Text path="tools.search_url" label="Your own search server" placeholder="https://…" note="The address of a SearXNG server, for example one on your own computer. It works beside Tavily or without it." />
+      {state.settings.tools.search_url && <Pick path="tools.search_first" label="Search the web with" note="If the first one cannot answer, the other one is asked." options={[["tavily", "Tavily first"], ["own", "My own server first"]]} />}
       <Text path="tools.browser" label="Browser for agents" placeholder={found ?? "C:\\…\\chrome.exe"} note="Empty: the first that is found. Edge, Chrome and browsers built like them work. Agents always get an empty profile that is deleted afterwards, never yours." />
       <Aside>
         Which tools are on, and what they may do without asking, is on the <Link to="/tools">Tools page</Link>.
@@ -363,19 +374,8 @@ const Bench = () => (
   </>
 );
 
-interface Key {
-  id: string;
-  name: string;
-  hint: string;
-  scopes: { project_id: string | null };
-  created_at: number;
-  last_used_at: number | null;
-}
 function Api() {
   const { state, words } = useContext(Here);
-  const { data: keys } = useData<Key[]>("/keys", "keys");
-  const projects = useProjects().data ?? [];
-  const [making, setMaking] = useState(false);
   const base = `${state.api.address ?? `http://127.0.0.1:${state.settings.api.port}`}/v1`;
   return (
     <>
@@ -386,7 +386,7 @@ function Api() {
           note={<>Puts the command <code>{state.brand.slug}</code> into every new terminal, for example <code>{state.brand.slug} ask "What is new in this folder?" --project .</code></>}
         />
       )}
-      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts and chat programs that know the OpenAI interface can then use all your free models through one address." />
+      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts, agents and chat programs that speak OpenAI's or Anthropic's format can then use all your free models and the ones on this PC." />
       {state.settings.api.on && !words.length && (
         <div className="border-b border-line px-4 py-3 text-sm">
           {state.api.problem ? (
@@ -400,6 +400,7 @@ function Api() {
           )}
         </div>
       )}
+      {!words.length && <Apis state={state} />}
       <Number path="api.port" label="Port" />
       <Number path="api.requests_per_minute" label="Requests a minute for one key" />
       <Toggle
@@ -408,111 +409,7 @@ function Api() {
         note="Off: only programs on this computer can reach it."
         sure={async (on) => !on || (await ask({ title: "Open it to your network?", text: "Every computer and phone in the same network can then try to connect. They still need a key. Windows may ask you about its firewall.", yes: "Open it" })) !== null}
       />
-      {!words.length && (
-        <div className="px-4 py-3">
-          <div className="mb-2 flex items-center">
-            <h3 className="flex-1 text-sm">Keys</h3>
-            <Button small icon={Plus} onClick={() => setMaking(true)}>
-              New key
-            </Button>
-          </div>
-          {!keys?.length && <p className="text-[0.8125rem] text-faint">No key yet. A program cannot connect without one.</p>}
-          <ul>
-            {keys?.map((k) => (
-              <li key={k.id} className="flex items-center gap-3 border-t border-line py-2 text-sm first:border-0">
-                <KeyRound size={15} aria-hidden className="text-faint" />
-                <span className="min-w-0 flex-1">
-                  <span className="font-medium">{k.name}</span> <span className="text-faint">…{k.hint}</span>
-                  <span className="block text-[0.8125rem] text-faint">
-                    {k.last_used_at ? `Last used ${when(k.last_used_at)}` : "Never used"}
-                    {k.scopes.project_id && ` · may work in ${projects.find((p) => p.id === k.scopes.project_id)?.name ?? "a project"}`}
-                  </span>
-                </span>
-                <IconButton
-                  small
-                  icon={Trash2}
-                  label={`Delete ${k.name}`}
-                  onClick={async () => {
-                    const yes = await ask({ title: `Delete the key “${k.name}”?`, text: "The program that uses it can no longer connect.", yes: "Delete", bad: true });
-                    if (yes === null) return;
-                    await attempt(() => remove(`/keys/${k.id}`), "Deleted.");
-                    touch("keys");
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
-          <Fold title="How to connect a program">
-            <div className="flex flex-col gap-2 text-sm">
-              <p className="text-soft">Choose “OpenAI compatible” in the program, and give it the address above, a key from here, and one of these names as the model:</p>
-              <ul className="flex flex-wrap gap-1.5">
-                {MODES.map((m) => (
-                  <li key={m.id}>
-                    <Badge tip={m.about}>
-                      <code>orchestrator/{m.id}</code>
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
-              <CodeBlock lang="bash" text={`curl ${base}/chat/completions \\\n  -H "Authorization: Bearer YOUR-KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model": "orchestrator/smart", "messages": [{"role": "user", "content": "Hello"}]}'`} />
-            </div>
-          </Fold>
-        </div>
-      )}
-      {making && <NewKey onClose={() => setMaking(false)} />}
     </>
-  );
-}
-function NewKey({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [project, setProject] = useState<string | null>(null);
-  const [secret, setSecret] = useState("");
-  const make = () =>
-    attempt(async () => {
-      const k = await post<{ secret: string }>("/keys", { name, scopes: { project_id: project } });
-      setSecret(k.secret);
-      touch("keys");
-    });
-  return (
-    <Dialog
-      title={secret ? "Copy the key now" : "New key"}
-      onClose={onClose}
-      footer={
-        secret ? (
-          <Button kind="main" onClick={onClose}>
-            Done
-          </Button>
-        ) : (
-          <>
-            <Button kind="quiet" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button kind="main" disabled={!name.trim()} onClick={make}>
-              Make the key
-            </Button>
-          </>
-        )
-      }
-    >
-      {secret ? (
-        <div className="flex flex-col gap-3 text-sm">
-          <p>It is shown only this once. The app keeps nothing but a fingerprint of it.</p>
-          <div className="flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-3">
-            <code className="min-w-0 flex-1 break-all select-all">{secret}</code>
-            <CopyButton text={secret} label="Copy the key" />
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <Field label="Name" note="So that you know later which program uses it.">
-            {(id) => <Input id={id} autoFocus value={name} placeholder="For example: my editor" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && make()} />}
-          </Field>
-          <Field label="May it work in a project?" note="Then models that this program asks can use the app's tools there. Whatever would need your yes is refused, because nobody is there to answer.">
-            {() => <ProjectPicker project={project} onPick={setProject} empty="No, only answers" />}
-          </Field>
-        </div>
-      )}
-    </Dialog>
   );
 }
 
@@ -673,9 +570,10 @@ function About() {
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-accent [&_a:hover]:underline">
         <Outside href={state.brand.website}>Website</Outside>
         <Outside href={state.brand.source}>Source code</Outside>
-        <Outside href={`${state.brand.source}/releases`}>New versions</Outside>
+        <Outside href={`${state.brand.source}/releases`}>All versions</Outside>
         <Outside href={`${state.brand.source}/issues`}>Report a fault</Outside>
       </div>
+      <Versions state={state} />
       {state.problems.map((p) => (
         <Notice key={p} tone="warn">
           {p}
@@ -713,11 +611,22 @@ function Licences() {
   );
 }
 
+const ThisPc = () => (
+  <>
+    <Number path="local.idle_minutes" label="Take a model out of the memory after" unit="minutes" note="When nobody asked it anything for so long. The next question brings it back. 0: it stays until you stop it." />
+    <Number path="local.optimize_minutes" label="Time for Optimize" unit="minutes" note="The most it takes for one model. With more time it can try more." />
+    <Aside>
+      The models, their folder and llama.cpp are on the page <Link to="/this-pc">This PC</Link>. When the app takes these models by itself is under <Link to="/settings/choosing">Choosing models</Link>.
+    </Aside>
+  </>
+);
+
 const SECTIONS: [string, string, () => ReactNode, string][] = [
   ["general", "General", General, ""],
   ["look", "Look", LookPart, ""],
   ["costs", "Costs", Costs, "The app never uses anything that is not proven to be free. Here you say what that means for you."],
   ["choosing", "Choosing models", Choosing, "How the app picks a model when you do not pick one yourself."],
+  ["this-pc", "This PC", ThisPc, "For models that run on this computer."],
   ["agents", "Agents", Agents, "Limits for Deep Work, Coding and Consensus, so that a job cannot run away with your allowance."],
   ["memory", "Long chats", Memory, "What a model gets to read with every question."],
   ["tools", "Tools", ToolPart, ""],

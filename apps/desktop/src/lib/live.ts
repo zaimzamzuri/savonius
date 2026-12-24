@@ -144,6 +144,8 @@ export function apply(old: LiveRun, e: LiveEvent): LiveRun {
       return { ...run, status: e.status, note: e.note, until: e.until };
     case "waiting":
       return { ...run, note: e.reason, until: e.until };
+    case "loading":
+      return { ...run, note: e.reason, until: null };
     case "route_selected":
       return { ...run, note: "", until: null };
     case "route_failed":

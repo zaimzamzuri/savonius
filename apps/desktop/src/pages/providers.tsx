@@ -2,10 +2,11 @@ import {
   Check, CircleCheck, ExternalLink, EyeOff, FileCode, KeyRound, ListChecks, Minus, MoreHorizontal, Pencil, Plug, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, X, Zap,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { type Problem, asProblem, call, get, patch, post, remove } from "../lib/api";
+import { type Problem, asProblem, atKey, call, get, patch, post, remove } from "../lib/api";
 import { useData } from "../lib/data";
 import { brief, day, number, plural, took, until, when } from "../lib/format";
 import { Outside } from "../lib/markdown";
+import { usePlace } from "../lib/route";
 import { change } from "../lib/state";
 import type { Account, Privacy, Proof, Provider, RefreshReport, State, Tier } from "../lib/types";
 import { isShort, sourceWord, unitText } from "../lib/words";
@@ -13,6 +14,10 @@ import {
   Badge, Button, Card, Dialog, Dot, Empty, Field, Fold, IconButton, Input, Link, Loading, Menu, Notice, Page, Pop, Switch, TextArea, type Tone, Trouble, ask, attempt, cx, toast,
 } from "../ui";
 import { Levels } from "./chat/inspector";
+import { type Made, ServiceForm } from "./service";
+
+/** The models on this computer. They have a page of their own. */
+const THIS_PC = "this-pc";
 
 export function PrivacyBadge({ privacy }: { privacy: Privacy }) {
   const [tone, text, icon]: [Tone, string, typeof EyeOff] =
@@ -74,7 +79,7 @@ function Connect({ p, account, onClose }: { p: Provider; account?: Account; onCl
   const [label, setLabel] = useState(account?.label ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
-  const [made, setMade] = useState<{ account: Account; report: RefreshReport | null } | null>(null);
+  const [made, setMade] = useState<Made | null>(null);
   const plan = p.tiers.find((t) => t.id === tier);
   const asksFunded = !!plan && (plan.asks_money || (!!alarm && p.tiers.length === 1));
   const submit = async () => {
@@ -93,13 +98,13 @@ function Connect({ p, account, onClose }: { p: Provider; account?: Account; onCl
         await patch(`/accounts/${account.id}`, input);
         toast("Saved.");
         onClose();
-      } else setMade(await post<{ account: Account; report: RefreshReport | null }>("/providers/connect", input));
+      } else setMade(await post<Made>("/providers/connect", input));
     } catch (e) {
-      setError(asProblem(e));
+      setError(atKey(e));
     }
     setBusy(false);
   };
-  if (made) return <Connected p={p} made={made} onClose={onClose} />;
+  if (made) return <Connected name={p.name} made={made} onClose={onClose} />;
   const ready = (!p.needs_key || !!account || key.trim().length > 0) && !!plan && (!asksFunded || funded !== null);
   return (
     <Dialog
@@ -204,11 +209,11 @@ interface Tried {
   text: string;
   latency_ms: number;
 }
-function Connected({ p, made, onClose }: { p: Provider; made: { account: Account; report: RefreshReport | null }; onClose: () => void }) {
+function Connected({ name, made, own, onClose }: { name: string; made: Made; own?: boolean; onClose: () => void }) {
   const [tried, setTried] = useState<Tried | null>(null);
   const [error, setError] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
-  const free = made.report?.free ?? 0;
+  const [free, models] = [made.report?.free ?? 0, made.report?.models ?? 0];
   const test = async () => {
     setBusy(true);
     setError(null);
@@ -220,12 +225,13 @@ function Connected({ p, made, onClose }: { p: Provider; made: { account: Account
     setBusy(false);
   };
   return (
-    <Dialog title={`${p.name} is connected`} onClose={onClose} footer={<Button kind="main" onClick={onClose}>Done</Button>}>
+    <Dialog title={`${name} is connected`} onClose={onClose} footer={<Button kind="main" onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4 text-sm">
         <div className="flex items-center gap-3">
           <CircleCheck size={22} aria-hidden className="shrink-0 text-good" />
           <p>
-            {plural(made.report?.models ?? 0, "model")} listed, <b className="font-medium">{number(free)} of them free</b> for you. The rest costs money and is never used.
+            {plural(models, "model")} listed, <b className="font-medium">{free === models ? "all of them" : `${number(free)} of them`} free</b> for you.
+            {free < models && " The rest is not proven to be free, so strict free mode never uses it."}
           </p>
         </div>
         {made.account.note && <Notice tone="warn">{made.account.note}</Notice>}
@@ -235,8 +241,8 @@ function Connected({ p, made, onClose }: { p: Provider; made: { account: Account
               Try it
             </Button>
             <span className="text-soft">
-              {made.account.status === "UNVERIFIED" && "This provider shows its list to everybody, so only an answer proves that the key works. "}
-              Sends one tiny question. It uses one request of your free allowance.
+              {made.account.status === "UNVERIFIED" && made.account.has_key && "This provider shows its list to everybody, so only an answer proves that the key works. "}
+              Sends one tiny question.{!own && " It uses one request of your free allowance."}
             </span>
           </div>
         )}
@@ -253,7 +259,8 @@ function Connected({ p, made, onClose }: { p: Provider; made: { account: Account
 
 // The user's accounts ----------------------------------------------------------------------------
 
-function AccountCard({ a, p, onEdit }: { a: Account; p: Provider; onEdit: () => void }) {
+function AccountCard({ a, p, onEdit, onProfile }: { a: Account; p: Provider; onEdit: () => void; onProfile: () => void }) {
+  const here = p.id === THIS_PC;
   const [busy, setBusy] = useState("");
   const work = async (what: string, job: () => Promise<unknown>) => {
     setBusy(what);
@@ -298,7 +305,7 @@ function AccountCard({ a, p, onEdit }: { a: Account; p: Provider; onEdit: () => 
               {a.ready} of {plural(a.free, "free model")} ready
             </Link>
             {plan && !p.simulated && ` · ${plan.label}`}
-            {a.status === "UNVERIFIED" ? " · the key was not tried yet" : a.verified_at && ` · checked ${when(a.verified_at)}`}
+            {a.status === "UNVERIFIED" ? (a.has_key ? " · the key was not tried yet" : " · not tried yet") : a.verified_at && !here && ` · checked ${when(a.verified_at)}`}
           </p>
         </div>
         {!p.simulated && (
@@ -306,21 +313,31 @@ function AccountCard({ a, p, onEdit }: { a: Account; p: Provider; onEdit: () => 
             <Button small icon={Zap} busy={busy === "test"} disabled={!a.ready} onClick={test} tip="Sends one tiny question">
               Try it
             </Button>
-            <IconButton small icon={RefreshCw} label="Read the list of models again" disabled={!!busy} onClick={refresh} />
+            {here ? (
+              <Link to="/this-pc" className="px-2 text-[0.8125rem]">
+                Look after them
+              </Link>
+            ) : (
+              <IconButton small icon={RefreshCw} label="Read the list of models again" disabled={!!busy} onClick={refresh} />
+            )}
             <Pop role="menu" align="end" label="Account" trigger={(t) => <IconButton small icon={MoreHorizontal} label="More" {...t} />}>
               {(close) => (
                 <Menu
                   close={close}
                   items={[
                     { label: "Full check", icon: ListChecks, note: "Answers, tools and fixed formats, with up to four small questions", pick: () => void prove() },
-                    { label: "Change", icon: Pencil, note: "Plan, key, name", pick: onEdit },
-                    {
+                    !here && { label: "Change", icon: Pencil, note: p.from_form ? "Address, key, name" : "Plan, key, name", pick: onEdit },
+                    p.from_form && { label: "Edit the profile", icon: FileCode, note: "Limits, prices and models as text", pick: onProfile },
+                    // The others are switched on and off in the list of all providers.
+                    (here || p.from_form) && { label: p.enabled ? "Switch off" : "Switch on", icon: EyeOff, note: "Whether its models may be used at all", pick: () => attempt(() => patch(`/providers/${p.id}`, { enabled: !p.enabled })) },
+                    !here && {
                       label: "Remove",
                       icon: Trash2,
                       bad: true,
                       pick: async () => {
-                        const yes = await ask({ title: `Remove ${a.label}?`, text: "The key is deleted from this computer. Your account at the provider stays as it is.", yes: "Remove", bad: true });
-                        if (yes !== null) await attempt(() => remove(`/accounts/${a.id}`), "Removed.");
+                        const text = p.from_form ? "The app forgets its address, and its key is deleted from this computer." : "The key is deleted from this computer. Your account at the provider stays as it is.";
+                        const yes = await ask({ title: `Remove ${a.label}?`, text, yes: "Remove", bad: true });
+                        if (yes !== null) await attempt(() => remove(p.from_form ? `/services/${p.id}` : `/accounts/${a.id}`), "Removed.");
                       },
                     },
                   ]}
@@ -349,9 +366,10 @@ function AccountCard({ a, p, onEdit }: { a: Account; p: Provider; onEdit: () => 
           className="mt-3"
           action={
             a.status === "FAILED" &&
-            !p.simulated && (
-              <Button small icon={KeyRound} onClick={onEdit}>
-                Enter the key
+            !p.simulated &&
+            !here && (
+              <Button small icon={p.from_form ? Pencil : KeyRound} onClick={onEdit}>
+                {p.from_form ? "Change" : "Enter the key"}
               </Button>
             )
           }
@@ -371,6 +389,9 @@ function AccountCard({ a, p, onEdit }: { a: Account; p: Provider; onEdit: () => 
         >
           {a.facts.alarm} Until then nothing of it is used.
         </Notice>
+      )}
+      {p.from_form && a.listed > 0 && !a.free && (
+        <p className="mt-2 text-[0.8375rem] text-soft">{plural(a.listed, "model")} listed. None is known to be free, so strict free mode uses none of them.</p>
       )}
       {!a.ready && a.rests_until && <p className="mt-2 text-[0.8375rem] text-warn">Resting. Back {until(a.rests_until)}.</p>}
       {a.blocked && a.blocked.models > 0 && a.ready < a.free && !a.facts.alarm && a.status !== "FAILED" && (
@@ -583,7 +604,7 @@ function ProfileEditor({ id, name, onClose }: { id: string | null; name: string;
   };
   return (
     <Dialog
-      title={id ? `Profile of ${name}` : "Add a provider"}
+      title={id ? `Profile of ${name}` : "Write a profile"}
       width="56rem"
       onClose={onClose}
       footer={
@@ -617,19 +638,21 @@ export default function Providers({ state }: { state: State }) {
   const { data, error, reload } = useData<Provider[]>("/providers", "providers", "models", "usage", "settings");
   const [connect, setConnect] = useState<{ p: Provider; a?: Account } | null>(null);
   const [profile, setProfile] = useState<{ id: string | null; name: string } | null>(null);
+  const [service, setService] = useState<{ id: string | null; hasKey: boolean } | null>(usePlace().query.has("own") ? { id: null, hasKey: false } : null);
+  const [made, setMade] = useState<Made | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data) return <main className="flex-1">{error ? <Trouble error={error} retry={reload} /> : <Loading />}</main>;
-  const mine = data.flatMap((p) => p.accounts.map((a) => ({ p, a })));
+  const mine = data.flatMap((p) => p.accounts.map((a) => ({ p, a }))).filter((m) => m.p.id !== THIS_PC || m.a.listed > 0);
   const real = mine.filter((m) => !m.p.simulated);
-  const others = data.filter((p) => !p.simulated);
+  const others = data.filter((p) => !p.simulated && !p.from_form && p.id !== THIS_PC);
   return (
     <Page
       title="Providers"
-      about="Each of these gives models away for free, within limits. Connect as many as you like: the app adds the free parts up and never uses anything that costs money."
+      about="Each of these gives models away for free, within limits. Connect as many as you like: the app adds the free parts up and never uses anything that costs money. A service or a program of your own can join them."
       actions={
         <>
-          <Button icon={Plus} onClick={() => setProfile({ id: null, name: "" })}>
-            Add a provider
+          <Button icon={Plus} onClick={() => setService({ id: null, hasKey: false })}>
+            Add your own
           </Button>
           {real.length > 0 && (
             <Button
@@ -652,12 +675,12 @@ export default function Providers({ state }: { state: State }) {
         <h2 className="text-base">Your accounts</h2>
         {real.length === 0 && (
           <Empty icon={Plug} title="No account yet">
-            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here.
+            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/this-pc">on this PC</Link>.
           </Empty>
         )}
         <div className="grid gap-3 lg:grid-cols-2">
           {mine.map(({ p, a }) => (
-            <AccountCard key={a.id} a={a} p={p} onEdit={() => setConnect({ p, a })} />
+            <AccountCard key={a.id} a={a} p={p} onEdit={() => (p.from_form ? setService({ id: p.id, hasKey: a.has_key }) : setConnect({ p, a }))} onProfile={() => setProfile({ id: p.id, name: p.name })} />
           ))}
         </div>
       </section>
@@ -672,6 +695,18 @@ export default function Providers({ state }: { state: State }) {
         </Card>
       </section>
       {connect && <Connect p={connect.p} account={connect.a} onClose={() => setConnect(null)} />}
+      {service && (
+        <ServiceForm
+          {...service}
+          onClose={() => setService(null)}
+          onMade={setMade}
+          onProfile={() => {
+            setService(null);
+            setProfile({ id: null, name: "" });
+          }}
+        />
+      )}
+      {made && <Connected own name={made.account.label} made={made} onClose={() => setMade(null)} />}
       {profile && <ProfileEditor id={profile.id} name={profile.name} onClose={() => setProfile(null)} />}
     </Page>
   );

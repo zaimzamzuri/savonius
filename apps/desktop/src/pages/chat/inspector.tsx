@@ -6,7 +6,7 @@ import { save } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { brief, plural, size, took, until, when } from "../../lib/format";
 import { useRun } from "../../lib/live";
-import { modeName, useModels } from "../../lib/state";
+import { atHome, modeName, useModels } from "../../lib/state";
 import type { Level, RunDetail, Why } from "../../lib/types";
 import { levelText, purposeWord, runWord, sourceWord } from "../../lib/words";
 import { Badge, Fold, IconButton, Link, Loading, Meter, Trouble, attempt } from "../../ui";
@@ -20,8 +20,8 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 
 export const fraction = (l: Level) => (l.limit ? Math.max(0, Math.min(1, (l.remaining ?? l.limit) / l.limit)) : null);
 
-export function Levels({ levels }: { levels: Level[] }) {
-  if (!levels.length) return <p className="text-[0.8125rem] text-faint">No limits are known for it.</p>;
+export function Levels({ levels, home }: { levels: Level[]; home?: boolean }) {
+  if (!levels.length) return <p className="text-[0.8125rem] text-faint">{home ? "None is needed: it runs on your own computer." : "No limits are known for it."}</p>;
   return (
     <ul className="flex flex-col gap-2.5">
       {levels.map((l) => (
@@ -147,7 +147,7 @@ export function Inspector({ run: id, onHide }: { run: string | null; onHide: () 
             </Section>
             {model && (
               <Section title="Left of the free allowance">
-                <Levels levels={model.levels} />
+                <Levels levels={model.levels} home={atHome(model)} />
               </Section>
             )}
             <Section title="Used by this answer">
