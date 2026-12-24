@@ -14,6 +14,14 @@ test("the question says by itself whom a long address leads to", () => {
   expect(html.split("https://bank.example.login").length, "and only once").toBe(2);
 });
 
+test("a long line goes on below, so that nothing is out of sight on the right", () => {
+  const line = `npm test ${" ".repeat(400)}&& del /q *`;
+  const html = card({ tool: "run_command", details: { line, sql: "SELECT 1", diff: "+one", files: [{ path: "a.txt", diff: "+two" }] } });
+  const boxes = html.match(/<pre class="[^"]*"/g) ?? [];
+  expect(boxes).toHaveLength(4);
+  for (const box of boxes) expect(box).toContain("whitespace-pre-wrap");
+});
+
 test("steps on a page are listed with its host", () => {
   const steps = ['type "tea" into the field "Search"', 'click the button "Buy" [4] at "Green tea"'];
   const html = card({ tool: "browser_interact", summary: `On shop.example: ${steps.join(", then ")}`, details: { url: "https://shop.example/a", steps, agree: true } });

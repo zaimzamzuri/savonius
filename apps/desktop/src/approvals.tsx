@@ -1,7 +1,7 @@
 // Questions from agents. One that belongs to the open conversation is shown there. All others wait here, in the corner.
 
 import { ChevronRight, ShieldQuestion } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { post } from "./lib/api";
 import { Code } from "./lib/highlight";
 import { go, usePlace } from "./lib/route";
@@ -10,6 +10,9 @@ import { hostOf } from "./lib/words";
 import { Badge, Button, Input, Select, attempt, cx } from "./ui";
 
 type Remember = "once" | "conversation" | "project" | "everywhere";
+
+/** Long lines go on below instead of running out of sight: all of it has to be seen before a yes. */
+const Shown = ({ className, ...p }: ComponentProps<typeof Code>) => <Code {...p} className={cx("whitespace-pre-wrap wrap-anywhere", className)} />;
 
 function Details({ a }: { a: Approval }) {
   const d = a.details ?? {};
@@ -33,7 +36,7 @@ function Details({ a }: { a: Approval }) {
           ))}
         </dl>
       )}
-      {text("line") && <Code text={text("line")} lang="sh" className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}
+      {text("line") && <Shown text={text("line")} lang="sh" className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}
       {((text("folder") && text("folder") !== ".") || d.background === true) && (
         <p className="text-sm">
           {text("folder") && text("folder") !== "." && (
@@ -44,7 +47,7 @@ function Details({ a }: { a: Approval }) {
           {d.background === true && "It keeps running until you or the end of this job stops it."}
         </p>
       )}
-      {text("sql") && <Code text={text("sql")} lang="sql" className="rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}
+      {text("sql") && <Shown text={text("sql")} lang="sql" className="rounded-lg bg-sunken px-3 py-2 text-[0.85rem]" />}
       {text("url") && (
         // Whom it leads to stands alone. A long address could hide that, or look like another one at its beginning.
         <div>
@@ -62,7 +65,7 @@ function Details({ a }: { a: Approval }) {
         </ol>
       )}
       {d.agree === true && <p className="text-sm">If the page asks something in a box, the answer is OK.</p>}
-      {text("diff") && <Code text={text("diff")} lang="diff" className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3.5 py-2 text-[0.8rem]" />}
+      {text("diff") && <Shown text={text("diff")} lang="diff" className="max-h-72 overflow-y-auto rounded-lg bg-sunken px-3.5 py-2 text-[0.8rem]" />}
       {conflicts.length > 0 && <p className="text-sm text-warn">You changed these files yourself in the meantime: {conflicts.join(", ")}</p>}
       {files.length > 0 && (
         <div className="max-h-80 overflow-y-auto rounded-lg border border-line">
@@ -75,7 +78,7 @@ function Details({ a }: { a: Approval }) {
                 {!!f.plus && <span className="text-good">+{f.plus}</span>}
                 {!!f.minus && <span className="text-bad">−{f.minus}</span>}
               </summary>
-              {f.diff ? <Code text={f.diff} lang="diff" className="bg-sunken px-3.5 py-2 text-[0.8rem]" /> : <p className="bg-sunken px-3.5 py-2 text-[0.8125rem] text-faint">{f.binary ? "Not a text file." : "No lines to show."}</p>}
+              {f.diff ? <Shown text={f.diff} lang="diff" className="bg-sunken px-3.5 py-2 text-[0.8rem]" /> : <p className="bg-sunken px-3.5 py-2 text-[0.8125rem] text-faint">{f.binary ? "Not a text file." : "No lines to show."}</p>}
             </details>
           ))}
         </div>

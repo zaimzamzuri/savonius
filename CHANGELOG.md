@@ -15,6 +15,10 @@ Models on your own PC, and new versions with one click. This version has to be i
 - **Web search with a free account.** Tavily gives 1,000 searches a month without a card. The app counts them and stops when they are used up. Projects marked "Not for training" or "Private" never search there.
 - **New versions with one click.** The app tells you about a new version and what changed, checks its signature, waits until nothing is at work, installs it and opens again. It looks once a day, and you can switch that off.
 
+### Fixed
+
+- A very long command or line of a file no longer runs out of sight on the right when an agent asks you. It goes on below, so you see all of it before you say yes.
+
 ## 0.1.0, 2026-12-24
 
 The first version.
