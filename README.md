@@ -14,7 +14,7 @@
 irm https://zaimzamzuri.my/savonius/win | iex
 ```
 
-<sub>One line in PowerShell. It downloads the newest installer, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. Or take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (16.9 MB) yourself. Windows 10 and 11, 64 bit. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
+<sub>One line in PowerShell. It downloads the newest installer, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. Or take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (17.9 MB) yourself. Windows 10 and 11, 64 bit. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
 
 <br>
 
@@ -117,14 +117,14 @@ Afterwards every answer is looked at too. If it reports a cost, if another model
 
 The models run at the services, so your PC needs no strong graphics card. What is left for it to do is small.
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.1.0. To download: 16.9 MB. On your disk: 29.7 MB. From the click to the window: 0.7 s. Memory of the app: 8 MB. Memory of the web part, which is in Windows already: 193 MB. Every question: 0.00. Middle of three starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 2.7 s."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.1.0. To download: 17.9 MB. On your disk: 69 MB. From the click to the window: 0.6 s. Memory of the app: 8 MB. Memory of the web part, which is in Windows already: 198 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 1.5 s."></picture></p>
 
-- **16.9 MB to download, 29.7 MB on your disk.** Engine, window and tools are one file.
-- **8 MB of memory for the app.** The web part that draws the window takes about 193 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
-- **0.7 s from the click to the window.** The very first start takes about 2.7 s.
+- **17.9 MB to download, 69 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other.
+- **8 MB of memory for the app.** The web part that draws the window takes about 198 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
+- **0.6 s from the click to the window.** The very first start takes about 1.5 s.
 - **0.06 s for the engine without a window**, for your terminal and your editor.
 
-<sub>Measured with version 0.1.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of three starts. Your PC will give other numbers.</sub>
+<sub>Measured with version 0.1.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of five starts. Your PC will give other numbers.</sub>
 
 <br>
 
