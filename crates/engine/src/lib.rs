@@ -1,5 +1,8 @@
 //! What the workbench does: keeps allowances, knows the routes, picks one, sends the request, runs tools and agents.
 
+pub mod admin;
+#[cfg(test)]
+mod admin_tests;
 pub mod agent;
 pub mod approvals;
 pub mod backup;

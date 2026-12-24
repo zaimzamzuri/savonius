@@ -29,6 +29,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/web-search", get(search))
         .route("/web-search/check", post(check_search))
         .route("/web-search/key", post(add_search_key).delete(remove_search_key))
+        .route("/admin", post(rights_on))
+        .route("/admin/{conversation}", delete(rights_off))
         .route("/processes", get(processes))
         .route("/processes/{id}/stop", post(stop_process))
 }
@@ -75,6 +77,14 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
                 Some("Needs a free key from Tavily, or the address of a SearXNG server (Settings > Tools).")
             } else if offer.category == Category::Browser && browser.is_none() {
                 Some(tools::browser::NONE)
+            } else if offer.name == tools::admin::NAME {
+                match app.desk.admin.view().here {
+                    "ask" => None,
+                    "always" => Some(
+                        "Not needed: the app was started as administrator, so everything it runs has these rights.",
+                    ),
+                    _ => Some("Only on Windows."),
+                }
             } else {
                 None
             };
@@ -172,6 +182,29 @@ async fn one(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
 async fn resolve(State(app): Here, Path(id): Path<String>, Input(v): Input<Verdict>) -> Answer<StatusCode> {
     app.desk.approvals.resolve(&id, v)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Chat {
+    conversation_id: String,
+}
+
+/// Administrator rights for one conversation. It comes back when the user has answered Windows.
+async fn rights_on(State(app): Here, Input(c): Input<Chat>) -> Answer<StatusCode> {
+    if app.desk.chats.get(&c.conversation_id)?.project_id.is_none() {
+        return Err(Oops::bad("Agents only run programs in a project. Choose one for this chat first."));
+    }
+    let admin = app.desk.admin.clone();
+    // On its own: the answer to Windows counts, also when the page has been closed in the meantime.
+    let work = tokio::spawn(async move { admin.begin(&c.conversation_id).await.map(drop) });
+    let no = |why: String| Oops::new(StatusCode::CONFLICT, "refused", why);
+    work.await.map_err(|e| no(e.to_string()))?.map_err(|f| no(f.message))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn rights_off(State(app): Here, Path(conversation): Path<String>) -> StatusCode {
+    app.desk.admin.end(&conversation, "the user switched them off");
+    StatusCode::NO_CONTENT
 }
 
 #[derive(Deserialize)]

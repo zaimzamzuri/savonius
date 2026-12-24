@@ -47,6 +47,7 @@ impl Desk {
 
     fn forget_conversations(&self, ids: &[String]) -> Result<()> {
         let mut files = BTreeSet::new();
+        ids.iter().for_each(|id| self.admin.end(id, "the conversation was deleted"));
         // A few at a time, so that others get to the database in between.
         for some in ids.chunks(100) {
             let runs = self.db.write(|tx| {

@@ -115,6 +115,18 @@ fn question(a: &Value) -> String {
             "It keeps running after this job, until you stop it under Tools, stop the job, or close the app.".into(),
         );
     }
+    for file in list("runs") {
+        out.push(format!("  It runs {}, a file of your project:", text(&file["path"])));
+        out.push(file["text"].as_str().unwrap_or("  (not a text, so it cannot be shown)").into());
+        if file["cut"] == true {
+            out.push(
+                "  It is long, so only its beginning and its end are shown. Open the file to read all of it.".into(),
+            );
+        }
+    }
+    if d["windows_asks"] == true {
+        out.push("After your yes Windows asks you as well.".into());
+    }
     out.extend(list("steps").iter().enumerate().map(|(i, s)| format!("  {}. {}", i + 1, text(s))));
     if d["agree"] == true {
         out.push("If the page asks something in a box, the answer is OK.".into());
@@ -259,6 +271,7 @@ mod tests {
             "details": {
                 "line": "npm test -- --all", "folder": "shop", "background": true, "sql": "DELETE FROM a", "url": "https://a.example/x",
                 "arguments": { "to": "mia@a.example", "copies": 2 }, "steps": ["type \"a\" into 1", "click the button \"Buy\""], "agree": true,
+                "runs": [{ "path": "do.cmd", "text": "net stop x", "cut": true }, { "path": "a.exe", "text": null }], "windows_asks": true,
                 "diff": "+one", "files": ["plain.txt", { "path": "b.rs", "kind": "new", "diff": "+two" }], "conflicts": ["c.rs"],
                 "tasks": [{ "key": "k", "title": "Look", "role": "coder", "objective": "Read it" }]
             }
@@ -277,6 +290,11 @@ mod tests {
             "1. type \"a\" into 1",
             "2. click the button \"Buy\"",
             "the answer is OK",
+            "do.cmd, a file of your project",
+            "net stop x",
+            "Open the file to read all of it",
+            "not a text",
+            "Windows asks you as well",
             "+one",
             "plain.txt",
             "b.rs (new)",

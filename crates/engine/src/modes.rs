@@ -217,7 +217,10 @@ impl Crew {
             return Ok(BTreeSet::new());
         };
         let last = self.desk.chats.messages(id, None, 40).map_err(own)?;
-        let used: BTreeSet<&str> = last.iter().flat_map(|m| &m.message.tool_calls).map(|c| c.name.as_str()).collect();
+        let calls = last.iter().flat_map(|m| &m.message.tool_calls).map(|c| c.name.as_str());
+        // Whoever switched the administrator rights on wants them used.
+        let rights = self.desk.admin.is_on(id).then_some(tools::admin::NAME);
+        let used: BTreeSet<&str> = calls.chain(rights).collect();
         let kits = &self.desk.words().kits.kits;
         let own = kits.iter().filter(|k| k.tools.iter().any(|t| used.contains(t.as_str()))).map(|k| k.id.clone());
         Ok(own.chain(self.desk.servers.in_use(&used)).collect())

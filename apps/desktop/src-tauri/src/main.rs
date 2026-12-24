@@ -223,6 +223,10 @@ fn start() -> Result<i32, String> {
 }
 
 fn main() -> ExitCode {
+    // The app started itself a second time, with administrator rights, to run programs for the user. Then that is all it does.
+    if let Some(code) = api::help_if_asked() {
+        return ExitCode::from(code);
+    }
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("the app made a mistake: {info}");
         eprintln!("{info}");

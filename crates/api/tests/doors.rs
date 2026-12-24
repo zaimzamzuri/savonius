@@ -1415,6 +1415,44 @@ async fn a_model_on_this_computer_answers() {
 }
 
 /// A website with a new version of an app that exists only here. Its note was signed by a key that is only for this test.
+/// Windows says yes to everything here.
+fn says_yes() -> StandIn {
+    let start = || {
+        Box::pin(async {
+            let (ours, theirs) = tokio::io::duplex(4096);
+            tokio::spawn(tools::admin::serve(theirs, true));
+            tools::admin::Helper::over(ours, None).await
+        }) as engine::admin::Starting
+    };
+    StandIn { admin: Some(Arc::new(start)), ..Default::default() }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn administrator_rights_are_switched_on_for_one_chat_and_off_again() {
+    let h = House::on(folder(), says_yes()).await;
+    let root = h.folder.join("shop");
+    std::fs::create_dir_all(&root).unwrap();
+    let project = h.post("/projects", json!({ "root": root })).await;
+    let chat = async |project: &Value| {
+        let made = h.post("/conversations", json!({ "project_id": project })).await;
+        made["id"].as_str().unwrap().to_string()
+    };
+    let (chat, plain) = (chat(&project["id"]).await, chat(&Value::Null).await);
+    assert_eq!(h.get("/state").await["admin"], json!({ "here": "ask", "on": [], "asks": null }));
+    let why = h.refused(Method::POST, "/admin", json!({ "conversation_id": plain })).await;
+    assert!(why.contains("project"), "{why}");
+    assert!(!h.refused(Method::POST, "/admin", json!({ "conversation_id": "gone" })).await.is_empty());
+    assert_eq!(h.call(Method::POST, "/admin", Some(json!({ "conversation_id": chat }))).await.0, 204);
+    let on = h.get("/state").await["admin"]["on"].clone();
+    assert!(on[0]["conversation_id"] == chat.as_str() && on[0]["since"].is_i64() && on[1].is_null(), "{on}");
+    assert_eq!(h.call(Method::DELETE, &format!("/admin/{chat}"), None).await.0, 204);
+    assert_eq!(h.get("/state").await["admin"]["on"], json!([]));
+    // The end of the app takes them along.
+    h.post("/admin", json!({ "conversation_id": chat })).await;
+    h.app.close();
+    assert!(h.app.desk.admin.view().on.is_empty());
+}
+
 async fn website(setup: &'static str) -> Source {
     use axum::routing::get;
     let site = axum::Router::new()

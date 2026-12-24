@@ -262,6 +262,25 @@ static SPECS: LazyLock<Vec<Spec>> = LazyLock::new(|| {
             ),
         ),
         make(
+            crate::admin::NAME,
+            "Run a program as administrator",
+            C::Terminal,
+            S::RunsPrograms,
+            A::Run,
+            600,
+            false,
+            "Runs a program with administrator rights, for what Windows refuses otherwise: services, the firewall, protected folders, installing something for all users. For everything else use run_command. The user sees each call and decides. There is no shell: for PowerShell give the program \"powershell\" and the arguments \"-NoProfile\", \"-Command\" and the command itself.",
+            "Exit code and output.",
+            object(
+                &["program"],
+                json!({
+                "program": text("The program, such as \"netsh\" or \"powershell\"."),
+                "args": { "type": "array", "items": { "type": "string" }, "maxItems": 100, "description": "One entry for each argument." },
+                "folder": text("Folder inside the project to run it in. Leave out for the project folder."),
+                "timeout_seconds": number("Stop it after this time. Default 600.", 1, 3_600) }),
+            ),
+        ),
+        make(
             "inspect_process",
             "Look at a running program",
             C::Terminal,

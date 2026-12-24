@@ -22,6 +22,12 @@ tools = ["run_command", "run_tests", "lint_code", "compile_project", "inspect_pr
 project = true
 
 [[kit]]
+id = "admin"
+about = "run a program with administrator rights, when Windows refuses something without them"
+tools = ["run_as_admin"]
+words = ["admin", "administrator", "elevated", "elevate", "uac", "sudo", "runas", "firewall", "registry", "regedit", "windows service", "windows services", "hosts file", "program files", "pentadbir", "administrateur", "administrador", "administratorrechte", "adminrechte", "windows-dienst", "pare-feu", "cortafuegos"]
+
+[[kit]]
 id = "check"
 about = "run tests and see what changed"
 tools = ["run_tests", "lint_code", "git_diff", "git_status"]

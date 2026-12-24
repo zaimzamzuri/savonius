@@ -120,8 +120,16 @@ async fn work(args: &Args) -> Result<u8, String> {
     result
 }
 
+fn main() -> ExitCode {
+    // The app started itself a second time, with administrator rights, to run programs for the user. Then that is all it does.
+    match api::help_if_asked() {
+        Some(code) => ExitCode::from(code),
+        None => start(),
+    }
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn start() -> ExitCode {
     let result = match Args::parse(std::env::args().skip(1)) {
         Ok(args) => work(&args).await,
         Err(e) => Err(e),

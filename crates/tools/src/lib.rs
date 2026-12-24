@@ -1,6 +1,7 @@
 //! What a model may ask this computer to do, and how it is done safely. A tool call goes through `plan`, which checks
 //! everything and changes nothing, then through the user's permissions, and only then through `run`.
 
+pub mod admin;
 pub mod browser;
 mod calc;
 pub mod copy;
@@ -125,6 +126,8 @@ pub struct Ctx {
     pub browser: String,
     /// Looks things up on the web. None: nothing is set up for that.
     pub search: Option<Arc<dyn web::Searcher>>,
+    /// Gives administrator rights after Windows has asked the user. None: not here.
+    pub admin: Option<Arc<dyn admin::Rights>>,
     /// Web hosts the user listed in Settings. Only these may be on this computer or its network.
     pub hosts: Vec<String>,
     pub keep: Arc<dyn Keep>,
@@ -254,6 +257,7 @@ pub async fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
         "run_command" | "run_tests" | "lint_code" | "compile_project" | "inspect_process" | "cancel_process" => {
             process::plan(name, &args, &ctx)
         }
+        admin::NAME => blocking(move || process::plan(admin::NAME, &args, &ctx)).await,
         "git_status" | "git_diff" | "git_log" | "git_show" | "create_branch" | "commit_changes" | "merge_changes" => {
             git::plan(name, &args, &ctx).await
         }
@@ -286,6 +290,7 @@ pub async fn run(name: &str, args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Out
         "run_command" | "run_tests" | "lint_code" | "compile_project" | "inspect_process" | "cancel_process" => {
             process::tool(name, &args, ctx).await?
         }
+        admin::NAME => process::with_rights(&args, &plan, ctx).await?,
         "git_status" | "git_diff" | "git_log" | "git_show" | "create_branch" | "commit_changes" | "merge_changes" => {
             git::run(name, &args, &plan, ctx).await?
         }

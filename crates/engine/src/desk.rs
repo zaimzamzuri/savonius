@@ -1,5 +1,6 @@
 //! Everything an agent works with, put together once when the app starts.
 
+use crate::admin::Admin;
 use crate::approvals::Approvals;
 use crate::chats::Chats;
 use crate::gateway::Gateway;
@@ -64,6 +65,7 @@ pub struct Desk {
     pub gateway: Arc<Gateway>,
     pub hub: Arc<Hub>,
     pub approvals: Arc<Approvals>,
+    pub admin: Arc<Admin>,
     pub projects: Arc<Projects>,
     pub chats: Arc<Chats>,
     pub library: Arc<Library>,
@@ -92,6 +94,8 @@ impl Desk {
             Some(data.clone()),
         )?);
         let hub = Arc::new(Hub::new(db.clone(), clock.clone()));
+        let admin = stand_in.admin.clone();
+        let admin = Arc::new(Admin::new(db.clone(), clock.clone(), settings.clone(), hub.clone(), admin));
         let local = Arc::new(LocalModels::new(
             db.clone(),
             clock.clone(),
@@ -137,6 +141,7 @@ impl Desk {
             approvals.clone(),
             shelf.clone(),
             searches,
+            admin.clone(),
         ));
         let me = mcp::Me {
             name: brand().slug.clone(),
@@ -170,6 +175,7 @@ impl Desk {
             gateway,
             hub,
             approvals,
+            admin,
             shelf,
             toolbox,
             servers,

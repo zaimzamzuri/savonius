@@ -66,6 +66,8 @@ pub struct StandIn {
     pub home: Option<String>,
     /// The llama.cpp that has to be installed first. None: the program above is simply there.
     pub builds: Option<Builds>,
+    /// Gives a helper with administrator rights without asking anybody.
+    pub admin: Option<crate::admin::Start>,
 }
 
 /// Hears what is done before a model can answer.

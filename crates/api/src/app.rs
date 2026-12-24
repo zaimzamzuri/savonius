@@ -555,6 +555,7 @@ impl App {
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
         self.desk.local.close();
+        self.desk.admin.close();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             // They get a moment to finish. Whatever is left ends with this program.
             let servers = self.desk.servers.clone();
@@ -610,6 +611,7 @@ async fn keep_house(app: Arc<App>) {
             join_all(due.iter().map(|id| app.refresh(id))).await;
         }
         app.desk.local.tidy();
+        app.desk.admin.tidy();
         if first_here && app.desk.local.is_ready() {
             first_here = false;
             quietly("practice", app.end_practice().await.map(|()| 0));

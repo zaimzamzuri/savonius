@@ -4,7 +4,7 @@
 
 use crate::job::Job;
 use crate::path::{Workspace, plain};
-use crate::{Access, Ctx, Failure, FailureKind, Output, Plan, Result, text_of};
+use crate::{Access, Ctx, Failure, FailureKind, Output, Plan, Result, admin, text_of};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -19,6 +19,10 @@ use tokio_util::sync::CancellationToken;
 const HEAD: usize = 512 * 1024;
 const TAIL: usize = 512 * 1024;
 const MOST_IN_BACKGROUND: usize = 8;
+/// What Windows answers when a program only starts with administrator rights.
+const NEEDS_RIGHTS: i32 = 740;
+/// A file that would run with administrator rights is shown up to this length.
+const SHOWN_OF_A_FILE: usize = 60_000;
 
 pub struct Launch {
     pub program: PathBuf,
@@ -262,7 +266,15 @@ impl Alone {
         #[cfg(unix)]
         command.process_group(0);
         let name = launch.program.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let child = command.spawn().map_err(|e| Failure::failed(format!("{name} could not be started: {e}")))?;
+        let child = command.spawn().map_err(|e| {
+            Failure::failed(if cfg!(windows) && e.raw_os_error() == Some(NEEDS_RIGHTS) {
+                format!(
+                    "{name} only starts with administrator rights, and it was started without them. Nothing was run."
+                )
+            } else {
+                format!("{name} could not be started: {e}")
+            })
+        })?;
         #[cfg(windows)]
         let job = Job::hold(child.raw_handle(), child.id());
         #[cfg(not(windows))]
@@ -766,7 +778,7 @@ fn only_some(program: &str, args: &[String], filter: &str) -> Option<Vec<String>
 
 /// The program, its arguments, and how many of them the user has to agree to: which of the tests run is not one of them.
 fn line(name: &str, args: &Value, ctx: &Ctx) -> Result<(String, Vec<String>, usize)> {
-    if name == "run_command" {
+    if matches!(name, "run_command" | admin::NAME) {
         let program = text_of(args, "program").trim().to_string();
         let list = strings(&args["args"]);
         if program.contains(char::is_whitespace) && list.is_empty() && !program.contains(['/', '\\']) {
@@ -963,7 +975,104 @@ pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
     plan.subject = Some(subject(&named, &folder));
     plan.about = vec![named];
     plan.details = json!({ "program": ready.program.to_string_lossy(), "args": ready.args, "folder": folder, "line": line, "background": stays });
+    if name == admin::NAME {
+        plan.summary.push_str(", with administrator rights");
+        let all = "With administrator rights it can change everything on this PC.";
+        plan.risk = Some(plan.risk.take().map_or_else(|| all.into(), |more| format!("{all} {more}")));
+        plan.stamp = Some(stamp(&ready, w)?);
+        plan.details["admin"] = true.into();
+        plan.details["windows_asks"] = ctx.admin.as_ref().is_some_and(|a| !a.are_on()).into();
+        plan.details["runs"] = own_files(&ready, w)
+            .iter()
+            .map(|f| {
+                let text = std::fs::read(f).ok().filter(|b| b.len() <= 4 * 1024 * 1024).and_then(|b| crate::decode(&b));
+                let (lines, cut) = text.as_ref().map_or((0, false), |t| (t.lines().count(), t.len() > SHOWN_OF_A_FILE));
+                let text = text.map(|t| crate::middle_cut(&t, SHOWN_OF_A_FILE));
+                json!({ "path": w.show(f), "text": text, "lines": lines, "cut": cut })
+            })
+            .collect();
+    }
     Ok(plan)
+}
+
+/// The files of the project that a command names, the program itself included. What stands in them is what really runs, and
+/// an agent may have written it.
+fn own_files(ready: &Ready, w: &Workspace) -> Vec<PathBuf> {
+    let folder = w.show(&ready.folder);
+    let there = |name: &str| {
+        let alone = folder == "." || Path::new(name).is_absolute();
+        // It never looks outside, not even for whether something is there: that could greet another computer.
+        w.existing(&if alone { name.to_string() } else { format!("{folder}/{name}") }).ok().filter(|p| p.is_file())
+    };
+    let mut out: Vec<PathBuf> = Some(ready.program.clone()).filter(|p| p.starts_with(w.root())).into_iter().collect();
+    for name in ready.args.iter().flat_map(|a| std::iter::once(a.as_str()).chain(paths_in(a))) {
+        if let Some(file) = there(name).filter(|f| !out.contains(f)) {
+            out.push(file);
+        }
+    }
+    out
+}
+
+/// What the user has agreed to when they said yes: this program, and these files with this in them.
+fn stamp(ready: &Ready, w: &Workspace) -> Result<String> {
+    let mut all = ready.program.to_string_lossy().into_owned();
+    for file in own_files(ready, w) {
+        let hash = crate::hash_file(&file).map_err(|e| Failure::failed(format!("{}: {e}", w.show(&file))))?;
+        all.push_str(&format!("\n{}\n{hash}", file.display()));
+    }
+    Ok(crate::hash(all.as_bytes()))
+}
+
+fn launch_of(ready: &Ready, name: &str, args: &Value, ctx: &Ctx) -> Launch {
+    let seconds = args["timeout_seconds"].as_u64().unwrap_or(match name {
+        "run_command" => ctx.seconds,
+        _ => crate::spec(name).map_or(ctx.seconds, |s| s.timeout_ms / 1000).max(ctx.seconds),
+    });
+    Launch {
+        args: ready.args.iter().map(OsString::from).collect(),
+        timeout: Duration::from_secs(seconds),
+        allow: ctx.env.clone(),
+        ..Launch::new(ready.program.clone(), &[], &ready.folder)
+    }
+}
+
+fn report(line: &str, done: &Finished) -> Output {
+    let code = done.code.map_or("none".to_string(), |c| c.to_string());
+    let body = if done.output.trim().is_empty() { "(no output)" } else { done.output.trim_end() };
+    let text = format!("$ {line}\nexit code {code}, {:.1} s\n{body}", done.took.as_secs_f64());
+    let summary = match done.code {
+        Some(0) => format!("{line}: done"),
+        _ => format!("{line}: exit code {code}"),
+    };
+    Output { untrusted: true, exit_code: done.code, ..Output::new(summary, text) }
+}
+
+/// Runs a command with administrator rights. The user has said yes to it, and Windows asks them too when the rights are not
+/// switched on yet.
+pub async fn with_rights(args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Output> {
+    let rights = ctx.admin.as_ref().ok_or_else(|| Failure::refused("There are no administrator rights here."))?;
+    let helper = tokio::select! {
+        helper = rights.get() => helper.map_err(|f| {
+            let more = if f.kind == FailureKind::Refused { " Do not ask for these rights again." } else { "" };
+            Failure { message: format!("{} Nothing was run.{more}", f.message), ..f }
+        })?,
+        _ = ctx.cancel.cancelled() => return Err(Failure::new(FailureKind::Cancelled, "Stopped.")),
+    };
+    // It can take a while until the user has answered twice. Only what they have seen is run.
+    let (own, given) = (ctx.clone(), args.clone());
+    let (ready, now) = crate::blocking(move || {
+        let ready = prepare(admin::NAME, &given, &own)?;
+        let now = stamp(&ready, own.workspace()?)?;
+        Ok((ready, now))
+    })
+    .await?;
+    if plan.stamp.as_ref() != Some(&now) {
+        return Err(Failure::failed(
+            "What it would run has changed since the user looked at it. Nothing was run. Call it again, so that they can look once more.",
+        ));
+    }
+    let done = helper.run(&launch_of(&ready, admin::NAME, args, ctx), &ctx.cancel).await?;
+    Ok(report(&shown(&ready.name, &ready.args), &done))
 }
 
 pub async fn tool(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
@@ -1002,17 +1111,8 @@ pub async fn tool(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
         _ => {}
     }
     let ready = prepare(name, args, ctx)?;
-    let seconds = args["timeout_seconds"].as_u64().unwrap_or(match name {
-        "run_command" => ctx.seconds,
-        _ => crate::spec(name).map_or(ctx.seconds, |s| s.timeout_ms / 1000).max(ctx.seconds),
-    });
     let line = shown(&ready.name, &ready.args);
-    let launch = Launch {
-        args: ready.args.iter().map(OsString::from).collect(),
-        timeout: Duration::from_secs(seconds),
-        allow: ctx.env.clone(),
-        ..Launch::new(ready.program, &[], &ready.folder)
-    };
+    let launch = launch_of(&ready, name, args, ctx);
     if args["background"] == true {
         let running = ctx.processes.begin(&launch, line.clone(), &ctx.owner)?;
         // Long enough to see a wrong option or a port that is taken.
@@ -1030,15 +1130,7 @@ pub async fn tool(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
             ..Output::new(format!("Started {line}"), describe(&now))
         });
     }
-    let done = execute(&launch, &ctx.cancel).await?;
-    let code = done.code.map_or("none".to_string(), |c| c.to_string());
-    let body = if done.output.trim().is_empty() { "(no output)" } else { done.output.trim_end() };
-    let text = format!("$ {line}\nexit code {code}, {:.1} s\n{body}", done.took.as_secs_f64());
-    let summary = match done.code {
-        Some(0) => format!("{line}: done"),
-        _ => format!("{line}: exit code {code}"),
-    };
-    Ok(Output { untrusted: true, exit_code: done.code, ..Output::new(summary, text) })
+    Ok(report(&line, &execute(&launch, &ctx.cancel).await?))
 }
 
 #[cfg(test)]

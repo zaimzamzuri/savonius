@@ -66,6 +66,7 @@ impl Folder {
             // To test with another one than the first that is found.
             browser: std::env::var("TEST_BROWSER").unwrap_or_default(),
             search: None,
+            admin: None,
             hosts: vec![],
             keep: self.shelf.clone(),
             owner: "test".into(),

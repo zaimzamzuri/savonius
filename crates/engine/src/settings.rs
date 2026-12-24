@@ -178,6 +178,10 @@ pub struct Tools {
     pub browser: String,
     /// Tools that are switched off everywhere.
     pub off: Vec<String>,
+    /// Agents may ask for administrator rights by themselves. Off: only the user switches them on in a chat.
+    pub admin_ask: bool,
+    /// After so many minutes without use they end. 0: only when they are switched off, or with the app.
+    pub admin_minutes: u32,
 }
 
 impl Default for Tools {
@@ -190,6 +194,8 @@ impl Default for Tools {
             search_first: "tavily".into(),
             browser: String::new(),
             off: vec![],
+            admin_ask: true,
+            admin_minutes: 60,
         }
     }
 }
@@ -409,6 +415,7 @@ impl Settings {
         within("Tokens for the answer", self.context.answer_tokens as f64, 256.0, 1_000_000.0)?;
         within("Seconds for one command", self.tools.command_seconds as f64, 1.0, 3600.0)?;
         within("Kilobytes of tool output", self.tools.output_kb as f64, 4.0, 1024.0)?;
+        within("Minutes until administrator rights end", self.tools.admin_minutes as f64, 0.0, 1440.0)?;
         within("Requests a day for tests", self.bench.requests_a_day as f64, 0.0, 100_000.0)?;
         within("What tests leave of an allowance", self.bench.leave, 0.0, 1.0)?;
         within("The longest wait of a test", self.bench.wait_seconds as f64, 0.0, 3600.0)?;

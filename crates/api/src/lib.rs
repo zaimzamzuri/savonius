@@ -18,3 +18,4 @@ pub use app::{App, Shell, Start, StartError};
 pub use door::{Asset, Pages, open};
 pub use engine::backup;
 pub use store::forget_system_secrets as forget_keys;
+pub use tools::admin::help_if_asked;
