@@ -42,7 +42,7 @@ pub fn status_of(kind: ErrorKind) -> StatusCode {
         ErrorKind::RateLimited | ErrorKind::QuotaExhausted => StatusCode::TOO_MANY_REQUESTS,
         ErrorKind::PaymentRequired | ErrorKind::PaidRouteBlocked => StatusCode::PAYMENT_REQUIRED,
         ErrorKind::ModelNotFound => StatusCode::NOT_FOUND,
-        ErrorKind::AccountNotEligible => StatusCode::SERVICE_UNAVAILABLE,
+        ErrorKind::AccountNotEligible | ErrorKind::LocalModelFailed => StatusCode::SERVICE_UNAVAILABLE,
         ErrorKind::NetworkTimeout => StatusCode::GATEWAY_TIMEOUT,
         ErrorKind::Cancelled => StatusCode::CONFLICT,
         _ => StatusCode::BAD_GATEWAY,
@@ -71,6 +71,21 @@ impl From<store::Error> for Oops {
                 Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", other.to_string())
             }
         }
+    }
+}
+
+impl From<tools::Failure> for Oops {
+    fn from(e: tools::Failure) -> Self {
+        use tools::FailureKind::{Cancelled, Invalid, NotFound, Refused, Timeout};
+        let (status, kind) = match e.kind {
+            Invalid => (StatusCode::BAD_REQUEST, "invalid_request"),
+            NotFound => (StatusCode::NOT_FOUND, "not_found"),
+            Refused => (StatusCode::CONFLICT, "refused"),
+            Cancelled => (StatusCode::CONFLICT, "cancelled"),
+            Timeout => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
+            _ => (StatusCode::SERVICE_UNAVAILABLE, "failed"),
+        };
+        Self::new(status, kind, e.message)
     }
 }
 

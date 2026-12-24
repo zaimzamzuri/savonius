@@ -1,0 +1,1 @@
+This is no installer. It stands for one in the tests of the updates.

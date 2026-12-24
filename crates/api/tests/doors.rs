@@ -1,13 +1,15 @@
 //! The whole app from outside, through its two doors, with providers that run on this computer.
 
 use api::app::Plain;
-use api::{App, Asset, Pages, Start, StartError};
+use api::update::Source;
+use api::{App, Asset, Pages, Shell, Start, StartError};
+use engine::local_models::StandIn;
 use mock::folder::Folder;
 use mock::{Mock, Reply};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use store::MemorySecrets;
 
@@ -45,15 +47,40 @@ fn folder() -> Folder {
 }
 
 async fn start(folder: &std::path::Path, secrets: &Arc<MemorySecrets>) -> Result<Arc<App>, StartError> {
-    App::start(Start { data: folder.into(), secrets: secrets.clone(), shell: Arc::new(Plain), pace: Duration::ZERO })
-        .await
+    start_with(folder, secrets, StandIn::default()).await
+}
+
+async fn start_with(
+    folder: &std::path::Path,
+    secrets: &Arc<MemorySecrets>,
+    stand_in: StandIn,
+) -> Result<Arc<App>, StartError> {
+    start_in(folder, secrets, stand_in, Arc::new(Plain), Source::default()).await
+}
+
+async fn start_in(
+    folder: &std::path::Path,
+    secrets: &Arc<MemorySecrets>,
+    stand_in: StandIn,
+    shell: Arc<dyn Shell>,
+    updates: Source,
+) -> Result<Arc<App>, StartError> {
+    let (data, secrets) = (folder.to_path_buf(), secrets.clone());
+    App::start(Start { data, secrets, shell, pace: Duration::ZERO, stand_in, updates }).await
 }
 
 impl House {
     async fn new() -> Self {
-        let folder = folder();
+        Self::on(folder(), StandIn::default()).await
+    }
+
+    async fn on(folder: Folder, stand_in: StandIn) -> Self {
         let secrets = Arc::new(MemorySecrets::default());
-        let app = start(&folder, &secrets).await.unwrap();
+        let app = start_with(&folder, &secrets, stand_in).await.unwrap();
+        Self::of(app, folder, secrets).await
+    }
+
+    async fn of(app: Arc<App>, folder: Folder, secrets: Arc<MemorySecrets>) -> Self {
         let address = api::open(&app, Arc::new(Paper), 0).await.unwrap();
         let address = address.split("/#").next().unwrap().to_string();
         Self { app, folder, secrets, address, client: Client::new() }
@@ -595,6 +622,139 @@ async fn other_programs_ask_in_the_language_of_openai() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn other_programs_ask_in_the_language_of_anthropic_and_a_key_has_a_model_of_its_own() {
+    let h = House::new().await;
+    let mock =
+        h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0"), model("gold-1", "0.00001")])).await;
+    let (address, key) = h.public(json!({ "format": "anthropic", "model": "groq/gpt-oss-120b" })).await;
+    let call =
+        |r: reqwest::RequestBuilder| r.header("x-api-key", &key).header("anthropic-version", "2023-06-01").send();
+    let ask = |path: &str, body: Value| call(h.client.post(format!("{address}{path}")).json(&body));
+    let read = async |r: reqwest::Response| r.json::<Value>().await.unwrap();
+
+    // Programs send the name of a model they know. The key's own model answers, and the answer says so.
+    let hi = json!([{ "role": "user", "content": "Hi" }]);
+    mock.will("gpt-oss-120b", [Reply::Text("Hello there.".into())]);
+    let short = json!({ "model": "claude-something", "max_tokens": 50, "system": "Be short.", "messages": hi });
+    let r = ask("/messages?beta=true", short.clone()).await.unwrap();
+    assert_eq!(r.headers()["x-route-model"], "gpt-oss-120b");
+    let r = read(r).await;
+    assert_eq!(
+        (r["type"].as_str(), r["content"][0]["text"].as_str(), r["stop_reason"].as_str(), r["model"].as_str()),
+        (Some("message"), Some("Hello there."), Some("end_turn"), Some("groq/gpt-oss-120b")),
+        "{r}"
+    );
+    assert!(r["usage"]["input_tokens"].as_i64().unwrap() > 0 && r["usage"]["output_tokens"].as_i64().unwrap() > 0);
+    assert_eq!(mock.seen().last().unwrap().body["messages"][0]["role"], "system");
+    assert!(read(ask("/messages/count_tokens", short).await.unwrap()).await["input_tokens"].as_i64().unwrap() > 5);
+
+    // Tools of the program itself, there and back.
+    let tool = json!([{ "name": "weather", "description": "Weather", "input_schema": { "type": "object", "properties": { "city": { "type": "string" } } } }]);
+    let talk = json!([{ "role": "user", "content": "How is the weather in Ipoh?" }]);
+    mock.will("", [Reply::Tools(vec![("weather".into(), "{\"city\":\"Ipoh\"}".into())])]);
+    let r =
+        ask("/messages", json!({ "model": "x", "max_tokens": 500, "messages": talk, "tools": tool, "stream": true }));
+    let pieces = events(r.await.unwrap(), |e| e["type"] == "message_stop").await;
+    let block = &pieces.iter().find(|p| p["content_block"]["type"] == "tool_use").unwrap()["content_block"];
+    let input = pieces.iter().find_map(|p| p["delta"]["partial_json"].as_str()).unwrap();
+    assert_eq!((block["name"].as_str(), input), (Some("weather"), "{\"city\":\"Ipoh\"}"));
+    assert!(pieces[0]["type"] == "message_start" && pieces.iter().any(|p| p["delta"]["stop_reason"] == "tool_use"));
+    let talk = json!([talk[0],
+        { "role": "assistant", "content": [{ "type": "tool_use", "id": block["id"], "name": "weather", "input": { "city": "Ipoh" } }] },
+        { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": block["id"], "content": [{ "type": "text", "text": "Rain" }] }] }]);
+    mock.will("", [Reply::Text("It rains in Ipoh, so take an umbrella.".into())]);
+    let r =
+        ask("/messages", json!({ "model": "x", "max_tokens": 500, "messages": talk, "tools": tool, "stream": true }));
+    let pieces = events(r.await.unwrap(), |e| e["type"] == "message_stop").await;
+    let text: String = pieces.iter().filter_map(|p| p["delta"]["text"].as_str()).collect();
+    assert_eq!(text, "It rains in Ipoh, so take an umbrella.");
+    let seen = mock.seen().last().unwrap().body["messages"].clone();
+    assert_eq!((seen[2]["role"].as_str(), seen[2]["content"].as_str()), (Some("tool"), Some("Rain")));
+
+    // The list has only the key's own model, and errors look the way these programs expect.
+    let list = read(call(h.client.get(format!("{address}/models"))).await.unwrap()).await;
+    assert_eq!((list["data"].as_array().unwrap().len(), list["first_id"].as_str()), (1, Some("groq/gpt-oss-120b")));
+    let r = ask(
+        "/messages",
+        json!({ "max_tokens": 9, "messages": hi, "tools": [{ "type": "web_search_20260209", "name": "web_search" }] }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.status(), 400);
+    let r = read(r).await;
+    assert_eq!((r["type"].as_str(), r["error"]["type"].as_str()), (Some("error"), Some("invalid_request_error")));
+    let r = h.client.post(format!("{address}/messages")).json(&json!({})).send().await.unwrap();
+    assert_eq!((r.status().as_u16(), read(r).await["error"]["type"].as_str()), (401, Some("authentication_error")));
+
+    // The same key gets another model, and both formats work with it.
+    let id = h.get("/keys").await[0]["id"].as_str().unwrap().to_string();
+    let change = |model: &str| json!({ "name": "Test", "scopes": { "format": "anthropic", "model": model } });
+    let why = h.refused(Method::PATCH, &format!("/keys/{id}"), change("groq/gold-1")).await;
+    assert!(why.contains("costs money"), "{why}");
+    let (status, _) = h.call(Method::PATCH, &format!("/keys/{id}"), Some(change("groq/glm-5.3"))).await;
+    assert_eq!(status, 204);
+    mock.will("glm-5.3", [Reply::Text("Now me.".into())]);
+    let r = ask("/chat/completions", json!({ "model": "gpt-oss-120b", "messages": hi })).await.unwrap();
+    assert_eq!(read(r).await["choices"][0]["message"]["content"], "Now me.");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_of_ones_own_is_added_by_its_address_changed_and_taken_away() {
+    let h = House::new().await;
+    let mock = Mock::start(Duration::ZERO).await.unwrap();
+    mock.stage().models = Some(
+        json!({ "object": "list", "data": [{ "id": "qwen4-35b", "object": "model" }, { "id": "nomic-embed-text", "object": "model" }] }),
+    );
+    let form = json!({ "name": "Living room", "address": mock.addr.to_string(), "money": "own_computer" });
+    let with = |more: Value| {
+        let mut all = form.as_object().unwrap().clone();
+        all.extend(more.as_object().unwrap().clone());
+        Value::Object(all)
+    };
+    let files = || std::fs::read_dir(h.folder.join("providers")).map_or(0, |d| d.count());
+
+    // What does not work leaves nothing behind.
+    let why = h.refused(Method::POST, "/services", with(json!({ "address": "https://api.example.com" }))).await;
+    assert!(why.contains("on the internet"), "{why}");
+    h.refused(Method::POST, "/services", with(json!({ "key": "bad" }))).await;
+    assert_eq!((files(), h.secrets.list().len()), (0, 0));
+
+    let made = h.post("/services", form.clone()).await;
+    let (id, free) = (made["account"]["provider_id"].as_str().unwrap(), made["report"]["free"].as_i64());
+    assert_eq!((id, free), ("own-living-room", Some(1)), "{made}");
+    let service = format!("/services/{id}");
+    let saved = h.get(&service).await;
+    assert_eq!((saved["name"].as_str(), saved["money"].as_str()), (Some("Living room"), Some("own_computer")));
+    let (address, key) = h.public(json!({ "model": "own-living-room/qwen4-35b" })).await;
+    let ask = || {
+        let body = json!({ "messages": [{ "role": "user", "content": "Where are you?" }] });
+        h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&body).send()
+    };
+    mock.will("qwen4-35b", [Reply::Text("At home.".into())]);
+    let r: Value = ask().await.unwrap().json().await.unwrap();
+    assert_eq!(r["choices"][0]["message"]["content"], "At home.", "a model at home is free in strict free mode: {r}");
+
+    // Nobody knows what it costs any more, so it is listed and not used.
+    let changed = h.post("/services", with(json!({ "id": id, "money": "unknown", "name": "Office" }))).await;
+    assert_eq!((changed["account"]["provider_id"].as_str(), changed["report"]["free"].as_i64()), (Some(id), Some(0)));
+    let sent = mock.calls_to("qwen4-35b");
+    assert!(ask().await.unwrap().status().is_client_error() || ask().await.unwrap().status().is_server_error());
+    assert_eq!(mock.calls_to("qwen4-35b"), sent, "nothing went out");
+
+    // A key goes nowhere but to the address it was given for.
+    h.post("/services", with(json!({ "id": id, "key": "a-good-key-123" }))).await;
+    assert_eq!(h.secrets.list().len(), 1);
+    let other = Mock::start(Duration::ZERO).await.unwrap();
+    let why = h.refused(Method::POST, "/services", with(json!({ "id": id, "address": other.addr.to_string() }))).await;
+    assert!(why.contains("Paste the key once more"), "{why}");
+
+    let (status, _) = h.call(Method::DELETE, &service, None).await;
+    assert_eq!((status.as_u16(), files(), h.secrets.list().len()), (204, 0, 0));
+    assert!(!h.get("/providers").await.to_string().contains("own-living-room"));
+    h.refused(Method::DELETE, "/services/groq", json!({})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project() {
     let h = House::new().await;
     let root = h.folder.join("work");
@@ -954,7 +1114,9 @@ async fn models_are_tested_from_the_window() {
 #[derive(Default)]
 struct Frame {
     window: bool,
-    seen: std::sync::Mutex<Vec<String>>,
+    seen: Mutex<Vec<String>>,
+    /// The installer of a new version.
+    setup: Mutex<Option<PathBuf>>,
 }
 impl api::Shell for Frame {
     fn is_desktop(&self) -> bool {
@@ -970,6 +1132,13 @@ impl api::Shell for Frame {
     fn dress(&self, settings: &engine::settings::Settings) {
         self.seen.lock().unwrap().push(format!("theme: {}, stay: {}", settings.look.theme, settings.desktop.stay));
     }
+    fn cannot_update(&self) -> Option<&'static str> {
+        None
+    }
+    fn install(&self, setup: PathBuf) -> Result<(), String> {
+        *self.setup.lock().unwrap() = Some(setup);
+        Ok(())
+    }
 }
 
 #[tokio::test]
@@ -979,21 +1148,13 @@ async fn a_second_start_asks_the_first_one_to_show_its_window() {
         assert_eq!(api::app::knock(&folder).await, None, "nobody is there");
         let shell = Arc::new(Frame { window, ..Default::default() });
         let secrets = Arc::new(MemorySecrets::default());
-        let start =
-            Start { data: folder.to_path_buf(), secrets: secrets.clone(), shell: shell.clone(), pace: Duration::ZERO };
-        let app = App::start(start).await.unwrap();
+        let app = start_in(&folder, &secrets, StandIn::default(), shell.clone(), Source::default()).await.unwrap();
         assert_eq!(api::app::knock(&folder).await, None, "its door is not open yet");
         let address = api::open(&app, Arc::new(Paper), 0).await.unwrap();
         let house =
             House { app, secrets, address: address.split("/#").next().unwrap().into(), client: Client::new(), folder };
         assert!(matches!(
-            App::start(Start {
-                data: house.folder.to_path_buf(),
-                secrets: Arc::new(MemorySecrets::default()),
-                shell: Arc::new(Plain),
-                pace: Duration::ZERO
-            })
-            .await,
+            start(&house.folder, &Arc::default()).await,
             Err(StartError::AlreadyOpen(Some(a))) if a == house.address
         ));
         assert_eq!(api::app::knock(&house.folder).await, Some(window));
@@ -1017,6 +1178,172 @@ async fn a_second_start_asks_the_first_one_to_show_its_window() {
         house.app.close();
         assert_eq!(api::app::knock(&house.folder).await, None, "it is closed");
     }
+}
+
+/// Not a test: the next one starts this program once more with this name, and then it plays llama.cpp.
+#[test]
+#[ignore = "started by another test"]
+fn play() {
+    local::pretend::play();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_on_this_computer_answers() {
+    use local::machine::{Card, GIB, Machine, Memory};
+    let folder = folder();
+    let place = folder.join("models").join("maker").join("Small-GGUF").join("Small-Q4_K_M.gguf");
+    local::sample::Sample::model("Small").number("llama.context_length", 65_536).write(&place);
+    let machine = |_: usize| Machine {
+        cards: vec![Card { name: "Pretend RTX".into(), memory: 12 * GIB, free: Some(11 * GIB), ..Default::default() }],
+        memory: Memory { total: 32 * GIB, free: 20 * GIB },
+        ..Default::default()
+    };
+    let program = local::pretend::program("play", local::pretend::BY_NAME);
+    let stand_in = StandIn { program: Some(program), machine: Some(Arc::new(machine)), ..Default::default() };
+    let h = House::on(folder, stand_in).await;
+    let mut state = h.get("/state").await;
+    for _ in 0..500 {
+        if state["practice"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        state = h.get("/state").await;
+    }
+    assert_eq!(
+        (state["practice"].as_bool(), state["accounts"].as_i64(), state["ready"].as_i64()),
+        (Some(false), Some(1), Some(1)),
+        "practice ends when something real can answer: {state}"
+    );
+    let page = h.get("/local").await;
+    let model = &page["models"][0];
+    assert_eq!(
+        (page["engine"]["state"].as_str(), model["state"].as_str(), model["fit"].as_str()),
+        (Some("ready"), Some("off"), Some("card"))
+    );
+    assert!(page["picks"].as_array().is_some_and(|p| p.len() > 5) && page["folder"]["usual"] == true, "{page}");
+    let id = model["id"].as_str().unwrap().to_string();
+
+    let run = h.post("/ask", json!({ "text": "Hello", "mode": "instant" })).await;
+    assert_eq!(h.ended(&run).await["status"], "COMPLETED");
+    let open = h.get(&format!("/conversations/{}", run["conversation_id"].as_str().unwrap())).await;
+    let last = open["messages"].as_array().unwrap().last().unwrap().clone();
+    assert!(last["parts"].to_string().contains("This is small") && last["simulated"] == false, "{last}");
+    assert_eq!(h.get("/local").await["models"][0]["state"], "ready");
+    assert!(h.get(&format!("/local/log?id={id}")).await["text"].as_str().unwrap().contains("offloaded"));
+
+    let change = json!({ "id": id, "tuning": { "context": 16_384, "extra": "--port 1" } });
+    assert!(!h.refused(Method::PATCH, "/local/models", change).await.is_empty(), "the app decides about the port");
+    let change = json!({ "id": id, "tuning": { "context": 16_384 } });
+    assert_eq!(h.call(Method::PATCH, "/local/models", Some(change)).await.0, 204);
+    assert_eq!(h.get("/local").await["models"][0]["context"], 16_384);
+    assert!(h.refused(Method::DELETE, "/accounts/this-pc", json!({})).await.contains("This PC"));
+    let wrong = json!({ "local": { "folder": "models" } });
+    assert!(!h.refused(Method::PATCH, "/settings", wrong).await.is_empty());
+    h.post("/local/models/delete", json!({ "id": id })).await;
+    assert!(!place.exists());
+    assert_eq!(h.get("/state").await["accounts"], 0);
+}
+
+/// A website with a new version of an app that exists only here. Its note was signed by a key that is only for this test.
+async fn website(setup: &'static str) -> Source {
+    use axum::routing::get;
+    let site = axum::Router::new()
+        .route("/latest/update.json", get(async || include_str!("update/update.json")))
+        .route("/latest/update.json.sig", get(async || include_str!("update/update.json.sig")))
+        .route("/changed/update.json", get(async || include_str!("update/update.json").replace("9.9.9", "9.9.8")))
+        .route("/changed/update.json.sig", get(async || include_str!("update/update.json.sig")))
+        .route("/9.9.9/setup.exe", get(move || async move { setup }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/latest/update.json", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, site).await.unwrap() });
+    Source { address, key: include_str!("update/key.txt").into(), app: "an.app.for.tests".into() }
+}
+
+const SETUP: &str = include_str!("update/setup.exe.txt");
+
+async fn house_with_updates(updates: Source) -> (House, Arc<Frame>) {
+    let (folder, secrets, frame) = (folder(), Arc::<MemorySecrets>::default(), Arc::new(Frame::default()));
+    let app = start_in(&folder, &secrets, StandIn::default(), frame.clone(), updates).await.unwrap();
+    (House::of(app, folder, secrets).await, frame)
+}
+
+async fn update_at(h: &House, step: &str) -> Value {
+    for _ in 0..1_500 {
+        let now = h.get("/update").await;
+        if now["step"] == step {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("it never comes to \"{step}\": {}", h.get("/update").await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_version_waits_for_running_work_and_is_then_installed() {
+    let (h, frame) = house_with_updates(website(SETUP).await).await;
+    let now = h.get("/update").await;
+    assert_eq!((&now["news"], &now["cannot"], now["possible"].as_bool()), (&Value::Null, &Value::Null, Some(true)));
+    assert!(h.refused(Method::POST, "/update", json!({})).await.contains("newest version already"));
+
+    let now = h.post("/update/look", json!({})).await;
+    let news = &now["news"];
+    assert_eq!((news["version"].as_str(), news["size"].as_u64()), (Some("9.9.9"), Some(SETUP.len() as u64)));
+    let changes = news["changes"].as_array().unwrap();
+    assert!(changes.len() == 1 && changes[0]["text"].as_str().unwrap().contains("Something new"), "{now}");
+    h.post("/update/seen", json!({})).await;
+    assert_eq!(h.get("/update").await["news"]["hidden"], true, "it stays known, but nobody is reminded of it");
+
+    let mock = h.connect("cloudy", json!([model("openai/gpt-oss-120b:free", "0")])).await;
+    mock.will("", [Reply::Hang("Once upon a time".into())]);
+    let run = h.post("/ask", json!({ "text": "Tell me a story", "mode": "instant" })).await;
+    h.post("/update", json!({})).await;
+    assert_eq!(update_at(&h, "waiting").await["waits_for"], json!(["runs"]));
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    assert!(frame.setup.lock().unwrap().is_none(), "nothing is cut off");
+    h.post(&format!("/runs/{}/cancel", run["id"].as_str().unwrap()), json!({})).await;
+    h.ended(&run).await;
+    update_at(&h, "installing").await;
+    let handed_over = async || {
+        for _ in 0..200 {
+            if let Some(setup) = frame.setup.lock().unwrap().clone() {
+                return setup;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the installer is not handed over");
+    };
+    assert_eq!(std::fs::read_to_string(handed_over().await).unwrap(), SETUP);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_version_that_is_not_the_signed_one_is_not_installed() {
+    // As long as the signed one, but something else.
+    let other: &'static str = "x".repeat(SETUP.len()).leak();
+    let mut source = website(other).await;
+    let (h, frame) = house_with_updates(source.clone()).await;
+    h.post("/update/look", json!({})).await;
+    h.post("/update", json!({})).await;
+    let mut now = Value::Null;
+    for _ in 0..1_000 {
+        now = h.get("/update").await;
+        if !now["problem"].is_null() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(now["problem"].as_str().unwrap_or_default().contains("damaged") && now["step"] == "none", "{now}");
+    assert!(frame.setup.lock().unwrap().is_none());
+
+    source.address = source.address.replace("latest", "changed");
+    let (h, _) = house_with_updates(source).await;
+    assert!(h.refused(Method::POST, "/update/look", json!({})).await.contains("not signed"));
+    let now = h.get("/update").await;
+    assert!(now["news"].is_null() && now["in_vain"].as_str().unwrap().contains("not signed"), "{now}");
+
+    // A program in a terminal can say that there is one, but not install it.
+    let h = House::new().await;
+    assert!(h.get("/update").await["cannot"].as_str().unwrap().contains("terminal"));
+    assert!(h.refused(Method::POST, "/update", json!({})).await.contains("terminal"));
 }
 
 #[tokio::test]

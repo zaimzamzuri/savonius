@@ -5,9 +5,10 @@ use crate::app::App;
 use crate::keys::KeyInput;
 use crate::log;
 use crate::oops::{Answer, Oops};
+use crate::v1;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use domain::brand::{VERSION, brand};
 use engine::registry::{PRACTICE, Which};
@@ -24,13 +25,13 @@ pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/state", get(state))
         .route("/settings", get(settings).patch(change_settings))
-        .route("/ui", axum::routing::patch(change_ui))
+        .route("/ui", patch(change_ui))
         .route("/words", get(words))
-        .route("/words/{name}", axum::routing::put(save_words))
+        .route("/words/{name}", put(save_words))
         .route("/usage", get(usage_page))
         .route("/requests", get(requests))
         .route("/keys", get(keys).post(make_key))
-        .route("/keys/{id}", delete(revoke_key))
+        .route("/keys/{id}", patch(change_key).delete(revoke_key))
         .route("/log", get(read_log))
         .route("/system/open", post(open))
         .route("/system/folder", post(pick_folder))
@@ -52,7 +53,8 @@ async fn state(State(app): Here) -> Answer<Json<Value>> {
         "settings": &*settings, "defaults": Settings::default(), "ui": desk.db.setting::<Value>("ui")?.unwrap_or(json!({})),
         "desktop": app.shell.is_desktop(), "data": desk.data,
         "practice": practice,
-        "accounts": accounts.iter().filter(|a| a.id != PRACTICE).count(),
+        // The models on this computer are there as long as one is in the folder.
+        "accounts": accounts.iter().filter(|a| a.id != PRACTICE && desk.registry.profile(&a.provider_id).is_ok()).count(),
         "ready": views.iter().filter(|v| !v.route.simulated && v.verdict_ok()).count(),
         "approvals": desk.approvals.pending()?, "at_work": app.runs.at_work(), "problems": app.problems(),
         "brought_back": app.back.as_ref().and_then(|b| b.as_ref().ok()),
@@ -99,8 +101,17 @@ async fn change_settings(State(app): Here, Input(change): Input<Value>) -> Answe
             "There is no such program. Write the whole place, like C:\\Program Files\\…\\chrome.exe, or leave it empty.",
         ));
     }
+    let moves = new.local.folder != app.desk.settings.get().local.folder;
+    if moves {
+        app.desk.local.may_move(&new.local.folder)?;
+    }
     app.desk.settings.set(new)?;
     app.follow_settings().await;
+    if moves {
+        // Answers that are being written are finished first.
+        let local = app.desk.local.clone();
+        tokio::spawn(async move { local.moved().await });
+    }
     app.desk.hub.changed("settings");
     app.desk.hub.changed("state");
     Ok(settings(State(app)).await)
@@ -194,11 +205,23 @@ async fn keys(State(app): Here) -> Answer<Json<Value>> {
     Ok(Json(json!(app.keys.list()?)))
 }
 
-async fn make_key(State(app): Here, Input(input): Input<KeyInput>) -> Answer<Json<Value>> {
+/// A key is not tied to something that is not there.
+fn fits(app: &App, input: &KeyInput) -> Answer<()> {
     if let Some(project) = &input.scopes.project_id {
         app.desk.projects.get(project)?;
     }
+    input.scopes.model.as_deref().map_or(Ok(()), |model| v1::check_model(app, model)).map_err(Oops::bad)
+}
+
+async fn make_key(State(app): Here, Input(input): Input<KeyInput>) -> Answer<Json<Value>> {
+    fits(&app, &input)?;
     Ok(Json(app.keys.create(&input)?))
+}
+
+async fn change_key(State(app): Here, Path(id): Path<String>, Input(input): Input<KeyInput>) -> Answer<StatusCode> {
+    fits(&app, &input)?;
+    app.keys.change(&id, &input)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn revoke_key(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
@@ -219,7 +242,7 @@ async fn read_log(State(app): Here, Words(q): Words<Lines>) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct Open {
-    /// "data", "logs", "backups", "project", "copy" or "url".
+    /// "data", "logs", "backups", "models", "project", "copy" or "url".
     what: String,
     #[serde(default)]
     id: String,
@@ -234,6 +257,12 @@ async fn open(State(app): Here, Input(o): Input<Open>) -> Answer<StatusCode> {
         "data" => desk.data.clone(),
         "logs" => desk.data.join("logs"),
         "backups" => app.backups(),
+        "models" => {
+            // Before the first model it is not there yet, and the user wants to put one in.
+            let folder = desk.local.folder();
+            std::fs::create_dir_all(&folder).map_err(store::Error::Io)?;
+            folder
+        }
         "project" => desk.projects.get(&o.id)?.workspace().map_err(Oops::bad)?.root().to_path_buf(),
         "copy" => engine::modes::copy_of(&desk.data, &app.runs.get(&o.id)?.id)
             .ok_or_else(|| Oops::missing("This run has no copy."))?,

@@ -4,11 +4,13 @@ mod accounts;
 mod backups;
 mod bench;
 mod chat;
+mod local;
 mod place;
 mod projects;
 mod runs;
 mod servers;
 pub mod tools;
+mod update;
 
 use crate::app::App;
 use crate::oops::Oops;
@@ -28,12 +30,14 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(place::routes())
         .merge(backups::routes())
         .merge(accounts::routes())
+        .merge(local::routes())
         .merge(chat::routes())
         .merge(projects::routes())
         .merge(runs::routes())
         .merge(tools::routes())
         .merge(servers::routes())
         .merge(bench::routes())
+        .merge(update::routes())
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
 }
 

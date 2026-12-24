@@ -10,6 +10,7 @@ mod oops;
 pub mod outside;
 mod playground;
 pub mod prove;
+pub mod update;
 mod v1;
 mod window;
 

@@ -2,7 +2,7 @@
 
 use super::{Input, Words};
 use crate::app::App;
-use crate::oops::Answer;
+use crate::oops::{Answer, Oops};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
@@ -26,6 +26,9 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/approvals", get(pending))
         .route("/approvals/{id}", get(one))
         .route("/approvals/{id}/resolve", post(resolve))
+        .route("/web-search", get(search))
+        .route("/web-search/check", post(check_search))
+        .route("/web-search/key", post(add_search_key).delete(remove_search_key))
         .route("/processes", get(processes))
         .route("/processes/{id}/stop", post(stop_process))
 }
@@ -68,8 +71,8 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
             };
             let (times, good) = counts.get(&offer.name).copied().unwrap_or_default();
             // A tool that cannot work yet says what it is missing.
-            let missing = if offer.name == "web_search" && settings.tools.search_url.is_empty() {
-                Some("Needs the address of a SearXNG server (Settings > Tools).")
+            let missing = if offer.name == "web_search" && !app.desk.toolbox.searches.ready() {
+                Some("Needs a free key from Tavily, or the address of a SearXNG server (Settings > Tools).")
             } else if offer.category == Category::Browser && browser.is_none() {
                 Some(tools::browser::NONE)
             } else {
@@ -86,6 +89,31 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
         .collect();
     let browser = browser.map(|b| tools::browser::title(&b));
     Ok(Json(json!({ "tools": out, "groups": groups, "titles": titles, "browser": browser })))
+}
+
+/// What the web is searched with, and what is left of the free searches.
+async fn search(State(app): Here) -> Answer<Json<Value>> {
+    Ok(Json(app.desk.toolbox.searches.state()?))
+}
+
+async fn check_search(State(app): Here) -> Answer<Json<Value>> {
+    app.desk.toolbox.searches.check(true).await.map_err(Oops::bad)?;
+    search(State(app)).await
+}
+
+#[derive(Deserialize)]
+struct SearchKey {
+    key: String,
+}
+
+async fn add_search_key(State(app): Here, Input(k): Input<SearchKey>) -> Answer<Json<Value>> {
+    app.desk.toolbox.searches.connect(&k.key).await.map_err(Oops::bad)?;
+    search(State(app)).await
+}
+
+async fn remove_search_key(State(app): Here) -> Answer<StatusCode> {
+    app.desk.toolbox.searches.disconnect()?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

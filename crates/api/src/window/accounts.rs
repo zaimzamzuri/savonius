@@ -9,7 +9,8 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use domain::caps::Capabilities;
 use domain::chat::{ChatRequest, Message};
-use domain::cost::PriceVerdict;
+use domain::cost::{CostClass, PriceVerdict};
+use domain::error::ErrorKind;
 use domain::quota::Scope;
 use domain::route::Sensitivity;
 use domain::task::Mode;
@@ -18,6 +19,7 @@ use engine::registry::{AccountInput, RouteView, Which};
 use engine::router::Job;
 use engine::usage;
 use providers::Profile;
+use providers::own::{Service, is_from_form};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -34,6 +36,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/providers/{id}", patch(change_provider))
         .route("/providers/{id}/profile", get(profile).delete(forget_profile))
         .route("/profiles", post(save_profile))
+        .route("/services", post(save_service))
+        .route("/services/{id}", get(service).delete(remove_service))
         .route("/accounts/{id}", patch(change_account).delete(remove_account))
         .route("/quotas", get(quotas))
         .route("/models", get(models).patch(change_model))
@@ -129,6 +133,7 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
         let mut one = about(&p);
         one["enabled"] = json!(on.get(&p.id).copied().unwrap_or(true));
         one["own"] = json!(desk.registry.is_own(&p.id));
+        one["from_form"] = json!(is_from_form(&p.id));
         one["accounts"] = json!(mine);
         out.push(one);
     }
@@ -215,15 +220,50 @@ async fn forget_profile(State(app): Here, Path(id): Path<String>) -> Answer<Stat
     if !built_in && !accounts.is_empty() {
         return Err(Oops::bad("Remove the accounts of this provider first."));
     }
-    let own = app.desk.data.join("providers").join(format!("{id}.toml"));
-    if own.exists() {
-        std::fs::remove_file(own).map_err(store::Error::Io)?;
-    }
-    registry.load_profiles()?;
+    registry.forget_profile(&id)?;
     for account in accounts {
         app.refresh(&account.id).await.ok();
     }
     app.desk.hub.changed("providers");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// A service of the user's own, by its address -------------------------------------------------------
+
+#[derive(Deserialize)]
+struct Own {
+    /// None: a new one.
+    id: Option<String>,
+    key: Option<String>,
+    #[serde(flatten)]
+    service: Service,
+}
+
+fn from_form(app: &App, id: &str) -> Answer<std::sync::Arc<Profile>> {
+    if is_from_form(id) { Ok(app.desk.registry.profile(id)?) } else { Err(Oops::missing("You did not add this one.")) }
+}
+
+async fn save_service(State(app): Here, Input(o): Input<Own>) -> Answer<Json<Value>> {
+    if let Some(id) = &o.id {
+        from_form(&app, id)?;
+    }
+    match app.add_service(o.id.as_deref(), &o.service, o.key.as_deref()).await {
+        Ok((account, report)) => Ok(Json(json!({ "account": account, "report": report }))),
+        // The window then asks for the names of the models.
+        Err(e) if e.kind == ErrorKind::ModelNotFound => Err(Oops::new(StatusCode::NOT_FOUND, "no_list", e.message)),
+        // Nothing was sent, so what the message says is all there is to do.
+        Err(e) if !e.reached => Err(Oops::bad(e.message)),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// What was typed in, to change it.
+async fn service(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
+    Ok(Json(json!(Service::of(&*from_form(&app, &id)?))))
+}
+
+async fn remove_service(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+    app.remove_service(&from_form(&app, &id)?.id)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -245,6 +285,11 @@ async fn change_account(
 async fn remove_account(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
     if id == engine::registry::PRACTICE {
         return Err(Oops::bad("Practice is switched on and off in the settings."));
+    }
+    if id == engine::registry::THIS_PC {
+        return Err(Oops::bad(
+            "These are the models on this computer. Delete them on the page This PC, or switch this provider off to leave them alone.",
+        ));
     }
     app.desk.registry.remove_account(&id)?;
     app.desk.hub.changed("providers");
@@ -268,6 +313,10 @@ async fn quotas(State(app): Here) -> Answer<Json<Value>> {
     let mut out = Vec::new();
     for a in app.desk.registry.accounts()? {
         let Ok(p) = app.desk.registry.profile(&a.provider_id) else { continue };
+        // Nobody hands out an allowance there.
+        if p.class == CostClass::OwnComputer {
+            continue;
+        }
         let mut levels = Vec::new();
         for level in app.desk.quotas.account_levels(&a.id)? {
             let mut one = json!(level);
@@ -303,7 +352,8 @@ async fn models(State(app): Here, Words(q): Words<Models>) -> Answer<Json<Value>
     for v in &views {
         let r = &v.route;
         let costs = matches!(r.price.verdict(), PriceVerdict::Costs(_));
-        let levels = if costs { vec![] } else { desk.quotas.levels(r)? };
+        let home = r.class == CostClass::OwnComputer;
+        let levels = if costs || home { vec![] } else { desk.quotas.levels(r)? };
         let later = desk.registry.verdict(v, domain::cost::Chooser::Router);
         out.push(json!({
             "id": r.id, "name": r.name, "provider_id": r.provider_id, "provider": r.provider_name, "account_id": r.account_id, "upstream_id": r.upstream_id, "canonical_id": r.canonical_id,

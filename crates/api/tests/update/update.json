@@ -1,0 +1,36 @@
+{
+  "app": "an.app.for.tests",
+  "version": "9.9.9",
+  "changes": [
+    {
+      "version": "9.9.9",
+      "date": "2026-12-25",
+      "text": "- **Something new** for the test."
+    },
+    {
+      "version": "0.0.1",
+      "date": "2026-01-01",
+      "text": "- Something old."
+    }
+  ],
+  "files": [
+    {
+      "system": "windows-x86_64",
+      "path": "../9.9.9/setup.exe",
+      "size": 69,
+      "sha256": "f53b5fa318f630e5385326bcd972c72cc42edc5fbb581896e7c4012c0ea1dcc5"
+    },
+    {
+      "system": "linux-x86_64",
+      "path": "../9.9.9/setup.exe",
+      "size": 69,
+      "sha256": "f53b5fa318f630e5385326bcd972c72cc42edc5fbb581896e7c4012c0ea1dcc5"
+    },
+    {
+      "system": "macos-aarch64",
+      "path": "../9.9.9/setup.exe",
+      "size": 69,
+      "sha256": "f53b5fa318f630e5385326bcd972c72cc42edc5fbb581896e7c4012c0ea1dcc5"
+    }
+  ]
+}

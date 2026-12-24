@@ -3,6 +3,7 @@
 use crate::door::PublicDoor;
 use crate::keys::Keys;
 use crate::log;
+use crate::update::{Source, Updates};
 use domain::brand::{VERSION, brand};
 use domain::chat::{ChatRequest, Message};
 use domain::clock::{HOUR, MINUTE, SharedClock, SystemClock};
@@ -14,11 +15,13 @@ use engine::backup::{self, Back, Backup, Why};
 use engine::bench::Bench;
 use engine::desk::{Desk, Outfit};
 use engine::gateway::{Answer, Order};
-use engine::registry::{Account, AccountInput, PRACTICE, RefreshReport};
+use engine::local_models::StandIn;
+use engine::registry::{Account, AccountInput, PRACTICE, RefreshReport, THIS_PC, Which};
 use engine::runs::{RunFilter, Runs};
 use engine::settings::Settings;
 use futures_util::future::{BoxFuture, join_all};
 use mock::Mock;
+use providers::own::{Service, same_place};
 use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{File, TryLockError};
@@ -48,6 +51,16 @@ pub trait Shell: Send + Sync {
     fn restart(&self) -> bool {
         false
     }
+    /// Why this program cannot put a new version in its own place. None: it can.
+    fn cannot_update(&self) -> Option<&'static str> {
+        Some(
+            "The app was started in a terminal, so it cannot replace itself. End it there and run the line from the website.",
+        )
+    }
+    /// Ends the program in a moment. Then this installer does its work and opens the new version.
+    fn install(&self, _setup: PathBuf) -> Result<(), String> {
+        Err("This program cannot install a new version.".into())
+    }
     /// The settings changed, and some of them are about the frame around the window.
     fn dress(&self, _settings: &Settings) {}
 }
@@ -63,6 +76,10 @@ pub struct Start {
     pub shell: Arc<dyn Shell>,
     /// The pause between two pieces of a practice answer.
     pub pace: Duration,
+    /// Only tests put something in it.
+    pub stand_in: StandIn,
+    /// Where new versions of the app are.
+    pub updates: Source,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -93,6 +110,7 @@ pub struct App {
     pub desk: Arc<Desk>,
     pub runs: Arc<Runs>,
     pub bench: Arc<Bench>,
+    pub updates: Updates,
     pub keys: Keys,
     pub shell: Arc<dyn Shell>,
     /// Whoever knows it may do everything the window can do. New at every start.
@@ -133,13 +151,14 @@ impl App {
             .map_err(|e| StartError::Failed(tools::path::explain(&e, &data, &data.to_string_lossy())))?;
         let log = crate::log::start(&data.join("logs"), aloud);
         let secrets = store::system_secrets(&brand().identifier)?;
-        let app = Self::start(Start { data, secrets, shell, pace: Duration::from_millis(18) }).await?;
+        let (pace, stand_in) = (Duration::from_millis(18), StandIn::default());
+        let app = Self::start(Start { data, secrets, shell, pace, stand_in, updates: Source::usual() }).await?;
         log.knows(app.desk.redactor.clone());
         Ok(app)
     }
 
     pub async fn start(start: Start) -> Result<Arc<Self>, StartError> {
-        let Start { data, secrets, shell, pace } = start;
+        let Start { data, secrets, shell, pace, stand_in, updates } = start;
         let failed = |e: std::io::Error| StartError::Failed(tools::path::explain(&e, &data, &data.to_string_lossy()));
         std::fs::create_dir_all(&data).map_err(failed)?;
         let lock = File::options().create(true).truncate(false).write(true).open(data.join("lock")).map_err(failed)?;
@@ -151,13 +170,16 @@ impl App {
         let clock: SharedClock = Arc::new(SystemClock);
         let back = backup::finish(&data, clock.now());
         let db = Arc::new(Db::open(&data.join("app.db"))?);
+        let user_agent = format!("{}/{VERSION}", brand().slug);
+        let updates = Updates::new(updates, &data, db.clone(), &user_agent).map_err(StartError::Failed)?;
         let desk = Arc::new(Desk::new(Outfit {
             db: db.clone(),
             clock: clock.clone(),
             secrets,
             data: data.clone(),
-            user_agent: format!("{}/{VERSION}", brand().slug),
+            user_agent,
             timeouts: Default::default(),
+            stand_in,
         })?);
         // Nothing is at work yet. Whatever says that it is belongs to an earlier start that did not end well.
         desk.quotas.recover()?;
@@ -185,6 +207,7 @@ impl App {
             desk,
             runs,
             bench,
+            updates,
             shell,
         });
         tracing::info!("{} {VERSION} started, {interrupted} runs were interrupted", brand().name);
@@ -227,6 +250,16 @@ impl App {
             return Ok(());
         }
         self.desk.hub.changed("models");
+        Ok(())
+    }
+
+    /// Something real can answer now. Practice can be switched on again in the settings.
+    async fn end_practice(self: &Arc<Self>) -> store::Result<()> {
+        if self.desk.settings.get().data.practice {
+            self.desk.settings.change(|s| s.data.practice = false)?;
+            self.set_practice(false).await.ok();
+            self.desk.hub.changed("settings");
+        }
         Ok(())
     }
 
@@ -275,9 +308,8 @@ impl App {
     /// The copy the app makes by itself, when it is time for one. True: it made one.
     pub async fn back_up_if_due(self: &Arc<Self>) -> bool {
         let days = self.desk.settings.get().data.backup_every_days;
-        let count = |sql: &str| self.desk.db.read(|c| Ok(c.query_row(sql, [], |r| r.get::<_, i64>(0))?)).unwrap_or(0);
-        let nothing = count("SELECT count(*) FROM conversations") == 0
-            && count("SELECT count(*) FROM provider_accounts WHERE id <> 'practice'") == 0;
+        let nothing = self.count("SELECT count(*) FROM conversations") == Some(0)
+            && self.count("SELECT count(*) FROM provider_accounts WHERE id NOT IN ('practice', 'this-pc')") == Some(0);
         if days == 0 || nothing {
             return false;
         }
@@ -306,6 +338,12 @@ impl App {
 
     /// Asks a provider for its models and limits again.
     pub async fn refresh(self: &Arc<Self>, account_id: &str) -> Result<RefreshReport, ProviderError> {
+        if account_id == THIS_PC {
+            self.desk.local.look().await;
+            let all = self.desk.registry.routes(Which::NotPaid).map_err(own)?;
+            let models = all.iter().filter(|v| v.route.account_id == THIS_PC).count();
+            return Ok(RefreshReport { models, free: models, ..Default::default() });
+        }
         held(&self.asked).insert(account_id.into(), self.desk.clock.now());
         let result = self.desk.registry.refresh(account_id).await;
         match &result {
@@ -313,11 +351,8 @@ impl App {
                 let times = json!(&*held(&self.asked));
                 self.desk.db.set_setting("asked", &times).map_err(own)?;
                 tracing::info!("models of {account_id}: {} listed, {} free", report.models, report.free);
-                if account_id != PRACTICE && self.desk.settings.get().data.practice {
-                    // A real account takes over. Practice can be switched on again in the settings.
-                    self.desk.settings.change(|s| s.data.practice = false).map_err(own)?;
-                    self.set_practice(false).await.ok();
-                    self.desk.hub.changed("settings");
+                if account_id != PRACTICE {
+                    self.end_practice().await.map_err(own)?;
                 }
             }
             Err(e) => {
@@ -351,6 +386,59 @@ impl App {
             // No internet at the moment, for example. The account shows what went wrong and is tried again later.
             Err(_) => Ok((registry.account(&account.id).map_err(own)?, None)),
         }
+    }
+
+    /// Adds a service of the user's own by its address, or changes one. Nothing is kept of a new one that does not answer.
+    pub async fn add_service(
+        self: &Arc<Self>,
+        id: Option<&str>,
+        service: &Service,
+        key: Option<&str>,
+    ) -> Result<(Account, Option<RefreshReport>), ProviderError> {
+        let registry = &self.desk.registry;
+        let typed = key.map(str::trim).filter(|k| !k.is_empty());
+        let input = AccountInput {
+            label: Some(service.name.trim().to_string()),
+            key: typed.map(str::to_string),
+            ..Default::default()
+        };
+        let Some(id) = id else {
+            let way = registry.find_service(service, typed).await?;
+            let id = registry.save_service(None, service, &way).map_err(own)?;
+            let added = self.connect(&id, &input).await;
+            if added.is_err() {
+                registry.forget_profile(&id).map_err(own)?;
+            }
+            return added;
+        };
+        let before = registry.profile(id).map_err(own)?;
+        let account = registry.accounts().map_err(own)?.into_iter().find(|a| a.provider_id == id);
+        let kept = match &account {
+            Some(a) if typed.is_none() => registry.key(&a.id).map_err(own)?,
+            _ => None,
+        };
+        if kept.is_some() && !same_place(&before.base_url, &service.address) {
+            let why = "Paste the key once more, because it was given for another address.";
+            return Err(ProviderError::not_sent(ErrorKind::InvalidRequest, why));
+        }
+        let way = registry.find_service(service, typed.or(kept.as_deref())).await?;
+        registry.save_service(Some(id), service, &way).map_err(own)?;
+        let Some(account) = account else { return self.connect(id, &input).await };
+        registry.change_account(&account.id, &input).map_err(own)?;
+        let report = self.refresh(&account.id).await?;
+        Ok((registry.account(&account.id).map_err(own)?, Some(report)))
+    }
+
+    /// Takes a service of the user's own away, with its key.
+    pub fn remove_service(&self, id: &str) -> store::Result<()> {
+        let registry = &self.desk.registry;
+        for account in registry.accounts()?.iter().filter(|a| a.provider_id == id) {
+            registry.remove_account(&account.id)?;
+        }
+        registry.forget_profile(id)?;
+        self.desk.hub.changed("providers");
+        self.desk.hub.changed("models");
+        Ok(())
     }
 
     /// One small question to one of the account's models. It takes one request from the allowance.
@@ -401,6 +489,8 @@ impl App {
         let accounts = self.desk.registry.accounts().unwrap_or_default();
         accounts
             .into_iter()
+            // What is on this computer, the app sees when it changes.
+            .filter(|a| a.id != THIS_PC)
             .filter(|a| a.id != PRACTICE && a.status != "FAILED" && self.desk.registry.is_on(&a.provider_id))
             // One that failed is asked again sooner.
             .filter(|a| {
@@ -416,13 +506,37 @@ impl App {
             .collect()
     }
 
-    /// Jobs that are at work, or that go on by themselves as soon as their allowance is back. Tests count as one.
+    /// Jobs that are at work, or that go on by themselves as soon as their allowance is back. Tests count as one, and so does
+    /// what is being brought here or tried out for the models on this computer.
     pub fn unfinished(&self) -> usize {
         let goes_on = self.desk.settings.get().agents.go_on;
         let open = RunFilter { open: true, limit: Some(200), ..Default::default() };
         let waiting = |r: &&engine::runs::Run| r.status == RunStatus::WaitingForQuota && goes_on;
         let waiting = self.runs.list(&open).map_or(0, |all| all.iter().filter(waiting).count());
-        self.runs.at_work() + waiting + usize::from(self.bench.at_work())
+        self.runs.at_work() + waiting + usize::from(self.bench.at_work()) + usize::from(self.desk.local.at_work())
+    }
+
+    fn count(&self, sql: &str) -> Option<i64> {
+        self.desk.db.read(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).ok()
+    }
+
+    /// What a new version has to wait for, in one word each.
+    pub fn at_work(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.runs.at_work() > 0 {
+            out.push("runs");
+        }
+        if self.bench.at_work() {
+            out.push("tests");
+        }
+        if self.desk.local.has_to_finish() {
+            out.push("local");
+        }
+        // Questions of other programs, for example.
+        if out.is_empty() && self.count("SELECT count(*) FROM model_requests WHERE status = 'running'") != Some(0) {
+            out.push("requests");
+        }
+        out
     }
 
     // The end ------------------------------------------------------------------------------------
@@ -440,6 +554,7 @@ impl App {
         self.bench.stop();
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
+        self.desk.local.close();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             // They get a moment to finish. Whatever is left ends with this program.
             let servers = self.desk.servers.clone();
@@ -478,6 +593,10 @@ async fn keep_house(app: Arc<App>) {
     if let Ok(Some(times)) = app.desk.db.setting::<HashMap<String, i64>>("asked") {
         held(&app.asked).extend(times);
     }
+    let known = app.desk.registry.account(THIS_PC).is_ok();
+    app.desk.local.look().await;
+    // Only the first model here ends the practice. Whoever switches it on again after that wants to have it.
+    let mut first_here = !(known && app.desk.local.is_ready());
     let (mut swept, mut copied) = (0, 0);
     loop {
         let quietly = |what: &str, result: store::Result<usize>| match result {
@@ -490,6 +609,12 @@ async fn keep_house(app: Arc<App>) {
         if !due.is_empty() {
             join_all(due.iter().map(|id| app.refresh(id))).await;
         }
+        app.desk.local.tidy();
+        if first_here && app.desk.local.is_ready() {
+            first_here = false;
+            quietly("practice", app.end_practice().await.map(|()| 0));
+        }
+        Updates::look_if_due(&app);
         quietly("runs that go on", app.runs.tick());
         quietly("tests that start by themselves", app.bench.tick());
         let servers = app.desk.servers.clone();
@@ -505,6 +630,7 @@ async fn keep_house(app: Arc<App>) {
             let (desk, runs, days) = (app.desk.clone(), app.runs.clone(), app.desk.settings.get().data.clone());
             let work = tokio::task::spawn_blocking(move || {
                 quietly("old ledger rows", desk.quotas.prune());
+                quietly("old searches", desk.toolbox.searches.prune());
                 quietly("old runs", desk.forget_old_runs(days.keep_run_days));
                 match desk.forget_old_conversations(days.keep_chat_days) {
                     Ok(0) => {}

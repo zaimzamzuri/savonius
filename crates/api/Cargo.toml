@@ -10,6 +10,8 @@ base64.workspace = true
 domain.workspace = true
 engine.workspace = true
 futures-util.workspace = true
+local.workspace = true
+minisign-verify.workspace = true
 mock.workspace = true
 providers.workspace = true
 reqwest.workspace = true
@@ -21,6 +23,9 @@ tokio.workspace = true
 tokio-util.workspace = true
 tools.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+local = { workspace = true, features = ["pretend"] }
 
 [lints]
 workspace = true

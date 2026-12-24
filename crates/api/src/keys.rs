@@ -8,10 +8,24 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use store::{Db, Error, Result, Row, params};
 
-/// What a program with this key may do besides asking models.
+/// The format a program asks in. Both work with every key. What is chosen for a key decides which address and which lines
+/// the window shows to copy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    #[default]
+    OpenAi,
+    Anthropic,
+}
+
+/// What a program with this key gets, and what it may do besides asking models.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Scopes {
+    pub format: Format,
+    /// The one model that answers, or one of the app's own ways to choose, by the name it has in the list for programs.
+    /// None: the program says which one it wants.
+    pub model: Option<String>,
     /// It may work in this project, with the project's own permissions. Nobody is there to answer questions,
     /// so whatever would have to be asked is refused.
     pub project_id: Option<String>,
@@ -84,6 +98,24 @@ impl Keys {
         Ok(json!({ "id": id, "name": name, "hint": hint, "scopes": input.scopes, "secret": secret }))
     }
 
+    /// Gives a key another name, another model or another project. The key itself stays the same.
+    pub fn change(&self, id: &str, input: &KeyInput) -> Result<()> {
+        let name = input.name.trim();
+        if name.is_empty() {
+            return Err(Error::other("Give the key a name, such as the program that will use it."));
+        }
+        let rows = self.db.write(|tx| {
+            Ok(tx.execute(
+                "UPDATE api_keys SET name = ?2, scopes_json = ?3 WHERE id = ?1 AND revoked_at IS NULL",
+                params![id, name, serde_json::to_string(&input.scopes)?],
+            )?)
+        })?;
+        if rows == 0 {
+            return Err(Error::other("This key is not there any more."));
+        }
+        self.db.audit(self.clock.now(), "api_key_changed", &json!({ "key": id, "name": name, "scopes": input.scopes }))
+    }
+
     pub fn revoke(&self, id: &str) -> Result<()> {
         let now = self.clock.now();
         self.db.write(|tx| {
@@ -145,6 +177,12 @@ mod tests {
         assert_eq!(keys.find(secret).unwrap().unwrap().name, "Editor");
         assert!(keys.find("sav-wrong").unwrap().is_none());
         assert_eq!(keys.list().unwrap()[0].last_used_at, Some(1_000_000));
+        let id = made["id"].as_str().unwrap();
+        let scopes = Scopes { format: Format::Anthropic, model: Some("orchestrator/coding".into()), project_id: None };
+        keys.change(id, &KeyInput { name: "Terminal".into(), scopes: scopes.clone() }).unwrap();
+        let now = keys.find(secret).unwrap().unwrap();
+        assert_eq!((now.name.as_str(), now.scopes), ("Terminal", scopes), "the same key with another model");
+        assert!(keys.change("key_other", &KeyInput { name: "x".into(), ..Default::default() }).is_err());
         keys.revoke(made["id"].as_str().unwrap()).unwrap();
         assert!(keys.find(secret).unwrap().is_none() && keys.list().unwrap().is_empty());
     }
