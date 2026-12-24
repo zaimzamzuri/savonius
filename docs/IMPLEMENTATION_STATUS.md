@@ -1,6 +1,6 @@
 # Status
 
-Updated on 25 December 2026, for version 0.2.0, which is not released yet.
+Updated on 25 December 2026, for the versions 0.2.0 and 0.3.0, which are not released yet.
 
 **In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
 
@@ -13,7 +13,7 @@ Updated on 25 December 2026, for version 0.2.0, which is not released yet.
 | 2 Quota engine | Every allowance held before a request and settled after it, in every kind of time window, strict free mode, pauses after refusals |
 | 3 Providers | Profiles for all eleven. **Implemented, awaiting credentials**, see below |
 | 4 Routing | Reasons first, then points, no model call to choose a model, an explanation for every choice, other providers of the same model as a way out |
-| 5 Tools | 48 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
+| 5 Tools | 49 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
 | 6 Teams | Plans with dependencies, agents side by side in a copy of the project, a check by another line of models, repairs, one question at the end |
 | 7 Context and recovery | A budget for every request, project search, notes, summaries, going on after a crash or an empty allowance without doing anything twice |
 | 8 Window | Chat, Projects, Agent runs, Models, Providers, Tools, Playground, Benchmarks, Usage, Settings, all on the real engine |
@@ -24,6 +24,7 @@ Updated on 25 December 2026, for version 0.2.0, which is not released yet.
 | 13 Connections of your own | Services with an address and a key in OpenAI's or Anthropic's format, and as many APIs for other programs as you like, each with its own key, format and model |
 | 14 Web search with a free account | Tavily, with its monthly allowance counted. **Implemented, awaiting credentials** |
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
+| 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **Built and tested without Windows so far.** Windows' own question was not tried yet |
 
 ## Packaging and release
 

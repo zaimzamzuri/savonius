@@ -121,7 +121,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
-## 48 tools, and your yes
+## 49 tools, and your yes
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
@@ -133,6 +133,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A yes covers exactly what you saw.** Allow it once, for the chat, for the project or everywhere. "npm test" never allows anything more.
 - **A no with a hint.** Refuse, and tell the model what to do instead.
 - **Some things always ask.** Deleting folders, installing software, pushing code, publishing, and reading files that usually hold passwords.
+- **Administrator rights, for one chat only.** For services, the firewall or an installation, Windows asks you once. You still see every such command first, and the rights end with a click or when the app closes.
 - **Take a change back.** The old state of every changed file is kept, and one click restores it.
 - **Written down before it runs.** Every call goes into a ledger first, so nothing runs twice after a crash.
 - **Rules you can read.** All your yeses and noes are in one list. A no always wins.

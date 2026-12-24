@@ -25,6 +25,7 @@ After a crash, a call that was only requested can still be done. One that was ru
 | **look** | `list_directory`, `read_file`, `search_files`, `search_in_files`, `retrieve_relevant_context` |
 | **change** | `write_file`, `apply_patch`, `create_directory`, `move_file`, `delete_file` |
 | **run** | `run_command`, `run_tests`, `lint_code`, `compile_project`, `inspect_process`, `cancel_process` |
+| **admin** | `run_as_admin` (only on Windows) |
 | **git** | `git_status`, `git_diff`, `git_log`, `git_show`, `create_branch`, `commit_changes`, `merge_changes` |
 | **web** | `fetch_url`, `web_search` |
 | **browser** | `browser_open`, `browser_inspect`, `browser_interact` |
@@ -62,6 +63,16 @@ The description of a tool costs tokens with every request, so a model gets only 
 
 Which browser is used stands under Settings > Tools > *Browser for agents*. Without one, these tools are not offered to models.
 
+## Administrator rights
+
+`run_as_admin` runs one program in the project's folder, as `run_command` does, with administrator rights ([why it is made like this](decisions/0023-administrator-rights-for-one-chat.md)).
+
+- **Who gets it:** the agent you talk to in a chat with a project that is not set to "look only". Its helpers, teams and other programs do not.
+- **The first call** asks you in the app, and after your yes Windows asks as well. From then on the rights are on for this chat, and further calls ask only in the app. The shield above the messages switches them on beforehand, and off again.
+- **What was agreed to is what runs.** The program and the project's files that the command names are looked at once more before the start. If one of them changed, nothing runs, and the model is told to ask again.
+- **When the rights end** during a command, the call becomes `OUTCOME_UNKNOWN`.
+- **Your numbers:** Settings > Tools says after how many minutes without use they end, and whether agents may ask at all in a chat where you did not switch them on yourself.
+
 ## Permissions
 
 What the mode of a project means, for calls without a rule of yours:
@@ -72,6 +83,7 @@ What the mode of a project means, for calls without a rule of yours:
 | Change a file | no | asks | yes | yes |
 | The project's own tests, checks and builds | no | asks | asks | yes |
 | Any other program | no | asks | asks | asks |
+| Any program with administrator rights | no | asks every time | asks every time | asks every time |
 | Delete | no | asks | asks | asks |
 | Commit, merge | no | asks | asks | asks |
 | Open a web page | asks | asks | asks | asks |

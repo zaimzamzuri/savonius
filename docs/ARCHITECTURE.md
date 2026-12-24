@@ -68,6 +68,10 @@ To the router and the gateway it is a provider like any other, with the id `this
 
 llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
 
+## A command with administrator rights
+
+The app itself runs with the rights of the user. For a chat that needs more, `tools/admin.rs` starts the same program once more, through the box in which Windows asks the user. This helper only runs what the app names and sends back the outcome, over a pipe that nobody else can use. `engine/admin.rs` knows which chat has one, and ends it. More in [Tools](TOOL_CALLING.md#administrator-rights) and [Security](SECURITY.md#administrator-rights).
+
 ## Deep Work
 
 1. A strong model writes a plan: tasks with a role, a goal and what they depend on. A plan that does not hold together is sent back with the reasons.

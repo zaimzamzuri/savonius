@@ -5,7 +5,7 @@ The app holds keys, reads files and lets models act on your computer. This page 
 ## What to keep in mind
 
 - **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only [models on this PC](#models-on-this-pc) keep it here. For text that must not leave, set the *Sensitivity* of the project, pick such a model, or do not use it here.
-- **A program that you allow to run can do whatever you can do.** The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
+- **A program that you allow to run can do whatever you can do**, and with [administrator rights](#administrator-rights) even more. The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
 - **A yes that you let the app remember is about the command, not about the files it reads.** If you allowed `npm test` for good, it still runs after the tests were changed. The same goes for programs that Git starts at a commit.
 - **Models can be wrong or misled.** That is why nothing dangerous happens without your yes.
 - **The data on your disk is not encrypted.** Whoever can open your Windows account can read your chats. Backups have no password either.
@@ -59,6 +59,21 @@ What the app cannot see: a script behind an ordinary link that shows no sign of 
 **Tool servers (MCP).** A server is somebody else's program. The app shows exactly what would be started and waits for your yes. If anything about it changes, it asks again. Shells are refused as servers. New or changed tools are not given to models before you have looked at them.
 
 **Web search.** With Tavily, the words that are searched for go there, and nothing else of the chat. A model chooses these words, so they can give away what a project is about. Tavily keeps them and may use parts of them to get better, says [its privacy policy](https://www.tavily.com/privacy). So a project marked "Not for training" or "Private" never searches there. It can only use a SearXNG server of your own.
+
+## Administrator rights
+
+The app does not have them, unless you started it as administrator yourself. When a command needs them, Windows asks you with its own box, and a small helper of the app gets them ([why](decisions/0023-administrator-rights-for-one-chat.md)).
+
+- **For one chat.** Only the agent you talk to there can ask for a command with these rights. Teams, jobs that nobody watches, your other programs and projects set to "look only" never can.
+- **Every command asks you.** You see all of it, where the program is, and what stands in the files of your project that it runs. The app never remembers such a yes. If something has changed before the command starts, it does not start.
+- **They end** with a click, after an hour without use, when you delete the chat, and when the app closes. After a start of the app they are always off.
+- **Nobody else can give the helper orders.** It listens only to the app that started it, and nothing from another computer can reach it.
+
+What the app cannot do for you:
+
+- **Judge a command.** After your yes it can change everything on this PC. If you do not understand it, say no and ask the agent what it does.
+- **Show what comes later.** You see the script that is started, but not the programs and scripts that it starts in turn.
+- **Stop a bad program that is already on your PC** from changing the app's files, or from asking Windows in the app's name. So say yes to Windows only right after you clicked in the app.
 
 ## Models on this PC
 

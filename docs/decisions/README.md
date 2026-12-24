@@ -26,3 +26,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [20](0020-services-of-your-own.md) | Services of your own, and APIs for your programs | 2026-12-25 |
 | [21](0021-searching-with-a-free-account.md) | Searching the web with a free account | 2026-12-25 |
 | [22](0022-new-versions.md) | New versions from inside the app | 2026-12-25 |
+| [23](0023-administrator-rights-for-one-chat.md) | Administrator rights for one chat | 2026-12-25 |

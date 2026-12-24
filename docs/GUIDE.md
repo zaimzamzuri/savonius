@@ -105,6 +105,17 @@ Models can also open a page in Edge or Chrome, click, fill in forms and take pic
 - A new site asks you first. Whatever could send or change something there asks every time: a button, the Enter key, a password, or a link such as "log out".
 - Sites listed under Settings > Tools > *Web pages without asking* do not ask. For a program on your own computer, put its address there, such as `localhost:3000`. Pages from the internet still cannot reach it.
 
+### Administrator rights
+
+Windows allows some things only to an administrator, such as services, the firewall, or installing a program for everybody. In a chat with a project, an agent can ask you for that:
+
+1. **Read the command.** The question shows all of it, and also what stands in a file of your project that it would run.
+2. **Click *Allow, then Windows asks*,** and say yes in the box that Windows opens.
+3. **The rights are now on for this chat.** A line above the text field says so. Every further command asks you again, but only in the app.
+4. **Click *Switch off*** when the work is done. They also end after an hour without use, and when the app closes.
+
+With the shield above the messages you can switch them on yourself beforehand. If agents should not even ask, switch off Settings > Tools > *Agents may ask for administrator rights*.
+
 ## Backups
 
 The app makes a copy of everything once a week and keeps the last five. *Back up now* and *Bring back* are under Settings > Data. Bringing one back restarts the app and keeps the present state as a backup first.

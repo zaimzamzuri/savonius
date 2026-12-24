@@ -2,6 +2,13 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.3.0, not released yet
+
+Administrator rights, for the work that cannot be done without them.
+
+- **Administrator rights for one chat.** Services, the firewall, installing something for everybody: when a command needs these rights, the agent asks you, and Windows asks you once. Or you switch them on yourself, with the shield above the messages. Every command with these rights still asks you first. You see all of it, and what stands in the files of your project that it runs.
+- **They end again.** With a click, after an hour without use, and when the app closes. When the app starts they are always off. Other chats, teams and other programs never have them. The number of minutes, and whether agents may ask at all, is under *Settings > Tools*.
+
 ## 0.2.0, not released yet
 
 Models on your own PC, and new versions with one click. This version has to be installed by hand once more, because 0.1.0 cannot update itself: run the line from the website, or the installer. Everything you have stays.
