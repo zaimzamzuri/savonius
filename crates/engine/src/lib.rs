@@ -17,6 +17,7 @@ pub mod helpers;
 pub mod hub;
 pub mod kits;
 pub mod library;
+pub mod local_models;
 pub mod merge;
 pub mod modes;
 pub mod paste;
@@ -26,6 +27,7 @@ pub mod quota;
 pub mod registry;
 pub mod router;
 pub mod runs;
+pub mod search;
 pub mod servers;
 #[cfg(test)]
 mod servers_tests;

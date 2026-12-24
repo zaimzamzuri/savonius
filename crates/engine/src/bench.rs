@@ -11,7 +11,7 @@ use crate::suite::Test;
 use domain::brand::VERSION;
 use domain::chat::{Finish, Message, Usage};
 use domain::clock::{DAY, HOUR};
-use domain::cost::Chooser;
+use domain::cost::{Chooser, CostClass};
 use domain::error::{ErrorKind, ProviderError};
 use domain::ids::new_id;
 use domain::quota::Need;
@@ -46,6 +46,9 @@ pub struct Wish {
     pub routes: Vec<String>,
     /// Also what was tested lately.
     pub again: bool,
+    /// The app wants it, not the user. Then no model is loaded into the memory of this computer for it.
+    #[serde(skip)]
+    pub by_itself: bool,
 }
 
 /// Tests of one route that did not take place, and why.
@@ -176,6 +179,11 @@ fn too_much(
     })
 }
 
+/// On the user's own computers nothing is used up.
+fn is_own(route: &ModelRoute) -> bool {
+    route.class == CostClass::OwnComputer
+}
+
 fn planned(route: &ModelRoute, level: &Level, need: &Need) -> f64 {
     let c = route
         .constraints
@@ -222,7 +230,7 @@ impl Bench {
         let mut views = Vec::new();
         for view in desk.registry.routes(Which::NotPaid)? {
             let route = &view.route;
-            if named && !wish.routes.contains(&route.id) {
+            if named && !wish.routes.contains(&route.id) || wish.by_itself && is_own(route) {
                 continue;
             }
             let verdict = desk.registry.verdict(&view, Chooser::Router);
@@ -292,7 +300,10 @@ impl Bench {
             plan.tests += 1;
             plan.requests += times;
             plan.input_tokens += pair.input as u64 * times as u64;
-            let room = bench.requests_a_day.saturating_sub(used.get(&route.account_id).copied().unwrap_or(0));
+            let room = match used.get(&route.account_id).copied().unwrap_or(0) {
+                _ if is_own(route) => u32::MAX,
+                used => bench.requests_a_day.saturating_sub(used),
+            };
             let need = Need::tokens(pair.input, usual.get(&route.id).copied().unwrap_or(USUAL_ANSWER));
             let levels = &levels[&route.id];
             if share.today + times <= room && too_much(route, levels, &spent, &need, times, bench.leave).is_none() {
@@ -395,6 +406,10 @@ impl Bench {
         let mut queues: BTreeMap<String, Vec<Pair>> = BTreeMap::new();
         for pair in pairs {
             queues.entry(pair.view.route.account_id.clone()).or_default().push(pair);
+        }
+        // It takes a while to load a model at home, so each one does all of its tests before the next one comes.
+        for queue in queues.values_mut().filter(|q| q.iter().all(|p| is_own(&p.view.route))) {
+            queue.sort_by(|a, b| a.view.route.id.cmp(&b.view.route.id));
         }
         // Accounts side by side, and one question at a time to each.
         let mut all = JoinSet::new();
@@ -504,6 +519,9 @@ impl Bench {
     fn halt(&self, pair: &Pair) -> Result<Option<Halt>> {
         let bench = self.desk.settings.get().bench.clone();
         let route = &pair.view.route;
+        if is_own(route) {
+            return Ok(None);
+        }
         let used = self.used_today()?.get(&route.account_id).copied().unwrap_or(0);
         if used + pair.test.requests > bench.requests_a_day {
             return Ok(Some(Halt::Account("The daily budget for tests is used up.".into())));
@@ -690,7 +708,7 @@ impl Bench {
             }
             *looked = now;
         }
-        let wish = Wish { profile: "quick".into(), ..Default::default() };
+        let wish = Wish { profile: "quick".into(), by_itself: true, ..Default::default() };
         let plan = self.plan(&wish)?;
         if plan.today == 0 {
             return Ok(0);
@@ -728,7 +746,9 @@ impl Bench {
         let most = desk.settings.get().bench.requests_a_day;
         let mut accounts = Vec::new();
         for a in desk.registry.accounts()? {
-            if a.id != crate::registry::PRACTICE {
+            let own = desk.registry.profile(&a.provider_id).is_ok_and(|p| p.class == CostClass::OwnComputer);
+            // Practice is not tested, and the user's own computers have no budget.
+            if a.id != crate::registry::PRACTICE && !own {
                 accounts.push(json!({ "account_id": a.id, "provider_id": a.provider_id, "label": a.label, "used": used.get(&a.id).copied().unwrap_or(0), "most": most }));
             }
         }
@@ -783,7 +803,7 @@ impl Bench {
                 .collect::<std::result::Result<_, _>>()?;
             // Every request counts here, not only the tests. What the user stopped says nothing about the provider.
             let mut s = c.prepare_cached(
-                "SELECT route_id, count(*), sum(status = 'succeeded'), sum(error_kind IN ('provider_unavailable', 'network_timeout', 'stream_interrupted', 'unknown_provider_error')),
+                "SELECT route_id, count(*), sum(status = 'succeeded'), sum(error_kind IN ('provider_unavailable', 'network_timeout', 'stream_interrupted', 'unknown_provider_error', 'local_model_failed')),
                    sum(error_kind IN ('rate_limited', 'quota_exhausted')), sum(error_kind IS 'invalid_tool_call'), sum(error_kind IS 'empty_answer'),
                    avg(CASE WHEN status = 'succeeded' THEN first_token_ms END), avg(CASE WHEN status = 'succeeded' THEN latency_ms END),
                    avg(CASE WHEN status = 'succeeded' AND output_tokens > 0 THEN output_tokens * 1000.0 / max(latency_ms - coalesce(first_token_ms, 0), 50) END),

@@ -344,11 +344,15 @@ async fn wrong_settings_are_named_before_anything_is_stored() {
     };
     let program = |c: &str| Config { command: c.into(), ..Default::default() };
     let web = |u: &str| Config { url: u.into(), ..Default::default() };
+    let shell = match cfg!(windows) {
+        true => "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        false => "/bin/bash",
+    };
     for (config, word) in [
         (Config::default(), "a program or a web address"),
         (Config { url: "https://a.example".into(), ..program("node") }, "not both"),
         (program("cmd"), "not a shell"),
-        (program("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"), "not a shell"),
+        (program(shell), "not a shell"),
         (program("tools/server.exe"), "whole path"),
         (program("\\\\nas\\share\\server.exe"), "another computer"),
         (program("no-such-program-here"), "was not found"),

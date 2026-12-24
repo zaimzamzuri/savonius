@@ -5,7 +5,7 @@
 //! they are. What gives power over this computer or over an account has to be allowed here once more.
 
 use crate::projects::ProjectSettings;
-use crate::registry::PRACTICE;
+use crate::registry::{PRACTICE, THIS_PC};
 use crate::servers::Config;
 use crate::settings::{Agents, Data, Settings, Tools};
 use domain::cost::AccountFacts;
@@ -145,8 +145,12 @@ fn settings(tx: &Transaction, today: &Settings, at: i64) -> Result<()> {
 fn accounts(tx: &Transaction, strangers: &[Profile], at: i64) -> Result<usize> {
     tx.execute("DELETE FROM provider_accounts WHERE id = ?1", [PRACTICE])?;
     tx.execute_batch(
-        "DELETE FROM model_routes; DELETE FROM quota_buckets; CREATE TEMP TABLE moved(old TEXT PRIMARY KEY, new TEXT NOT NULL);",
+        "DELETE FROM model_routes; DELETE FROM quota_buckets; CREATE TEMP TABLE moved(old TEXT PRIMARY KEY, new TEXT NOT NULL);
+         DELETE FROM local_models; DELETE FROM local_downloads;",
     )?;
+    // The models on the other computer are not here. The app looks into the folder of this one when it starts.
+    tx.execute("DELETE FROM provider_accounts WHERE id = ?1", [THIS_PC])?;
+    tx.execute("DELETE FROM providers WHERE id = ?1", [THIS_PC])?;
     let all: Vec<(String, String, bool)> = {
         let mut s = tx.prepare("SELECT id, facts_json, credential_ref IS NOT NULL FROM provider_accounts")?;
         s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?
@@ -180,7 +184,7 @@ fn accounts(tx: &Transaction, strangers: &[Profile], at: i64) -> Result<usize> {
     )?;
     tx.execute_batch("DROP TABLE moved")?;
     // One that needs no key would otherwise be asked at once, and could read everything it is asked.
-    let ours: Vec<String> = built_in().into_iter().map(|p| p.id).chain([PRACTICE.to_string()]).collect();
+    let ours: Vec<String> = built_in().into_iter().map(|p| p.id).chain([PRACTICE, THIS_PC].map(String::from)).collect();
     let ids: Vec<String> = {
         let mut s = tx.prepare("SELECT id FROM providers")?;
         s.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
@@ -280,7 +284,9 @@ fn providers_of(files: &Path) -> Result<(Vec<Profile>, Vec<String>)> {
         let path = entry.path();
         let profile = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Profile::parse(&t));
         match profile {
-            Ok(p) if !ours.contains(&p.id) && !p.simulated && p.id != PRACTICE => strangers.push(p),
+            Ok(p) if !ours.contains(&p.id) && !p.simulated && ![PRACTICE, THIS_PC].contains(&p.id.as_str()) => {
+                strangers.push(p);
+            }
             other => {
                 changed.extend(other.ok().map(|p| p.name));
                 if path.is_dir() { std::fs::remove_dir_all(&path)? } else { std::fs::remove_file(&path)? }

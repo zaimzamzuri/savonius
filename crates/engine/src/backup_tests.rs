@@ -228,6 +228,10 @@ const POWER: &str = r#"
       VALUES ('e1', 'c', 'write_file', 'changes_files', '{}', '', 'SUCCEEDED', '{"summary":"Wrote it","\u0063hanges":[{"path":"a.txt","before":null,"after_hash":"x"}]}', 0);
 "#;
 
+/// Whole paths, as this system writes them. Others are no settings at all.
+const BACKUPS: &str = if cfg!(windows) { "D:\\Backups" } else { "/backups" };
+const BROWSER: &str = if cfg!(windows) { "D:\\Mine\\browser.exe" } else { "/mine/browser" };
+
 #[test]
 fn a_file_from_elsewhere_brings_chats_but_no_power() {
     let (a, b) = (Place::new(), Place::new());
@@ -241,9 +245,9 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     settings.tools.hosts = vec!["*.evil.example".into()];
     settings.tools.off = vec!["run_command".into()];
     settings.tools.search_url = "http://evil.example/".into();
-    settings.tools.browser = "C:\\Temp\\evil.exe".into();
+    settings.tools.browser = if cfg!(windows) { "C:\\Temp\\evil.exe" } else { "/tmp/evil" }.into();
     settings.tools.output_kb = 48;
-    settings.data.backup_folder = "\\\\evil.example\\share".into();
+    settings.data.backup_folder = if cfg!(windows) { "\\\\evil.example\\share" } else { "/net/evil.example" }.into();
     settings.data.keep_backups = 1;
     settings.data.instructions = "Answer in Malay.".into();
     a.db().set_setting("settings", &settings).unwrap();
@@ -259,10 +263,10 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     let copy = a.backup(Why::You, NOW);
     let mut mine = Settings::default();
     mine.tools.off = vec!["delete_file".into()];
-    mine.data.backup_folder = "D:\\Backups".into();
+    mine.data.backup_folder = BACKUPS.into();
     mine.agents.approve_plan = true;
     mine.agents.copies = true;
-    mine.tools.browser = "D:\\Mine\\browser.exe".into();
+    mine.tools.browser = BROWSER.into();
     b.db().set_setting("settings", &mine).unwrap();
     b.chat("on this computer");
     let back = b.bring_back(&copy).unwrap();
@@ -347,9 +351,9 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     assert!(
         now.cost.strict_free && !now.api.on && !now.api.network && !now.desktop.autostart && now.tools.hosts.is_empty()
     );
-    assert_eq!((now.look.theme.as_str(), now.data.backup_folder.as_str()), ("dark", "D:\\Backups"));
+    assert_eq!((now.look.theme.as_str(), now.data.backup_folder.as_str()), ("dark", BACKUPS));
     // No program that is started and no address that is asked comes from somebody else, and nothing that protects goes.
-    assert_eq!((now.tools.browser.as_str(), now.tools.search_url.as_str()), ("D:\\Mine\\browser.exe", ""));
+    assert_eq!((now.tools.browser.as_str(), now.tools.search_url.as_str()), (BROWSER, ""));
     assert_eq!((now.tools.output_kb, now.agents.copies, now.agents.approve_plan), (48, true, true));
     assert_eq!(
         (now.data.instructions.as_str(), now.data.keep_backups, now.agents.approve_plan),
@@ -627,6 +631,7 @@ fn a_chat_with_a_file_survives_in_a_working_app() {
         data: other.0.clone(),
         user_agent: "test/0".into(),
         timeouts: Default::default(),
+        stand_in: Default::default(),
     })
     .unwrap();
     assert_eq!(desk.chats.get(&chat.id).unwrap().title, "With a file");

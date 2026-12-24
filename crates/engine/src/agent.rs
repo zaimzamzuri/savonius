@@ -198,10 +198,11 @@ pub struct Agent<'a> {
 impl Agent<'_> {
     pub async fn work(&self, mut b: Brief) -> Result<Report, ProviderError> {
         let desk = self.desk;
+        let own = |e: store::Error| ProviderError::not_sent(ErrorKind::UnknownProviderError, e.to_string());
         let mut report = Report::default();
         let mut guard = Guard::default();
         let mut deadline = desk.clock.now() + b.limits.minutes as i64 * MINUTE;
-        let mut smaller = 0;
+        let (mut smaller, mut most) = (0, u32::MAX);
         for m in &b.turn {
             guard.ids.extend(m.tool_calls.iter().map(|c| c.id.clone()));
         }
@@ -236,7 +237,13 @@ impl Agent<'_> {
                 None
             };
             let last = limit.filter(|_| report.tool_calls > 0 || !offers.is_empty());
-            tighten(&mut b.before, &mut b.turn, b.room);
+            // Allowances may be used up since the last step, and the model that goes on may hold less.
+            let pictures = |m: &Message| m.parts.iter().any(|p| matches!(p, Part::Image { .. }));
+            let pictures = b.before.iter().chain(&b.turn).any(pictures);
+            if let Some(room) = desk.router.room(&b.job, !offers.is_empty(), pictures).map_err(own)? {
+                b.room = (room as f64 * desk.settings.get().context.fill) as u32;
+            }
+            tighten(&mut b.before, &mut b.turn, b.room.min(most));
             let mut request = ChatRequest {
                 messages: Vec::with_capacity(b.before.len() + b.turn.len() + 2),
                 tools: offers.iter().map(Offer::spec).collect(),
@@ -264,7 +271,7 @@ impl Agent<'_> {
                 Err(e) if e.kind == ErrorKind::ContextTooLong && smaller < 2 => {
                     // The provider allows less than it says. Once more with less to read.
                     smaller += 1;
-                    b.room = (weight(&b.before) + weight(&b.turn)) / 2;
+                    most = (weight(&b.before) + weight(&b.turn)) / 2;
                     let upto = b.turn.len().saturating_sub(1);
                     b.turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, 800));
                     continue;
@@ -285,7 +292,6 @@ impl Agent<'_> {
             report.cut.clone_from(&answer.cut);
             b.job.stay = Some(answer.route.id.clone());
             let calls = message.tool_calls.clone();
-            let own = |e: store::Error| ProviderError::not_sent(ErrorKind::UnknownProviderError, e.to_string());
             self.diary.note(&answer.response.message, Some(&answer)).map_err(own)?;
             b.turn.push(answer.response.message.clone());
             if calls.is_empty() {

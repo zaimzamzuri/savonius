@@ -1,6 +1,9 @@
 use super::*;
+use crate::registry::Home;
 use crate::testkit::{DAILY, Lab, listed};
+use domain::caps::Capabilities;
 use domain::chat::{Message, ToolSpec};
+use providers::profile::ListedModel;
 use serde_json::json;
 
 fn ask(text: &str) -> ChatRequest {
@@ -255,4 +258,103 @@ async fn a_model_asked_for_by_name_is_the_only_one_considered() {
     let job = Job { only: vec!["gone".into()], ..job };
     let d = lab.router.decide(&r, &job).unwrap();
     assert!(d.candidates.is_empty() && !d.nothing_connected);
+}
+
+const LARGE: &str = "gemma-4-31b:q4_k_m";
+const SMALL: &str = "gpt-oss-20b:mxfp4";
+
+/// Two models on this computer, and which of them are in memory.
+fn home(lab: &Lab, awake: &[&str], busy: Option<&str>) {
+    let caps = Capabilities {
+        context_window: Some(16_000),
+        tools: Some(true),
+        structured_output: Some(true),
+        ..Default::default()
+    };
+    let model = |id: &str| ListedModel { id: id.into(), free: true, caps: caps.clone(), ..Default::default() };
+    lab.registry.set_this_pc(vec![model(LARGE), model(SMALL)]).unwrap();
+    let awake = awake.iter().map(|id| id.to_string()).collect();
+    lab.registry.set_home(Home { awake, busy: busy.map(str::to_string) });
+}
+
+fn own_computers(lab: &Lab, when: &str) {
+    lab.settings.change(|s| s.routing.own_computers = when.into()).unwrap();
+}
+
+#[tokio::test]
+async fn own_computers_take_over_when_the_cloud_cannot() {
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("glm-5.3", 200_000, ALL)]).await;
+    home(&lab, &[SMALL], None);
+    let (r, job) = (ask("x"), Job { complexity: Complexity::High, patience: 10 * MINUTE, ..Default::default() });
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert_eq!(names(&d), ["glm-5.3"], "{:?}", d.rejected);
+    assert!(reason(&d, SMALL).contains("cloud models come first"), "{:?}", d.rejected);
+    assert!(lab.router.room(&job, true, false).unwrap().unwrap() > 100_000);
+    // Used up for today.
+    let route = lab.registry.route(&lab.route_id("one", "glm-5.3")).unwrap().route;
+    for _ in 0..100 {
+        let hold = lab.quotas.try_hold(&route, &Need::tokens(1, 1), "x", 1000).unwrap().unwrap();
+        lab.quotas.settle(&hold, crate::quota::Outcome::Used(&Default::default())).unwrap();
+    }
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert_eq!(names(&d).len(), 2, "{:?}", d.rejected);
+    assert!(d.candidates[0].why.contains("Runs on your own computer."), "{}", d.candidates[0].why);
+    let asleep = d.candidates.iter().find(|c| c.view.route.upstream_id == LARGE).unwrap();
+    assert!(asleep.notes.iter().any(|n| n.text.contains("loaded into memory")));
+    // What is still to be asked has to fit into the model that is left.
+    assert!(lab.router.room(&job, true, false).unwrap().unwrap() < 16_000);
+    // No model is loaded for a title.
+    let title = Job { background: true, complexity: Complexity::Low, ..Default::default() };
+    assert_eq!(names(&lab.router.decide(&r, &title).unwrap()), [SMALL]);
+    own_computers(&lab, "never");
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert!(d.candidates.is_empty() && reason(&d, SMALL).contains("when you pick them"), "{:?}", d.rejected);
+    let picked = Job { pinned: Some(format!("this-pc:{LARGE}")), ..Default::default() };
+    assert_eq!(names(&lab.router.decide(&r, &picked).unwrap()), [LARGE]);
+}
+
+#[tokio::test]
+async fn no_model_is_loaded_when_the_cloud_is_back_in_a_moment() {
+    let mut lab = Lab::empty();
+    let limits = r#"{ metric = "requests", window = "minute", limit = 1, scope = "account", source = "published_provider_default" }"#;
+    lab.add("one", limits, "", vec![listed("glm-5.3", 200_000, ALL)]).await;
+    home(&lab, &[], None);
+    let route = lab.registry.route(&lab.route_id("one", "glm-5.3")).unwrap().route;
+    let hold = lab.quotas.try_hold(&route, &Need::tokens(1, 1), "x", 1000).unwrap().unwrap();
+    lab.quotas.settle(&hold, crate::quota::Outcome::Used(&Default::default())).unwrap();
+    let (r, job) = (ask("x"), Job { patience: 10 * MINUTE, ..Default::default() });
+    let d = lab.router.decide(&r, &job).unwrap();
+    assert!(d.candidates.is_empty() && matches!(d.next_chance(), Some(Some(_))), "{:?}", d.rejected);
+    assert!(reason(&d, SMALL).contains("back in a moment"), "{:?}", d.rejected);
+    assert!(lab.router.room(&job, true, false).unwrap().unwrap() > 100_000, "it is worth the wait");
+    // Who cannot wait gets an answer from here, and so does everybody when a model is in memory anyway.
+    let hurry = Job { patience: 0, ..Default::default() };
+    assert_eq!(names(&lab.router.decide(&r, &hurry).unwrap()).len(), 2);
+    home(&lab, &[SMALL], None);
+    assert_eq!(names(&lab.router.decide(&r, &job).unwrap())[0], SMALL);
+    // While Optimize measures a model, nobody disturbs it.
+    home(&lab, &[], Some("Optimize is trying out a model."));
+    let d = lab.router.decide(&r, &hurry).unwrap();
+    assert!(d.candidates.is_empty() && reason(&d, SMALL).contains("Optimize"), "{:?}", d.rejected);
+    assert_eq!(d.next_chance(), Some(None));
+}
+
+#[tokio::test]
+async fn the_user_says_when_own_computers_are_asked() {
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("deepseek-v4.1-flash", 1_000_000, ALL)]).await;
+    home(&lab, &[SMALL, LARGE], None);
+    let (r, job) = (ask("x"), Job { kind: TaskKind::Coding, complexity: Complexity::High, ..Default::default() });
+    let order = |when: &str, job: &Job| {
+        own_computers(&lab, when);
+        names(&lab.router.decide(&r, job).unwrap()).iter().map(|n| n.to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(order("last", &job), ["deepseek-v4.1-flash"]);
+    let mixed = order("mixed", &job);
+    assert_eq!((mixed.len(), mixed[0].as_str()), (3, "deepseek-v4.1-flash"));
+    assert_eq!(order("first", &job)[2], "deepseek-v4.1-flash");
+    // Three clouds failed at this request, so the last try is made at home.
+    let last = order("last", &Job { home_now: true, ..job.clone() });
+    assert_eq!((last.len(), last[2].as_str()), (3, "deepseek-v4.1-flash"));
 }

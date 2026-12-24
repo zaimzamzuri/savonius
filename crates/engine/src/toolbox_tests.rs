@@ -90,13 +90,14 @@ async fn a_remembered_yes_lasts_as_long_as_the_user_said() {
 #[tokio::test]
 async fn unknown_tools_wrong_arguments_and_paths_outside_never_run() {
     let lab = Lab::empty();
+    let outside = if cfg!(windows) { "C:/Windows/x.txt" } else { "/etc/x.txt" };
     let scope = lab.project(&[("a.txt", "x")], "WORKSPACE_WRITE");
     for (name, args, words) in [
         ("read_files", json!({ "path": "a.txt" }), "does not exist"),
         ("Read_File", json!({ "path": "a.txt" }), "does not exist"),
         ("read_file", json!({}), "Wrong arguments"),
         ("read_file", json!({ "path": "../../secret" }), "outside the project"),
-        ("write_file", json!({ "path": "C:/Windows/x.txt", "content": "x" }), "outside the project"),
+        ("write_file", json!({ "path": outside, "content": "x" }), "outside the project"),
         ("web_search", json!({ "query": "x" }), "not available here"),
         ("git_status", json!({}), "not available here"),
     ] {

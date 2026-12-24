@@ -45,6 +45,9 @@ pub struct Routing {
     pub ratings: BTreeMap<String, BTreeMap<String, f64>>,
     /// Requests at the same time to one account where the provider names no number.
     pub per_account: u32,
+    /// When models on the user's own computers are taken: "last" (no free cloud model can take it now), "mixed" (the best
+    /// of all), "first", or "never" (only when somebody picks one).
+    pub own_computers: String,
 }
 
 impl Default for Routing {
@@ -66,6 +69,7 @@ impl Default for Routing {
             avoid: vec![],
             ratings: BTreeMap::new(),
             per_account: 3,
+            own_computers: "last".into(),
         }
     }
 }
@@ -166,8 +170,10 @@ pub struct Tools {
     pub output_kb: u32,
     /// Hosts a web tool may open without asking. "*.example.com" covers every name below it.
     pub hosts: Vec<String>,
-    /// Address of a SearXNG server for web search. Empty: no web search.
+    /// Address of a SearXNG server for web search. Empty: there is none.
     pub search_url: String,
+    /// Who is asked first when both are set up: "tavily" or "own", the server above. The other one helps out.
+    pub search_first: String,
     /// The program agents use as their browser. Empty: Edge, Chrome or a similar one, whichever is found first.
     pub browser: String,
     /// Tools that are switched off everywhere.
@@ -181,6 +187,7 @@ impl Default for Tools {
             output_kb: 24,
             hosts: vec![],
             search_url: String::new(),
+            search_first: "tavily".into(),
             browser: String::new(),
             off: vec![],
         }
@@ -204,6 +211,26 @@ pub struct Bench {
 impl Default for Bench {
     fn default() -> Self {
         Self { requests_a_day: 40, leave: 0.5, wait_seconds: 90, automatic: false }
+    }
+}
+
+/// Models that run on this computer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Local {
+    /// Where the files of the models are. Empty: in the app's own folder.
+    pub folder: String,
+    /// Which llama.cpp runs them: "auto", or the id of a build in config/llama.toml.
+    pub build: String,
+    /// Minutes without work until a model leaves the memory. 0: never.
+    pub idle_minutes: u32,
+    /// The most time Optimize takes for one model.
+    pub optimize_minutes: u32,
+}
+
+impl Default for Local {
+    fn default() -> Self {
+        Self { folder: String::new(), build: "auto".into(), idle_minutes: 10, optimize_minutes: 10 }
     }
 }
 
@@ -265,11 +292,13 @@ pub struct Desktop {
     pub autostart: bool,
     /// The command line can be called by its name in every terminal.
     pub terminal: bool,
+    /// Once a day the app asks whether there is a new version of it. Nothing is installed without a click.
+    pub look_for_updates: bool,
 }
 
 impl Default for Desktop {
     fn default() -> Self {
-        Self { stay: false, call: true, autostart: false, terminal: false }
+        Self { stay: false, call: true, autostart: false, terminal: false, look_for_updates: true }
     }
 }
 
@@ -324,6 +353,7 @@ pub struct Settings {
     pub context: Context,
     pub tools: Tools,
     pub bench: Bench,
+    pub local: Local,
     pub api: Api,
     pub look: Look,
     pub desktop: Desktop,
@@ -358,6 +388,9 @@ impl Settings {
         within("Attempts", self.routing.max_attempts as f64, 1.0, 10.0)?;
         within("The longest wait", self.routing.max_wait_seconds as f64, 0.0, 3600.0)?;
         within("Requests at the same time to one account", self.routing.per_account as f64, 1.0, 32.0)?;
+        if !matches!(self.routing.own_computers.as_str(), "last" | "mixed" | "first" | "never") {
+            return Err("Models on your own computers come \"last\", \"mixed\", \"first\" or \"never\".".into());
+        }
         within("The time until the first answer", self.network.first_answer_seconds as f64, 5.0, 1800.0)?;
         within("The longest silence", self.network.silence_seconds as f64, 5.0, 1800.0)?;
         within("Hours between two looks at the model lists", self.network.refresh_hours as f64, 1.0, 168.0)?;
@@ -379,6 +412,11 @@ impl Settings {
         within("Requests a day for tests", self.bench.requests_a_day as f64, 0.0, 100_000.0)?;
         within("What tests leave of an allowance", self.bench.leave, 0.0, 1.0)?;
         within("The longest wait of a test", self.bench.wait_seconds as f64, 0.0, 3600.0)?;
+        within("Minutes until a model leaves the memory", self.local.idle_minutes as f64, 0.0, 1440.0)?;
+        within("Minutes for Optimize", self.local.optimize_minutes as f64, 2.0, 120.0)?;
+        if !self.local.folder.is_empty() && !std::path::Path::new(&self.local.folder).is_absolute() {
+            return Err("The folder for models is written in full, like D:\\Models.".into());
+        }
         within("The port", self.api.port as f64, 1024.0, 65535.0)?;
         within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;
         within("The text size", self.look.text_size as f64, 11.0, 24.0)?;
@@ -406,6 +444,9 @@ impl Settings {
         }
         if !self.tools.search_url.is_empty() && !self.tools.search_url.starts_with("http") {
             return Err("The address of the search server must start with http:// or https://.".into());
+        }
+        if !matches!(self.tools.search_first.as_str(), "tavily" | "own") {
+            return Err("Searches start with \"tavily\" or with your \"own\" server.".into());
         }
         Ok(())
     }
@@ -471,6 +512,8 @@ mod tests {
         assert!(shared.change(|s| s.api.port = 80).is_err());
         assert!(shared.change(|s| s.look.accent = "#12345\"".into()).is_err());
         assert!(shared.change(|s| s.look.density = "huge".into()).is_err());
+        assert!(shared.change(|s| s.routing.own_computers = "often".into()).is_err());
+        assert!(shared.change(|s| s.local.folder = "Models".into()).is_err());
         assert_eq!(*shared.get(), Settings::default());
     }
 

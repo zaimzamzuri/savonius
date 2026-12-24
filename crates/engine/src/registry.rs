@@ -3,7 +3,7 @@
 use crate::quota::Quotas;
 use crate::settings::{Settings, Shared};
 use domain::caps::{Capabilities, Modality};
-use domain::clock::{DAY, HOUR, MINUTE, SharedClock};
+use domain::clock::{DAY, HOUR, MINUTE, SharedClock, format_time};
 use domain::cost::{
     AccountFacts, BlockCode, Chooser, CostCase, CostClass, PriceCard, PriceSource, PriceVerdict, UseCase, judge,
 };
@@ -15,7 +15,8 @@ use domain::redact::Redactor;
 use domain::route::{ModelRoute, RouteStatus};
 use domain::tokens::Calibration;
 use providers::catalogue::{Entry, LiveNumbers};
-use providers::profile::{Auth, FreeProof, Profile, built_in, practice};
+use providers::own::{self, Service, Way};
+use providers::profile::{Auth, FreeProof, ListedModel, Profile, built_in, practice, this_pc};
 use providers::{AccountState, Client, Endpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,6 +26,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use store::{Db, Error, Result, Row, SecretStore, optional, params};
 
 pub const PRACTICE: &str = "practice";
+pub use providers::profile::THIS_PC;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Account {
@@ -114,15 +116,19 @@ impl Terms {
         live: &LiveNumbers,
     ) -> Self {
         let listed = profile.listed(upstream);
-        let named = profile.pricing.proof == FreeProof::Listed && listed.is_some_and(|m| m.free);
-        let price = match list.verdict() {
-            // It beats what a page said on some day.
-            PriceVerdict::Costs(_) => list,
-            _ if named => PriceCard {
+        // Who else says that it is free: a page that names this model, or the user about everything there.
+        let said = match profile.pricing.proof {
+            FreeProof::Listed if listed.is_some_and(|m| m.free) => Some(PriceSource::Documentation),
+            FreeProof::User => Some(PriceSource::User),
+            _ => None,
+        };
+        let price = match (list.verdict(), said) {
+            // A price in the list beats what anybody said on some day.
+            (PriceVerdict::Costs(_), _) | (_, None) => list,
+            (_, Some(source)) => PriceCard {
                 source_url: Some(profile.pricing.url.clone()),
-                ..PriceCard::zero(PriceSource::Documentation, profile.price_checked_at().unwrap_or(0))
+                ..PriceCard::zero(source, profile.price_checked_at().unwrap_or(0))
             },
-            _ => list,
         };
         let plan = profile.tier(tier).class;
         let class = match price.verdict() {
@@ -161,6 +167,17 @@ struct Surroundings {
     provider_on: bool,
     missing: bool,
     skip: Option<String>,
+    /// Why no model on this computer can be asked right now.
+    busy: Option<String>,
+}
+
+/// What the models on this computer are doing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Home {
+    /// Those that are in memory.
+    pub awake: HashSet<String>,
+    /// Why nobody may ask any of them for now.
+    pub busy: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -170,6 +187,8 @@ pub struct RouteView {
     pub state: RouteState,
     pub note: Option<String>,
     pub first_seen_at: i64,
+    /// A model on this computer that has to be loaded into memory before it can answer.
+    pub asleep: bool,
     /// Names of other models that the user accepted as answers of this one.
     #[serde(skip)]
     pub also_called: Vec<String>,
@@ -232,6 +251,7 @@ pub struct Registry {
     /// Accounts whose list has to be read again before their prices count as proven. It is also in the database, for
     /// the case that the app is closed before that.
     stale: Mutex<HashSet<String>>,
+    home: RwLock<Home>,
 }
 
 const READ_AGAIN: &str = "read_again";
@@ -264,6 +284,7 @@ impl Registry {
             problems: RwLock::default(),
             own: RwLock::default(),
             stale,
+            home: RwLock::default(),
         };
         registry.load_profiles()?;
         for account in registry.accounts()? {
@@ -291,8 +312,8 @@ impl Registry {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|text| Profile::parse(&text)) {
                 Err(why) => problems.push(format!("{name}: {why}")),
-                Ok(p) if p.simulated || p.id == PRACTICE => {
-                    problems.push(format!("{name}: only the app itself has a practice provider"))
+                Ok(p) if kept_for_the_app(&p).is_some() => {
+                    problems.push(format!("{name}: {}", kept_for_the_app(&p).unwrap_or_default()))
                 }
                 Ok(p) if found.get(&p.id).is_some_and(|old| old.version > p.version) => {
                     problems.push(format!("{name}: older than the one in the app, not used"))
@@ -317,14 +338,13 @@ impl Registry {
         })?;
         {
             let mut profiles = self.profiles.write().unwrap_or_else(|e| e.into_inner());
-            let practice = profiles.remove(PRACTICE);
+            // These two come and go with what runs here.
+            let here = [PRACTICE, THIS_PC].map(|id| profiles.remove(id));
             *profiles = found.into_iter().map(|(id, p)| (id, Arc::new(p))).collect();
-            if let Some(practice) = practice {
-                profiles.insert(PRACTICE.into(), practice);
-            }
+            profiles.extend(here.into_iter().flatten().map(|p| (p.id.clone(), p)));
         }
         *self.problems.write().unwrap_or_else(|e| e.into_inner()) = problems;
-        for account in self.accounts()?.iter().filter(|a| a.id != PRACTICE) {
+        for account in self.accounts()?.iter().filter(|a| a.id != PRACTICE && a.id != THIS_PC) {
             let (Ok(now), Some(old)) = (self.profile(&account.provider_id), before.get(&account.provider_id)) else {
                 continue;
             };
@@ -383,8 +403,8 @@ impl Registry {
     /// Saves a profile the user wrote or changed, as a file in the data folder.
     pub fn save_profile(&self, text: &str) -> Result<String> {
         let profile = Profile::parse(text).map_err(Error::Other)?;
-        if profile.simulated || profile.id == PRACTICE {
-            return Err(Error::other("Only the app itself has a practice provider."));
+        if let Some(why) = kept_for_the_app(&profile) {
+            return Err(Error::other(format!("This provider is not possible: {why}.")));
         }
         let folder = self
             .folder
@@ -395,6 +415,40 @@ impl Registry {
         std::fs::write(folder.join(format!("{}.toml", profile.id)), text)?;
         self.load_profiles()?;
         Ok(profile.id)
+    }
+
+    /// Takes the user's own file about a provider away. What came with the app counts again, if there is something.
+    pub fn forget_profile(&self, id: &str) -> Result<()> {
+        if let Some(folder) = &self.folder
+            && let Err(e) = std::fs::remove_file(folder.join("providers").join(format!("{id}.toml")))
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(Error::Io(e));
+        }
+        self.load_profiles()
+    }
+
+    fn today(&self) -> String {
+        format_time(self.clock.now()).chars().take(10).collect()
+    }
+
+    /// Finds out how a service of the user's own wants to be asked. Nothing is kept.
+    pub async fn find_service(&self, service: &Service, key: Option<&str>) -> std::result::Result<Way, ProviderError> {
+        key.iter().for_each(|k| self.redactor.learn(k));
+        service.find(&self.client, key, &self.today()).await.map_err(|mut e| {
+            e.message = self.redactor.clean(&e.message);
+            e
+        })
+    }
+
+    /// Keeps a service as a file in the data folder. Without an id it is a new one.
+    pub fn save_service(&self, id: Option<&str>, service: &Service, way: &Way) -> Result<String> {
+        let day = self.today();
+        let profile = match id {
+            Some(id) => service.put_into((*self.profile(id)?).clone(), way, &day),
+            None => service.profile(&own::new_id(&service.name, |id| self.profile(id).is_ok()), way, &day),
+        };
+        self.save_profile(&profile.and_then(|p| own::text(&p)).map_err(Error::Other)?)
     }
 
     /// Makes the provider that runs inside the app available at the address it listens on this time.
@@ -417,6 +471,42 @@ impl Registry {
     /// Its models are out of sight until it runs again.
     pub fn remove_practice(&self) {
         self.profiles.write().unwrap_or_else(|e| e.into_inner()).remove(PRACTICE);
+    }
+
+    /// The models in the user's folder, as they are now. Without any, this computer is no provider.
+    pub fn set_this_pc(&self, models: Vec<ListedModel>) -> Result<()> {
+        let profile = this_pc(models).map_err(Error::Other)?;
+        if profile.model.is_empty() && self.account(THIS_PC).is_err() {
+            return Ok(());
+        }
+        let now = self.clock.now();
+        let facts = json!({ "funded": false, "tier": profile.tier[0].id }).to_string();
+        self.db.write(|tx| {
+            save_provider(tx, &profile, now)?;
+            tx.execute(
+                "INSERT INTO provider_accounts(id, provider_id, label, facts_json, status, created_at, updated_at)
+                 VALUES (?1, ?1, ?2, ?3, 'WORKING', ?4, ?4) ON CONFLICT(id) DO UPDATE SET facts_json = excluded.facts_json, status = 'WORKING', status_note = NULL",
+                params![THIS_PC, profile.name, facts, now],
+            )?;
+            Ok(())
+        })?;
+        let models: Vec<Entry> = profile.model.iter().map(Entry::named).collect();
+        self.take_over(&profile, THIS_PC, None, &models, LiveNumbers::default())?;
+        let mut profiles = self.profiles.write().unwrap_or_else(|e| e.into_inner());
+        if models.is_empty() {
+            profiles.remove(THIS_PC);
+        } else {
+            profiles.insert(THIS_PC.into(), Arc::new(profile));
+        }
+        Ok(())
+    }
+
+    pub fn home(&self) -> Home {
+        self.home.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set_home(&self, home: Home) {
+        *self.home.write().unwrap_or_else(|e| e.into_inner()) = home;
     }
 
     // Accounts ---------------------------------------------------------------------------------
@@ -485,6 +575,9 @@ impl Registry {
     /// Adds an account. The key goes to the system's credential manager and nowhere else.
     pub fn connect(&self, provider_id: &str, input: &AccountInput) -> Result<Account> {
         let profile = self.profile(provider_id)?;
+        if provider_id == THIS_PC {
+            return Err(Error::other("The models of this computer need no account. They are on the page This PC."));
+        }
         let key = input.key.as_deref().map(str::trim).filter(|k| !k.is_empty());
         if key.is_none() && profile.auth != Auth::None {
             return Err(Error::other("Paste the API key of your account there."));
@@ -786,6 +879,7 @@ impl Registry {
         let accounts: HashMap<String, Account> = self.accounts()?.into_iter().map(|a| (a.id.clone(), a)).collect();
         let profiles = self.profiles.read().unwrap_or_else(|e| e.into_inner()).clone();
         let settings = self.settings.get();
+        let home = self.home();
         let now = self.clock.now();
         let (free_only, one) = match which {
             Which::All => (false, None),
@@ -859,7 +953,10 @@ impl Registry {
                     around.account_status.clone_from(&account.status);
                     around.account_note.clone_from(&account.note);
                 }
-                Ok(RouteView { route, state, note: more.note, first_seen_at: r.get("first_seen_at")?, also_called: more.also_called, around })
+                let here = route.provider_id == THIS_PC;
+                let asleep = here && !home.awake.contains(&route.upstream_id);
+                around.busy = home.busy.clone().filter(|_| here);
+                Ok(RouteView { route, state, note: more.note, first_seen_at: r.get("first_seen_at")?, asleep, also_called: more.also_called, around })
             })?;
             Ok(rows.collect::<std::result::Result<_, _>>()?)
         })?;
@@ -1074,6 +1171,17 @@ fn save_provider(tx: &store::Transaction, p: &Profile, now: i64) -> Result<()> {
     Ok(())
 }
 
+/// Why the user cannot have a provider like this one.
+fn kept_for_the_app(p: &Profile) -> Option<&'static str> {
+    if p.simulated || p.id == PRACTICE {
+        Some("only the app itself has a practice provider")
+    } else if p.id == THIS_PC {
+        Some("\"this-pc\" is the name the app gives to this computer")
+    } else {
+        None
+    }
+}
+
 fn class_text(class: CostClass) -> String {
     serde_json::to_value(class).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
@@ -1175,6 +1283,9 @@ fn judge_route(view: &RouteView, settings: &Settings, chooser: Chooser, now: i64
     // Half of the providers have a list that is open to everybody, so only the first question shows whether the key works.
     if around.account_status == "FAILED" {
         return because(RouteStatus::Blocked, around.account_note.as_deref().unwrap_or("The account does not work."));
+    }
+    if let Some(why) = &around.busy {
+        return Verdict { status: RouteStatus::Degraded, reasons: vec![why.clone()], later: true, at: None };
     }
     if let Some(until) = view.state.cooldown_until.filter(|t| *t > now) {
         let status = match view.state.failures {

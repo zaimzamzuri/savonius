@@ -6,10 +6,12 @@ use crate::gateway::Gateway;
 use crate::hub::Hub;
 use crate::kits::Kits;
 use crate::library::Library;
+use crate::local_models::{LocalModels, StandIn};
 use crate::projects::Projects;
 use crate::quota::Quotas;
 use crate::registry::Registry;
 use crate::router::Router;
+use crate::search::Searches;
 use crate::servers::Servers;
 use crate::settings::Shared;
 use crate::shelf::Shelf;
@@ -23,6 +25,8 @@ use providers::{Client, Timeouts};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use store::{Db, Error, Result, SecretStore};
+use tools::tavily::{self, Tavily};
+use tools::web::Web;
 
 /// What the engine needs from the program around it.
 pub struct Outfit {
@@ -34,6 +38,8 @@ pub struct Outfit {
     /// The name it gives itself on the internet.
     pub user_agent: String,
     pub timeouts: Timeouts,
+    /// Only tests put something in it.
+    pub stand_in: StandIn,
 }
 
 /// The lists and texts the user can replace.
@@ -53,6 +59,7 @@ pub struct Desk {
     pub redactor: Arc<Redactor>,
     pub quotas: Arc<Quotas>,
     pub registry: Arc<Registry>,
+    pub local: Arc<LocalModels>,
     pub router: Arc<Router>,
     pub gateway: Arc<Gateway>,
     pub hub: Arc<Hub>,
@@ -69,7 +76,7 @@ pub struct Desk {
 
 impl Desk {
     pub fn new(o: Outfit) -> Result<Self> {
-        let Outfit { db, clock, secrets, data, user_agent, timeouts } = o;
+        let Outfit { db, clock, secrets, data, user_agent, timeouts, stand_in } = o;
         let settings = Shared::load(db.clone())?;
         let redactor = Arc::new(Redactor::default());
         let client = Client::new(&user_agent, timeouts, clock.clone()).map_err(|e| Error::other(e.to_string()))?;
@@ -84,6 +91,18 @@ impl Desk {
             quotas.clone(),
             Some(data.clone()),
         )?);
+        let hub = Arc::new(Hub::new(db.clone(), clock.clone()));
+        let local = Arc::new(LocalModels::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            redactor.clone(),
+            hub.clone(),
+            registry.clone(),
+            data.clone(),
+            &user_agent,
+            stand_in,
+        )?);
         let router =
             Arc::new(Router::new(db.clone(), clock.clone(), settings.clone(), registry.clone(), quotas.clone()));
         let gateway = Arc::new(Gateway::new(
@@ -95,10 +114,20 @@ impl Desk {
             router.clone(),
             redactor.clone(),
             client,
+            local.clone(),
         ));
-        let hub = Arc::new(Hub::new(db.clone(), clock.clone()));
         let approvals = Arc::new(Approvals::new(db.clone(), clock.clone(), hub.clone(), redactor.clone()));
         let shelf = Shelf::new(db.clone(), clock.clone(), &data);
+        let searches = Arc::new(Searches::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            secrets.clone(),
+            redactor.clone(),
+            hub.clone(),
+            Arc::new(Web::new(&user_agent).map_err(Error::Other)?),
+            Tavily::new(&user_agent, tavily::ADDRESS).map_err(Error::Other)?,
+        )?);
         let toolbox = Arc::new(Toolbox::new(
             db.clone(),
             clock.clone(),
@@ -107,8 +136,8 @@ impl Desk {
             hub.clone(),
             approvals.clone(),
             shelf.clone(),
-            &user_agent,
-        )?);
+            searches,
+        ));
         let me = mcp::Me {
             name: brand().slug.clone(),
             title: brand().name.clone(),
@@ -136,6 +165,7 @@ impl Desk {
             redactor,
             quotas,
             registry,
+            local,
             router,
             gateway,
             hub,

@@ -14,6 +14,13 @@ pub trait SecretStore: Send + Sync {
 #[derive(Default)]
 pub struct MemorySecrets(Mutex<HashMap<String, String>>);
 
+impl MemorySecrets {
+    /// The names of everything that is kept.
+    pub fn list(&self) -> Vec<String> {
+        self.0.lock().unwrap().keys().cloned().collect()
+    }
+}
+
 impl SecretStore for MemorySecrets {
     fn set(&self, name: &str, secret: &str) -> Result<()> {
         self.0.lock().unwrap().insert(name.into(), secret.into());
@@ -32,7 +39,15 @@ impl SecretStore for MemorySecrets {
 pub fn system_secrets(prefix: &str) -> Result<Arc<dyn SecretStore>> {
     #[cfg(windows)]
     return Ok(Arc::new(windows::Credentials { prefix: prefix.to_string() }));
-    #[cfg(not(windows))]
+    // For whoever builds the app on another system. A program that is given away is no debug build, and says no instead.
+    #[cfg(all(not(windows), debug_assertions))]
+    {
+        eprintln!(
+            "{prefix}: this system's credential manager is not supported yet, so keys are gone when the app ends"
+        );
+        Ok(Arc::new(MemorySecrets::default()))
+    }
+    #[cfg(all(not(windows), not(debug_assertions)))]
     Err(Error::Secret(format!("{prefix}: this system's credential manager is not supported yet")))
 }
 

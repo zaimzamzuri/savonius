@@ -1,0 +1,967 @@
+//! The models on this computer. Each one runs in a llama-server of its own, which is started when somebody asks the model
+//! something. It ends when nobody needed it for a while, or when another model needs the room.
+
+mod files;
+mod optimize;
+#[cfg(test)]
+mod real;
+#[cfg(test)]
+mod tests;
+mod view;
+
+pub use files::Wish;
+pub use local::tune::Goal;
+pub use local::tuning::Tuning;
+
+use crate::hub::Hub;
+use crate::registry::{Home, Registry, THIS_PC};
+use crate::settings::Shared;
+use domain::caps::{Capabilities, Modality};
+use domain::clock::SharedClock;
+use domain::error::{ErrorKind, ProviderError};
+use domain::redact::Redactor;
+use files::{Active, Work};
+use local::advice::Pick;
+use local::fetch::Fetch;
+use local::fit::{self, Need, Start};
+use local::huggingface::HuggingFace;
+use local::library::{self, Library, Model, below};
+use local::machine::Machine;
+use local::program::Builds;
+use local::server::{self, Abilities, Program, Running, Taken};
+use local::size_words;
+use local::tune::Outcome;
+use local::tuning;
+use optimize::Optimizing;
+use providers::profile::ListedModel;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use store::{Db, params};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+use tools::{Failure, FailureKind, Result};
+
+/// The page may show numbers about free memory that are this old. Before a model is loaded they are always read anew.
+const FRESH: Duration = Duration::from_secs(4);
+/// It takes a moment until Windows counts the memory of a program that has ended as free.
+const SETTLES: Duration = Duration::from_secs(3);
+/// One question loads a model no more often than this. One that always ends again would keep the computer busy for nothing.
+const LOADS: u32 = 4;
+/// The setting that says which llama.cpp is there.
+pub const ENGINE: &str = "llama";
+
+/// What tests put in the place of the real thing.
+#[derive(Clone, Default)]
+pub struct StandIn {
+    /// Runs instead of llama.cpp.
+    pub program: Option<Program>,
+    /// What this computer has when so many models are in memory.
+    pub machine: Option<Arc<dyn Fn(usize) -> Machine + Send + Sync>>,
+    /// Where models come from instead of Hugging Face.
+    pub home: Option<String>,
+    /// The llama.cpp that has to be installed first. None: the program above is simply there.
+    pub builds: Option<Builds>,
+}
+
+/// Hears what is done before a model can answer.
+type Told<'a> = &'a (dyn Fn(&str) + Send + Sync);
+
+/// How a model ran the last time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ran {
+    pub tuning: Tuning,
+    pub taken: Taken,
+    /// Seconds until it was ready.
+    pub loading: f64,
+    /// The llama.cpp it ran with.
+    pub engine: String,
+}
+
+/// What is remembered about a model.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Kept {
+    pub tuning: Tuning,
+    pub abilities: Option<Abilities>,
+    pub ran: Option<Ran>,
+    pub outcome: Option<Outcome>,
+    /// The computer and the llama.cpp for which Optimize found the settings.
+    pub tuned_for: Option<String>,
+    pub tuned_at: Option<i64>,
+    pub used_at: Option<i64>,
+}
+
+impl Kept {
+    /// The last start, if it was one with the settings of now.
+    fn ran_so(&self) -> Option<&Ran> {
+        self.ran.as_ref().filter(|r| r.tuning == self.tuning)
+    }
+    fn able(&self) -> Option<&Abilities> {
+        self.abilities.as_ref().filter(|_| self.ran_so().is_some())
+    }
+    fn need(&self, model: &Model) -> Need {
+        let beside = model.beside(&self.tuning);
+        let estimate = fit::need(&model.facts, &self.tuning, beside);
+        self.ran_so().map_or(estimate, |r| fit::known(r.taken, model.facts.resident() + beside, estimate))
+    }
+}
+
+/// The llama.cpp that is installed.
+#[derive(Clone)]
+struct Engine {
+    program: Program,
+    build: String,
+    name: String,
+    /// It works on a graphics card.
+    card: bool,
+    devices: Vec<String>,
+    /// Version and build, for what depends on them.
+    mark: String,
+}
+
+#[derive(Clone, Default)]
+enum Standing {
+    #[default]
+    Missing,
+    /// It belongs to an earlier version of this app.
+    Old(String),
+    Ready(Engine),
+}
+
+/// A model that is in memory.
+struct Loaded {
+    id: String,
+    title: String,
+    running: Running,
+    /// One for each answer it can write at the same time.
+    turns: Arc<Semaphore>,
+    at_once: u32,
+    idle_minutes: Option<u32>,
+    used_at: Mutex<Instant>,
+}
+
+impl Loaded {
+    fn is_busy(&self) -> bool {
+        self.turns.available_permits() < self.at_once as usize
+    }
+    fn used(&self) -> Instant {
+        *lock(&self.used_at)
+    }
+}
+
+/// A turn at a model that is in memory. The model stays there as long as this lives.
+pub struct Ready {
+    pub address: String,
+    pub key: String,
+    model: Arc<Loaded>,
+    _turn: OwnedSemaphorePermit,
+}
+
+impl Ready {
+    /// Why the model is gone in the middle of an answer, if it is.
+    pub async fn why_it_ended(&self) -> Option<String> {
+        tokio::time::timeout(Duration::from_secs(2), self.model.running.end()).await.ok().flatten()
+    }
+}
+
+impl Drop for Ready {
+    fn drop(&mut self) {
+        *lock(&self.model.used_at) = Instant::now();
+    }
+}
+
+/// A model that is being loaded, or stands in line for it.
+struct Coming {
+    id: String,
+    stop: CancellationToken,
+    number: u64,
+}
+
+#[derive(Default)]
+struct State {
+    machine: Option<(Instant, Machine)>,
+    standing: Standing,
+    /// llama.cpp is being installed.
+    work: Option<Work>,
+    engine_problem: Option<String>,
+    models: Vec<Model>,
+    /// By the place of the model in the folder.
+    kept: HashMap<String, Kept>,
+    /// From here on by the id of the model.
+    loaded: BTreeMap<String, Arc<Loaded>>,
+    starting: Vec<Coming>,
+    numbers: u64,
+    leaving: Vec<String>,
+    left_at: Option<Instant>,
+    problems: HashMap<String, String>,
+    active: Option<Active>,
+    optimizing: Option<Optimizing>,
+}
+
+/// What the rest of the app was told last.
+#[derive(Default)]
+struct Said {
+    models: Vec<ListedModel>,
+    home: Home,
+}
+
+pub struct LocalModels {
+    db: Arc<Db>,
+    clock: SharedClock,
+    settings: Shared,
+    redactor: Arc<Redactor>,
+    hub: Arc<Hub>,
+    registry: Arc<Registry>,
+    /// The app's own folder.
+    data: PathBuf,
+    builds: Builds,
+    picks: Vec<Pick>,
+    fetch: Fetch,
+    faces: HuggingFace,
+    stand_in: StandIn,
+    library: Library,
+    state: Mutex<State>,
+    said: Mutex<Said>,
+    /// Held while something is written down about a model, so that the last word is also the last one in the books.
+    books: Mutex<()>,
+    /// Models are loaded one after the other, and none while Optimize measures one.
+    gate: tokio::sync::Mutex<()>,
+    looking: tokio::sync::Mutex<()>,
+    closed: CancellationToken,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn stopped() -> Failure {
+    Failure::new(FailureKind::Cancelled, "Stopped.")
+}
+
+fn faulty(e: store::Error) -> Failure {
+    Failure::failed(e.to_string())
+}
+
+/// So long may it take until a model has answered for the first time: a slow drive reads about 50 MB a second.
+fn patience(bytes: u64) -> Duration {
+    Duration::from_secs((60 + bytes / 50_000_000).clamp(120, 900))
+}
+
+fn parsed<T: DeserializeOwned>(text: Option<String>) -> Option<T> {
+    serde_json::from_str(&text?).ok()
+}
+
+fn remembered(db: &Db) -> store::Result<HashMap<String, Kept>> {
+    db.read(|c| {
+        let mut s = c.prepare(
+            "SELECT path, tuning_json, abilities_json, ran_json, outcome_json, tuned_for, tuned_at, used_at FROM local_models",
+        )?;
+        let rows = s.query_map([], |r| {
+            let kept = Kept {
+                tuning: parsed(r.get(1)?).unwrap_or_default(),
+                abilities: parsed(r.get(2)?),
+                ran: parsed(r.get(3)?),
+                outcome: parsed(r.get(4)?),
+                tuned_for: r.get(5)?,
+                tuned_at: r.get(6)?,
+                used_at: r.get(7)?,
+            };
+            Ok((r.get::<_, String>(0)?, kept))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    })
+}
+
+impl LocalModels {
+    pub fn new(
+        db: Arc<Db>,
+        clock: SharedClock,
+        settings: Shared,
+        redactor: Arc<Redactor>,
+        hub: Arc<Hub>,
+        registry: Arc<Registry>,
+        data: PathBuf,
+        user_agent: &str,
+        stand_in: StandIn,
+    ) -> store::Result<Self> {
+        let builds = match &stand_in.builds {
+            Some(builds) => builds.clone(),
+            None => Builds::own().map_err(store::Error::Other)?,
+        };
+        let mut fetch = Fetch::new(user_agent).map_err(store::Error::Other)?;
+        if stand_in.home.is_some() || stand_in.builds.is_some() {
+            fetch = fetch.hasty();
+        }
+        let faces = match &stand_in.home {
+            Some(home) => HuggingFace::at(fetch.clone(), home),
+            None => HuggingFace::new(fetch.clone()),
+        };
+        let state = State { kept: remembered(&db)?, ..Default::default() };
+        let out = Self {
+            picks: Pick::list().map_err(store::Error::Other)?,
+            db,
+            clock,
+            settings,
+            redactor,
+            hub,
+            registry,
+            data,
+            builds,
+            fetch,
+            faces,
+            stand_in,
+            library: Library::default(),
+            state: Mutex::new(state),
+            said: Mutex::default(),
+            books: Mutex::default(),
+            gate: Default::default(),
+            looking: Default::default(),
+            closed: CancellationToken::new(),
+        };
+        out.state().standing = out.find_engine();
+        Ok(out)
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        lock(&self.state)
+    }
+
+    /// Where the files of the models are.
+    pub fn folder(&self) -> PathBuf {
+        match self.settings.get().local.folder.as_str() {
+            "" => self.data.join("models"),
+            chosen => chosen.into(),
+        }
+    }
+
+    /// What this computer has. `now`: free memory is read anew.
+    pub async fn machine(&self, now: bool) -> Machine {
+        let known = self.state().machine.clone().filter(|(at, _)| !now && at.elapsed() < FRESH);
+        if let Some((_, machine)) = known {
+            return machine;
+        }
+        let machine = match &self.stand_in.machine {
+            Some(pretend) => {
+                let (loaded, leaving) = {
+                    let s = self.state();
+                    (s.loaded.len(), s.leaving.len())
+                };
+                pretend(loaded + leaving)
+            }
+            None => Machine::read().await,
+        };
+        self.state().machine = Some((Instant::now(), machine.clone()));
+        machine
+    }
+
+    /// Looks into the folder again. Files that the user put there by hand are found as well.
+    pub async fn look(self: &Arc<Self>) {
+        let _alone = self.looking.lock().await;
+        let (me, folder) = (self.clone(), self.folder());
+        let found = tokio::task::spawn_blocking(move || me.library.list(&folder)).await;
+        match found {
+            Ok(models) => self.state().models = models,
+            Err(e) => tracing::error!("the folder for models could not be read: {e}"),
+        }
+        self.publish();
+    }
+
+    /// Whether some model here can answer right now or after it was loaded.
+    pub fn is_ready(&self) -> bool {
+        lock(&self.said).models.iter().any(|m| m.skip.is_none())
+    }
+
+    fn engine(&self) -> Result<Engine> {
+        let s = self.state();
+        match &s.standing {
+            Standing::Ready(engine) => Ok(engine.clone()),
+            _ if s.work.is_some() => {
+                Err(Failure::failed("llama.cpp is being installed right now. Try again when that is done."))
+            }
+            Standing::Old(_) => Err(Failure::failed(OLD)),
+            Standing::Missing => Err(Failure::failed(MISSING)),
+        }
+    }
+
+    fn model(&self, id: &str) -> Result<Model> {
+        let found = self.state().models.iter().find(|m| m.id == id).cloned();
+        let gone = "This model is no longer in the folder for models. The page This PC shows which ones are there.";
+        found.ok_or_else(|| Failure::new(FailureKind::NotFound, gone))
+    }
+
+    fn kept(&self, model: &Model) -> Kept {
+        self.state().kept.get(model.place()).cloned().unwrap_or_default()
+    }
+
+    /// Changes what is remembered about a model.
+    fn keep(&self, place: &str, change: impl FnOnce(&mut Kept)) -> store::Result<()> {
+        let _alone = lock(&self.books);
+        let kept = {
+            let mut s = self.state();
+            let kept = s.kept.entry(place.to_string()).or_default();
+            change(kept);
+            kept.clone()
+        };
+        let tuning = serde_json::to_string(&kept.tuning)?;
+        let abilities = kept.abilities.as_ref().map(serde_json::to_string).transpose()?;
+        let ran = kept.ran.as_ref().map(serde_json::to_string).transpose()?;
+        let outcome = kept.outcome.as_ref().map(serde_json::to_string).transpose()?;
+        self.db.write(|tx| {
+            tx.execute(
+                "INSERT INTO local_models(path, tuning_json, abilities_json, ran_json, outcome_json, tuned_for, tuned_at, used_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(path) DO UPDATE SET tuning_json = excluded.tuning_json, abilities_json = excluded.abilities_json, ran_json = excluded.ran_json,
+                   outcome_json = excluded.outcome_json, tuned_for = excluded.tuned_for, tuned_at = excluded.tuned_at, used_at = excluded.used_at,
+                   updated_at = excluded.updated_at",
+                params![place, tuning, abilities, ran, outcome, kept.tuned_for, kept.tuned_at, kept.used_at, self.clock.now()],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Bookkeeping that fails must not stop a model, but it must not go unseen either.
+    fn quietly(&self, result: store::Result<()>) {
+        if let Err(e) = result {
+            tracing::error!("bookkeeping of the local models: {e}");
+        }
+    }
+
+    // What the rest of the app knows ---------------------------------------------------------------
+
+    /// Tells the router and the window what is new. Never call it while the state is locked or inside a transaction.
+    fn publish(&self) {
+        let mut said = lock(&self.said);
+        let (models, home) = {
+            let s = self.state();
+            let awake = s.loaded.iter().filter(|(_, m)| m.running.alive()).map(|(id, _)| id.clone()).collect();
+            let busy = s.optimizing.as_ref().map(|o| {
+                format!(
+                    "Optimize is trying out {}. The models on this computer answer again when that is done.",
+                    o.title
+                )
+            });
+            (self.listed(&s), Home { awake, busy })
+        };
+        if said.home != home {
+            self.registry.set_home(home.clone());
+            self.hub.changed("models");
+            said.home = home;
+        }
+        if said.models != models {
+            match self.registry.set_this_pc(models.clone()) {
+                Ok(()) => said.models = models,
+                Err(e) => tracing::error!("the models on this computer could not be written down: {e}"),
+            }
+            self.hub.changed("models");
+            self.hub.changed("providers");
+            self.hub.changed("state");
+        }
+        self.hub.changed("local");
+    }
+
+    /// The models as a provider would list them.
+    fn listed(&self, s: &State) -> Vec<ListedModel> {
+        let coming: Vec<&str> = s.active.iter().flat_map(|a| a.places.iter().map(String::as_str)).collect();
+        let nothing_runs = match &s.standing {
+            Standing::Ready(_) => None,
+            Standing::Old(_) => Some(OLD),
+            Standing::Missing => Some(MISSING),
+        };
+        let one = |m: &Model| {
+            let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
+            let (able, tuning) = (kept.able(), &kept.tuning);
+            let shared = tuning.context(&m.facts) / tuning.at_once.unwrap_or(1).max(1);
+            let context = able.map(|a| a.context).filter(|n| *n > 0).unwrap_or(shared);
+            let sees = able.map_or(m.eyes_for(tuning).is_some(), |a| a.pictures);
+            let levels =
+                if m.facts.thinks { levels(able.map(|a| a.efforts.as_slice()).unwrap_or_default()) } else { vec![] };
+            let caps = Capabilities {
+                input: [Modality::Text].into_iter().chain(sees.then_some(Modality::Image)).collect(),
+                output: vec![Modality::Text],
+                context_window: Some(context),
+                tools: Some(able.map_or(m.facts.tools, |a| a.tools)),
+                parallel_tools: able.map(|a| a.parallel_tools),
+                reasoning: Some(m.facts.thinks),
+                reasoning_levels: levels,
+                ..Default::default()
+            };
+            let skip = match &m.problem {
+                Some(_) if m.files.iter().any(|f| coming.contains(&f.as_str())) => {
+                    Some("It is still on its way.".into())
+                }
+                Some(problem) => Some(problem.clone()),
+                None => nothing_runs.map(str::to_string),
+            };
+            ListedModel { id: m.id.clone(), name: Some(m.title()), free: true, caps, skip, ..Default::default() }
+        };
+        s.models.iter().map(one).collect()
+    }
+
+    // Loading and leaving --------------------------------------------------------------------------
+
+    /// Gives the next turn at a model, and loads the model first if it has to be.
+    pub async fn ready(
+        self: &Arc<Self>,
+        id: &str,
+        cancel: &CancellationToken,
+        told: Told<'_>,
+    ) -> std::result::Result<Ready, ProviderError> {
+        let explained = |e: Failure| match e.kind {
+            FailureKind::Cancelled if cancel.is_cancelled() => ProviderError::not_sent(ErrorKind::Cancelled, e.message),
+            FailureKind::Cancelled => {
+                ProviderError::not_sent(ErrorKind::LocalModelFailed, "The model was stopped before it was ready.")
+            }
+            _ => ProviderError::not_sent(ErrorKind::LocalModelFailed, e.message),
+        };
+        let mut loads = 0;
+        loop {
+            let Some(model) = self.loaded(id) else {
+                if loads == LOADS {
+                    let why = self.state().problems.get(id).cloned();
+                    let usual = "The model was loaded, but each time it ended before it could answer.";
+                    return Err(explained(Failure::failed(why.unwrap_or_else(|| usual.into()))));
+                }
+                loads += 1;
+                self.load(id, false, cancel, told).await.map_err(explained)?;
+                continue;
+            };
+            let turn = match model.turns.clone().try_acquire_owned() {
+                Err(TryAcquireError::NoPermits) => {
+                    told(&format!("Waiting until {} has finished another answer.", model.title));
+                    tokio::select! {
+                        biased;
+                        _ = cancel.cancelled() => return Err(explained(stopped())),
+                        turn = model.turns.clone().acquire_owned() => turn.ok(),
+                    }
+                }
+                turn => turn.ok(),
+            };
+            // While we waited it may have left. Then everything begins again.
+            if let Some(turn) = turn
+                && model.running.alive()
+            {
+                let (address, key) = (model.running.address.clone(), model.running.key.clone());
+                return Ok(Ready { address, key, model, _turn: turn });
+            }
+        }
+    }
+
+    fn loaded(&self, id: &str) -> Option<Arc<Loaded>> {
+        self.state().loaded.get(id).filter(|m| m.running.alive()).cloned()
+    }
+
+    /// Loads a model into memory. `anyway`: the user wants it although it looks too large.
+    async fn load(self: &Arc<Self>, id: &str, anyway: bool, cancel: &CancellationToken, told: Told<'_>) -> Result<()> {
+        let model = self.model(id)?;
+        if let Some(problem) = &model.problem {
+            return Err(Failure::failed(problem.clone()));
+        }
+        self.engine()?;
+        // The page can stop it as well.
+        let stop = cancel.child_token();
+        let sign = self.sign(id, &stop);
+        self.publish();
+        let work = async {
+            let _gate = match self.gate.try_lock() {
+                Ok(gate) => gate,
+                Err(_) => {
+                    told(&format!("{} is loaded as soon as another model is ready.", model.title()));
+                    self.gate.lock().await
+                }
+            };
+            if self.loaded(id).is_some() {
+                return Ok(());
+            }
+            self.bring(&model, anyway, &stop, told).await
+        };
+        let result = tokio::select! {
+            biased;
+            _ = stop.cancelled() => Err(stopped()),
+            _ = self.closed.cancelled() => Err(stopped()),
+            out = work => out,
+        };
+        drop(sign);
+        {
+            let mut s = self.state();
+            match &result {
+                Err(e) if e.kind == FailureKind::Cancelled => {}
+                Err(e) => {
+                    tracing::warn!("{} was not loaded: {}", model.title(), e.message);
+                    s.problems.insert(id.to_string(), e.message.clone());
+                }
+                Ok(()) => {
+                    s.problems.remove(id);
+                }
+            }
+        }
+        self.publish();
+        result
+    }
+
+    async fn bring(
+        self: &Arc<Self>,
+        model: &Model,
+        anyway: bool,
+        cancel: &CancellationToken,
+        told: Told<'_>,
+    ) -> Result<()> {
+        let kept = self.kept(model);
+        let need = kept.need(model);
+        let machine = self.make_room(need, &kept.tuning, anyway, told).await?;
+        told(&format!("Loading {} into memory.", model.title()));
+        let (running, engine) = self.run(model, &kept.tuning, &machine, need, cancel).await?;
+        let (taken, abilities) = (running.taken(), running.abilities.clone());
+        tracing::info!(
+            "{} is in memory after {:.1} s: {} on the card, {} in RAM",
+            model.title(),
+            running.loading,
+            size_words(taken.card + taken.eyes),
+            size_words(taken.ram)
+        );
+        let ran = Ran { tuning: kept.tuning.clone(), taken, loading: running.loading, engine: engine.mark };
+        self.quietly(self.keep(model.place(), |k| {
+            // The user may have changed something in the meantime.
+            if k.tuning == ran.tuning {
+                (k.abilities, k.ran) = (Some(abilities), Some(ran));
+            }
+            k.used_at = Some(self.clock.now());
+        }));
+        let at_once = kept.tuning.at_once.unwrap_or(1).max(1);
+        let loaded = Arc::new(Loaded {
+            id: model.id.clone(),
+            title: model.title(),
+            running,
+            turns: Arc::new(Semaphore::new(at_once as usize)),
+            at_once,
+            idle_minutes: kept.tuning.idle_minutes,
+            used_at: Mutex::new(Instant::now()),
+        });
+        self.state().loaded.insert(model.id.clone(), loaded.clone());
+        // Only now, or one that ends at once would stay in the list.
+        self.follow(&loaded);
+        Ok(())
+    }
+
+    /// Starts llama.cpp with one model and waits until it is ready.
+    async fn run(
+        &self,
+        model: &Model,
+        tuning: &Tuning,
+        machine: &Machine,
+        need: Need,
+        cancel: &CancellationToken,
+    ) -> Result<(Running, Engine)> {
+        let (engine, folder) = (self.engine()?, self.folder());
+        let first = below(&folder, model.place());
+        let eyes = model.eyes_for(tuning).map(|e| below(&folder, &e.path));
+        let helper = model.helper_for(tuning).map(|e| below(&folder, &e.path));
+        let on_card = engine.card && tuning.uses_card();
+        let remember = fit::remember(need, machine, on_card);
+        let command = |port: u16| {
+            tuning.command(&tuning::Start {
+                id: &model.id,
+                model: &first,
+                eyes: eyes.as_deref(),
+                helper: helper.as_deref(),
+                facts: &model.facts,
+                port,
+                has_card: engine.card,
+                remember,
+            })
+        };
+        let patience = patience(model.size + model.beside(tuning));
+        let running = server::start(&engine.program, &command, patience, cancel).await?;
+        self.redactor.learn(&running.key);
+        Ok((running, engine))
+    }
+
+    /// Waits until there is room for a model. Others leave for that, the one that was idle for longest first.
+    async fn make_room(self: &Arc<Self>, need: Need, tuning: &Tuning, anyway: bool, told: Told<'_>) -> Result<Machine> {
+        loop {
+            let machine = self.machine(true).await;
+            let next = self.least_needed();
+            match (fit::start(need, tuning, &machine, next.is_some()), next) {
+                (Start::MakeRoom, Some(model)) => {
+                    told(&format!("{} leaves the memory first, to make room.", model.title));
+                    let _ = self.retire(model).await;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                (Start::Tight(..), _) if self.state().left_at.is_some_and(|at| at.elapsed() < SETTLES) => {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+                (Start::Tight(needs, free), _) if !anyway => {
+                    return Err(Failure::failed(format!(
+                        "There is not enough free memory: this model needs about {}, and {} are free right now. Close other programs, let the model remember less (page This PC), or choose a smaller one.",
+                        size_words(needs),
+                        size_words(free)
+                    )));
+                }
+                _ => return Ok(machine),
+            }
+        }
+    }
+
+    /// The model that leaves first: one without work, and of those the one that nobody has used for longest.
+    fn least_needed(&self) -> Option<Arc<Loaded>> {
+        self.state().loaded.values().min_by_key(|m| (m.is_busy(), m.used())).cloned()
+    }
+
+    /// Takes a model out of the memory as soon as its answers are written. Whoever asks for it from now on has it loaded again.
+    fn retire(self: &Arc<Self>, model: Arc<Loaded>) -> JoinHandle<()> {
+        {
+            let mut s = self.state();
+            if s.loaded.get(&model.id).is_some_and(|m| Arc::ptr_eq(m, &model)) {
+                s.loaded.remove(&model.id);
+            }
+            s.leaving.push(model.id.clone());
+        }
+        let me = self.clone();
+        let work = tokio::spawn(async move {
+            // Everybody who stood in line before this gets an answer.
+            if let Ok(all) = model.turns.clone().acquire_many_owned(model.at_once).await {
+                model.turns.close();
+                drop(all);
+            }
+            model.running.stop().await;
+            tracing::info!("{} left the memory", model.title);
+            {
+                let mut s = me.state();
+                if let Some(at) = s.leaving.iter().position(|id| *id == model.id) {
+                    s.leaving.remove(at);
+                }
+                s.left_at = Some(Instant::now());
+            }
+            me.publish();
+        });
+        self.publish();
+        work
+    }
+
+    async fn retire_all(self: &Arc<Self>) {
+        let all: Vec<Arc<Loaded>> = self.state().loaded.values().cloned().collect();
+        let work: Vec<_> = all.into_iter().map(|m| self.retire(m)).collect();
+        for one in work {
+            let _ = one.await;
+        }
+    }
+
+    /// Notices when a model ends. It is not kept alive by that.
+    fn follow(self: &Arc<Self>, model: &Arc<Loaded>) {
+        let (end, me, it) = (model.running.end(), Arc::downgrade(self), Arc::downgrade(model));
+        let (id, key) = (model.id.clone(), model.running.key.clone());
+        tokio::spawn(async move {
+            let why = end.await;
+            let Some(me) = me.upgrade() else { return };
+            me.redactor.forget(&key);
+            {
+                let mut s = me.state();
+                if s.loaded.get(&id).is_some_and(|m| Arc::as_ptr(m) == it.as_ptr()) {
+                    s.loaded.remove(&id);
+                }
+                if let Some(why) = why {
+                    tracing::warn!("{id} ended by itself: {why}");
+                    s.problems.insert(id, why);
+                }
+            }
+            me.publish();
+        });
+    }
+
+    /// Now and then: models that nobody needed for a while leave, and a download that waits begins.
+    pub fn tidy(self: &Arc<Self>) {
+        let usual = self.settings.get().local.idle_minutes;
+        let is_idle = |m: &&Arc<Loaded>| {
+            let minutes = m.idle_minutes.unwrap_or(usual);
+            minutes > 0 && !m.is_busy() && m.used().elapsed() >= Duration::from_secs(u64::from(minutes) * 60)
+        };
+        let idle: Vec<Arc<Loaded>> = self.state().loaded.values().filter(is_idle).cloned().collect();
+        for model in idle {
+            self.retire(model);
+        }
+        self.go_on();
+    }
+
+    /// Something is under way that the end of the app would cut off.
+    pub fn at_work(&self) -> bool {
+        let s = self.state();
+        s.optimizing.is_some() || s.active.is_some() || s.work.is_some()
+    }
+
+    /// Something is under way that begins from the start when the app ends. Downloads of models are not: they go on.
+    pub fn has_to_finish(&self) -> bool {
+        let s = self.state();
+        s.optimizing.is_some() || s.work.is_some()
+    }
+
+    /// Whether the models may be somewhere else from now on. An empty name is the app's own folder.
+    pub fn may_move(&self, to: &str) -> Result<()> {
+        self.not_now()?;
+        if self.has_downloads() {
+            return Err(Failure::refused(
+                "A model is still on its way into the folder of now. Wait for it, or give it up on the page This PC, and then change the folder.",
+            ));
+        }
+        if to.is_empty() {
+            return Ok(());
+        }
+        let folder = Path::new(to);
+        let mark = folder.join(".can-write");
+        let tried = std::fs::create_dir_all(folder)
+            .and_then(|()| std::fs::write(&mark, ""))
+            .and_then(|()| std::fs::remove_file(&mark));
+        tried.map_err(|e| Failure::failed(tools::path::explain(&e, folder, to)))
+    }
+
+    /// The folder for models is another one now.
+    pub async fn moved(self: &Arc<Self>) {
+        self.retire_all().await;
+        self.look().await;
+    }
+
+    /// The end of the app. What is still running ends with it.
+    pub fn close(&self) {
+        self.closed.cancel();
+        let loaded = std::mem::take(&mut self.state().loaded);
+        drop(loaded);
+    }
+
+    // What the user does on the page ---------------------------------------------------------------
+
+    fn not_now(&self) -> Result<()> {
+        match &self.state().optimizing {
+            Some(o) => {
+                Err(Failure::refused(format!("Optimize is trying out {}. Wait until it is done, or stop it.", o.title)))
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Loads a model by hand. It goes on by itself, and the page shows how it stands.
+    pub fn start(self: &Arc<Self>, id: &str, anyway: bool) -> Result<()> {
+        self.not_now()?;
+        self.model(id)?;
+        self.engine()?;
+        let (me, id) = (self.clone(), id.to_string());
+        tokio::spawn(async move {
+            if me.load(&id, anyway, &CancellationToken::new(), &|_| {}).await.is_ok() {
+                me.wake(&id);
+            }
+        });
+        Ok(())
+    }
+
+    /// Takes a model out of the memory, or stops loading it. An answer that is being written is finished first.
+    pub fn stop(self: &Arc<Self>, id: &str) {
+        let (starting, loaded) = {
+            let s = self.state();
+            let starting = s.starting.iter().filter(|c| c.id == id).map(|c| c.stop.clone());
+            (starting.collect::<Vec<_>>(), s.loaded.get(id).cloned())
+        };
+        for stop in starting {
+            stop.cancel();
+        }
+        if let Some(model) = loaded {
+            self.retire(model);
+        }
+    }
+
+    /// New settings for a model. If it is in memory it leaves, and the next question loads it with them.
+    pub fn change(self: &Arc<Self>, id: &str, tuning: Tuning) -> Result<()> {
+        self.not_now()?;
+        tuning.check()?;
+        let model = self.model(id)?;
+        if self.kept(&model).tuning == tuning {
+            return Ok(());
+        }
+        self.keep(model.place(), |k| k.tuning = tuning).map_err(faulty)?;
+        self.state().problems.remove(id);
+        self.stop(id);
+        self.wake(id);
+        self.publish();
+        Ok(())
+    }
+
+    /// Deletes the files of a model, and what was remembered about it.
+    pub async fn delete(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.not_now()?;
+        let model = self.model(id)?;
+        self.stop(id);
+        // Windows does not delete a file that a program still reads.
+        let begun = Instant::now();
+        while self.is_there(id) {
+            if begun.elapsed() > Duration::from_secs(60) {
+                return Err(Failure::failed(
+                    "The model is still writing an answer. Stop that first, and then delete it.",
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let (folder, gone, all) = (self.folder(), model.clone(), self.state().models.clone());
+        let work = tokio::task::spawn_blocking(move || library::remove(&folder, &gone, &all));
+        let result = work.await.map_err(|e| Failure::failed(e.to_string()))?;
+        if result.is_ok() {
+            let place = model.place();
+            self.state().kept.remove(place);
+            self.db.write(|tx| Ok(tx.execute("DELETE FROM local_models WHERE path = ?1", [place])?)).map_err(faulty)?;
+        }
+        self.look().await;
+        result
+    }
+
+    /// In memory, on its way there, or on its way out.
+    fn is_there(&self, id: &str) -> bool {
+        let s = self.state();
+        s.loaded.contains_key(id) || s.leaving.iter().any(|m| m == id) || s.starting.iter().any(|c| c.id == id)
+    }
+
+    /// The last lines that llama.cpp wrote about a model that is in memory.
+    pub fn log(&self, id: &str) -> Option<String> {
+        self.state().loaded.get(id).map(|m| m.running.log(300))
+    }
+
+    fn sign(&self, id: &str, stop: &CancellationToken) -> Sign<'_> {
+        let mut s = self.state();
+        s.numbers += 1;
+        let number = s.numbers;
+        s.starting.push(Coming { id: id.to_string(), stop: stop.clone(), number });
+        Sign { of: self, number }
+    }
+
+    /// It did not work before, but something was changed since then.
+    fn wake(&self, id: &str) {
+        if let Err(e) = self.registry.wake(&format!("{THIS_PC}:{id}")) {
+            tracing::warn!("{e}");
+        }
+    }
+}
+
+const MISSING: &str =
+    "llama.cpp, the program that runs models here, is not installed yet. One click on the page This PC does that.";
+const OLD: &str = "llama.cpp has to be brought up to date first. One click on the page This PC does that.";
+
+/// The page shows that a model is being loaded for as long as this lives.
+struct Sign<'a> {
+    of: &'a LocalModels,
+    number: u64,
+}
+
+impl Drop for Sign<'_> {
+    fn drop(&mut self) {
+        self.of.state().starting.retain(|c| c.number != self.number);
+    }
+}
+
+/// The words that say how long a model should think. "none" always works: llama.cpp switches thinking off itself.
+fn levels(known: &[String]) -> Vec<String> {
+    let known: Vec<String> = known.iter().map(|l| l.to_ascii_lowercase()).collect();
+    match known.first().map(String::as_str) {
+        None => vec!["none".into(), "high".into()],
+        Some("none" | "minimal" | "low") => known,
+        Some(_) => ["none".to_string()].into_iter().chain(known).collect(),
+    }
+}

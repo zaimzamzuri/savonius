@@ -8,8 +8,8 @@ use crate::registry::{Registry, RouteView, Which};
 use crate::settings::{Settings, Shared};
 use domain::caps::{Modality, Requirements};
 use domain::chat::{ChatRequest, Part};
-use domain::clock::{DAY, SharedClock, local_time};
-use domain::cost::Chooser;
+use domain::clock::{DAY, MINUTE, SharedClock, local_time};
+use domain::cost::{Chooser, CostClass};
 use domain::error::{ErrorKind, ProviderError};
 use domain::names::model_name;
 use domain::quota::{Metric, Need};
@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use store::{Db, Result};
+
+/// Rather wait this long for a free cloud model than load one into the memory of this computer.
+const SOON: i64 = MINUTE;
 
 /// What the router has to know about a request besides its words.
 #[derive(Debug, Clone, Default)]
@@ -47,6 +50,10 @@ pub struct Job {
     /// Lists of the project, which come before the general ones.
     pub prefer: Vec<String>,
     pub avoid: Vec<String>,
+    /// How long it can wait for an allowance to come back, in milliseconds.
+    pub patience: i64,
+    /// The cloud had its chances with this request. Now the user's own computers come first.
+    pub home_now: bool,
 }
 
 impl Job {
@@ -245,6 +252,9 @@ impl Router {
         let (records, evidence) = (self.records()?, self.evidence()?);
         // Fine routes that something speaks against. They are used when nothing else is left.
         let mut second_choice: Vec<Candidate> = Vec::new();
+        // The user's own computers, unless they are compared with everything else.
+        let mut at_home: Vec<Candidate> = Vec::new();
+        let when_home = settings.routing.own_computers.as_str();
         for view in views {
             if !job.only.is_empty() && !job.only.contains(&view.route.id) {
                 continue;
@@ -275,6 +285,16 @@ impl Router {
             let avoided = on_list_of(&settings.routing.avoid, route).or_else(|| on_list_of(&job.avoid, route));
             if !named && avoided.is_some() {
                 no.reasons.push("On your list of models to leave alone.".into());
+                lasting = true;
+            }
+            let own = route.class == CostClass::OwnComputer;
+            if own && !named && when_home == "never" {
+                no.reasons
+                    .push("Your own computers only answer when you pick them (Settings > Choosing models).".into());
+                lasting = true;
+            }
+            if view.asleep && job.background {
+                no.reasons.push("Not loaded into memory for such a small task.".into());
                 lasting = true;
             }
             if let Some(why) = job.sensitivity.refuses(&route.privacy) {
@@ -330,7 +350,7 @@ impl Router {
                 candidate.notes.push(Note { text: "Already at work on this.".into(), points: 0.06 });
             }
             let route = &candidate.view.route;
-            let scarce = prior(&route.family).scarce;
+            let scarce = prior(&route.family).scarce && !own;
             let low =
                 levels.iter().filter(|l| !l.window.is_short()).filter_map(Level::fraction_left).fold(1.0, f64::min)
                     <= settings.routing.reserve;
@@ -345,44 +365,74 @@ impl Router {
             } else if job.other_than.contains(&route.lineage) {
                 candidate.why = format!("{} No other line of models is free right now.", candidate.why);
                 second_choice.push(candidate);
+            } else if own && when_home != "mixed" {
+                at_home.push(candidate);
             } else {
                 out.candidates.push(candidate);
             }
         }
-        if out.candidates.is_empty() {
-            out.candidates = second_choice;
-        } else {
-            out.rejected.extend(second_choice.into_iter().map(|c| Rejected {
+        for list in [&mut out.candidates, &mut at_home, &mut second_choice] {
+            list.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.view.route.id.cmp(&b.view.route.id)));
+        }
+        let kept_back = |list: Vec<Candidate>, why: &str| -> Vec<Rejected> {
+            let no = |c: Candidate| Rejected {
                 route_id: c.view.route.id,
                 name: c.view.route.name,
                 provider: c.view.route.provider_name,
-                reasons: vec!["Kept back: other models can do this as well.".into()],
+                reasons: vec![why.into()],
                 later: false,
                 at: None,
-            }));
+            };
+            list.into_iter().map(no).collect()
+        };
+        let soon = self.clock.now() + job.patience.min(SOON);
+        let home_first = when_home == "first" || job.home_now;
+        if !home_first && !out.candidates.is_empty() {
+            out.rejected
+                .extend(kept_back(at_home, "Kept back: free cloud models come first (Settings > Choosing models)."));
+        } else if !home_first
+            && at_home.iter().all(|c| c.view.asleep)
+            && out.rejected.iter().any(|r| r.later && r.at.is_some_and(|at| at <= soon))
+        {
+            // By the time a model is loaded, the cloud would have answered.
+            out.rejected.extend(kept_back(at_home, "Not loaded: a free cloud model is back in a moment."));
+        } else {
+            at_home.append(&mut out.candidates);
+            out.candidates = at_home;
         }
-        out.candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.view.route.id.cmp(&b.view.route.id)));
+        if out.candidates.is_empty() {
+            out.candidates = second_choice;
+        } else {
+            out.rejected.extend(kept_back(second_choice, "Kept back: other models can do this as well."));
+        }
         Ok(out)
     }
 
     /// The longest request, in tokens as this app guesses them, that one of the free models could take for such a job.
-    /// None: no model could, however short it is.
+    /// Models that have to rest for longer only count when no other could take it now. None: no model could, however
+    /// short it is.
     pub fn room(&self, job: &Job, tools: bool, pictures: bool) -> Result<Option<u32>> {
         let settings = self.settings.get();
+        let soon = self.clock.now() + SOON;
+        let when_home = settings.routing.own_computers.as_str();
         let views = match &job.pinned {
             Some(id) => self.registry.routes(Which::One(id))?,
             None => self.registry.routes(Which::NotPaid)?,
         };
         let real = views.iter().any(|v| !v.route.simulated);
         let named = job.pinned.is_some() || !job.only.is_empty();
-        let mut most = None;
+        let (mut now, mut home, mut later) = (None, None, None);
         for view in views.iter().filter(|v| job.only.is_empty() || job.only.contains(&v.route.id)) {
             let route = &view.route;
+            let own = route.class == CostClass::OwnComputer;
             let chooser = if job.pinned.is_some() { Chooser::Person } else { Chooser::Router };
             let verdict = self.registry.verdict(view, chooser);
             let out = (!verdict.reasons.is_empty() && !verdict.later)
+                || job.exclude.contains(&route.id)
+                || (view.asleep && job.background)
                 || (!named
                     && (route.simulated && real
+                        || own && when_home == "never"
                         || on_list_of(&settings.routing.avoid, route).is_some()
                         || on_list_of(&job.avoid, route).is_some()))
                 || job.sensitivity.refuses(&route.privacy).is_some()
@@ -399,9 +449,21 @@ impl Router {
                 .filter_map(|c| c.limit)
                 .fold(window, |room, limit| room.min((limit as u32).saturating_sub(answer.min(limit as u32 / 4))));
             let measure = view.state.calibration.apply(10_000) as f64 / 10_000.0;
-            most = most.max(Some((room as f64 / measure) as u32));
+            let small = Need { units: route.request_weight, ..Need::tokens(1_000, 500) };
+            let rests = match self.quotas.check(route, &small)? {
+                None => false,
+                Some(Refusal::Later { at, .. }) => at.is_some_and(|at| at > soon),
+                Some(Refusal::Never { .. }) => true,
+            };
+            let rests = rests || (verdict.later && verdict.at.is_none_or(|at| at > soon));
+            let most = match () {
+                _ if rests => &mut later,
+                _ if own && when_home == "last" => &mut home,
+                _ => &mut now,
+            };
+            *most = (*most).max(Some((room as f64 / measure) as u32));
         }
-        Ok(most)
+        Ok(now.or(home).or(later))
     }
 
     /// The last two weeks, without what says nothing about the route: used-up allowances, bad requests, the Stop button.
@@ -623,6 +685,9 @@ fn score(
 ) -> Candidate {
     let route = &view.route;
     let known = prior(&route.family);
+    let own = route.class == CostClass::OwnComputer;
+    // How fast a model is at home depends on the computer, so the guess about the cloud says nothing.
+    let (scarce, guess) = if own { (false, 0.4) } else { (known.scarce, known.speed()) };
     let Opinion { mark, source, tests, .. } = opinion(&route.id, &route.family, job.kind, settings, evidence);
     // For an easy task good enough is good enough, so that speed and allowance decide.
     let enough = match job.complexity {
@@ -668,7 +733,7 @@ fn score(
     } else {
         0.0
     };
-    let speed = (known.speed() * 3.0 + seen * record.timed) / (3.0 + record.timed);
+    let speed = (guess * 3.0 + seen * record.timed) / (3.0 + record.timed);
 
     let window = route.caps.context_window.unwrap_or(0).max(1) as f64;
     let context = (1.0 - (input as f64 + max_output.min(4_096) as f64) / window).clamp(0.0, 1.0);
@@ -689,7 +754,10 @@ fn score(
             notes.push(Note { text: text.into(), points: -points });
         }
     };
-    if known.scarce {
+    if view.asleep {
+        minus(0.12, "Has to be loaded into memory first.");
+    }
+    if scarce {
         match job.complexity {
             Complexity::Low => minus(0.15, "Strong and rationed: better kept for harder tasks."),
             Complexity::Medium => minus(0.04, "Strong and rationed: better kept for harder tasks."),
@@ -730,11 +798,12 @@ fn score(
             amount(level.limit.unwrap_or(0.0)),
             level.label.replace(" per ", " a ")
         )),
+        None if own => why.push_str(" Runs on your own computer."),
         None => why.push_str(" The provider names no daily limit."),
     }
     if record.timed >= 3.0 {
         why.push_str(&format!(" Starts to answer after about {:.1} s.", record.first_ms / 1000.0));
-    } else if known.speed() >= 0.8 {
+    } else if guess >= 0.8 {
         why.push_str(" Fast.");
     }
     Candidate { score: total, parts, notes, input, max_output, need, why, view }

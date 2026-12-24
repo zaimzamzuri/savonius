@@ -7,6 +7,7 @@
 //! database is finished under another name and takes the place of the old one in a single step, so that a cut in the
 //! middle leaves either the old state or the new one.
 
+use crate::local_models::ENGINE as LLAMA;
 use crate::settings::Settings;
 use domain::brand::{VERSION, brand};
 use domain::clock::{DAY, local_fields};
@@ -513,7 +514,8 @@ fn place(data: &Path, part: &Path) -> Result<()> {
 
 /// A few things are known better by the state of today, and forgetting them would cost the user something: what is used of
 /// the allowances, that a provider took money, that only free models may be used, what was forbidden since, and which yes
-/// was taken back.
+/// was taken back. The models on this computer and the program that runs them are no part of a copy, so what is known about
+/// them stays too.
 fn learn(new: &Db, today: &Path) -> Result<()> {
     new.read(|c| Ok(c.execute("ATTACH DATABASE ?1 AS today", [today.to_string_lossy()])?))?;
     let done = new.write(|tx| {
@@ -525,8 +527,16 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
                SELECT reservation_id, bucket_id, request_id, reserved, settled, state, created_at, expires_at, settled_at
                FROM today.quota_reservations WHERE bucket_id IN (SELECT id FROM main.quota_buckets);
              UPDATE main.model_routes AS r SET suspended = (SELECT t.suspended FROM today.model_routes t WHERE t.id = r.id)
-               WHERE r.id IN (SELECT id FROM today.model_routes WHERE suspended IS NOT NULL);",
+               WHERE r.id IN (SELECT id FROM today.model_routes WHERE suspended IS NOT NULL);
+             DELETE FROM main.search_credits;
+             INSERT INTO main.search_credits SELECT * FROM today.search_credits;
+             DELETE FROM main.local_models;
+             INSERT INTO main.local_models SELECT * FROM today.local_models;
+             DELETE FROM main.local_downloads;
+             INSERT INTO main.local_downloads SELECT * FROM today.local_downloads;",
         )?;
+        tx.execute("DELETE FROM main.settings WHERE key = ?1", [LLAMA])?;
+        tx.execute("INSERT INTO main.settings SELECT * FROM today.settings WHERE key = ?1", [LLAMA])?;
         let of = |db: &str, key: &str| -> Option<Value> {
             let sql = format!("SELECT value_json FROM {db}.settings WHERE key = ?1");
             tx.query_row(&sql, [key], |r| r.get::<_, String>(0)).ok().and_then(|t| serde_json::from_str(&t).ok())

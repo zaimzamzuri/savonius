@@ -617,6 +617,26 @@ async fn a_shape_is_put_into_words_for_models_that_only_know_json() {
     assert!(sent["messages"][0]["content"].to_string().contains("JSON Schema"));
 }
 
+#[tokio::test]
+async fn thinking_never_takes_the_whole_answer() {
+    let mut lab = Lab::empty();
+    let field = "[request]\nthinking_limit_field = \"most_thoughts\"";
+    lab.add("one", DAILY, field, vec![listed("thinks", 128_000, "reasoning"), listed("quick", 128_000, "")]).await;
+    let sent = async |model: &str, effort: Option<&str>, complexity: Complexity| {
+        let mut request = ChatRequest { max_output_tokens: Some(1_600), ..hello() };
+        request.reasoning_effort = effort.map(str::to_string);
+        let mut order = order(request);
+        order.job.only = vec![lab.route_id("one", model)];
+        order.job.complexity = complexity;
+        ask(&lab, order, &Log::default()).await.unwrap();
+        lab.mock("one").seen().pop().unwrap().body["most_thoughts"].as_u64()
+    };
+    assert_eq!(sent("thinks", None, Complexity::High).await, Some(800));
+    assert_eq!(sent("thinks", None, Complexity::Medium).await, Some(400));
+    assert_eq!(sent("thinks", Some("low"), Complexity::High).await, Some(200), "what the user wants counts");
+    assert_eq!(sent("quick", None, Complexity::High).await, None);
+}
+
 /// Writes down what the log would get.
 #[derive(Clone, Default)]
 struct Ear(Arc<Mutex<String>>);

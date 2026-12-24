@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 domain.workspace = true
+local.workspace = true
 store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -20,6 +21,7 @@ tools.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+local = { workspace = true, features = ["pretend"] }
 mock.workspace = true
 
 [lints]

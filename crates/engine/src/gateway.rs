@@ -1,14 +1,15 @@
 //! Sends a request to the best free route and moves on to the next one when a route fails, as long as nothing was shown yet.
 
+use crate::local_models::LocalModels;
 use crate::quota::{Hold, Outcome, Quotas};
-use crate::registry::Registry;
+use crate::registry::{Registry, THIS_PC};
 use crate::router::{Candidate, Job, Router};
 use crate::settings::Shared;
 use domain::chat::{
     ChatRequest, ChatResponse, Continuation, Finish, Message, Part, ResponseFormat, Role, ToolCall, Usage,
 };
 use domain::clock::{MINUTE, SharedClock, local_time};
-use domain::cost::Chooser;
+use domain::cost::{Chooser, CostClass};
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::{Alert, ProviderEvent, RunEvent};
 use domain::ids::new_id;
@@ -21,12 +22,16 @@ use providers::profile::Auth;
 use providers::{Call, Client, Timeouts};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use store::{Db, params};
 use tokio_util::sync::CancellationToken;
 
 /// Where events go while an answer is being written.
 pub type Sink<'a> = &'a (dyn Fn(RunEvent) + Send + Sync);
+
+/// How long a model on the user's own computers may be silent, at least.
+const AT_HOME: Duration = Duration::from_secs(15 * 60);
 
 /// One question to a model.
 #[derive(Clone)]
@@ -88,6 +93,8 @@ struct Draft {
     usage: Usage,
     finish: Option<Finish>,
     model: Option<String>,
+    /// When a model on this computer was ready to begin. The time before that says nothing about its speed.
+    begun: Option<i64>,
     first_at: Option<i64>,
     /// Something says that this was not free, or that the next one will not be.
     alert: Option<Alert>,
@@ -111,6 +118,7 @@ pub struct Gateway {
     router: Arc<Router>,
     redactor: Arc<Redactor>,
     client: Client,
+    local: Arc<LocalModels>,
 }
 
 impl Gateway {
@@ -123,8 +131,9 @@ impl Gateway {
         router: Arc<Router>,
         redactor: Arc<Redactor>,
         client: Client,
+        local: Arc<LocalModels>,
     ) -> Self {
-        Self { db, clock, settings, registry, quotas, router, redactor, client }
+        Self { db, clock, settings, registry, quotas, router, redactor, client, local }
     }
 
     pub async fn ask(&self, mut order: Order, sink: Sink<'_>) -> Result<Answer, ProviderError> {
@@ -138,6 +147,9 @@ impl Gateway {
             if order.cancel.is_cancelled() {
                 return Err(cancelled());
             }
+            order.job.patience = (give_up_at - self.clock.now()).max(0);
+            // Without the internet every cloud fails, so the last try is made on the user's own computers.
+            order.job.home_now = attempts > 0 && attempts + 1 >= most;
             let decision = self.router.decide(&order.request, &order.job).map_err(own)?;
             let mut chosen: Option<(Candidate, Hold)> = None;
             for candidate in &decision.candidates {
@@ -236,16 +248,17 @@ impl Gateway {
         let request = prepare(&order.request, &order.job, candidate);
         let call =
             Call { endpoint: &endpoint, key: None, model: &route.upstream_id, request: &request, extra: &route.extra };
-        Ok(
-            json!({ "to": endpoint.base_url, "model": route.upstream_id, "body": self.redactor.clean_json(&providers::body(&call)) }),
-        )
+        let to = if route.provider_id == THIS_PC { "llama.cpp on this computer" } else { endpoint.base_url.as_str() };
+        Ok(json!({ "to": to, "model": route.upstream_id, "body": self.redactor.clean_json(&providers::body(&call)) }))
     }
 
-    fn timeouts(&self) -> Timeouts {
+    fn timeouts(&self, route: &ModelRoute) -> Timeouts {
         let network = &self.settings.get().network;
+        // At home nobody stands in a queue. A model there first has to be loaded, and it reads a long text in silence.
+        let least = if route.class == CostClass::OwnComputer { AT_HOME } else { Duration::ZERO };
         Timeouts {
-            first: Duration::from_secs(network.first_answer_seconds as u64),
-            idle: Duration::from_secs(network.silence_seconds as u64),
+            first: Duration::from_secs(network.first_answer_seconds as u64).max(least),
+            idle: Duration::from_secs(network.silence_seconds as u64).max(least),
             ..Timeouts::default()
         }
     }
@@ -278,8 +291,9 @@ impl Gateway {
             e.message = self.redactor.clean(&e.message);
             e
         });
-        let latency_ms = self.clock.now() - started;
-        let first_token_ms = draft.first_at.map(|t| t - started);
+        let begun = draft.begun.unwrap_or(started);
+        let latency_ms = self.clock.now() - begun;
+        let first_token_ms = draft.first_at.map(|t| t - begun);
         let whole = self.finish(order, candidate, &request, draft, result);
         let (response, cut, alert) = match whole {
             Ok(done) => done,
@@ -381,7 +395,7 @@ impl Gateway {
         None
     }
 
-    /// Reads the answer piece by piece into `draft`.
+    /// Sends the request and has the answer read into `draft`. A model on this computer is loaded first.
     async fn receive(
         &self,
         order: &Order,
@@ -391,20 +405,58 @@ impl Gateway {
         sink: Sink<'_>,
     ) -> Result<(), ProviderError> {
         let own = |e: store::Error| ProviderError::not_sent(ErrorKind::UnknownProviderError, e.to_string());
-        let endpoint = self.registry.endpoint(&route.provider_id).map_err(own)?;
-        let key = self.registry.key(&route.account_id).map_err(own)?;
-        let client = self.client.with_timeouts(self.timeouts());
+        let mut endpoint = self.registry.endpoint(&route.provider_id).map_err(own)?;
+        let mut key = self.registry.key(&route.account_id).map_err(own)?;
+        // Held until the answer is complete, so that the model stays in memory and has the time for it.
+        let mut at_home = None;
+        if route.provider_id == THIS_PC {
+            let said = AtomicBool::new(false);
+            let told = |why: &str| {
+                said.store(true, Ordering::Relaxed);
+                sink(RunEvent::Loading { reason: why.into() });
+            };
+            let ready = self.local.ready(&route.upstream_id, &order.cancel, &told).await?;
+            if said.into_inner() {
+                sink(RunEvent::Loading { reason: String::new() });
+            }
+            endpoint.base_url = format!("{}/v1", ready.address);
+            endpoint.auth = Auth::Bearer;
+            key = Some(ready.key.clone());
+            draft.begun = Some(self.clock.now());
+            at_home = Some(ready);
+        }
+        let client = self.client.with_timeouts(self.timeouts(route));
         let call =
             Call { endpoint: &endpoint, key: key.as_deref(), model: &route.upstream_id, request, extra: &route.extra };
+        let result = self.read(&client, &call, route, &order.cancel, draft, sink).await;
+        match (result, at_home) {
+            (Err(e), Some(ready)) if e.kind.is_outage() => match ready.why_it_ended().await {
+                Some(message) => Err(ProviderError { kind: ErrorKind::LocalModelFailed, message, ..e }),
+                None => Err(e),
+            },
+            (result, _) => result,
+        }
+    }
+
+    /// Reads the answer piece by piece into `draft`.
+    async fn read(
+        &self,
+        client: &Client,
+        call: &Call<'_>,
+        route: &ModelRoute,
+        cancel: &CancellationToken,
+        draft: &mut Draft,
+        sink: Sink<'_>,
+    ) -> Result<(), ProviderError> {
         let mut stream = tokio::select! {
             biased;
-            _ = order.cancel.cancelled() => return Err(cancelled()),
-            stream = client.chat(&call) => stream?,
+            _ = cancel.cancelled() => return Err(cancelled()),
+            stream = client.chat(call) => stream?,
         };
         loop {
             let event = tokio::select! {
                 biased;
-                _ = order.cancel.cancelled() => return Err(cancelled()),
+                _ = cancel.cancelled() => return Err(cancelled()),
                 event = stream.next() => event,
             };
             let Some(event) = event else { return Ok(()) };
@@ -646,6 +698,16 @@ fn prepare(request: &ChatRequest, job: &Job, candidate: &Candidate) -> ChatReque
         level.into()
     });
     out.reasoning_effort = nearest(&effort, &route.caps.reasoning_levels);
+    // Small models can think in circles until nothing is left for the answer. At least half of it always is.
+    let share = match effort.to_ascii_lowercase().as_str() {
+        "none" | "minimal" => 16,
+        "low" => 8,
+        "medium" => 4,
+        _ => 2,
+    };
+    let thinks = route.caps.reasoning == Some(true) && out.reasoning_effort.as_deref() != Some("none");
+    let wanted = out.max_thinking.map(|n| n.min(candidate.max_output / 2));
+    out.max_thinking = thinks.then(|| wanted.unwrap_or(candidate.max_output / share));
     if let Some(ResponseFormat::Schema { schema, .. }) = &out.response_format
         && route.caps.structured_output != Some(true)
     {

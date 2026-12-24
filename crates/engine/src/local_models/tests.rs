@@ -1,0 +1,498 @@
+//! The life of a model, with a program in the place of llama.cpp that this test program plays itself.
+
+use super::*;
+use crate::desk::Desk;
+use crate::gateway::{Answer, Order};
+use crate::router::Job;
+use crate::testkit::{DAILY, Lab, listed};
+use domain::chat::{ChatRequest, Message};
+use domain::clock::SystemClock;
+use domain::cost::CostClass;
+use domain::event::RunEvent;
+use domain::task::Mode;
+use local::machine::{Card, GIB, MIB, Maker, Memory, Processor};
+use local::pretend::{self, BY_NAME, SLOWLY};
+use local::program::{Build, Packed};
+use local::sample::Sample;
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const SMALL: &str = "small:q4_k_m";
+const OTHER: &str = "other:q4_k_m";
+
+/// Not a test: the others start this program once more with this name, and then it plays llama.cpp.
+#[test]
+#[ignore = "started by other tests"]
+fn play() {
+    pretend::play();
+}
+
+/// A computer with room for so many models at a time.
+fn stand_in(room: usize) -> StandIn {
+    let machine = move |loaded: usize| Machine {
+        system: "windows-x64".into(),
+        cards: vec![Card {
+            name: "Pretend RTX".into(),
+            maker: Maker::Nvidia,
+            memory: 12 * GIB,
+            free: Some(GIB + room.saturating_sub(loaded) as u64 * 1_200 * MIB),
+            ..Default::default()
+        }],
+        memory: Memory { total: 32 * GIB, free: GIB },
+        processor: Processor { cores: 8, fast_cores: 8, threads: 16, ..Default::default() },
+    };
+    StandIn {
+        program: Some(pretend::program("local_models::tests::play", BY_NAME)),
+        machine: Some(Arc::new(machine)),
+        ..Default::default()
+    }
+}
+
+fn sample(name: &str) -> Sample {
+    Sample::model(name).number("llama.context_length", 65_536)
+}
+
+async fn lab(names: &[&str], room: usize) -> Lab {
+    let lab = Lab::built(Arc::new(SystemClock), stand_in(room));
+    for name in names {
+        let folder = lab.local.folder().join("maker").join(format!("{name}-GGUF"));
+        sample(name).write(&folder.join(format!("{name}-Q4_K_M.gguf")));
+    }
+    lab.local.look().await;
+    lab
+}
+
+/// Asks the models with these names and no others. Gives back what was said before the answer as well.
+async fn ask(desk: &Desk, text: &str, only: &[&str]) -> (std::result::Result<Answer, ProviderError>, Vec<String>) {
+    let heard = Mutex::new(vec![]);
+    let request = ChatRequest { messages: vec![Message::user(text)], ..Default::default() };
+    let only = only.iter().map(|id| if id.starts_with("acc") { id.to_string() } else { format!("{THIS_PC}:{id}") });
+    let job = Job { only: only.collect(), ..Job::of(&request, Mode::Smart) };
+    let sink = |e: RunEvent| {
+        if let RunEvent::Loading { reason } = e {
+            lock(&heard).push(reason);
+        }
+    };
+    let answer = desk.gateway.ask(Order::new(request, job, "test"), &sink).await;
+    (answer, heard.into_inner().unwrap())
+}
+
+fn text(answer: std::result::Result<Answer, ProviderError>) -> String {
+    answer.unwrap().response.message.text()
+}
+
+fn awake(desk: &Desk) -> Vec<String> {
+    let mut all: Vec<String> = desk.registry.home().awake.into_iter().collect();
+    all.sort();
+    all
+}
+
+async fn until(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..3_000 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("it never came to this: {what}");
+}
+
+async fn shown(desk: &Desk, id: &str) -> Value {
+    let all = desk.local.view().await;
+    all["models"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("{all}")).clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_loads_the_model_and_the_next_one_finds_it() {
+    let lab = lab(&["Small"], 1).await;
+    assert!(lab.local.is_ready() && awake(&lab).is_empty());
+    let before = shown(&lab, SMALL).await;
+    assert_eq!(
+        (before["state"].as_str(), before["fit"].as_str(), &before["ran"]),
+        (Some("off"), Some("card"), &Value::Null)
+    );
+
+    let (answer, heard) = ask(&lab, "Hello", &[SMALL]).await;
+    let answer = answer.unwrap();
+    assert_eq!(answer.response.message.text(), "This is small:q4_k_m.");
+    assert_eq!((answer.route.provider_id.as_str(), answer.route.class), (THIS_PC, CostClass::OwnComputer));
+    assert_eq!(heard, ["Loading Small Q4_K_M into memory.", ""]);
+    assert_eq!(awake(&lab), [SMALL]);
+    let (answer, heard) = ask(&lab, "Hello again", &[SMALL]).await;
+    assert_eq!((text(answer).as_str(), heard.len()), ("This is small:q4_k_m.", 0));
+
+    let now = shown(&lab, SMALL).await;
+    assert_eq!((now["state"].as_str(), now["ran"]["taken"]["card"].as_u64()), (Some("ready"), Some(1_100 * MIB)));
+    assert!(now["used_at"].is_i64() && lab.local.log(SMALL).unwrap().contains("offloaded"));
+    let caps = &lab.registry.routes(crate::registry::Which::NotPaid).unwrap()[0].route.caps;
+    assert_eq!((caps.context_window, caps.parallel_tools), (Some(32_768), Some(true)), "as the model said itself");
+    assert_eq!(caps.reasoning_levels, Vec::<String>::new(), "the file says that it does not think");
+
+    // What is written down about it is there after the next start.
+    let again = lab.start_again_with(stand_in(1));
+    again.local.look().await;
+    assert_eq!(shown(&again, SMALL).await["ran"], now["ran"]);
+    lab.local.stop(SMALL);
+    until("it leaves", || awake(&lab).is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn where_there_is_room_for_one_the_other_leaves() {
+    let lab = lab(&["Small", "Other"], 1).await;
+    // The second question comes while the first answer is being written. It is finished before its model leaves.
+    let (slow, (other, heard)) = tokio::join!(ask(&lab, SLOWLY, &[SMALL]), async {
+        until("the first one works", || lab.local.loaded(SMALL).is_some_and(|m| m.is_busy())).await;
+        ask(&lab, "Hello", &[OTHER]).await
+    });
+    assert_eq!((text(slow.0).as_str(), text(other).as_str()), ("This is small:q4_k_m.", "This is other:q4_k_m."));
+    assert_eq!(heard, ["Small Q4_K_M leaves the memory first, to make room.", "Loading Other Q4_K_M into memory.", ""]);
+    assert_eq!(awake(&lab), [OTHER]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn where_there_is_room_for_two_both_stay() {
+    let lab = lab(&["Small", "Other"], 2).await;
+    let (one, two, three) =
+        tokio::join!(ask(&lab, SLOWLY, &[SMALL]), ask(&lab, "Hello", &[OTHER]), ask(&lab, "Hello", &[SMALL]));
+    assert!([text(one.0), text(three.0)].iter().all(|t| t.contains("small")) && text(two.0).contains("other"));
+    assert_eq!(awake(&lab), [OTHER, SMALL]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn too_little_memory_is_said_before_anything_starts() {
+    let lab = lab(&["Small"], 0).await;
+    let e = ask(&lab, "Hello", &[SMALL]).await.0.unwrap_err();
+    assert!(e.kind == ErrorKind::LocalModelFailed && e.message.contains("not enough free memory"), "{e:?}");
+    // The user may know better.
+    lab.local.start(SMALL, true).unwrap();
+    until("it is loaded", || awake(&lab) == [SMALL]).await;
+    assert_eq!(shown(&lab, SMALL).await["problem"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_goes_wrong_is_said_and_the_cloud_takes_over() {
+    let id = "no-memory:q4_k_m";
+    let mut lab = lab(&["no-memory", "Small-damaged"], 2).await;
+    let e = ask(&lab, "Hello", &[id]).await.0.unwrap_err();
+    assert!(e.kind == ErrorKind::LocalModelFailed && e.message.contains("not enough memory for the model"), "{e:?}");
+    assert!(shown(&lab, id).await["problem"].as_str().unwrap().contains("not enough memory"));
+
+    // Something was changed, so it is asked once more, and then another route answers.
+    lab.local.change(id, Tuning { context: Some(8_192), ..Default::default() }).unwrap();
+    assert_eq!(shown(&lab, id).await["problem"], Value::Null);
+    lab.settings.change(|s| s.routing.own_computers = "first".into()).unwrap();
+    let account = lab.add("cloud", DAILY, "", vec![listed("glm-5.3", 128_000, "")]).await;
+    let answer = ask(&lab, "Hello", &[id, &format!("{account}:glm-5.3")]).await.0.unwrap();
+    assert_eq!((answer.route.provider_id.as_str(), answer.attempts), ("cloud", 2));
+    let e = ask(&lab, "Hello", &["small-damaged:q4_k_m"]).await.0.unwrap_err();
+    assert!(e.message.contains("download it again"), "{e:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_that_ends_by_itself_is_noticed() {
+    let id = "dies:q4_k_m";
+    let lab = lab(&["dies"], 1).await;
+    // On a slow computer it ends before the answer comes. Then that is what is said.
+    if let Err(e) = ask(&lab, "Hello", &[id]).await.0 {
+        assert!(e.message.contains("not enough memory"), "{e:?}");
+    }
+    until("it is gone", || awake(&lab).is_empty()).await;
+    assert!(shown(&lab, id).await["problem"].as_str().unwrap().contains("not enough memory"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_needs_it_so_it_leaves() {
+    let lab = lab(&["Small"], 1).await;
+    lab.local.change(SMALL, Tuning { idle_minutes: Some(1), ..Default::default() }).unwrap();
+    ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
+    lab.local.tidy();
+    assert_eq!(awake(&lab), [SMALL], "it was needed a moment ago");
+    // A computer that was just switched on does not know a time that long ago.
+    if let Some(before) = Instant::now().checked_sub(Duration::from_secs(61)) {
+        *lock(&lab.local.loaded(SMALL).unwrap().used_at) = before;
+        lab.local.tidy();
+        until("it leaves", || awake(&lab).is_empty()).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_that_is_stopped_stops_the_loading() {
+    let lab = lab(&["Small"], 1).await;
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    let told = move |_: &str| stop.cancel();
+    let e = lab.local.ready(SMALL, &cancel, &told).await.err().unwrap();
+    assert_eq!(e.kind, ErrorKind::Cancelled);
+    assert!(awake(&lab).is_empty() && lab.local.state().starting.is_empty());
+    assert_eq!(shown(&lab, SMALL).await["problem"], Value::Null, "nothing is wrong with it");
+}
+
+// What comes from the internet ---------------------------------------------------------------------
+
+/// Answers like Hugging Face for one model with these files. They only come while `open` says so.
+struct Faces {
+    address: String,
+    open: Arc<AtomicBool>,
+}
+
+impl Faces {
+    async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
+        let folder = local::sample::folder();
+        let sum = |bytes: &[u8]| {
+            std::fs::write(folder.join("one"), bytes).unwrap();
+            tools::hash_file(&folder.join("one")).unwrap()
+        };
+        let entry = |(path, bytes): &(&str, Vec<u8>)| json!({ "type": "file", "path": path, "size": bytes.len(), "lfs": { "oid": sum(bytes) } });
+        let tree = Value::Array(files.iter().map(entry).collect()).to_string();
+        let about = json!({ "id": "maker/Small-GGUF", "sha": "0123456789abcdef", "gated": false, "cardData": { "license": "apache-2.0" } });
+        std::fs::remove_dir_all(&folder).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let open = Arc::new(AtomicBool::new(true));
+        let (all, door) = (Arc::new((files, tree, about.to_string())), open.clone());
+        tokio::spawn(async move {
+            while let Ok((mut guest, _)) = listener.accept().await {
+                let (all, door) = (all.clone(), door.clone());
+                tokio::spawn(async move {
+                    let mut head = vec![0; 8_192];
+                    let n = guest.read(&mut head).await.unwrap_or(0);
+                    let head = String::from_utf8_lossy(&head[..n]).into_owned();
+                    let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+                    let (files, tree, about) = &*all;
+                    let body: Option<&[u8]> = match path.as_str() {
+                        "/api/models/maker/Small-GGUF" => Some(about.as_bytes()),
+                        p if p.starts_with("/api/models/maker/Small-GGUF/tree/") => Some(tree.as_bytes()),
+                        p => {
+                            while !door.load(Ordering::SeqCst) {
+                                tokio::time::sleep(Duration::from_millis(10)).await;
+                            }
+                            let name =
+                                p.strip_prefix("/maker/Small-GGUF/resolve/0123456789abcdef/").unwrap_or_default();
+                            files.iter().find(|(n, _)| *n == name).map(|(_, bytes)| bytes.as_slice())
+                        }
+                    };
+                    let status = if body.is_some() { "200 OK" } else { "404 Not Found" };
+                    let body = body.unwrap_or_default();
+                    let head =
+                        format!("HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+                    let _ = guest.write_all(head.as_bytes()).await;
+                    let _ = guest.write_all(body).await;
+                });
+            }
+        });
+        Self { address, open }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_comes_from_hugging_face_and_goes_again() {
+    let eyes = Sample::empty("clip").tensor("v.blk.0.attn_q.weight", 64);
+    let files = vec![("Small-Q4_K_M.gguf", sample("Small").bytes()), ("mmproj-Small-Q8_0.gguf", eyes.bytes())];
+    let faces = Faces::start(files).await;
+    let stand_in = StandIn { home: Some(faces.address.clone()), ..stand_in(1) };
+    let lab = Lab::built(Arc::new(SystemClock), stand_in.clone());
+    let page = lab.local.page_of("maker/Small-GGUF").await.unwrap();
+    assert_eq!((page["usual"].as_str(), page["licence"].as_str()), (Some("Q4_K_M"), Some("apache-2.0")), "{page}");
+    assert_eq!((page["variants"][0]["fit"].as_str(), page["eyes"][0]["label"].as_str()), (Some("card"), Some("Q8_0")));
+
+    let wish =
+        |files: &[&str]| Wish { repo: "maker/Small-GGUF".into(), files: files.iter().map(|f| f.to_string()).collect() };
+    let both = wish(&["Small-Q4_K_M.gguf", "mmproj-Small-Q8_0.gguf"]);
+    let e = lab.local.order(&wish(&["Small-Q8_0.gguf"])).await.unwrap_err();
+    assert!(e.message.contains("not on the page"), "{e:?}");
+    faces.open.store(false, Ordering::SeqCst);
+    let d = lab.local.order(&both).await.unwrap();
+    assert_eq!((d.name.as_str(), d.files.last().unwrap().file.path.as_str()), ("Small-Q4_K_M", "Small-Q4_K_M.gguf"));
+    assert!(lab.local.order(&both).await.unwrap_err().message.contains("already on its way"));
+    assert!(lab.local.may_move("").unwrap_err().message.contains("on its way"));
+    assert_eq!(lab.local.view().await["downloads"][0]["state"], "loading");
+    lab.local.stop_download(&d.id).unwrap();
+    until("it stops", || lab.local.downloads().unwrap()[0].state == "stopped" && !lab.local.at_work()).await;
+
+    // After the next start it still waits until the user lets it go on.
+    let again = lab.start_again_with(stand_in);
+    again.local.look().await;
+    again.local.tidy();
+    assert!(!again.local.at_work() && again.local.has_downloads() && !again.local.is_ready());
+    faces.open.store(true, Ordering::SeqCst);
+    again.local.resume_download(&d.id).unwrap();
+    until("it is here", || again.local.is_ready() && !again.local.at_work()).await;
+    assert!(!again.local.has_downloads());
+    let there = again.local.model(SMALL).unwrap();
+    assert_eq!((there.eyes.len(), &there.problem), (1, &None));
+    assert!(again.local.order(&both).await.unwrap_err().message.contains("already here"));
+    assert_eq!(text(ask(&again, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.");
+    assert!(shown(&again, SMALL).await["abilities"]["pictures"] == true, "the file for pictures came along");
+
+    again.local.delete(SMALL).await.unwrap();
+    assert!(!again.local.is_ready() && !again.local.folder().join("maker").exists());
+    assert!(again.registry.routes(crate::registry::Which::NotPaid).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_that_is_given_up_leaves_nothing() {
+    let faces = Faces::start(vec![("Small-Q4_K_M.gguf", sample("Small").bytes())]).await;
+    let lab = Lab::built(Arc::new(SystemClock), StandIn { home: Some(faces.address.clone()), ..stand_in(1) });
+    faces.open.store(false, Ordering::SeqCst);
+    let wish = Wish { repo: "maker/Small-GGUF".into(), files: vec!["Small-Q4_K_M.gguf".into()] };
+    let d = lab.local.order(&wish).await.unwrap();
+    until("its folder is there", || lab.local.folder().join("maker").exists()).await;
+    lab.local.give_up_download(&d.id).await.unwrap();
+    assert!(!lab.local.has_downloads() && !lab.local.folder().join("maker").exists());
+    assert!(lab.local.stop_download(&d.id).unwrap_err().message.contains("no longer"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn llama_cpp_is_put_in_place_once() {
+    let packed = Packed { name: "none.zip".into(), size: 5, sha256: "0".repeat(64) };
+    let build = Build {
+        id: "pretend".into(),
+        name: "Pretend".into(),
+        system: "windows-x64".into(),
+        maker: Some(Maker::Nvidia),
+        driver: None,
+        compute: None,
+        any_card: false,
+        files: vec![packed],
+    };
+    let builds = Builds {
+        version: "b2".into(),
+        released: String::new(),
+        licence: "MIT".into(),
+        page: String::new(),
+        address: "http://127.0.0.1:1/".into(),
+        builds: vec![build],
+    };
+    let stand_in = StandIn { builds: Some(builds), ..stand_in(1) };
+    let lab = Lab::built(Arc::new(SystemClock), stand_in.clone());
+    let place = lab.local.folder().join("maker").join("Small-Q4_K_M.gguf");
+    sample("Small").write(&place);
+    lab.local.look().await;
+    assert!(!lab.local.is_ready());
+    let e = ask(&lab, "Hello", &[SMALL]).await.0.unwrap_err();
+    assert!(e.message.contains("llama.cpp"), "it says what is missing: {e:?}");
+
+    lab.local.install().unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    let engine = lab.local.view().await["engine"].clone();
+    assert_eq!((engine["state"].as_str(), engine["choices"][0]["fits"].as_bool()), (Some("missing"), Some(true)));
+    assert!(engine["problem"].as_str().unwrap().contains("cannot be reached"), "{engine}");
+
+    // As if it had been downloaded and unpacked, and one of an earlier version beside it.
+    let exe = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+    let root = lab.data.join("llama.cpp");
+    for folder in ["b2-pretend", "b1-pretend"] {
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+        std::fs::write(root.join(folder).join(exe), "").unwrap();
+    }
+    lab.local.install().unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    let engine = lab.local.view().await["engine"].clone();
+    assert_eq!(
+        (engine["state"].as_str(), engine["there"]["devices"][0].as_str()),
+        (Some("ready"), Some("Pretend RTX (12 GB)"))
+    );
+    assert_eq!(engine["there"]["card"], true, "a build for cards of one maker works on the card too");
+    assert!(lab.local.is_ready() && !root.join("b1-pretend").exists());
+    assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.");
+
+    // The next version of the app wants another one.
+    let mut newer = stand_in.clone();
+    newer.builds.as_mut().unwrap().version = "b3".into();
+    let next = lab.start_again_with(newer);
+    next.local.look().await;
+    let engine = next.local.view().await["engine"].clone();
+    assert_eq!((engine["state"].as_str(), engine["old"].as_str()), (Some("old"), Some("b2")));
+    assert!(!next.local.is_ready());
+    lab.local.uninstall().await.unwrap();
+    assert!(!lab.local.is_ready() && !root.join("b2-pretend").exists() && place.exists(), "the models stay");
+}
+
+/// Exit codes of other systems have no room for this one.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_part_of_windows_stops_the_installation_at_once() {
+    let build = |id: &str| Build {
+        id: id.into(),
+        name: format!("The {id}"),
+        system: "windows-x64".into(),
+        maker: None,
+        driver: None,
+        compute: None,
+        any_card: false,
+        files: vec![Packed { name: format!("{id}.zip"), size: 5, sha256: "0".repeat(64) }],
+    };
+    let builds = Builds {
+        version: "b2".into(),
+        released: String::new(),
+        licence: "MIT".into(),
+        page: String::new(),
+        address: "http://127.0.0.1:1/".into(),
+        builds: vec![build("first"), build("second")],
+    };
+    let program = pretend::program("local_models::tests::play", "no-runtime");
+    let lab =
+        Lab::built(Arc::new(SystemClock), StandIn { builds: Some(builds), program: Some(program), ..stand_in(1) });
+    let here = lab.data.join("llama.cpp").join("b2-first");
+    std::fs::create_dir_all(&here).unwrap();
+    std::fs::write(here.join("llama-server.exe"), "").unwrap();
+    lab.local.install().unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    let engine = lab.local.view().await["engine"].clone();
+    let problem = engine["problem"].as_str().unwrap();
+    assert!(problem.contains(local::server::RUNTIME) && problem.contains("The first"), "{problem}");
+    assert!(here.exists(), "it is not loaded a second time after that");
+}
+
+// Optimize -----------------------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn optimize_keeps_what_helps_here() {
+    let lab = lab(&["Small"], 1).await;
+    ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
+    lab.local.optimize(SMALL, Goal::Balanced).unwrap();
+    assert!(lab.registry.home().busy.is_some_and(|b| b.contains("Small Q4_K_M")));
+    assert!(lab.local.optimize(SMALL, Goal::Balanced).unwrap_err().message.contains("Optimize"));
+    assert!(ask(&lab, "Hello", &[SMALL]).await.0.unwrap_err().message.contains("Optimize"));
+    until("Optimize is done", || !lab.local.at_work()).await;
+    let kept = lab.local.kept(&lab.local.model(SMALL).unwrap());
+    let out = kept.outcome.clone().unwrap_or_else(|| panic!("{:?}", lab.local.state().problems));
+    let speeds = |t: &local::tune::Trial| (t.speed.reading.round(), t.speed.writing.round());
+    assert_eq!((speeds(&out.before), speeds(&out.after)), ((1_000.0, 40.0), (2_000.0, 60.0)), "{out:?}");
+    assert_eq!((kept.tuning.micro_batch, kept.tuning.context), (Some(1_024), Some(65_536)));
+    assert_eq!(kept.tuning, out.after.tuning);
+    let now = shown(&lab, SMALL).await;
+    assert_eq!(
+        (now["tuned_here"].as_bool(), now["state"].as_str(), now["context"].as_u64()),
+        (Some(true), Some("off"), Some(65_536))
+    );
+    assert!(lab.registry.home().busy.is_none());
+    assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.");
+    assert_eq!(shown(&lab, SMALL).await["abilities"]["context"], 65_536);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_optimize_changes_nothing() {
+    let lab = lab(&["Small", "no-memory"], 1).await;
+    lab.local.optimize(SMALL, Goal::Fastest).unwrap();
+    until("one try is done", || lab.local.state().optimizing.as_ref().is_none_or(|o| !o.tried.is_empty())).await;
+    lab.local.stop_optimizing();
+    until("it stops", || !lab.local.at_work()).await;
+    assert_eq!(lab.local.kept(&lab.local.model(SMALL).unwrap()).tuning, Tuning::default());
+    assert_eq!(shown(&lab, SMALL).await["problem"], Value::Null);
+    assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.");
+
+    let id = "no-memory:q4_k_m";
+    lab.local.optimize(id, Goal::Fastest).unwrap();
+    until("it gives up", || !lab.local.at_work()).await;
+    assert!(shown(&lab, id).await["problem"].as_str().unwrap().contains("not enough memory"));
+}
+
+#[test]
+fn how_long_a_model_should_think() {
+    let words = |known: &[&str]| levels(&known.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+    assert_eq!(words(&[]), ["none", "high"]);
+    assert_eq!(words(&["Low", "medium", "high"]), ["low", "medium", "high"]);
+    assert_eq!(words(&["medium", "high"]), ["none", "medium", "high"]);
+}

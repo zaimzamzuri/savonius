@@ -2,6 +2,7 @@
 
 use crate::approvals::{Approval, Verdict};
 use crate::desk::{Desk, Outfit};
+use crate::local_models::StandIn;
 use crate::projects::ProjectInput;
 use crate::registry::AccountInput;
 use crate::runs::{Run, Runs};
@@ -131,7 +132,7 @@ pub fn profile_text(id: &str, base_url: &str, limits: &str, more: &str) -> Strin
     )
 }
 
-fn desk(db: Arc<Db>, secrets: Arc<MemorySecrets>, data: PathBuf, clock: SharedClock) -> Arc<Desk> {
+fn desk(db: Arc<Db>, secrets: Arc<MemorySecrets>, data: PathBuf, clock: SharedClock, stand_in: StandIn) -> Arc<Desk> {
     let outfit = Outfit {
         db,
         clock,
@@ -139,6 +140,7 @@ fn desk(db: Arc<Db>, secrets: Arc<MemorySecrets>, data: PathBuf, clock: SharedCl
         data,
         user_agent: "test/1".into(),
         timeouts: Timeouts { connect: Duration::from_millis(800), ..Default::default() },
+        stand_in,
     };
     Arc::new(Desk::new(outfit).unwrap())
 }
@@ -253,15 +255,24 @@ impl Lab {
     }
 
     pub fn at(clock: SharedClock) -> Self {
+        Self::built(clock, StandIn::default())
+    }
+
+    /// With models on this computer that a test program plays.
+    pub fn built(clock: SharedClock, stand_in: StandIn) -> Self {
         let folder = mock::folder::Folder::new(&domain::ids::new_id("savlab"));
         let secrets = Arc::new(MemorySecrets::default());
-        let desk = desk(Arc::new(Db::memory().unwrap()), secrets.clone(), folder.to_path_buf(), clock);
+        let desk = desk(Arc::new(Db::memory().unwrap()), secrets.clone(), folder.to_path_buf(), clock, stand_in);
         Self { desk, secrets, mocks: vec![], folder }
     }
 
     /// The app is started again: everything is new, except what was written down.
     pub fn start_again(&self) -> Arc<Desk> {
-        desk(self.db.clone(), self.secrets.clone(), self.folder.to_path_buf(), self.clock.clone())
+        self.start_again_with(StandIn::default())
+    }
+
+    pub fn start_again_with(&self, stand_in: StandIn) -> Arc<Desk> {
+        desk(self.db.clone(), self.secrets.clone(), self.folder.to_path_buf(), self.clock.clone(), stand_in)
     }
 
     pub fn runs(&self) -> Arc<Runs> {

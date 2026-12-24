@@ -9,7 +9,10 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Each file is applied once, in order. A file that has been released is never changed: add a new one.
-const MIGRATIONS: &[(&str, &str)] = &[("0001_init", include_str!("../../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../../../migrations/0001_init.sql")),
+    ("0002_local", include_str!("../../../migrations/0002_local.sql")),
+];
 
 pub struct Db {
     connection: Mutex<Connection>,
@@ -257,6 +260,25 @@ mod tests {
             let copy = folder.join(format!("{n}.copy.db"));
             db.backup(&copy).unwrap();
             assert_eq!(Db::open(&copy).unwrap().has_only_our_parts().unwrap(), more.is_empty(), "{more}");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn data_of_every_older_version_is_brought_up_to_date() {
+        let folder = folder();
+        for made_by in 1..MIGRATIONS.len() {
+            let path = folder.join(format!("{made_by}.db"));
+            let old = Connection::open(&path).unwrap();
+            MIGRATIONS[..made_by].iter().for_each(|(_, sql)| old.execute_batch(sql).unwrap());
+            old.execute("INSERT INTO settings VALUES ('kept', '7', 0)", []).unwrap();
+            old.pragma_update(None, "user_version", made_by as i64).unwrap();
+            drop(old);
+            let db = Db::open(&path).unwrap();
+            assert_eq!(db.setting::<i64>("kept").unwrap(), Some(7));
+            assert!(db.has_only_our_parts().unwrap(), "from version {made_by}");
+            let before = path.with_extension(format!("before-{}.db", Db::LATEST));
+            assert!(before.exists(), "a copy of how it was before is kept");
         }
         std::fs::remove_dir_all(folder).unwrap();
     }
