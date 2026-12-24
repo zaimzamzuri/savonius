@@ -239,6 +239,12 @@ pub fn start(launch: &Launch) -> Result<Started> {
 
 impl Alone {
     pub(crate) fn start(&self, launch: &Launch) -> Result<Started> {
+        let input = if launch.input.is_some() { Stdio::piped() } else { Stdio::null() };
+        self.start_between(launch, input, Stdio::piped())
+    }
+
+    /// The same, with ends that are already there for its input and output.
+    pub(crate) fn start_between(&self, launch: &Launch, input: Stdio, output: Stdio) -> Result<Started> {
         let mut command = Command::new(&launch.program);
         command
             .args(&launch.args)
@@ -257,8 +263,8 @@ impl Alone {
                 ("PYTHONUTF8", "1"),
             ])
             .envs(launch.set.iter().map(|(k, v)| (k, v)))
-            .stdin(if launch.input.is_some() { Stdio::piped() } else { Stdio::null() })
-            .stdout(Stdio::piped())
+            .stdin(input)
+            .stdout(output)
             .stderr(Stdio::piped())
             .kill_on_drop(true);
         #[cfg(windows)]

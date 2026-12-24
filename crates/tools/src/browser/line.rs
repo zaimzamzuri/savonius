@@ -1,6 +1,7 @@
 //! Talks with a browser over two pipes that only this program and the browser hold. The usual way, a port on this
 //! computer, would let every other program here steer the browser as well.
 
+use crate::process::{Alone, Launch, Started};
 use crate::{Failure, FailureKind, Result};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -155,10 +156,30 @@ fn parse(bytes: &[u8]) -> Option<Value> {
     serde_json::from_str(&whole).ok()
 }
 
+/// Starts a browser that hears us through `from` and answers through `to`. It gets copies of its own of these two ends.
+/// Ours are closed here, before any other program starts.
+#[cfg(windows)]
+pub fn start(alone: &Alone, mut launch: Launch, from: PipeReader, to: PipeWriter) -> Result<Started> {
+    let broken = |e: std::io::Error| Failure::failed(format!("The browser could not be started: {e}"));
+    let ends = (pass_on(&from).map_err(broken)?, pass_on(&to).map_err(broken)?);
+    launch.args.push(format!("--remote-debugging-io-pipes={},{}", ends.0, ends.1).into());
+    alone.start(&launch)
+}
+/// A browser looks for them under the numbers 3 and 4, and a new program only gets the numbers 0 to 2. So a shell moves them
+/// and becomes the browser.
+#[cfg(not(windows))]
+pub fn start(alone: &Alone, launch: Launch, from: PipeReader, to: PipeWriter) -> Result<Started> {
+    const MOVE: &str = r#"exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null"#;
+    let mut args = vec!["-c".into(), MOVE.into(), launch.program.into_os_string()];
+    args.extend(launch.args);
+    let launch = Launch { program: "/bin/sh".into(), args, ..launch };
+    alone.start_between(&launch, from.into(), to.into())
+}
+
 /// Lets the next program that is started have this end of a pipe. Returns the number under which it finds it.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-pub fn pass_on(end: &impl std::os::windows::io::AsRawHandle) -> std::io::Result<u32> {
+fn pass_on(end: &impl std::os::windows::io::AsRawHandle) -> std::io::Result<u32> {
     use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
     let handle = end.as_raw_handle();
     // SAFETY: the handle is open, because `end` owns it and lives until after this call.
@@ -167,10 +188,6 @@ pub fn pass_on(end: &impl std::os::windows::io::AsRawHandle) -> std::io::Result<
     }
     // Windows promises that no handle needs more than 32 bits.
     Ok(handle as usize as u32)
-}
-#[cfg(not(windows))]
-pub fn pass_on<T>(_: &T) -> std::io::Result<u32> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "agents can only use a browser on Windows so far"))
 }
 
 #[cfg(test)]

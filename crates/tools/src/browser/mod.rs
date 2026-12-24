@@ -57,14 +57,32 @@ fn held<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The browser that is used: the one from Settings, or the first that is there.
 pub fn find(wanted: &str) -> Option<PathBuf> {
-    if !cfg!(windows) {
-        return None;
-    }
     let wanted = wanted.trim().trim_matches('"');
     if !wanted.is_empty() {
-        let program = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-        return Some(PathBuf::from(wanted)).filter(|p| p.is_absolute() && program(p) && p.is_file());
+        let program = |p: &PathBuf| !cfg!(windows) || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+        return Some(in_app(PathBuf::from(wanted))).filter(|p| p.is_absolute() && program(p) && p.is_file());
     }
+    places().into_iter().find(|p| p.is_file())
+}
+
+/// On a Mac a program is a folder, and what runs lies inside it under the same name.
+fn in_app(path: PathBuf) -> PathBuf {
+    match (path.extension(), path.file_stem()) {
+        (Some(e), Some(name)) if cfg!(target_os = "macos") && e == "app" => path.join("Contents/MacOS").join(name),
+        _ => path,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn places() -> Vec<PathBuf> {
+    const NAMES: [&str; 5] = ["Google Chrome", "Microsoft Edge", "Brave Browser", "Vivaldi", "Chromium"];
+    let own = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"));
+    let folders: Vec<PathBuf> = std::iter::once("/Applications".into()).chain(own).collect();
+    NAMES.iter().flat_map(|n| folders.iter().map(move |f| in_app(f.join(format!("{n}.app"))))).collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn places() -> Vec<PathBuf> {
     const PLACES: [(&str, &str); 8] = [
         ("ProgramFiles(x86)", r"Microsoft\Edge\Application\msedge.exe"),
         ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
@@ -76,19 +94,19 @@ pub fn find(wanted: &str) -> Option<PathBuf> {
         ("LOCALAPPDATA", r"Chromium\Application\chrome.exe"),
     ];
     let place = |(base, rest): &(&str, &str)| Some(PathBuf::from(std::env::var_os(base)?).join(rest));
-    PLACES.iter().filter_map(place).find(|p| p.is_file())
+    PLACES.iter().filter_map(place).collect()
 }
 
 /// Its name for the user.
 pub fn title(program: &Path) -> String {
-    let stem = program.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
-    match stem.as_str() {
+    let stem = program.file_stem().unwrap_or_default().to_string_lossy();
+    match stem.to_lowercase().as_str() {
         "msedge" => "Microsoft Edge".into(),
         "chrome" if program.to_string_lossy().contains("Chromium") => "Chromium".into(),
         "chrome" => "Google Chrome".into(),
         "brave" => "Brave".into(),
         "vivaldi" => "Vivaldi".into(),
-        _ => stem,
+        _ => stem.into(),
     }
 }
 
@@ -373,18 +391,16 @@ impl Session {
             let alone = alone();
             let (theirs_in, ours_out) = std::io::pipe().map_err(broken)?;
             let (ours_in, theirs_out) = std::io::pipe().map_err(broken)?;
-            let ends = (line::pass_on(&theirs_in).map_err(broken)?, line::pass_on(&theirs_out).map_err(broken)?);
             let mut launch = Launch::new(program.to_path_buf(), SWITCHES, &profile);
             launch.args.extend(
-                [
-                    format!("--user-data-dir={}", profile.display()),
-                    format!("--remote-debugging-io-pipes={},{}", ends.0, ends.1),
-                    format!("--proxy-server=socks5://127.0.0.1:{own}"),
-                ]
-                .map(Into::into),
+                [format!("--user-data-dir={}", profile.display()), format!("--proxy-server=socks5://127.0.0.1:{own}")]
+                    .map(Into::into),
             );
-            // The browser gets its own copies of its two ends. Ours are closed here, before any other program starts.
-            (alone.start(&launch)?, ours_in, ours_out)
+            if cfg!(target_os = "macos") {
+                // Otherwise macOS asks the user whether it may have the key to the passwords of their own browser.
+                launch.args.push("--use-mock-keychain".into());
+            }
+            (line::start(&alone, launch, theirs_in, theirs_out)?, ours_in, ours_out)
         };
         if let Some(mut out) = started.child.stdout.take() {
             tokio::spawn(async move { tokio::io::copy(&mut out, &mut tokio::io::sink()).await });
