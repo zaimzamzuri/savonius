@@ -1,7 +1,7 @@
 //! Which addresses are out on the internet, seen from this computer. With IPv6 every device at home has an address that
 //! looks like any other on the internet, and so does this computer itself. Only its own list tells them apart.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -139,7 +139,7 @@ fn ask() -> Option<Vec<(IpAddr, u8)>> {
                             }
                             AF_INET6 => {
                                 let v6 = socket.cast::<SOCKADDR_IN6>().read_unaligned().sin6_addr.u.Byte;
-                                Some(IpAddr::V6(Ipv6Addr::from(v6)))
+                                Some(IpAddr::V6(v6.into()))
                             }
                             _ => None,
                         };

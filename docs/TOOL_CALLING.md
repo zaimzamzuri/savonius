@@ -80,7 +80,7 @@ What the mode of a project means, for calls without a rule of yours:
 - A question can be answered for this one time, for the conversation, the project or everywhere. A yes that is kept covers exactly what you saw: this one command with every word of it, in this folder, or this one site. "cargo test" says nothing about "cargo test --all" ([why](decisions/0015-what-a-yes-covers.md)).
 - To allow more at once, write a rule yourself under *Tools > What is allowed*: "npm run *" covers every script of the project, and for tools that change files "src/" covers everything in that folder.
 - The question shows everything: all words of the command, the folder, whether it goes on in the background, and signs that you would otherwise not see. Only keys that the app itself keeps are hidden.
-- Sites listed under Settings > Tools do not ask, not even for a button. The exception is a project that is set to "look only": there, whatever could send something asks every time. Web search does not ask, because it goes to the search server you entered yourself.
+- Sites listed under Settings > Tools do not ask, not even for a button. The exception is a project that is set to "look only": there, whatever could send something asks every time. Web search does not ask, because it goes to the service you set up yourself. In a project marked "Not for training" or "Private" that can only be a SearXNG server of your own, because Tavily keeps what is searched for.
 - What is dangerous asks every time, whatever was allowed before. The list is in [Security](SECURITY.md#tools).
 - A "no" beats every "yes". You see and change all rules under *Tools > What is allowed*.
 - When nobody is there to answer, as with a request from another program, a question counts as no.

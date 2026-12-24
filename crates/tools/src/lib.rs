@@ -17,6 +17,7 @@ pub mod process;
 pub mod schema;
 mod search;
 mod specs;
+pub mod tavily;
 #[cfg(test)]
 mod testkit;
 mod text;
@@ -122,7 +123,8 @@ pub struct Ctx {
     pub browsers: Arc<browser::Browsers>,
     /// The program that is used as a browser. Empty: the first that is found.
     pub browser: String,
-    pub search_url: String,
+    /// Looks things up on the web. None: nothing is set up for that.
+    pub search: Option<Arc<dyn web::Searcher>>,
     /// Web hosts the user listed in Settings. Only these may be on this computer or its network.
     pub hosts: Vec<String>,
     pub keep: Arc<dyn Keep>,

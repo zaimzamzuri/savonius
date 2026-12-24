@@ -8,6 +8,7 @@ use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION};
 use reqwest::{Client, Url};
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -42,6 +43,33 @@ pub struct Page {
     pub kind: String,
     pub title: String,
     pub text: String,
+}
+
+/// What a search brought, and who was asked.
+#[derive(Debug)]
+pub struct Found {
+    pub text: String,
+    pub with: String,
+}
+
+pub type Finding<'a> = Pin<Box<dyn Future<Output = Result<Found>> + Send + 'a>>;
+
+/// Looks things up on the web. Which service does that, and what may be used of it, is decided outside.
+pub trait Searcher: Send + Sync {
+    /// Who gets the question, as the user reads it.
+    fn place(&self) -> String;
+    fn search<'a>(&'a self, query: &'a str, most: usize) -> Finding<'a>;
+}
+
+/// The hits of a search as a model reads them. SearXNG and Tavily have the same names for them.
+pub fn hits(reply: &Value, most: usize, length: usize) -> String {
+    let mut out = String::new();
+    for (i, hit) in reply["results"].as_array().into_iter().flatten().take(most).enumerate() {
+        let one = |key: &str| hit[key].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
+        let short: String = one("content").chars().take(length).collect();
+        out.push_str(&format!("{}. {}\n   {}\n   {short}\n", i + 1, one("title"), one("url")));
+    }
+    if out.is_empty() { "Nothing was found.".into() } else { out }
 }
 
 fn failed(e: reqwest::Error) -> Failure {
@@ -198,7 +226,8 @@ impl Web {
         Err(Failure::failed("The page keeps leading to another one."))
     }
 
-    async fn search(&self, server: &str, query: &str, most: usize) -> Result<String> {
+    /// Asks a SearXNG server.
+    pub async fn searx(&self, server: &str, query: &str, most: usize) -> Result<String> {
         let wrong = || Failure::failed("The address of the search server in Settings is not valid.");
         let mut url = Url::parse(server.trim()).map_err(|_| wrong())?;
         if !url.path().ends_with("/search") {
@@ -219,26 +248,19 @@ impl Web {
         }
         let reply: Value = serde_json::from_slice(&Self::body(response).await?)
             .map_err(|_| Failure::failed("The search server did not answer with JSON."))?;
-        let mut out = String::new();
-        for (i, hit) in reply["results"].as_array().into_iter().flatten().take(most).enumerate() {
-            let one = |key: &str| hit[key].as_str().unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
-            let short: String = one("content").chars().take(400).collect();
-            out.push_str(&format!("{}. {}\n   {}\n   {short}\n", i + 1, one("title"), one("url")));
-        }
-        Ok(if out.is_empty() { "Nothing was found.".into() } else { out })
+        Ok(hits(&reply, most, 400))
     }
 }
 
 pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
     if name == "web_search" {
-        if ctx.search_url.trim().is_empty() {
+        let Some(searcher) = &ctx.search else {
             return Err(Failure::refused(
-                "No search service is set up. The user can enter the address of a SearXNG server under Settings > Tools.",
+                "No search service is set up. The user can do that under Settings > Tools: a free key from Tavily, or the address of a SearXNG server.",
             ));
-        }
-        let host = Url::parse(&ctx.search_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+        };
         let mut plan = Plan::new(Access::Network, format!("Search the web for \"{}\"", text_of(args, "query")));
-        plan.subject = Some(format!("search at {host}"));
+        plan.subject = Some(format!("search at {}", searcher.place()));
         return Ok(plan);
     }
     let url = check(text_of(args, "url"), &ctx.hosts)?;
@@ -253,11 +275,13 @@ pub async fn run(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
     if name == "web_search" {
         let query = text_of(args, "query");
         let most = args["max_results"].as_u64().unwrap_or(8) as usize;
-        let text = tokio::select! {
+        let searcher = ctx.search.as_ref().ok_or_else(|| Failure::refused("No search service is set up."))?;
+        let found = tokio::select! {
             _ = stop(&ctx.cancel) => return Err(Failure::new(FailureKind::Cancelled, "Stopped.")),
-            r = ctx.web.search(&ctx.search_url, query, most) => r?,
+            r = searcher.search(query, most) => r?,
         };
-        return Ok(Output { untrusted: true, ..Output::new(format!("Searched \"{query}\""), text) });
+        let title = format!("Searched \"{query}\" with {}", found.with);
+        return Ok(Output { untrusted: true, ..Output::new(title, found.text) });
     }
     let page = tokio::select! {
         _ = stop(&ctx.cancel) => return Err(Failure::new(FailureKind::Cancelled, "Stopped.")),
@@ -573,6 +597,18 @@ mod tests {
         }
     }
 
+    /// A search server of the user's own.
+    struct Own(Arc<Web>, String);
+
+    impl Searcher for Own {
+        fn place(&self) -> String {
+            "127.0.0.1".into()
+        }
+        fn search<'a>(&'a self, query: &'a str, most: usize) -> Finding<'a> {
+            Box::pin(async move { Ok(Found { text: self.0.searx(&self.1, query, most).await?, with: self.place() }) })
+        }
+    }
+
     #[tokio::test]
     async fn reads_only_what_was_allowed() {
         let app = Router::new()
@@ -618,7 +654,7 @@ mod tests {
         assert!(read("/nothing").await.unwrap_err().message.contains("404"));
         assert!(read("/long").await.unwrap().text.contains("Go on with start ="));
         assert!(plan("web_search", &json!({ "query": "tea" }), &ctx).is_err());
-        ctx.search_url = base.clone();
+        ctx.search = Some(Arc::new(Own(ctx.web.clone(), base.clone())));
         assert_eq!(
             plan("web_search", &json!({ "query": "tea" }), &ctx).unwrap().subject.as_deref(),
             Some("search at 127.0.0.1")
