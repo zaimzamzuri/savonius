@@ -1,0 +1,566 @@
+//! One running model: a llama-server of its own that the app starts and stops. It listens on this computer only, and it
+//! answers only to a key that is made anew at every start.
+
+use crate::fetch::stopped;
+use crate::machine::MIB;
+use crate::size_words;
+use regex::Regex;
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+use tools::process::{self, Launch, Started};
+use tools::{Failure, FailureKind, Result};
+
+const LOG_LINES: usize = 400;
+const LONGEST_LINE: usize = 2_000;
+/// Another program can take the port between the moment it was found free and the start.
+const TRIES: usize = 3;
+
+/// What is started. Tests put a program of their own here, with what it needs before and beside our arguments.
+#[derive(Debug, Clone, Default)]
+pub struct Program {
+    pub exe: PathBuf,
+    pub before: Vec<OsString>,
+    pub set: Vec<(String, String)>,
+}
+
+/// What a model can do, as the server reports it once it runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Abilities {
+    /// Tokens for each answer that is worked on.
+    pub context: u32,
+    pub tools: bool,
+    pub parallel_tools: bool,
+    pub pictures: bool,
+    /// The words with which it can be told how long to think, from short to long.
+    pub efforts: Vec<String>,
+    /// Which llama.cpp this is.
+    pub build: String,
+}
+
+/// Where its parts went, in bytes, as the server's log says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Taken {
+    pub card: u64,
+    pub ram: u64,
+    /// The part that sees pictures. It is on the card, unless the settings say otherwise.
+    pub eyes: u64,
+    /// Layers on the card, and all of them.
+    pub layers: Option<(u32, u32)>,
+}
+
+#[derive(Default)]
+struct Log {
+    lines: VecDeque<String>,
+    taken: Taken,
+    /// The most working memory of each device so far, for one model. llama.cpp writes the size once more whenever it grows.
+    working: HashMap<String, u64>,
+}
+
+pub struct Running {
+    /// As in "http://127.0.0.1:50123", without anything after it.
+    pub address: String,
+    pub key: String,
+    pub abilities: Abilities,
+    /// Seconds until it was ready.
+    pub loading: f64,
+    log: Arc<Mutex<Log>>,
+    stop: CancellationToken,
+    ended: watch::Receiver<Option<End>>,
+}
+
+/// How the program ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct End {
+    code: Option<i32>,
+    /// Because the app wanted it to.
+    wanted: bool,
+}
+
+/// Waits for the end and gives back a copy, because what the channel hands out must not be held while waiting for more.
+async fn over(ended: &mut watch::Receiver<Option<End>>) -> End {
+    ended.wait_for(Option::is_some).await.ok().and_then(|e| *e).unwrap_or(End { code: None, wanted: false })
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+static SIZE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(\S+)\s+(model|KV|RS|compute|output|rotation|h_nextn|layer input) buffer size\s*=\s*([0-9.]+) MiB")
+        .expect("a fixed pattern")
+});
+static EYES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"memory usage of mmproj is ([0-9.]+) MiB").expect("a fixed pattern"));
+static DEVICE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s+\S+: (.+) \((\d+) MiB, \d+ MiB free\)\s*$").expect("a fixed pattern"));
+static LAYERS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"offloaded (\d+)/(\d+) layers to GPU").expect("a fixed pattern"));
+
+impl Log {
+    fn line(&mut self, line: &str) {
+        let bytes = |text: &str| (text.parse::<f64>().unwrap_or(0.0) * MIB as f64) as u64;
+        if line.starts_with("llama_context: constructing") {
+            // A model that guesses ahead has working memory of its own.
+            self.working.clear();
+        }
+        // The part that sees pictures names its working memory too, but the sum for that part holds it already.
+        if let Some(found) = SIZE.captures(line).filter(|_| !line.starts_with("mtmd_")) {
+            let (name, mut more) = (found[1].to_ascii_lowercase(), bytes(&found[3]));
+            if &found[2] == "compute" {
+                let most = self.working.entry(name.clone()).or_default();
+                let before = *most;
+                *most = before.max(more);
+                more = more.saturating_sub(before);
+            }
+            // "CUDA0" is the card, "CUDA_Host", "CPU" and "CPU_Mapped" are the computer's own memory.
+            if name.starts_with("cpu") || name.contains("host") {
+                self.taken.ram += more;
+            } else {
+                self.taken.card += more;
+            }
+        }
+        if let Some(found) = EYES.captures(line) {
+            self.taken.eyes = bytes(&found[1]);
+        }
+        // A helper reports its own layers later.
+        if self.taken.layers.is_none()
+            && let Some(found) = LAYERS.captures(line)
+        {
+            self.taken.layers = found[1].parse().ok().zip(found[2].parse().ok());
+        }
+        if self.lines.len() == LOG_LINES {
+            self.lines.pop_front();
+        }
+        self.lines.push_back(line.to_string());
+    }
+    fn end(&self, count: usize) -> String {
+        self.lines.iter().skip(self.lines.len().saturating_sub(count)).cloned().collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// Reads line by line, whatever comes: a line without an end does not fill the memory.
+fn follow(from: Option<impl AsyncRead + Unpin + Send + 'static>, log: &Arc<Mutex<Log>>) -> tokio::task::JoinHandle<()> {
+    let log = log.clone();
+    tokio::spawn(async move {
+        let Some(mut from) = from else { return };
+        let (mut buffer, mut line) = (vec![0u8; 8 * 1024], Vec::new());
+        while let Ok(n @ 1..) = from.read(&mut buffer).await {
+            for byte in &buffer[..n] {
+                match byte {
+                    b'\n' => {
+                        lock(&log).line(String::from_utf8_lossy(&line).trim_end());
+                        line.clear();
+                    }
+                    byte if line.len() < LONGEST_LINE => line.push(*byte),
+                    _ => {}
+                }
+            }
+        }
+        if !line.is_empty() {
+            lock(&log).line(String::from_utf8_lossy(&line).trim_end());
+        }
+    })
+}
+
+/// Runs the program only to see whether it can run here, and which graphics cards it finds.
+pub async fn devices(program: &Program) -> Result<Vec<String>> {
+    let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
+    let mut launch = Launch::new(program.exe.clone(), &[], &folder);
+    launch.args = program.before.iter().cloned().chain(["--list-devices".into()]).collect();
+    launch.set = program.set.clone();
+    // The first time a virus scanner looks at some hundred megabytes.
+    launch.timeout = Duration::from_secs(120);
+    let end = process::execute(&launch, &CancellationToken::new()).await?;
+    if end.code != Some(0) {
+        return Err(Failure::failed(explain(&end.output, end.code)));
+    }
+    let one = |line: &str| {
+        let found = DEVICE.captures(line)?;
+        // On a Mac a library of the processor is in this list too, without any memory.
+        let memory = found[2].parse::<u64>().ok().filter(|n| *n > 0)?;
+        Some(format!("{} ({})", &found[1], size_words(memory * MIB)))
+    };
+    Ok(end.output.lines().skip_while(|l| !l.contains("Available devices")).filter_map(one).collect())
+}
+
+/// Starts a model and waits until it is ready to answer.
+pub async fn start(
+    program: &Program,
+    command: &(dyn Fn(u16) -> Result<Vec<OsString>> + Send + Sync),
+    patience: Duration,
+    cancel: &CancellationToken,
+) -> Result<Running> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let port = free_port()?;
+        match try_start(program, command(port)?, port, patience, cancel).await {
+            Err((_, true)) if tries < TRIES => {}
+            Err((failure, _)) => return Err(failure),
+            Ok(running) => return Ok(running),
+        }
+    }
+}
+
+fn free_port() -> Result<u16> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0));
+    let port = listener.and_then(|l| l.local_addr()).map(|a| a.port());
+    port.map_err(|e| Failure::failed(format!("No free port was found on this computer: {e}.")))
+}
+
+/// The failure says whether only the port was the problem.
+async fn try_start(
+    program: &Program,
+    args: Vec<OsString>,
+    port: u16,
+    patience: Duration,
+    cancel: &CancellationToken,
+) -> std::result::Result<Running, (Failure, bool)> {
+    let begun = Instant::now();
+    let key = domain::ids::new_secret("local_");
+    let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
+    let mut launch = Launch::new(program.exe.clone(), &[], &folder);
+    launch.args = program.before.iter().cloned().chain(args).collect();
+    launch.set = program.set.clone();
+    // Other programs can read the arguments of a program, but not so easily what it was given this way.
+    launch.set.push(("LLAMA_API_KEY".into(), key.clone()));
+    let Started { mut child, job } = process::start(&launch).map_err(|e| (e, false))?;
+
+    let log = Arc::new(Mutex::new(Log::default()));
+    let readers = [follow(child.stdout.take(), &log), follow(child.stderr.take(), &log)];
+    let stop = CancellationToken::new();
+    let (tell, ended) = watch::channel(None);
+    let wanted = stop.clone();
+    tokio::spawn(async move {
+        let end = tokio::select! {
+            status = child.wait() => End { code: status.ok().and_then(|s| s.code()), wanted: false },
+            _ = wanted.cancelled() => {
+                job.kill();
+                let status = child.wait().await;
+                End { code: status.ok().and_then(|s| s.code()), wanted: true }
+            }
+        };
+        drop(job);
+        // Its last words say why it ended.
+        for reader in readers {
+            let _ = tokio::time::timeout(Duration::from_millis(500), reader).await;
+        }
+        let _ = tell.send(Some(end));
+    });
+    let mut running = Running {
+        address: format!("http://127.0.0.1:{port}"),
+        key,
+        abilities: Abilities::default(),
+        loading: 0.0,
+        log,
+        stop,
+        ended,
+    };
+    // Whoever leaves this function without the model drops it, and that stops the program.
+    let http = Client::builder().no_proxy().timeout(Duration::from_secs(5)).build();
+    let http = http.map_err(|e| (Failure::failed(e.to_string()), false))?;
+    let mut ended = running.ended.clone();
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => {
+                running.stop().await;
+                return Err((stopped(), false));
+            }
+            end = over(&mut ended) => {
+                let words = running.log(LOG_LINES);
+                tracing::warn!("llama.cpp did not start (code {:?}). Its last words:\n{}", end.code, running.log(25));
+                return Err((Failure::failed(explain(&words, end.code)), words.contains("couldn't bind")));
+            }
+            _ = tokio::time::sleep(Duration::from_millis(200)) => {}
+        }
+        // While it loads, this answers with an error.
+        if http.get(format!("{}/health", running.address)).send().await.is_ok_and(|r| r.status().is_success()) {
+            break;
+        }
+        if begun.elapsed() > patience {
+            running.stop().await;
+            let minutes = patience.as_secs().div_ceil(60);
+            let words = format!(
+                "The model was not ready after {minutes} minutes, so it was stopped. It may be too large for this computer, or lie on a slow drive."
+            );
+            return Err((Failure::new(FailureKind::Timeout, words), false));
+        }
+    }
+    let about = http.get(format!("{}/props", running.address)).bearer_auth(&running.key).send().await;
+    let about: Value = match about {
+        Ok(answer) => answer.json().await.unwrap_or_default(),
+        Err(_) => Value::Null,
+    };
+    running.abilities = Abilities::of(&about);
+    running.loading = begun.elapsed().as_secs_f64();
+    Ok(running)
+}
+
+impl Abilities {
+    fn of(v: &Value) -> Self {
+        let caps = &v["chat_template_caps"];
+        let list = |v: &Value| -> Vec<String> {
+            v.as_array().map(|l| l.iter().filter_map(|e| e.as_str().map(String::from)).collect()).unwrap_or_default()
+        };
+        let not = list(&caps["reasoning_effort_rejected"]);
+        Self {
+            context: v["default_generation_settings"]["n_ctx"].as_u64().unwrap_or(0) as u32,
+            tools: caps["supports_tools"] == true && caps["supports_tool_calls"] != false,
+            parallel_tools: caps["supports_parallel_tool_calls"] == true,
+            pictures: v["modalities"]["vision"] == true,
+            efforts: list(&caps["reasoning_effort_levels"]).into_iter().filter(|e| !not.contains(e)).collect(),
+            build: v["build_info"].as_str().unwrap_or_default().chars().take(60).collect(),
+        }
+    }
+}
+
+impl Running {
+    pub fn alive(&self) -> bool {
+        self.ended.borrow().is_none()
+    }
+    pub fn taken(&self) -> Taken {
+        lock(&self.log).taken
+    }
+    /// The last lines the server wrote. They hold no words of a conversation.
+    pub fn log(&self, lines: usize) -> String {
+        lock(&self.log).end(lines)
+    }
+    /// Waits until it ends, and says why if nobody wanted that. Whoever waits does not keep it alive.
+    pub fn end(&self) -> impl Future<Output = Option<String>> + Send + use<> {
+        let (mut ended, log) = (self.ended.clone(), self.log.clone());
+        async move {
+            let end = over(&mut ended).await;
+            (!end.wanted).then(|| explain(&lock(&log).end(LOG_LINES), end.code))
+        }
+    }
+    /// Ends it and waits until its memory is free again.
+    pub async fn stop(&self) {
+        self.stop.cancel();
+        let mut ended = self.ended.clone();
+        let _ = tokio::time::timeout(Duration::from_secs(20), over(&mut ended)).await;
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+/// The part of Windows that Microsoft's compiler expects, always the newest one. It has to be at least as new as the tools
+/// that llama.cpp was built with: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist, 2026-12-25.
+pub const RUNTIME: &str = "https://aka.ms/vc14/vc_redist.x64.exe";
+
+/// Makes a sentence with a way out of what the server wrote last.
+fn explain(log: &str, code: Option<i32>) -> String {
+    let low = log.to_ascii_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+    // Windows' own numbers for a program that could not run at all.
+    match code.map(|c| c as u32) {
+        Some(0xC000_0135) => {
+            return format!(
+                "Windows lacks a part that llama.cpp needs, the Visual C++ runtime. Install it from Microsoft, then try again: {RUNTIME}"
+            );
+        }
+        Some(0xC000_001D) => return "The processor of this computer lacks commands that llama.cpp needs.".into(),
+        _ => {}
+    }
+    if has(&["unknown model architecture", "unknown pre-tokenizer"]) {
+        return "This model is newer than the llama.cpp of this app. A coming version of the app will know it. Until then choose another model.".into();
+    }
+    if has(&[
+        "out of memory",
+        "failed to allocate",
+        "unable to allocate",
+        "outofdevicememory",
+        "bad allocation",
+        "not enough memory",
+    ]) {
+        return "There was not enough memory for the model. Let it remember less (a smaller context), close other programs that use the graphics card, or choose a smaller model.".into();
+    }
+    if has(&[
+        "not within the file bounds",
+        "corrupted or incomplete",
+        "invalid magic",
+        "failed to read magic",
+        "invalid data",
+    ]) {
+        return "The file of the model is damaged or not complete. Delete it and download it again.".into();
+    }
+    if let Some(line) =
+        log.lines().find(|l| l.contains("error while handling argument") || l.contains("error: invalid argument"))
+    {
+        return format!("llama.cpp does not accept one of the additional options: {}", short(line));
+    }
+    let last = log.lines().rev().find(|l| {
+        let l = l.to_ascii_lowercase();
+        l.contains("error") || l.contains("failed") || l.contains("exception")
+    });
+    match last.or_else(|| log.lines().rev().find(|l| !l.trim().is_empty())) {
+        Some(line) => format!("llama.cpp ended by itself. Its last words: {}", short(line)),
+        None => format!("llama.cpp ended without a word (code {}).", code.map_or("none".into(), |c| c.to_string())),
+    }
+}
+
+fn short(line: &str) -> String {
+    let line = line.trim();
+    let mut out: String = line.chars().take(300).collect();
+    if line.chars().count() > 300 {
+        out.push('…');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pretend;
+
+    const PLAY: &str = "pretend::tests::play";
+
+    async fn go(role: &str) -> Result<Running> {
+        let program = pretend::program(PLAY, role);
+        let command = |port: u16| Ok(vec!["--port".into(), port.to_string().into()]);
+        start(&program, &command, Duration::from_secs(20), &CancellationToken::new()).await
+    }
+
+    #[tokio::test]
+    async fn a_model_starts_answers_and_stops() {
+        let model = go("good").await.unwrap();
+        assert!(model.alive());
+        assert_eq!((model.abilities.context, model.abilities.tools, model.abilities.pictures), (32_768, true, false));
+        assert_eq!(model.abilities.efforts, ["low", "high"]);
+        let taken = model.taken();
+        assert_eq!((taken.card, taken.ram, taken.layers), (1_100 * MIB, 50 * MIB, Some((20, 33))));
+        assert!(!model.log(LOG_LINES).contains(&model.key), "the key stands nowhere");
+        // Without the key nobody gets an answer.
+        let http = Client::builder().no_proxy().build().unwrap();
+        let without = http.get(format!("{}/props", model.address)).send().await.unwrap();
+        assert_eq!(without.status(), 401);
+        let address = format!("{}/health", model.address);
+        model.stop().await;
+        assert!(!model.alive() && model.end().await.is_none());
+        assert!(http.get(address).send().await.is_err(), "the program is gone");
+    }
+
+    #[tokio::test]
+    async fn the_cards_it_finds() {
+        let found = devices(&pretend::program(PLAY, "good")).await.unwrap();
+        assert_eq!(found, ["Pretend RTX (12 GB)"]);
+        let missing = Program { exe: "nowhere/llama-server.exe".into(), ..Default::default() };
+        assert!(devices(&missing).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn why_it_did_not_start_is_said_in_plain_words() {
+        for (role, words) in [
+            ("no-memory", "not enough memory"),
+            ("too-new", "newer than the llama.cpp"),
+            ("damaged", "download it again"),
+            ("silent", "ended by itself"),
+        ] {
+            let why = go(role).await.err().unwrap().message;
+            assert!(why.contains(words), "{role}: {why}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_model_that_dies_says_why() {
+        let model = go("dies").await.unwrap();
+        let why = tokio::time::timeout(Duration::from_secs(10), model.end()).await.unwrap().unwrap();
+        assert!(why.contains("not enough memory"), "{why}");
+        assert!(!model.alive());
+    }
+
+    #[tokio::test]
+    async fn loading_can_be_stopped() {
+        let cancel = CancellationToken::new();
+        let program = pretend::program(PLAY, "slow");
+        let command = |port: u16| Ok(vec!["--port".into(), port.to_string().into()]);
+        let stop = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            stop.cancel();
+        });
+        let begun = Instant::now();
+        let end = start(&program, &command, Duration::from_secs(20), &cancel).await.err().unwrap();
+        assert_eq!(end.kind, FailureKind::Cancelled);
+        assert!(begun.elapsed() < Duration::from_secs(10));
+        let late = start(&program, &command, Duration::from_millis(500), &CancellationToken::new()).await;
+        assert_eq!(late.err().unwrap().kind, FailureKind::Timeout);
+    }
+
+    #[test]
+    fn sizes_from_the_log() {
+        let mut log = Log::default();
+        for line in [
+            "load_tensors:        CUDA0 model buffer size =  5000.00 MiB",
+            "load_tensors:   CPU_Mapped model buffer size =   100.00 MiB",
+            "load_tensors:   CPU_Mapped model buffer size =   200.00 MiB",
+            "sched_reserve:      CUDA0 compute buffer size =   300.00 MiB",
+            "sched_reserve:  CUDA_Host compute buffer size =    20.00 MiB",
+            "sched_reserve:      CUDA0 compute buffer size =   300.00 MiB",
+            "memory_update:      CUDA0 compute buffer size =   350.00 MiB",
+            "srv    load_model: [mtmd] estimated worst-case memory usage of mmproj is 900.00 MiB (took 5.00 ms)",
+        ] {
+            log.line(line);
+        }
+        let taken = Taken { card: 5_350 * MIB, ram: 320 * MIB, eyes: 900 * MIB, layers: None };
+        assert_eq!(log.taken, taken, "working memory that is named twice counts once");
+    }
+
+    #[test]
+    fn what_the_real_one_wrote() {
+        // b13692 with Qwen3.5 0.8B on a Mac with an M1, 2026-12-25.
+        let mut log = Log::default();
+        for line in [
+            "srv    load_model: [mtmd] estimated worst-case memory usage of mmproj is 305.04 MiB (took 13.81 ms)",
+            "common_memory_breakdown_print: |   - MTL0 (Apple M1)    |  5461 = 5460 + ( 998 =   526 +     403 +      69) +        -998 |",
+            "common_params_fit_impl: projected to use 998 MiB of device memory vs. 5460 MiB of free device memory",
+            "load_tensors: offloading output layer to GPU",
+            "load_tensors: offloading 23 repeating layers to GPU",
+            "load_tensors: offloaded 25/25 layers to GPU",
+            "load_tensors:   CPU_Mapped model buffer size =   257.66 MiB",
+            "load_tensors:  MTL0_Mapped model buffer size =   526.50 MiB",
+            "llama_context: constructing llama_context",
+            "llama_context:        CPU  output buffer size =     0.95 MiB",
+            "llama_kv_cache:       MTL0 KV buffer size =   384.00 MiB",
+            "llama_kv_cache: size =  384.00 MiB ( 32768 cells,   6 layers,  1/1 seqs), K (f16):  192.00 MiB, V (f16):  192.00 MiB",
+            "llama_memory_recurrent:       MTL0 RS buffer size =    19.27 MiB",
+            "sched_reserve:       MTL0 compute buffer size =    65.08 MiB",
+            "sched_reserve:        CPU compute buffer size =    42.02 MiB",
+            "mtmd_context:       MTL0 compute buffer size =   161.31 MiB",
+            "mtmd_context:        CPU compute buffer size =    24.93 MiB",
+            "reserve_output:       MTL0 output buffer size =     8.27 MiB",
+        ] {
+            log.line(line);
+        }
+        let whole = |bytes: u64| bytes as f64 / MIB as f64;
+        let taken = log.taken;
+        assert_eq!((whole(taken.card).round(), whole(taken.ram).round()), (1_003.0, 301.0));
+        assert_eq!((whole(taken.eyes).round(), taken.layers), (305.0, Some((25, 25))));
+        // A second model that guesses ahead.
+        log.line("llama_context: constructing llama_context");
+        log.line("sched_reserve:       MTL0 compute buffer size =    30.00 MiB");
+        assert_eq!(whole(log.taken.card).round(), 1_033.0);
+    }
+
+    #[test]
+    fn numbers_of_windows() {
+        assert!(explain("", Some(0xC000_0135_u32 as i32)).contains(RUNTIME));
+        assert!(explain(" \n", Some(7)).contains("without a word (code 7)"));
+        assert!(explain("llama_x: error: no luck", Some(1)).contains("no luck"));
+        assert!(explain("error while handling argument \"--foo\": x", Some(1)).contains("additional options"));
+    }
+}

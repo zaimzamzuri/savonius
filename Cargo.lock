@@ -72,6 +72,8 @@ dependencies = [
  "domain",
  "engine",
  "futures-util",
+ "local",
+ "minisign-verify",
  "mock",
  "providers",
  "reqwest",
@@ -979,6 +981,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "domain",
+ "local",
  "mcp",
  "mock",
  "providers",
@@ -2196,6 +2199,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "local"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "domain",
+ "futures-util",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tools",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2307,6 +2331,12 @@ name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"

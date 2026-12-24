@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/engine", "crates/api", "crates/pages", "crates/cli", "apps/desktop/src-tauri"]
+members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/engine", "crates/api", "crates/pages", "crates/cli", "apps/desktop/src-tauri"]
 # The desktop window needs the system's own web view and is built when it is packed: cargo build -p desktop
-default-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/engine", "crates/api", "crates/pages", "crates/cli"]
+default-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/engine", "crates/api", "crates/pages", "crates/cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ store = { path = "crates/store" }
 providers = { path = "crates/providers" }
 tools = { path = "crates/tools" }
 mcp = { path = "crates/mcp" }
+local = { path = "crates/local" }
 engine = { path = "crates/engine" }
 mock = { path = "crates/mock" }
 api = { path = "crates/api" }
@@ -23,6 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
 jiff = { version = "1", features = ["serde"] }
+minisign-verify = "0.3"
 getrandom = "0.4"
 base64 = "0.23"
 regex = "1"

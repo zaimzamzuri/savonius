@@ -1,0 +1,70 @@
+# llama.cpp, the program that runs models on this computer. The app installs one fixed version of it, from the files its
+# makers publish, and checks each file against its sum before it is unpacked. A newer version comes with a new version of
+# the app. Sizes and sums: https://api.github.com/repos/ggml-org/llama.cpp/releases, read on 2026-12-25.
+
+version = "b13692"
+released = "2026-12-24"
+licence = "MIT"
+page = "https://github.com/ggml-org/llama.cpp"
+address = "https://github.com/ggml-org/llama.cpp/releases/download/b13692/"
+
+# The first build that fits a computer is taken. The user can choose another one. any_card: it needs a graphics card, but
+# whose does not matter.
+# driver and compute are the least a card of NVIDIA must have. CUDA 13 needs driver 580 and a card from Turing on, whose
+# compute capability is 7.5; CUDA 12.4 needs driver 551.78 on Windows: https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/
+
+[[build]]
+id = "cuda-13.5"
+name = "For NVIDIA cards"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 580.0
+compute = 7.5
+
+[[build.file]]
+name = "llama-b13692-bin-win-cuda-13.5-x64.zip"
+size = 229794301
+sha256 = "11da3e269a056bb4304eef49e0755cc611db33bb5ede7cc4b3ec2182add77550"
+
+[[build.file]]
+name = "cudart-llama-bin-win-cuda-13.5-x64.zip"
+size = 426314199
+sha256 = "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+
+[[build]]
+id = "cuda-12.4"
+name = "For older NVIDIA cards and drivers"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 551.78
+
+[[build.file]]
+name = "llama-b13692-bin-win-cuda-12.4-x64.zip"
+size = 392380783
+sha256 = "95c5f3c9af46cea395fee219561a794259d311fb985100c5cdb0611367bed41c"
+
+[[build.file]]
+name = "cudart-llama-bin-win-cuda-12.4-x64.zip"
+size = 391443627
+sha256 = "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+
+[[build]]
+id = "vulkan"
+name = "For AMD and Intel cards"
+system = "windows-x86_64"
+any_card = true
+
+[[build.file]]
+name = "llama-b13692-bin-win-vulkan-x64.zip"
+size = 31169277
+sha256 = "3b41650eec54fc3bafd16cc34a00826d196e753f66accdc49a8c9a1fdad6c0f0"
+
+[[build]]
+id = "cpu"
+name = "Without a graphics card"
+system = "windows-x86_64"
+
+[[build.file]]
+name = "llama-b13692-bin-win-cpu-x64.zip"
+size = 27771546
+sha256 = "b910a4a84d9f380cc85f9c84bdca0659f3f5453ce41e8677c9a9bd8ab1248b67"

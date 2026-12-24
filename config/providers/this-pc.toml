@@ -1,0 +1,40 @@
+# The models in the user's own folder, run by llama.cpp. The app writes the list of models itself.
+schema = 1
+id = "this-pc"
+name = "This PC"
+version = "2026-12-25"
+summary = "Models that run on this computer. They need no account and no internet."
+website = "http://127.0.0.1"
+protocol = "openai_chat"
+# Every model gets an address and a key of its own each time it is loaded.
+base_url = "http://127.0.0.1:0/v1"
+auth = { kind = "none" }
+class = "OWN_COMPUTER"
+confidence = "checked"
+overage = { kind = "stops" }
+pricing = { proof = "user", url = "http://127.0.0.1", checked = "2026-12-25" }
+
+[privacy]
+trains_on_data = false
+keeps_data = false
+note = "Nothing leaves this computer."
+
+[defaults]
+streaming = true
+json_mode = true
+structured_output = true
+
+[request]
+# "Cannot use response_format or json_schema with tools", says llama.cpp.
+no_schema_with_tools = true
+# How long a model may think, and what it reads when that is over. Without these words the answer loses its form more often:
+# tried with Qwen3.5 0.8B on 2026-12-25.
+thinking_limit_field = "reasoning_budget_tokens"
+body = { reasoning_budget_message = "\n\nThat is enough thinking. Now the answer.\n" }
+
+[[tier]]
+id = "own"
+label = "Runs here"
+funded = false
+# How many answers a model writes at the same time is one of its settings. Everybody else waits for a turn there.
+limit = [{ metric = "concurrent", window = "in_flight", limit = 64, scope = "model", source = "assumed" }]
