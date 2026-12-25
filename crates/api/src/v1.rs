@@ -723,6 +723,7 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
                 effort: request.reasoning_effort.clone(),
                 ..Default::default()
             },
+            put_back: false,
         })
     };
     // Listening starts first, so that nothing the run does is missed.

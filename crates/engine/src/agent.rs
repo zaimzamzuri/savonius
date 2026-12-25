@@ -1,11 +1,16 @@
 //! One agent at work: asks a model, runs the tools it wants, and goes on until there is an answer or a limit is reached.
 //! Every finished step is written down first, so that the work can go on from there after a crash.
+//!
+//! The work belongs to the app and not to a model. Any step can be done by another one: it gets the same conversation, and
+//! a card that says how far everything is. Work that gets longer than a model can hold keeps going the same way: its first
+//! steps are put away, and the card stands in for them.
 
-use crate::context::{shorten, tighten, weight};
+use crate::card::{Card, Folded, finished, plan_in, question};
+use crate::context::{fold_at, squeeze, tighten, weight, with_card};
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, Sink};
 use crate::kits::MORE;
-use crate::router::Job;
+use crate::router::{Handover, Job};
 use crate::toolbox::{Done, Offer, Scope};
 use domain::chat::{ChatRequest, Finish, Message, Part, Role, ToolCall, ToolChoice};
 use domain::clock::MINUTE;
@@ -13,14 +18,17 @@ use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_id;
 use domain::task::{Complexity, ExecutionStatus, Mode, TaskStatus};
+use domain::tokens::{estimate_request, estimate_text};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use tools::FailureKind;
+use tools::{FailureKind, middle_cut, short};
 
 /// What all agents of one run share: the Stop and Pause buttons, and how much the run may use.
 pub struct Control {
@@ -33,6 +41,18 @@ pub struct Control {
     pub most_tokens: u64,
     /// The run has to end by then.
     pub until: i64,
+    /// How often the user has picked a model since the work began, and the last one. None: the app chooses again.
+    choice: Mutex<(u32, Option<String>)>,
+    needs: Mutex<Option<Needs>>,
+}
+
+/// What a model must be able to do that takes over at the next step.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Needs {
+    pub tools: bool,
+    pub pictures: bool,
+    /// Tokens that go along in any case: the instructions, the tools and the question.
+    pub least: u32,
 }
 
 impl Control {
@@ -45,7 +65,35 @@ impl Control {
             most_requests,
             most_tokens,
             until,
+            choice: Mutex::default(),
+            needs: Mutex::default(),
         }
+    }
+    /// From the next step on, another model does the work. None: whichever the app chooses.
+    pub fn change_model(&self, route_id: Option<String>) {
+        let mut choice = self.choice.lock().unwrap_or_else(|e| e.into_inner());
+        *choice = (choice.0 + 1, route_id);
+    }
+    /// What the user has picked since the work began, if they have.
+    pub fn chosen(&self) -> Option<Option<String>> {
+        self.newer(&mut 0)
+    }
+    /// The same, for somebody who already knows about the first `seen` times.
+    fn newer(&self, seen: &mut u32) -> Option<Option<String>> {
+        let choice = self.choice.lock().unwrap_or_else(|e| e.into_inner());
+        let new = choice.0 > *seen;
+        *seen = choice.0;
+        new.then(|| choice.1.clone())
+    }
+    /// Ends as soon as the user picks another model while a request only waits for its allowance.
+    async fn better_now(&self, seen: u32, waits: &AtomicBool) {
+        while !waits.load(Ordering::Relaxed) || self.newer(&mut seen.clone()).is_none() {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+    /// None: nobody has asked a model yet.
+    pub fn needs(&self) -> Option<Needs> {
+        *self.needs.lock().unwrap_or_else(|e| e.into_inner())
     }
     pub fn pause(&self, on: bool) {
         self.paused.send_replace(on);
@@ -122,11 +170,15 @@ pub struct Brief {
     pub effort: Option<String>,
     /// Set by a tool that takes the result. Then the work is done.
     pub delivered: Option<Arc<AtomicBool>>,
+    /// The first steps, if they were put away before.
+    pub folded: Folded,
 }
 
 /// Where the steps of an agent are written down.
 pub trait Diary: Send + Sync {
     fn note(&self, message: &Message, answer: Option<&Answer>) -> store::Result<()>;
+    /// The first steps were put away. The messages themselves stay where they are.
+    fn fold(&self, folded: &Folded) -> store::Result<()>;
 }
 
 #[derive(Debug, Clone, Default)]
@@ -189,6 +241,33 @@ impl Guard {
     }
 }
 
+/// How much one task may still use. As long as its plan moves on it gets all of it again with every step that is done;
+/// what ends a long job then is the limit of the whole run.
+struct Pace {
+    /// Counted from here.
+    calls: u32,
+    tools: u32,
+    until: i64,
+    done: usize,
+}
+
+/// What went wrong while one step was asked for.
+#[derive(Default)]
+struct Trouble {
+    /// Models that failed. The next try goes without them.
+    failed: HashSet<String>,
+    /// A provider found the request too long, although it should have fit.
+    too_long: bool,
+}
+
+/// What is left for the conversation in a request of `room` tokens. Instructions and tools go along every time.
+fn left_for(room: u32, fixed: u32, fill: f64) -> u32 {
+    ((room as f64 * fill) as u32).min(room.saturating_sub(fixed + room / 20)).max(500)
+}
+
+/// How long it may take to have a model write down what the first steps found out.
+const NOTES_IN: Duration = Duration::from_secs(90);
+
 pub struct Agent<'a> {
     pub desk: &'a Arc<Desk>,
     pub control: &'a Arc<Control>,
@@ -201,15 +280,21 @@ impl Agent<'_> {
         let own = |e: store::Error| ProviderError::not_sent(ErrorKind::UnknownProviderError, e.to_string());
         let mut report = Report::default();
         let mut guard = Guard::default();
-        let mut deadline = desk.clock.now() + b.limits.minutes as i64 * MINUTE;
-        let (mut smaller, mut most) = (0, u32::MAX);
+        let time = b.limits.minutes as i64 * MINUTE;
+        let mut pace = Pace { calls: 0, tools: 0, until: desk.clock.now() + time, done: finished(&plan_in(&b.turn)) };
+        // How often the same step was tried with less to read, and what a model could really hold that claims more.
+        let (mut smaller, mut most, mut tight) = (0, None, None::<(String, u32)>);
+        let trouble: Mutex<Trouble> = Mutex::default();
+        let failed = |t: &Mutex<Trouble>| t.lock().unwrap_or_else(|e| e.into_inner()).failed.clone();
+        let mut seen = 0;
+        let mut wrote = b.job.stay.clone();
         for m in &b.turn {
             guard.ids.extend(m.tool_calls.iter().map(|c| c.id.clone()));
         }
         // Work that was cut off by a crash: first the calls that have no result yet.
         let open = open_calls(&b.turn);
         if !open.is_empty() {
-            self.run_tools(&mut b, open, &mut guard, &mut report, &mut deadline, true).await?;
+            self.run_tools(&mut b, open, &mut guard, &mut report, &mut pace, true).await?;
         }
         loop {
             self.control.ready(&b.scope.cancel).await?;
@@ -221,11 +306,16 @@ impl Agent<'_> {
                 Some(p) => kits.choose(b.offers.clone(), &p.text, p.mode, &p.opened),
                 None => b.offers.clone(),
             };
-            let limit = if report.model_calls + 1 >= b.limits.model_calls {
+            let done = finished(&plan_in(&b.turn));
+            if done > pace.done {
+                pace =
+                    Pace { calls: report.model_calls, tools: report.tool_calls, until: desk.clock.now() + time, done };
+            }
+            let limit = if report.model_calls - pace.calls + 1 >= b.limits.model_calls {
                 Some("the limit of model calls for one task")
-            } else if report.tool_calls >= b.limits.tool_calls && !offers.is_empty() {
+            } else if report.tool_calls - pace.tools >= b.limits.tool_calls && !offers.is_empty() {
                 Some("the limit of tool calls for one task")
-            } else if desk.clock.now() > deadline {
+            } else if desk.clock.now() > pace.until {
                 Some("the time for one task")
             } else if self.control.nearly_spent(1, desk.clock.now()) {
                 Some("the limit for the whole run")
@@ -237,26 +327,53 @@ impl Agent<'_> {
                 None
             };
             let last = limit.filter(|_| report.tool_calls > 0 || !offers.is_empty());
-            // Allowances may be used up since the last step, and the model that goes on may hold less.
-            let pictures = |m: &Message| m.parts.iter().any(|p| matches!(p, Part::Image { .. }));
-            let pictures = b.before.iter().chain(&b.turn).any(pictures);
-            if let Some(room) = desk.router.room(&b.job, !offers.is_empty(), pictures).map_err(own)? {
-                b.room = (room as f64 * desk.settings.get().context.fill) as u32;
-            }
-            tighten(&mut b.before, &mut b.turn, b.room.min(most));
             let mut request = ChatRequest {
-                messages: Vec::with_capacity(b.before.len() + b.turn.len() + 2),
+                messages: vec![Message::system(&b.system)],
                 tools: offers.iter().map(Offer::spec).collect(),
                 reasoning_effort: b.effort.clone(),
                 ..Default::default()
             };
-            request.messages.push(Message::system(&b.system));
-            request.messages.extend(b.before.iter().chain(&b.turn).cloned());
+            let fixed = estimate_request(&request);
+            let pictures = |m: &Message| m.parts.iter().any(|p| matches!(p, Part::Image { .. }));
+            let pictures = b.before.iter().chain(&b.turn).any(pictures);
+            let least = fixed + weight(&b.turn[..question(&b.turn)]);
+            let main = b.scope.task_id.is_none();
+            if main {
+                let needs = Needs { tools: !offers.is_empty(), pictures, least };
+                *self.control.needs.lock().unwrap_or_else(|e| e.into_inner()) = Some(needs);
+            }
+            if let Some(route) = self.control.newer(&mut seen) {
+                // The user's word counts from here on, also for the small work around it.
+                b.job.only = route.iter().cloned().collect();
+                b.job.pinned = route.filter(|_| main);
+                b.job.exclude.clear();
+                guard.bad = 0;
+                guard.clumsy = false;
+                trouble.lock().unwrap_or_else(|e| e.into_inner()).failed.clear();
+            }
+            let handover = self.handover(&b, wrote.as_deref().filter(|_| last.is_none())).map_err(own)?;
+            let mut job = Job { handover, ..b.job.clone() };
+            let alone = job.pinned.is_some() || job.only.len() == 1;
+            if !alone {
+                job.exclude.extend(failed(&trouble));
+            }
+            let extra = fixed + job.handover.as_ref().map_or(0, Handover::weight);
+            // Allowances may be used up since the last step, and the model that goes on may hold less.
+            if let Some(room) = desk.router.room(&job, !offers.is_empty(), pictures).map_err(own)? {
+                b.room = left_for(room, extra, desk.settings.get().context.fill);
+            }
+            let known = tight.as_ref().filter(|t| wrote.as_ref() == Some(&t.0)).map(|t| t.1);
+            let room = b.room.min(most.or(known).unwrap_or(u32::MAX));
+            self.fit(&mut b, room).await.map_err(own)?;
+            request.messages.append(&mut b.before.clone());
+            request.messages.append(&mut with_card(&b.turn, &b.folded));
+            let size = estimate_request(&request) - fixed;
             if last.is_some() && report.model_calls > 0 {
                 request.messages.push(Message::user(desk.words().texts.fill("last_step", &[])));
                 request.tool_choice = ToolChoice::None;
             }
-            let mut order = Order::new(request, b.job.clone(), &b.purpose);
+            let mut order = Order::new(request, job.clone(), &b.purpose);
+            order.shorter = true;
             order.run_id = b.scope.run_id.clone();
             order.task_id = b.scope.task_id.clone();
             order.conversation_id = b.scope.conversation_id.clone();
@@ -266,18 +383,34 @@ impl Agent<'_> {
             self.state(&b.scope, TaskStatus::Running);
             let id = new_id("msg");
             self.tell(&b.scope, RunEvent::MessageStarted { message_id: id });
-            let mut answer = match self.say(order, &b.scope, &mut report).await {
-                Ok(answer) => answer,
-                Err(e) if e.kind == ErrorKind::ContextTooLong && smaller < 2 => {
-                    // The provider allows less than it says. Once more with less to read.
+            let mut answer = match self.say(order, &b.scope, &mut report, seen, &trouble).await {
+                Ok(Some(answer)) => answer,
+                Ok(None) => continue,
+                Err(e) if smaller < 3 && e.kind.try_elsewhere() => {
                     smaller += 1;
-                    most = (weight(&b.before) + weight(&b.turn)) / 2;
-                    let upto = b.turn.len().saturating_sub(1);
-                    b.turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, 800));
-                    continue;
+                    if std::mem::take(&mut trouble.lock().unwrap_or_else(|e| e.into_inner()).too_long) {
+                        // A provider may allow less than it says. Once more with less to read.
+                        most = Some(size / 2);
+                        continue;
+                    }
+                    if !alone {
+                        // Whoever is left may hold less than the one that failed. With less to read the work goes on now.
+                        job.exclude.extend(failed(&trouble));
+                        let room = desk.router.room(&job, !offers.is_empty(), pictures).map_err(own)?;
+                        let room = room.map(|r| left_for(r, extra, desk.settings.get().context.fill));
+                        if room.is_some_and(|r| r < size) {
+                            continue;
+                        }
+                    }
+                    return Err(e);
                 }
                 Err(e) => return Err(e),
             };
+            smaller = 0;
+            *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Trouble::default();
+            let route = answer.route.id.clone();
+            tight = most.take().map(|m| (route.clone(), m)).or(tight.filter(|t| t.0 == route));
+            wrote = Some(route);
             let message = &mut answer.response.message;
             if last.is_some() && report.model_calls > 1 {
                 // It was told to use no more tools.
@@ -305,7 +438,7 @@ impl Agent<'_> {
                     "The model's step was longer than allowed, so it may have to do it in parts.",
                 );
             }
-            self.run_tools(&mut b, calls, &mut guard, &mut report, &mut deadline, false).await?;
+            self.run_tools(&mut b, calls, &mut guard, &mut report, &mut pace, false).await?;
             if guard.bad >= 3 && b.job.pinned.is_some() {
                 // The user wants this model and no other, so it answers with what it knows.
                 guard.clumsy = true;
@@ -321,25 +454,153 @@ impl Agent<'_> {
         }
     }
 
-    /// Asks for one answer and has it finished when it was cut off for length or by a lost connection.
-    async fn say(&self, mut order: Order, scope: &Scope, report: &mut Report) -> Result<Answer, ProviderError> {
+    /// What another model is told before it carries on. Whoever has only seen the question needs nothing of the kind.
+    fn handover(&self, b: &Brief, from: Option<&str>) -> store::Result<Option<Handover>> {
+        let Some(from) = from.filter(|_| b.turn.len() > question(&b.turn)) else { return Ok(None) };
+        let lines = self.desk.toolbox.lines(b.scope.run_id.as_deref(), b.scope.task_id.as_deref())?;
+        let card = Card::of(&b.turn, &lines);
+        if card.is_empty() {
+            return Ok(None);
+        }
+        let text = self.desk.words().texts.fill("take_over", &[("card", &card.words((b.room / 8).min(1_000)))]);
+        Ok(Some(Handover { from: from.into(), text }))
+    }
+
+    /// Makes the work fit into `room` tokens. First what the tools said gets shorter, then the conversation before it goes,
+    /// and then the first steps, for which a card stands in. The newest step always stays.
+    async fn fit(&self, b: &mut Brief, room: u32) -> store::Result<()> {
+        let asked = question(&b.turn);
+        let first = b.folded.upto.max(asked);
+        let head = weight(&b.turn[..asked]);
+        let left = room.saturating_sub(head + estimate_text(&b.folded.text));
+        tighten(&mut b.before, &mut b.turn[first..], left);
+        if weight(&b.before) + weight(&b.turn[first..]) <= left {
+            return Ok(());
+        }
+        // More goes than has to, or it would all begin again with the next step.
+        let upto = fold_at(&b.turn, first, (room / 2).saturating_sub(head));
+        if upto > first {
+            let found = self.put_away(b, first, upto).await;
+            let (run, task) = (b.scope.run_id.as_deref(), b.scope.task_id.as_deref());
+            let text = self.desk.card(&b.turn[..upto], run, task, &found, room / 6)?;
+            b.folded = Folded { upto, text, found };
+            self.diary.fold(&b.folded)?;
+        }
+        let left = room.saturating_sub(head + estimate_text(&b.folded.text));
+        squeeze(&mut b.turn[b.folded.upto.max(asked)..], left);
+        Ok(())
+    }
+
+    /// Has a model write down what the steps found out that are about to go. The card is right without it, so nothing is
+    /// lost when it does not work out.
+    async fn put_away(&self, b: &Brief, from: usize, upto: usize) -> String {
+        let (desk, before) = (self.desk, b.folded.found.clone());
+        let mut text = if before.is_empty() { String::new() } else { format!("Notes from before:\n{before}\n\n") };
+        for m in &b.turn[from..upto] {
+            let words = m.text();
+            let said = middle_cut(words.trim(), 1_500);
+            match m.role {
+                Role::Tool => {
+                    text.push_str(&format!("{} said: {said}\n\n", m.tool_name.as_deref().unwrap_or("The tool")))
+                }
+                Role::User => text.push_str(&format!("The user: {said}\n\n")),
+                _ if !said.is_empty() => text.push_str(&format!("The assistant: {said}\n\n")),
+                _ => {}
+            }
+            for c in &m.tool_calls {
+                text.push_str(&format!("The assistant used {} with {}\n", c.name, short(&c.arguments, 300)));
+            }
+        }
+        let job = b.job.small();
+        let Ok(Some(room)) = desk.router.room(&job, false, false) else { return before };
+        let request = ChatRequest {
+            messages: vec![
+                Message::system(desk.words().texts.fill("put_away", &[])),
+                Message::user(middle_cut(&text, (room as usize).min(16_000) * 2)),
+            ],
+            max_output_tokens: Some(900),
+            ..Default::default()
+        };
+        let mut order = Order::new(request, job, "summary");
+        order.run_id.clone_from(&b.scope.run_id);
+        order.task_id.clone_from(&b.scope.task_id);
+        order.conversation_id.clone_from(&b.scope.conversation_id);
+        order.quiet = true;
+        // It ends by itself, so that what it holds of the allowances is given back in order.
+        order.cancel = b.scope.cancel.child_token();
+        let (cancel, over) = (order.cancel.clone(), CancellationToken::new());
+        let bell = over.clone().drop_guard();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = over.cancelled() => {}
+                _ = tokio::time::sleep(NOTES_IN) => cancel.cancel(),
+            }
+        });
+        let note = |reason: &str| self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
+        note("Putting the first steps away, to make room for the next ones.");
+        let answer = desk.gateway.ask(order, &|_| {}).await;
+        drop(bell);
+        note("");
+        match answer {
+            Ok(answer) => {
+                let usage = answer.response.usage;
+                let tokens = usage.input_tokens.unwrap_or(0) + usage.output_tokens.unwrap_or(0);
+                self.control.used(answer.attempts, tokens);
+                answer.response.message.text().trim().to_string()
+            }
+            Err(e) => {
+                tracing::info!("the first steps were put away without notes: {:?}", e.kind);
+                before
+            }
+        }
+    }
+
+    /// Asks for one answer and has it finished when it was cut off for length or by a lost connection. None: the user has
+    /// picked another model while this one still had to wait.
+    async fn say(
+        &self,
+        mut order: Order,
+        scope: &Scope,
+        report: &mut Report,
+        seen: u32,
+        trouble: &Mutex<Trouble>,
+    ) -> Result<Option<Answer>, ProviderError> {
         let asked = order.request.messages.clone();
+        let waits = AtomicBool::new(false);
         let watch = |event: RunEvent| {
             match &event {
-                RunEvent::Waiting { .. } => self.state(scope, TaskStatus::WaitingForQuota),
-                RunEvent::RouteSelected { .. } => self.state(scope, TaskStatus::Running),
+                RunEvent::Waiting { .. } => {
+                    waits.store(true, Ordering::Relaxed);
+                    self.state(scope, TaskStatus::WaitingForQuota);
+                }
+                RunEvent::RouteSelected { .. } => {
+                    waits.store(false, Ordering::Relaxed);
+                    self.state(scope, TaskStatus::Running);
+                }
+                RunEvent::RouteFailed { route_id, kind, .. } => {
+                    let mut trouble = trouble.lock().unwrap_or_else(|e| e.into_inner());
+                    if *kind == ErrorKind::ContextTooLong {
+                        trouble.too_long = true;
+                    } else {
+                        trouble.failed.insert(route_id.clone());
+                    }
+                }
                 _ => {}
             }
             self.tell(scope, event);
         };
         let sink: Sink = &watch;
         let mut whole: Option<Answer> = None;
+        let (choice, handover) = (order.request.tool_choice.clone(), order.job.handover.clone());
         for round in 0..4 {
-            let result = self.desk.gateway.ask(order.clone(), sink).await;
+            let result = tokio::select! {
+                result = self.desk.gateway.ask(order.clone(), sink) => result,
+                _ = self.control.better_now(seen, &waits) => return Ok(None),
+            };
             let mut answer = match (result, whole.take()) {
                 (Ok(answer), None) => answer,
                 (Ok(next), Some(first)) => join(first, next),
-                (Err(e), Some(first)) => return Ok(Answer { cut: Some(e), ..first }),
+                (Err(e), Some(first)) => return Ok(Some(Answer { cut: Some(e), ..first })),
                 (Err(e), None) => return Err(e),
             };
             report.model_calls += 1;
@@ -348,13 +609,22 @@ impl Agent<'_> {
             self.control.used(answer.attempts, tokens);
             let text = answer.response.message.text();
             let lost = answer.cut.as_ref().is_some_and(|e| e.kind != ErrorKind::Cancelled);
+            if lost && answer.half_call && round < 3 && !self.control.nearly_spent(0, self.desk.clock.now()) {
+                // It was about to do something. Words alone cannot be carried on from there, so the whole step is done again.
+                // By whom, the pause says that the route gets for this.
+                self.tell(scope, RunEvent::MessageStarted { message_id: new_id("msg") });
+                order.request.messages.clone_from(&asked);
+                order.request.tool_choice.clone_from(&choice);
+                order.job.handover.clone_from(&handover);
+                continue;
+            }
             let more = (answer.response.finish == Finish::Length || lost)
                 && answer.response.message.tool_calls.is_empty()
                 && !text.trim().is_empty()
                 && round < 3
                 && !self.control.nearly_spent(0, self.desk.clock.now());
             if !more {
-                return Ok(answer);
+                return Ok(Some(answer));
             }
             if lost {
                 // Another model goes on from here. One that was picked by hand gets a pause and another try.
@@ -368,11 +638,12 @@ impl Agent<'_> {
             order.request.messages.clone_from(&asked);
             order.request.messages.push(Message::assistant(text));
             order.request.messages.push(Message::user(self.desk.words().texts.fill("go_on", &[])));
-            // Only words are missing, and a tool would start something new.
-            order.request.tool_choice = ToolChoice::None;
+            if let Some(handover) = &mut order.job.handover {
+                handover.from.clone_from(&answer.route.id);
+            }
             whole = Some(answer);
         }
-        whole.ok_or_else(stopped)
+        whole.map(Some).ok_or_else(stopped)
     }
 
     async fn run_tools(
@@ -381,7 +652,7 @@ impl Agent<'_> {
         calls: Vec<ToolCall>,
         guard: &mut Guard,
         report: &mut Report,
-        deadline: &mut i64,
+        pace: &mut Pace,
         again: bool,
     ) -> Result<(), ProviderError> {
         self.state(&b.scope, TaskStatus::WaitingForTool);
@@ -413,7 +684,7 @@ impl Agent<'_> {
                         .to_string();
                     texts[i] = Some(format!("The tools of the group \"{group}\" are there from the next step on."));
                     opened.push(group);
-                } else if report.tool_calls >= b.limits.tool_calls {
+                } else if report.tool_calls - pace.tools >= b.limits.tool_calls {
                     texts[i] = Some("Not done: the limit of tool calls for this task is reached.".into());
                 } else if let Some(why) = guard.stops(call) {
                     texts[i] = Some(why);
@@ -428,7 +699,7 @@ impl Agent<'_> {
                 let changed = offer(&calls[at + i].name).is_some_and(Offer::changes_something);
                 guard.after(&done, changed);
                 // The user's time to answer is not the agent's.
-                *deadline += done.waited;
+                pace.until += done.waited;
                 texts[i] = Some(told(&done));
             }
             for (call, text) in calls[at..end].iter().zip(texts) {

@@ -180,6 +180,8 @@ pub struct Tools {
     pub browser: String,
     /// The page beside the chat is loaded again when an agent has changed files.
     pub live_reload: bool,
+    /// Looks at the files of a project before and after a program runs there, so that its changes can be taken back, too.
+    pub watch_files: bool,
     /// Tools that are switched off everywhere.
     pub off: Vec<String>,
     /// Agents may ask for administrator rights by themselves. Off: only the user switches them on in a chat.
@@ -198,6 +200,7 @@ impl Default for Tools {
             search_first: "tavily".into(),
             browser: String::new(),
             live_reload: true,
+            watch_files: true,
             off: vec![],
             admin_ask: true,
             admin_minutes: 60,

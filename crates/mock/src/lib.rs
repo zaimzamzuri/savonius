@@ -36,6 +36,8 @@ pub enum Reply {
     },
     /// Starts to answer, then the connection breaks.
     Cut(String),
+    /// Says something, starts to use a tool, and then the connection breaks in the middle of its arguments.
+    CutCall(String, String, String),
     /// Starts to answer, then says nothing more.
     Hang(String),
     /// Waits before it answers.
@@ -351,7 +353,8 @@ async fn chat(State(s): State<Shared>, headers: HeaderMap, body: Bytes) -> Respo
             json!({ "id": id, "object": "chat.completion.chunk", "model": model, "choices": [{ "index": 0, "delta": delta, "finish_reason": finish }] })
         ))
     };
-    let prompt = tokens(&body["messages"].to_string());
+    // Real ones count the tools as well.
+    let prompt = tokens(&body["messages"].to_string()) + body.get("tools").map_or(0, |t| tokens(&t.to_string()));
     let usage = |output: u64, thinking: u64| {
         let mut usage = json!({ "prompt_tokens": prompt, "completion_tokens": output + thinking, "total_tokens": prompt + output + thinking,
             "completion_tokens_details": { "reasoning_tokens": thinking } });
@@ -397,6 +400,13 @@ async fn chat(State(s): State<Shared>, headers: HeaderMap, body: Bytes) -> Respo
         }
         Reply::Cut(text) => {
             steps.extend(pieces(&text).iter().map(|p| line(json!({ "content": p }), None)));
+            steps.push(Step::Break);
+        }
+        Reply::CutCall(text, name, arguments) => {
+            steps.extend(pieces(&text).iter().map(|p| line(json!({ "content": p }), None)));
+            let half: String = arguments.chars().take(arguments.chars().count() / 2).collect();
+            let call = json!({ "index": 0, "id": "call_half", "type": "function", "function": { "name": name, "arguments": half } });
+            steps.push(line(json!({ "tool_calls": [call] }), None));
             steps.push(Step::Break);
         }
         Reply::Hang(text) => {

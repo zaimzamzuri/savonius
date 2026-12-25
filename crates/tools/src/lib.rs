@@ -11,6 +11,7 @@ mod files;
 pub mod firewall;
 mod git;
 mod job;
+pub mod mirror;
 mod network;
 pub mod patch;
 pub mod path;

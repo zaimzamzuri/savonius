@@ -2,7 +2,8 @@
 
 use crate::agent::{Brief, Diary, Limits, Pick, stopped};
 use crate::approvals::Question;
-use crate::chats::Origin;
+use crate::card::Folded;
+use crate::chats::{Origin, Stored};
 use crate::context::{Attachments, Frame, OLD_FILE, weight};
 use crate::crew::{Crew, Exact, Form, NoDiary, output, own, waits};
 use crate::gateway::Answer;
@@ -55,6 +56,10 @@ impl Diary for ChatDiary<'_> {
         }
         Ok(())
     }
+    fn fold(&self, folded: &Folded) -> store::Result<()> {
+        // The agent that talks with the user has no task, so its place among the notes has no name.
+        self.0.tasks.checkpoint(&self.0.run_id, "", &json!({ "folded": folded }))
+    }
 }
 
 /// Tasks that put right what a check has found.
@@ -72,11 +77,28 @@ struct Evidence {
 
 impl Crew {
     fn messages(&self) -> Result<Vec<Message>, ProviderError> {
-        let Some(id) = &self.conversation_id else { return Ok(vec![Message::user(&self.goal)]) };
-        let all = self.desk.chats.messages(id, None, 2_000).map_err(own)?;
-        let mine: Vec<Message> =
-            all.into_iter().filter(|m| m.run_id.as_ref() == Some(&self.run_id)).map(|m| m.message).collect();
-        Ok(if mine.is_empty() { vec![Message::user(&self.goal)] } else { mine })
+        Ok(self.so_far()?.0)
+    }
+
+    /// The messages of this run, and which model wrote the last of them.
+    fn so_far(&self) -> Result<(Vec<Message>, Option<String>), ProviderError> {
+        let Some(id) = &self.conversation_id else { return Ok((vec![Message::user(&self.goal)], None)) };
+        let all = self.desk.chats.messages(id, None, usize::MAX >> 1).map_err(own)?;
+        let mine: Vec<Stored> = all.into_iter().filter(|m| m.run_id.as_ref() == Some(&self.run_id)).collect();
+        let route = mine.iter().rev().find_map(|m| m.route_id.clone());
+        let mut mine: Vec<Message> = mine.into_iter().map(|m| m.message).collect();
+        let undone = self.desk.toolbox.undone(id).map_err(own)?;
+        let gone = undone.iter().filter(|(run, _)| *run == self.run_id).map(|(_, call)| call.as_str());
+        self.desk.taken_back(&mut mine, &mut gone.collect());
+        Ok(if mine.is_empty() { (vec![Message::user(&self.goal)], None) } else { (mine, route) })
+    }
+
+    /// The first steps of the agent that talks with the user, if they were put away before the app was closed.
+    fn folded(&self, steps: usize) -> Result<Folded, ProviderError> {
+        let kept = self.tasks.last_checkpoint(&self.run_id, "").map_err(own)?;
+        let folded: Option<Folded> = kept.and_then(|k| serde_json::from_value(k["folded"].clone()).ok());
+        // The user may have gone back to a step before that.
+        Ok(folded.filter(|f| f.upto <= steps).unwrap_or_default())
     }
 
     fn sums(&self, more: Value) -> Value {
@@ -94,7 +116,7 @@ impl Crew {
         let desk = &self.desk;
         let settings = desk.settings.get();
         let words = desk.words();
-        let raw = self.messages()?;
+        let (raw, wrote) = self.so_far()?;
         if raw.last().is_some_and(|m| m.role == Role::Assistant && m.tool_calls.is_empty()) {
             // The app was closed between the last word and the note that it was the last.
             return Ok(Ending { status: RunStatus::Completed, result: self.sums(json!({})) });
@@ -105,7 +127,8 @@ impl Crew {
         let pictures = has(|p| matches!(p, Part::Image { .. }));
         let asked = ChatRequest { messages: raw.iter().take(1).cloned().collect(), ..Default::default() };
         let guess = Job::of(&asked, self.mode);
-        let mut job = Job { pinned: options.route_id.clone(), ..self.job(guess.kind, guess.complexity) };
+        // Whoever did the last step before the app was closed goes on, if it can.
+        let mut job = Job { pinned: options.route_id.clone(), stay: wrote, ..self.job(guess.kind, guess.complexity) };
         if options.harder {
             job.complexity = Complexity::High;
             job.exclude.extend(options.not_again.iter().cloned());
@@ -175,6 +198,7 @@ impl Crew {
             _ => usual,
         };
         let diary = ChatDiary(self);
+        let folded = self.folded(turn.len())?;
         let brief = Brief {
             system,
             before: past.messages,
@@ -190,6 +214,7 @@ impl Crew {
             wait: self.wait,
             effort: self.effort.clone(),
             delivered: None,
+            folded,
         };
         let done = self.agent(&diary).work(brief).await?;
         if done.cut.as_ref().is_some_and(|e| e.kind == ErrorKind::Cancelled) {
@@ -376,6 +401,7 @@ impl Crew {
             wait: self.wait,
             effort: self.effort.clone(),
             delivered: None,
+            folded: Folded::default(),
         };
         let result = self.agent(&NoDiary).work(brief).await;
         let (status, error) = match &result {
@@ -417,6 +443,7 @@ impl Crew {
             wait: self.wait,
             effort: self.effort.clone(),
             delivered: None,
+            folded: Folded::default(),
         };
         let done = self.agent(&diary).work(brief).await?;
         match done.cut {

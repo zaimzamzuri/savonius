@@ -442,3 +442,35 @@ async fn the_user_says_when_own_computers_are_asked() {
     let last = order("last", &Job { home_now: true, ..job.clone() });
     assert_eq!((last.len(), last[2].as_str()), (3, "deepseek-v4.1-flash"));
 }
+
+#[tokio::test]
+async fn work_in_progress_goes_to_whoever_has_room_for_it() {
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("tiny", 8_000, "tools"), listed("mute", 128_000, "")]).await;
+    lab.add("two", DAILY, "", vec![listed("big", 128_000, "tools")]).await;
+    let (tiny, big) = (lab.route_id("one", "tiny"), lab.route_id("two", "big"));
+    let room = |only: &[&String]| {
+        let job = Job { only: only.iter().map(|r| r.to_string()).collect(), ..Default::default() };
+        lab.router.room(&job, true, false).unwrap().unwrap()
+    };
+    let whole = room(&[&big]);
+    // In a small window the answer gets a quarter and not half of it.
+    assert_eq!((room(&[&tiny]) as f64 / whole as f64 * 100.0).round(), (6_000.0 / 123_904.0 * 100.0_f64).round());
+    assert_eq!(room(&[]), whole);
+
+    let no = |route: &str, tools: bool, pictures: bool, least: u32| {
+        lab.router.cannot_take_over(route, Needs { tools, pictures, least }).unwrap().unwrap_or_default()
+    };
+    assert_eq!((no(&big, true, false, 60_000), no(&tiny, true, false, 2_000)), (String::new(), String::new()));
+    let long = no(&tiny, true, false, 7_000);
+    assert!(long.starts_with("tiny cannot go on with this.") && long.contains("tokens"), "{long}");
+    assert!(no(&lab.route_id("one", "mute"), true, false, 0).contains("Tool calling"));
+    assert!(no(&big, true, true, 0).contains("Image input"));
+
+    // It failed a moment ago. It may be asked again in a few seconds, but nobody can rely on that.
+    let view = lab.registry.routes(Which::One(&big)).unwrap().remove(0);
+    let down = ProviderError::new(ErrorKind::ProviderUnavailable, "down");
+    lab.registry.note_failure(&view.route, &down, true).unwrap();
+    assert_eq!(room(&[]), room(&[&tiny]));
+    assert_eq!(no(&big, true, false, 60_000), "", "whoever picks it by hand has the few seconds");
+}

@@ -22,9 +22,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/runs/{id}/cancel", post(cancel))
         .route("/runs/{id}/pause", post(pause))
         .route("/runs/{id}/resume", post(resume))
+        .route("/runs/{id}/model", post(change_model))
         .route("/runs/{id}/events", get(events))
         .route("/tasks/{id}/retry", post(retry))
         .route("/executions/{id}/undo", post(undo))
+        .route("/executions/{id}/redo", post(redo))
 }
 
 async fn list(State(app): Here, Words(f): Words<RunFilter>) -> Answer<Json<Vec<Run>>> {
@@ -62,6 +64,18 @@ async fn resume(State(app): Here, Path(id): Path<String>) -> Answer<Json<Run>> {
 }
 
 #[derive(Deserialize)]
+struct Pick {
+    /// None: the app chooses.
+    route_id: Option<String>,
+}
+
+/// Another model carries on from the next step.
+async fn change_model(State(app): Here, Path(id): Path<String>, Input(pick): Input<Pick>) -> Answer<Json<Run>> {
+    let route = pick.route_id.as_deref().filter(|r| !r.is_empty());
+    Ok(Json(app.runs.change_model(&id, route)?))
+}
+
+#[derive(Deserialize)]
 struct After {
     #[serde(default)]
     after: i64,
@@ -78,13 +92,23 @@ async fn retry(State(app): Here, Path(id): Path<String>) -> Answer<Json<Run>> {
 
 /// Puts back what one tool call changed, if nothing else has touched the files since.
 async fn undo(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
+    turn(&app, &id, true)
+}
+
+/// Does again what was taken back.
+async fn redo(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
+    turn(&app, &id, false)
+}
+
+fn turn(app: &App, id: &str, back: bool) -> Answer<Json<Value>> {
     let desk = &app.desk;
     let project: Option<Option<String>> = desk.db.read(|c| {
-        store::optional(c.query_row("SELECT coalesce(e.project_id, r.project_id) FROM tool_executions e LEFT JOIN runs r ON r.id = e.run_id WHERE e.id = ?1", [&id], |r| r.get(0)))
+        store::optional(c.query_row("SELECT coalesce(e.project_id, r.project_id) FROM tool_executions e LEFT JOIN runs r ON r.id = e.run_id WHERE e.id = ?1", [id], |r| r.get(0)))
     })?;
     let project = project.flatten().ok_or_else(|| Oops::missing("This change is no longer known."))?;
     let w = desk.projects.get(&project)?.workspace().map_err(Oops::bad)?;
-    let files = desk.toolbox.undo(&id, &w)?;
+    let files = if back { desk.toolbox.undo(id, &w)? } else { desk.toolbox.redo(id, &w)? };
     desk.hub.changed("runs");
+    desk.hub.changed("conversations");
     Ok(Json(json!({ "files": files })))
 }

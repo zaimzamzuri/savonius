@@ -322,3 +322,197 @@ async fn a_run_that_is_not_at_work_has_its_last_state() {
         assert_eq!(seen.await.unwrap(), "COMPLETED", "question {n}");
     }
 }
+
+/// The last answer in the conversation of a run.
+fn answer(lab: &Lab, run: &Run) -> String {
+    let all = lab.chats.messages(run.conversation_id.as_ref().unwrap(), None, 500).unwrap();
+    all.last().unwrap().message.text()
+}
+
+/// The app dies in the middle of a job that has outgrown its model. The next start goes on with the same card.
+#[test]
+fn a_job_longer_than_its_model_goes_on_after_a_crash() {
+    outgrown(Mode::Smart);
+}
+
+#[test]
+fn a_task_of_a_team_longer_than_its_model_does_as_well() {
+    outgrown(Mode::DeepWork);
+}
+
+fn outgrown(mode: Mode) {
+    use crate::testkit::has_tool;
+    const FILES: usize = 40;
+    let servers = tokio::runtime::Runtime::new().unwrap();
+    let mut lab = Lab::empty();
+    servers.block_on(lab.add("open", "", "", vec![listed("alpha", 10_000, "tools")]));
+    lab.settings.change(|s| s.agents.model_calls = 60).unwrap();
+    lab.settings.change(|s| s.agents.tool_calls = 60).unwrap();
+    // The first time it comes to the file in the middle, it says no more.
+    let stuck = Arc::new(Mutex::new(0));
+    let s = stuck.clone();
+    lab.mock("open").thinks(move |b| {
+        if has_tool(b, "submit_plan") {
+            let task = json!({ "key": "a", "title": "Part a", "role": "coder", "objective": "Read all the files.", "depends_on": [], "files": [], "done_when": [] });
+            return Some(use_tool("submit_plan", json!({ "summary": "-", "tasks": [task] })));
+        }
+        if has_tool(b, "submit_review") {
+            return Some(use_tool("submit_review", json!({ "ok": true, "problems": [] })));
+        }
+        if !has_tool(b, "read_file") {
+            return Some(Reply::Text("Only words so far.".into()));
+        }
+        let calls = b["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m["tool_calls"][0]["function"]["arguments"].as_str());
+        let number = |c: &str| c.split_once("\"f")?.1.split('.').next()?.parse::<usize>().ok();
+        let next = calls.filter_map(number).next_back().map_or(0, |n| n + 1);
+        let mut stuck = s.lock().unwrap();
+        Some(match next {
+            32 if *stuck == 0 => {
+                *stuck = 1;
+                Reply::Hang("Now ".into())
+            }
+            FILES => Reply::Text("I have read them all.".into()),
+            n => use_tool("read_file", json!({ "path": format!("f{n}.txt") })),
+        })
+    });
+    let texts: Vec<(String, String)> =
+        (0..FILES).map(|i| (format!("f{i}.txt"), format!("This is file {i}. {}", "word ".repeat(600)))).collect();
+    let texts: Vec<(&str, &str)> = texts.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    let scope = lab.project(&texts, "READ_ONLY");
+    let ask = Ask {
+        conversation_id: scope.conversation_id.clone(),
+        project_id: scope.project.as_ref().map(|p| p.id.clone()),
+        mode: Some(mode),
+        ..say("Read all the files")
+    };
+    let steps = |lab: &Lab| -> Vec<serde_json::Value> {
+        let seen =
+            lab.mock("open").seen().into_iter().filter(|s| s.path.contains("chat") && has_tool(&s.body, "read_file"));
+        seen.map(|s| s.body).collect()
+    };
+    let card = |b: &serde_json::Value| b["messages"][1]["content"].as_str().unwrap().to_string();
+
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let id = first.block_on(async {
+        let runs = lab.runs();
+        let id = runs.ask(&ask).unwrap().id;
+        until("it is in the middle", || *stuck.lock().unwrap() == 1).await;
+        id
+    });
+    first.shutdown_background();
+    std::thread::sleep(Duration::from_millis(100));
+    let many = steps(&lab).len();
+    let before = card(steps(&lab).last().unwrap());
+    assert!(before.contains("Read f0.txt") && before.contains("Only words so far."), "{before}");
+    let asked = lab.mock("open").seen().len();
+
+    let desk = lab.start_again();
+    servers.block_on(async {
+        let runs = Arc::new(Runs::new(desk.clone()));
+        desk.quotas.recover().unwrap();
+        desk.gateway.recover().unwrap();
+        desk.toolbox.recover().unwrap();
+        assert_eq!(runs.recover().unwrap(), 1);
+        runs.resume(&id).unwrap();
+        let run = ended(&runs, &id).await;
+        assert_eq!(run.status, RunStatus::Completed, "{:?}", run.error);
+        assert_eq!(card(&steps(&lab)[many]), before, "it starts from the same card");
+        let next = lab.mock("open").seen().into_iter().skip(asked).find(|s| s.path.contains("chat")).unwrap();
+        assert!(has_tool(&next.body, "read_file"), "nothing has to be put into words a second time");
+        let read = desk.toolbox.executions(&id).unwrap().iter().filter(|e| e["tool"] == "read_file").count();
+        assert_eq!(read, FILES, "no file was read twice");
+        if mode == Mode::DeepWork {
+            return;
+        }
+        // In the chat every step is still there.
+        let all = desk.chats.messages(run.conversation_id.as_ref().unwrap(), None, 500).unwrap();
+        assert!(all.iter().filter(|m| m.message.role == domain::chat::Role::Tool).count() == FILES);
+        // The next question gets the finished work in short.
+        runs.ask(&Ask { text: "Thank you, and now?".into(), ..ask.clone() }).unwrap();
+        until("the next answer", || runs.at_work() == 0).await;
+        let next = steps(&lab).last().unwrap().clone();
+        assert!(next.to_string().contains("Read f0.txt") && next.to_string().contains("I have read them all."));
+    });
+}
+
+#[tokio::test]
+async fn a_plan_that_moves_on_gives_the_work_its_limits_again() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.settings.change(|s| (s.agents.model_calls, s.agents.tool_calls) = (5, 5)).unwrap();
+    let scope = lab.project(&[("a.txt", "one\n")], "READ_ONLY");
+    let find = |i: usize| use_tool("search_in_files", json!({ "query": format!("word {i}") }));
+    let plan = |done: usize| {
+        let state = |i: usize| if i < done { "done" } else { "todo" };
+        let steps: Vec<_> = (0..4).map(|i| json!({ "text": format!("Part {i}"), "state": state(i) })).collect();
+        use_tool("update_plan", json!({ "steps": steps }))
+    };
+    let ask = Ask {
+        conversation_id: scope.conversation_id.clone(),
+        project_id: scope.project.as_ref().map(|p| p.id.clone()),
+        ..say("Do the four parts")
+    };
+    let moving = (0..=4).flat_map(|done| [plan(done), find(2 * done), find(2 * done + 1)]);
+    lab.mock("open").will("alpha", moving.chain([Reply::Text("All four parts.".into())]));
+    let run = ended(&runs, &runs.ask(&ask).unwrap().id).await;
+    assert_eq!((run.status, answer(&lab, &run).as_str()), (RunStatus::Completed, "All four parts."), "{run:?}");
+    assert_eq!(lab.toolbox.executions(&run.id).unwrap().len(), 15);
+    let told = lab.mock("open").seen()[2].body["messages"].to_string();
+    assert!(told.contains("The plan is kept. Next: Part 0"), "{told}");
+
+    // The same plan again and again is no progress.
+    lab.mock("open").will("alpha", (0..8).flat_map(|i| [plan(0), find(100 + i)]));
+    lab.mock("open").thinks(|_| Some(Reply::Text("I stop here.".into())));
+    let run = ended(&runs, &runs.ask(&ask).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::PartiallyCompleted, "{run:?}");
+    assert!(lab.toolbox.executions(&run.id).unwrap().len() <= 5);
+}
+
+#[tokio::test]
+async fn the_user_gives_a_running_job_to_another_model() {
+    let mut lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
+    lab.add("small", DAILY, "", vec![listed("tiny", 2_000, "tools"), listed("mute", 128_000, "")]).await;
+    let runs = lab.runs();
+    let scope = lab.project(&[("a.txt", "one\n")], "READ_ONLY");
+    let (alpha, beta) = (lab.route_id("open", "alpha"), lab.route_id("other", "beta"));
+    lab.mock("open").thinks(|b| {
+        let next = if results(b) == 0 {
+            use_tool("read_file", json!({ "path": "a.txt" }))
+        } else {
+            Reply::Text("One, says alpha.".into())
+        };
+        Some(Reply::Late(Duration::from_millis(400), Box::new(next)))
+    });
+    lab.mock("other").thinks(|_| Some(Reply::Text("One, says beta.".into())));
+    let options = Options { route_id: Some(alpha.clone()), ..Default::default() };
+    let ask =
+        Ask { conversation_id: scope.conversation_id.clone(), options: options.clone(), ..say("Read the file a.txt") };
+    let id = runs.ask(&ask).unwrap().id;
+    until("alpha is asked", || lab.mock("open").calls_to("alpha") == 1).await;
+    // What cannot do it is refused with the reason, and nothing changes.
+    for (route, why) in [("tiny", "tokens"), ("mute", "Tool calling"), ("gone", "no longer in the list")] {
+        let error = runs.change_model(&id, Some(&lab.route_id("small", route))).unwrap_err().to_string();
+        assert!(error.contains(why), "{route}: {error}");
+    }
+    assert_eq!(runs.get(&id).unwrap().options.route_id.as_ref(), Some(&alpha));
+    runs.change_model(&id, Some(&beta)).unwrap();
+    let run = ended(&runs, &id).await;
+    assert_eq!((run.status, answer(&lab, &run).as_str()), (RunStatus::Completed, "One, says beta."), "{run:?}");
+    assert_eq!((lab.mock("open").calls_to("alpha"), lab.mock("other").calls_to("beta")), (1, 1));
+    let chat = lab.chats.get(run.conversation_id.as_ref().unwrap()).unwrap();
+    assert_eq!(chat.route_id.as_ref(), Some(&beta), "the next question goes there, too");
+    assert!(runs.change_model(&id, None).unwrap_err().to_string().contains("over"));
+
+    // The allowance of the one that was picked is used up until tomorrow. With another one it goes on now.
+    lab.settings.change(|s| s.routing.max_wait_seconds = 0).unwrap();
+    lab.mock("open").thinks(|_| Some(Reply::limited("Rate limit exceeded: free requests per day", 72_000)));
+    let id = runs.ask(&Ask { options, ..ask }).unwrap().id;
+    assert_eq!(ended(&runs, &id).await.status, RunStatus::WaitingForQuota);
+    runs.change_model(&id, None).unwrap();
+    let run = ended(&runs, &id).await;
+    assert_eq!((run.status, answer(&lab, &run).as_str()), (RunStatus::Completed, "One, says beta."), "{run:?}");
+}

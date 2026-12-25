@@ -6,6 +6,7 @@ use globset::{Glob, GlobBuilder, GlobMatcher};
 use ignore::WalkBuilder;
 use regex::RegexBuilder;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use tokio_util::sync::CancellationToken;
 
 /// Folders with other people's code or build results, for projects without a .gitignore.
@@ -19,6 +20,8 @@ pub struct Found {
     /// It only points to something else, perhaps outside the project. Nobody who reads many files follows it.
     pub is_link: bool,
     pub size: u64,
+    pub written: Option<SystemTime>,
+    pub created: Option<SystemTime>,
 }
 
 pub fn walk(start: &Path, depth: Option<usize>, cancel: &CancellationToken) -> impl Iterator<Item = Found> {
@@ -37,9 +40,13 @@ pub fn walk(start: &Path, depth: Option<usize>, cancel: &CancellationToken) -> i
         .filter(move |e| e.path() != top)
         .map(|e| {
             let kind = e.file_type();
-            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
             let is_link = kind.is_some_and(|k| k.is_symlink());
-            Found { is_dir: kind.is_some_and(|k| k.is_dir()), is_link, size, path: e.into_path() }
+            let about = e.metadata().ok();
+            let written = about.as_ref().and_then(|m| m.modified().ok());
+            // Not every file system knows when a file was made.
+            let created = about.as_ref().and_then(|m| m.created().ok()).or(written);
+            let size = about.map_or(0, |m| m.len());
+            Found { is_dir: kind.is_some_and(|k| k.is_dir()), is_link, size, written, created, path: e.into_path() }
         })
 }
 
@@ -130,7 +137,14 @@ pub fn search(w: &Workspace, start: &Path, q: &Query, cancel: &CancellationToken
     let files = q.files.map(matcher).transpose()?;
     let mut out = String::new();
     let (mut hits, mut places, mut secret) = (0usize, 0usize, 0usize);
-    let single = start.is_file().then(|| Found { path: start.to_path_buf(), is_dir: false, is_link: false, size: 0 });
+    let single = start.is_file().then(|| Found {
+        path: start.to_path_buf(),
+        is_dir: false,
+        is_link: false,
+        size: 0,
+        written: None,
+        created: None,
+    });
     let all: Box<dyn Iterator<Item = Found>> = match single {
         Some(f) => Box::new(std::iter::once(f)),
         None => Box::new(walk(start, None, cancel)),

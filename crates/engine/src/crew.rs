@@ -1,6 +1,7 @@
 //! The agents of one run: how one of them does a task, and how a result is taken over in an exact form.
 
 use crate::agent::{Agent, Brief, Control, Diary, Limits, Report, stopped};
+use crate::card::Folded;
 use crate::context::Frame;
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, bare_json};
@@ -72,14 +73,27 @@ struct TaskDiary<'a> {
     tasks: &'a Tasks,
     run_id: &'a str,
     task_id: &'a str,
-    turn: Mutex<Vec<Message>>,
+    kept: Mutex<(Vec<Message>, Folded)>,
+}
+
+impl TaskDiary<'_> {
+    fn keep(&self, change: impl FnOnce(&mut Vec<Message>, &mut Folded)) -> store::Result<()> {
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let (turn, folded) = &mut *kept;
+        change(turn, folded);
+        self.tasks.checkpoint(self.run_id, self.task_id, &json!({ "turn": turn, "folded": folded }))
+    }
+    fn so_far(&self) -> (Vec<Message>, Folded) {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 impl Diary for TaskDiary<'_> {
     fn note(&self, message: &Message, _: Option<&Answer>) -> store::Result<()> {
-        let mut turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
-        turn.push(message.clone());
-        self.tasks.checkpoint(self.run_id, self.task_id, &json!({ "turn": *turn }))
+        self.keep(|turn, _| turn.push(message.clone()))
+    }
+    fn fold(&self, folded: &Folded) -> store::Result<()> {
+        self.keep(|_, old| old.clone_from(folded))
     }
 }
 
@@ -88,6 +102,9 @@ pub struct NoDiary;
 
 impl Diary for NoDiary {
     fn note(&self, _: &Message, _: Option<&Answer>) -> store::Result<()> {
+        Ok(())
+    }
+    fn fold(&self, _: &Folded) -> store::Result<()> {
         Ok(())
     }
 }
@@ -156,7 +173,8 @@ pub struct Exact {
 
 impl Crew {
     pub fn job(&self, kind: TaskKind, complexity: Complexity) -> Job {
-        Job { kind, complexity, mode: self.mode, pinned: None, ..self.base.clone() }
+        let only = self.control.chosen().map_or_else(|| self.base.only.clone(), |r| r.into_iter().collect());
+        Job { kind, complexity, mode: self.mode, pinned: None, only, ..self.base.clone() }
     }
 
     pub fn tell(&self, task_id: Option<&str>, event: RunEvent) {
@@ -308,13 +326,14 @@ impl Crew {
         let system = desk.system(&self.frame(!offers.is_empty(), &part));
         let start = || Message::user(self.task_text(task).unwrap_or_else(|_| task.objective.clone()));
         let kept = self.tasks.last_checkpoint(&self.run_id, &task.id).map_err(own)?;
+        let folded = kept.as_ref().and_then(|k| serde_json::from_value(k["folded"].clone()).ok()).unwrap_or_default();
         let turn: Vec<Message> = kept
             .and_then(|k| serde_json::from_value(k["turn"].clone()).ok())
             .filter(|t: &Vec<Message>| !t.is_empty())
             .unwrap_or_else(|| vec![start()]);
-        let diary =
-            TaskDiary { tasks: &self.tasks, run_id: &self.run_id, task_id: &task.id, turn: Mutex::new(turn.clone()) };
-        let brief = |turn: Vec<Message>| Brief {
+        let kept = Mutex::new((turn, folded));
+        let diary = TaskDiary { tasks: &self.tasks, run_id: &self.run_id, task_id: &task.id, kept };
+        let brief = |(turn, folded): (Vec<Message>, Folded)| Brief {
             system: system.clone(),
             before: vec![],
             turn,
@@ -329,8 +348,9 @@ impl Crew {
             wait: self.wait,
             effort: self.effort.clone(),
             delivered: None,
+            folded,
         };
-        let mut report = self.agent(&diary).work(brief(turn)).await?;
+        let mut report = self.agent(&diary).work(brief(diary.so_far())).await?;
         self.tasks.set(&task.id, TaskStatus::Validating, None).map_err(own)?;
         let missing = self.missing(task)?;
         if !missing.is_empty() && report.limited.is_none() {
@@ -338,9 +358,8 @@ impl Crew {
             self.tasks.set(&task.id, TaskStatus::Running, None).map_err(own)?;
             let text = words.texts.fill("files_missing", &[("files", &missing.join(", "))]);
             diary.note(&Message::user(text), None).map_err(own)?;
-            let turn = diary.turn.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let first = report;
-            report = self.agent(&diary).work(brief(turn)).await?;
+            report = self.agent(&diary).work(brief(diary.so_far())).await?;
             report.model_calls += first.model_calls;
             report.tool_calls += first.tool_calls;
             self.tasks.set(&task.id, TaskStatus::Validating, None).map_err(own)?;
@@ -439,6 +458,7 @@ impl Crew {
                 wait: self.wait,
                 effort: self.effort.clone(),
                 delivered: Some(handover.delivered.clone()),
+                folded: Folded::default(),
             };
             last = self.agent(&NoDiary).work(brief).await?;
             if let Some(value) = handover.value.lock().unwrap_or_else(|e| e.into_inner()).take() {

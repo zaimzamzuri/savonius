@@ -55,6 +55,7 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
     let mut titles: std::collections::BTreeMap<String, String> = app.desk.servers.titles().into_iter().collect();
     titles.extend(all.iter().map(|o| (o.name.clone(), o.title.clone())));
     titles.insert(engine::merge::NAME.into(), engine::merge::TITLE.into());
+    titles.insert(engine::toolbox::back::NAME.into(), engine::toolbox::back::TITLE.into());
     let mut groups: Vec<Value> = words.kits.kits.iter().map(|k| json!(k)).collect();
     for server in app.desk.servers.names() {
         let its = all.iter().filter(|o| o.category == Category::Mcp && o.source == server);

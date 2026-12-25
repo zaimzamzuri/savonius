@@ -1,12 +1,13 @@
 //! Tools that reach into the engine itself: other agents, the free allowances, long documents, the user.
 
+use crate::card::{PLAN, State, Step, finished, plan_in};
 use crate::crew::{Crew, Exact, Form, key};
 use crate::gateway::Order;
 use crate::kits::Kits;
 use crate::quota::amount;
 use crate::tasks::{NewTask, Task, TaskSpec};
 use crate::toolbox::{Helper, Offer, Scope, Work};
-use domain::chat::{ChatRequest, Message};
+use domain::chat::{ChatRequest, Message, ToolCall};
 use domain::task::{Complexity, TaskKind, TaskStatus};
 use domain::tokens::estimate_text;
 use serde_json::{Value, json};
@@ -363,8 +364,24 @@ fn house() -> Vec<Offer> {
     );
     document.access = Access::Read;
     document.needs_project = true;
+    let step = object(
+        &["text", "state"],
+        json!({ "text": { "type": "string", "description": "The step, in a few words." },
+                    "state": { "type": "string", "enum": ["todo", "doing", "done"], "description": "A step is done when you have checked that it is." } }),
+    );
     vec![
         document,
+        offer(
+            PLAN,
+            "Keep the plan",
+            "Keeps your plan for a longer job. The user sees it, and it is there for whoever carries the work on. Use it at the start of a job of more than three steps, and again whenever a step is done or the plan changes. Send the whole plan every time. Small jobs need none.",
+            Category::Utilities,
+            object(
+                &["steps"],
+                json!({ "steps": { "type": "array", "minItems": 1, "maxItems": 40, "items": step, "description": "All steps, also those that are done." },
+                            "decisions": { "type": "array", "items": { "type": "string" }, "description": "What was decided since the last time, and why. Leave it out if there is nothing new." } }),
+            ),
+        ),
         offer(
             "check_quota",
             "See what is left",
@@ -387,8 +404,9 @@ fn house() -> Vec<Offer> {
 }
 
 impl Helper for House {
-    fn offers(&self, _: &Scope) -> Vec<Offer> {
-        house()
+    fn offers(&self, scope: &Scope) -> Vec<Offer> {
+        // Whoever does one task of a plan needs none of its own.
+        house().into_iter().filter(|o| o.name != PLAN || scope.task_id.is_none()).collect()
     }
 
     fn plan(&self, name: &str, args: &Value, scope: &Scope) -> tools::Result<Plan> {
@@ -416,6 +434,15 @@ impl Helper for House {
                 );
                 plan
             }
+            PLAN => {
+                let plan = plan_of(args);
+                if plan.is_empty() {
+                    return Err(Failure::invalid(
+                        "The plan has no steps. Send every step with its text and its state.",
+                    ));
+                }
+                Plan::new(Access::Free, format!("The plan: {} of {} steps done", finished(&plan), plan.len()))
+            }
             _ => Plan::new(Access::Free, "See what is left of the free allowances"),
         })
     }
@@ -425,10 +452,23 @@ impl Helper for House {
             match name {
                 "request_approval" => Ok(Output::new("The user said yes", "The user said yes.")),
                 "check_quota" => self.quota(),
+                PLAN => {
+                    let plan = plan_of(args);
+                    let next = plan.iter().find(|s| s.state != State::Done);
+                    let text = next.map_or("The plan is kept. All its steps are done.".to_string(), |s| {
+                        format!("The plan is kept. Next: {}", s.text)
+                    });
+                    Ok(Output::new("", text))
+                }
                 _ => self.summarize(args, scope).await,
             }
         })
     }
+}
+
+fn plan_of(args: &Value) -> Vec<Step> {
+    let call = ToolCall { id: String::new(), name: PLAN.into(), arguments: args.to_string() };
+    plan_in(&[Message { tool_calls: vec![call], ..Message::assistant("") }])
 }
 
 impl House {

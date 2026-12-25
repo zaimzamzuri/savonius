@@ -698,3 +698,68 @@ fn the_nearest_effort_is_chosen() {
     assert_eq!(nearest("high", &[]), None);
     assert_eq!(nearest("odd", &known), None);
 }
+
+/// A question with a step of another model behind it.
+fn with_a_step() -> ChatRequest {
+    let call = ToolCall { id: "c1".into(), name: "read_file".into(), arguments: "{\"path\":\"a.txt\"}".into() };
+    let step = Message { tool_calls: vec![call.clone()], ..Message::assistant("I look.") };
+    let messages =
+        vec![Message::system("Help."), Message::user("What does a.txt say?"), step, Message::tool(&call, "one")];
+    ChatRequest { messages, ..Default::default() }
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_read_the_steps_gets_them_in_another_form() {
+    let last = |lab: &Lab, id: &str| lab.mock(id).seen().last().unwrap().body["messages"].as_array().unwrap().clone();
+    let refusals = [
+        (400, "This model only supports single tool-calls at once!"),
+        (422, "messages.2: unknown role"),
+        (500, "Conversation roles must alternate user/assistant/user/assistant/..."),
+    ];
+    for (status, words) in refusals {
+        let lab = Lab::with(&[("one", "qwen4-35b")]).await;
+        lab.mock("one").will("", [Reply::error(status, words), Reply::Text("It says one.".into())]);
+        let answer = ask(&lab, order(with_a_step()), &Log::default()).await.unwrap();
+        assert_eq!((answer.response.message.text().as_str(), answer.attempts), ("It says one.", 2), "{words}");
+        let sent = last(&lab, "one");
+        assert_eq!(sent.len(), 2, "one question with everything in it: {sent:?}");
+        let question = sent[1]["content"].as_str().unwrap();
+        for part in ["What does a.txt say?", "I look.", "read_file {\"path\":\"a.txt\"}", "[read_file returned:]\none"]
+        {
+            assert!(question.contains(part), "{part} is not in {question}");
+        }
+        // It is known from now on, so the next one does not have to be refused first.
+        assert_eq!(ask(&lab, order(with_a_step()), &Log::default()).await.unwrap().attempts, 1);
+        assert_eq!(last(&lab, "one").len(), 2);
+    }
+
+    // Some want to see thoughts with every step. The steps of other models have none.
+    let lab = Lab::with(&[("one", "qwen4-35b")]).await;
+    let missing = "The reasoning_content in the thinking mode must be passed back to the API.";
+    lab.mock("one").will("", [Reply::error(400, missing), Reply::Text("It says one.".into())]);
+    ask(&lab, order(with_a_step()), &Log::default()).await.unwrap();
+    let sent = last(&lab, "one");
+    assert_eq!((sent.len(), sent[2]["reasoning_content"].as_str()), (4, Some(" ")));
+}
+
+#[tokio::test]
+async fn one_other_model_is_asked_when_a_request_is_refused() {
+    let lab = Lab::with(&[("one", "gpt-oss-20b"), ("two", "deepseek-v4.1-flash"), ("three", "qwen4-35b")]).await;
+    for id in ["one", "two", "three"] {
+        lab.mock(id).thinks(|_| Some(Reply::error(400, "Invalid schema for the function read_file.")));
+    }
+    let asked = |lab: &Lab| {
+        ["one", "two", "three"]
+            .iter()
+            .map(|id| lab.mock(id).seen().iter().filter(|s| s.path.contains("chat")).count())
+            .sum::<usize>()
+    };
+    let log = Log::default();
+    assert_eq!(ask(&lab, order(hello()), &log).await.unwrap_err().kind, ErrorKind::InvalidRequest);
+    assert_eq!((log.failed().len(), asked(&lab)), (2, 2), "not all of them");
+    // Another program has made the mistake itself, so it hears about it at once.
+    let mut o = order(hello());
+    o.purpose = "api".into();
+    ask(&lab, o, &Log::default()).await.unwrap_err();
+    assert_eq!(asked(&lab), 3);
+}

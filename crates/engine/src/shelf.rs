@@ -64,6 +64,9 @@ pub struct Shelf {
     folder: PathBuf,
 }
 
+/// The folder with the copies of projects in which programs were run, each under the name of its project.
+pub const MIRROR: &str = "mirror";
+
 const COLUMNS: &str = "id, project_id, run_id, task_id, name, mime_type, file_size, content_hash, created_at";
 
 fn read(r: &store::rusqlite::Row) -> store::rusqlite::Result<Artifact> {
@@ -164,7 +167,7 @@ impl Shelf {
         })
     }
 
-    /// Removes the files of runs and projects that are gone. Returns how many.
+    /// Removes the files of runs and projects that are gone, and the copies of such projects. Returns how many files.
     pub fn sweep(&self) -> Result<usize> {
         let gone: Vec<String> = self.db.read(|c| {
             let mut s = c.prepare(
@@ -183,6 +186,13 @@ impl Shelf {
             }
             Ok(())
         })?;
+        for copy in std::fs::read_dir(self.beside(MIRROR)).into_iter().flatten().flatten() {
+            let project = copy.file_name().to_string_lossy().into_owned();
+            let sql = "SELECT EXISTS (SELECT 1 FROM projects WHERE id = ?1)";
+            if !self.db.read(|c| Ok(c.query_row(sql, [&project], |r| r.get::<_, bool>(0))?))? {
+                let _ = std::fs::remove_dir_all(copy.path());
+            }
+        }
         Ok(gone.len())
     }
 
@@ -217,8 +227,10 @@ mod tests {
         let b = shelf.for_owner(Owner::default()).keep("b", "text/plain", b"free").unwrap();
         assert_eq!((shelf.bytes(&a.id).unwrap(), a.size), (b"hello".to_vec(), 5));
         assert_eq!(shelf.of_run("gone").unwrap()[0], a);
+        let copy = shelf.beside(MIRROR).join("proj_gone");
+        std::fs::create_dir_all(&copy).unwrap();
         assert_eq!(shelf.sweep().unwrap(), 1);
-        assert!(shelf.bytes(&a.id).is_err() && shelf.get(&a.id).is_err());
+        assert!(shelf.bytes(&a.id).is_err() && shelf.get(&a.id).is_err() && !copy.exists());
         assert_eq!(shelf.bytes(&b).unwrap(), b"free");
         std::fs::remove_dir_all(folder).unwrap();
     }

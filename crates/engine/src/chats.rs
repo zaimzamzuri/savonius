@@ -256,6 +256,14 @@ impl Chats {
         Ok(out)
     }
 
+    /// Whether anything of this run is still in the conversation.
+    pub fn has_run(&self, conversation_id: &str, run_id: &str) -> Result<bool> {
+        self.db.read(|c| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ?1 AND run_id = ?2)";
+            Ok(c.prepare_cached(sql)?.query_row([conversation_id, run_id], |r| r.get(0))?)
+        })
+    }
+
     /// Takes away this message and everything after it, to ask again or in other words.
     pub fn cut_from(&self, conversation_id: &str, n: i64) -> Result<usize> {
         self.db.write(|tx| {

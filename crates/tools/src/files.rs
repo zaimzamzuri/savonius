@@ -366,9 +366,28 @@ pub fn run(name: &str, args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Output> {
             if let Some(folder) = to.parent() {
                 fs::create_dir_all(folder).map_err(|e| Failure::failed(explain(&e, folder, &b)))?;
             }
+            let mut gone = Vec::new();
+            if from.is_dir() {
+                collect(ctx, &from, &mut gone)?;
+            } else {
+                gone.push(Change {
+                    before: Some(keep(ctx, &a, &read_bytes_any(&from, &a)?)?),
+                    path: a.clone(),
+                    after_hash: None,
+                });
+            }
             fs::rename(&from, &to).map_err(|e| Failure::failed(explain(&e, &to, &b)))?;
+            // To take it back, each file goes from its new place and comes back to the old one.
+            let arrived = |old: &Change| {
+                let path = format!("{b}{}", &old.path[a.len()..]);
+                let after_hash = fs::read(w.root().join(&path)).ok().map(|bytes| hash(&bytes));
+                Change { path, before: None, after_hash }
+            };
+            let mut changes: Vec<Change> = gone.iter().map(arrived).collect();
+            changes.append(&mut gone);
             Ok(Output {
                 data: json!({ "from": a, "to": b }),
+                changes,
                 ..Output::new(format!("{a} is now {b}"), format!("Moved {a} to {b}."))
             })
         }

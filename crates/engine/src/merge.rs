@@ -1,6 +1,6 @@
 //! Brings the work of the agents from the copy into the user's project: all of it or nothing, after one yes.
 
-use crate::shelf::Shelf;
+use crate::shelf::{Owner, Shelf};
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -71,50 +71,62 @@ impl Merge {
         }
         out
     }
+}
 
-    fn put(&self, w: &Workspace, scope: &Scope) -> tools::Result<Vec<Change>> {
-        let mut done: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
-        let mut changes = Vec::new();
-        for d in &self.list {
-            let mut step = || -> tools::Result<Change> {
-                let path = w.target(&d.path)?;
-                let old = std::fs::read(&path).ok();
-                let kept = match &old {
-                    Some(bytes) => {
-                        let a = self.shelf.add(&scope.owner(), &d.path, "application/octet-stream", bytes);
-                        Some(a.map_err(|e| Failure::failed(e.to_string()))?.id)
-                    }
-                    None => None,
-                };
-                match &d.after {
-                    Some(bytes) => write_whole(&path, &d.path, bytes)?,
-                    None if old.is_some() => {
-                        std::fs::remove_file(&path).map_err(|e| Failure::failed(format!("{}: {e}", d.path)))?
-                    }
-                    None => {}
-                }
-                done.push((path, old));
-                Ok(Change { path: d.path.clone(), before: kept, after_hash: d.after.as_ref().map(|b| hash(b)) })
+/// Gives each of the files a new content, or takes it away: all of them or none. What was in them before is kept.
+pub fn put(
+    shelf: &Shelf,
+    owner: &Owner,
+    w: &Workspace,
+    files: impl Iterator<Item = tools::Result<(String, Option<Vec<u8>>)>>,
+) -> tools::Result<Vec<Change>> {
+    let mut done: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::new();
+    let mut changes = Vec::new();
+    for file in files {
+        let step = || -> tools::Result<Change> {
+            let (shown, new) = file?;
+            let path = w.target(&shown)?;
+            let old = match std::fs::read(&path) {
+                Ok(bytes) => Some(bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                // What cannot be read cannot be kept either.
+                Err(e) => return Err(Failure::failed(format!("{shown}: {e}"))),
             };
-            match step() {
-                Ok(change) => changes.push(change),
-                Err(e) => {
-                    // Half of the changes would be worse than none.
-                    for (path, old) in done.iter().rev() {
-                        let _ = match old {
-                            Some(bytes) => std::fs::write(path, bytes),
-                            None => std::fs::remove_file(path),
-                        };
-                    }
-                    return Err(Failure::failed(format!(
-                        "Nothing was changed, because one file could not be written. {}",
-                        e.message
-                    )));
+            let kept = match &old {
+                Some(bytes) => {
+                    let a = shelf.add(owner, &shown, "application/octet-stream", bytes);
+                    Some(a.map_err(|e| Failure::failed(e.to_string()))?.id)
                 }
+                None => None,
+            };
+            match &new {
+                Some(bytes) => write_whole(&path, &shown, bytes)?,
+                None if old.is_some() => {
+                    std::fs::remove_file(&path).map_err(|e| Failure::failed(format!("{shown}: {e}")))?
+                }
+                None => {}
+            }
+            done.push((path, old));
+            Ok(Change { path: shown, before: kept, after_hash: new.as_ref().map(|b| hash(b)) })
+        };
+        match step() {
+            Ok(change) => changes.push(change),
+            Err(e) => {
+                // Half of the changes would be worse than none.
+                for (path, old) in done.iter().rev() {
+                    let _ = match old {
+                        Some(bytes) => std::fs::write(path, bytes),
+                        None => std::fs::remove_file(path),
+                    };
+                }
+                return Err(Failure::failed(format!(
+                    "Nothing was changed, because one file could not be written. {}",
+                    e.message
+                )));
             }
         }
-        Ok(changes)
     }
+    Ok(changes)
 }
 
 /// The first names of a list that may be long.
@@ -192,7 +204,8 @@ impl Helper for Merge {
             if !new.is_empty() {
                 return Err(Failure::failed(format!("{MEANWHILE} {}.", few(&new))));
             }
-            let changes = self.put(w, scope)?;
+            let files = self.list.iter().map(|d| Ok((d.path.clone(), d.after.clone())));
+            let changes = put(&self.shelf, &scope.owner(), w, files)?;
             let list: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
             let text = format!("These files are in the project now: {}", list.join(", "));
             Ok(Output { changes: changes.clone(), ..Output::new(format!("Changed {} files", list.len()), text) })

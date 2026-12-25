@@ -1,6 +1,7 @@
 //! Decides what a model gets to read: what the task needs, as little as possible, and never more than fits.
 //! Free allowances are counted in tokens, so everything that is left out here is work that can still be done today.
 
+use crate::card::{Card, Folded, question};
 use crate::chats::{Conversation, KEPT, Stored};
 use crate::desk::Desk;
 use crate::gateway::Order;
@@ -14,9 +15,10 @@ use base64::Engine;
 use domain::brand::brand;
 use domain::chat::{ChatRequest, Message, Part, Role};
 use domain::clock::format_time;
-use domain::task::{Complexity, Mode, TaskKind};
+use domain::task::Mode;
 use domain::tokens::{estimate_message, estimate_text};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 use store::Result;
@@ -50,6 +52,9 @@ pub struct Past {
 const PICTURES_FOR: usize = 3;
 const OLD_RESULT: usize = 1_600;
 pub const OLD_FILE: usize = 6_000;
+/// A handover card is never longer than this, in tokens.
+const CARD: u32 = 2_000;
+const SHORTENED: &str = "\n[Shortened. Use the tool again if you need all of it.]";
 
 pub fn weight(messages: &[Message]) -> u32 {
     messages.iter().map(estimate_message).sum()
@@ -112,19 +117,30 @@ impl Desk {
         let earlier =
             all.into_iter().filter(|m| m.n > conversation.summary_upto && m.run_id.as_deref() != Some(run_id));
         let turns = turns(earlier.collect());
+        let undone = self.toolbox.undone(&conversation.id)?;
         let mut left = room;
         let mut kept: Vec<Vec<Message>> = Vec::new();
         let count = turns.len();
         for (age, turn) in turns.into_iter().rev().enumerate() {
+            let run = turn.iter().find_map(|m| m.run_id.clone());
+            let gone = undone.iter().filter(|(r, _)| Some(r) == run.as_ref()).map(|(_, call)| call.as_str());
+            let mut gone: HashSet<&str> = gone.collect();
             let messages = turn.into_iter().map(|m| m.message);
-            let messages: Vec<Message> = if age == 0 {
+            let mut messages: Vec<Message> = if age == 0 {
                 let mut last: Vec<Message> = messages.collect();
                 last.iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, OLD_RESULT));
-                mend(last)
+                self.taken_back(&mut last, &mut gone);
+                self.in_short(mend(last), run.as_deref(), room / 3)?
             } else {
                 let words = messages.filter(|m| m.role != Role::Tool && m.tool_calls.is_empty());
                 words.map(|m| Message { continuation: None, ..m }).collect()
             };
+            if !gone.is_empty()
+                && let Some(answer) = messages.iter_mut().rfind(|m| m.role == Role::Assistant)
+            {
+                // The steps themselves are not told any more, but the answer still says what was done.
+                answer.parts.push(Part::Text { text: self.words().texts.fill("taken_back", &[]) });
+            }
             let messages = self.unpack(messages, if age + 1 < PICTURES_FOR { usize::MAX } else { 0 }, OLD_FILE);
             let cost = weight(&messages);
             if cost > left {
@@ -135,6 +151,45 @@ impl Desk {
         }
         let left_out = kept.len() < count;
         Ok(Past { messages: kept.into_iter().rev().flatten().collect(), left_out })
+    }
+
+    /// Says it where the user has taken a step back, or the model would rely on what is no longer there. `gone`: the calls,
+    /// and in the end only those that are not among these messages.
+    pub fn taken_back(&self, messages: &mut [Message], gone: &mut HashSet<&str>) {
+        for m in messages.iter_mut().filter(|m| m.role == Role::Tool) {
+            if m.tool_call_id.as_deref().is_some_and(|id| gone.remove(id)) {
+                m.parts.push(Part::Text { text: self.words().texts.fill("taken_back", &[]) });
+            }
+        }
+    }
+
+    /// What stands in for the first steps of a piece of work. `found`: what a model wrote down about them.
+    pub fn card(
+        &self,
+        turn: &[Message],
+        run_id: Option<&str>,
+        task_id: Option<&str>,
+        found: &str,
+        most: u32,
+    ) -> Result<String> {
+        let card = Card::of(turn, &self.toolbox.lines(run_id, task_id)?);
+        let texts = &self.words().texts;
+        let found = if found.is_empty() { String::new() } else { texts.fill("found", &[("text", found)]) };
+        Ok(texts.fill("handover", &[("card", &card.words(most.min(CARD))), ("found", &found)]))
+    }
+
+    /// Finished work, with a card instead of its first steps if they would fill more than `room`.
+    fn in_short(&self, turn: Vec<Message>, run_id: Option<&str>, room: u32) -> Result<Vec<Message>> {
+        if weight(&turn) <= room {
+            return Ok(turn);
+        }
+        let start = question(&turn);
+        let upto = fold_at(&turn, start, room.saturating_sub(weight(&turn[..start]) + room / 4));
+        if upto == start {
+            return Ok(turn);
+        }
+        let text = self.card(&turn[..upto], run_id, None, "", room / 4)?;
+        Ok(with_card(&turn, &Folded { upto, text, ..Default::default() }))
     }
 
     /// Puts attached files into the messages: pictures and sound as they are, everything else as its text,
@@ -261,17 +316,7 @@ impl Desk {
             max_output_tokens: Some(1_500),
             ..Default::default()
         };
-        let job = Job {
-            kind: TaskKind::Extraction,
-            complexity: Complexity::Low,
-            mode: Mode::Instant,
-            background: job.only.is_empty(),
-            sensitivity: job.sensitivity,
-            avoid: job.avoid.clone(),
-            only: job.only.clone(),
-            ..Default::default()
-        };
-        let mut order = Order::new(request, job, "summary");
+        let mut order = Order::new(request, job.small(), "summary");
         order.quiet = true;
         order.conversation_id = Some(conversation_id.into());
         match self.gateway.ask(order, &|_| {}).await {
@@ -307,8 +352,53 @@ pub fn shorten(m: &mut Message, most: usize) {
         if let Part::Text { text } = part
             && text.len() > most + 200
         {
-            *text = format!("{}\n[Shortened. Use the tool again if you need all of it.]", middle_cut(text, most));
+            let before = text.strip_suffix(SHORTENED).unwrap_or(text);
+            *text = format!("{}{SHORTENED}", middle_cut(before, most));
         }
+    }
+}
+
+/// The work as a model gets to see it: the question, the card for the steps that were put away, and the steps after them.
+pub fn with_card(turn: &[Message], folded: &Folded) -> Vec<Message> {
+    let start = question(turn);
+    if folded.upto <= start || folded.upto > turn.len() {
+        return turn.to_vec();
+    }
+    let mut out = turn[..start].to_vec();
+    match out.last_mut() {
+        Some(last) => last.parts.push(Part::Text { text: folded.text.clone() }),
+        None => out.push(Message::user(&folded.text)),
+    }
+    out.extend(turn[folded.upto..].iter().cloned());
+    out
+}
+
+/// Where the work has to begin so that the rest of it fits into `room`. Steps go whole, so that no result is left without
+/// its call, and the newest one always stays. `start` itself: nothing has to go, or nothing can.
+pub fn fold_at(turn: &[Message], start: usize, room: u32) -> usize {
+    let begins = |i: &usize| turn[*i].role != Role::Tool;
+    let asks = |i: &usize| turn[*i].role == Role::User || !turn[*i].tool_calls.is_empty();
+    let steps: Vec<usize> = (start..turn.len()).filter(begins).collect();
+    let Some(newest) = steps.iter().copied().rev().find(asks) else { return start };
+    // From the end, because each step is only weighed once that way.
+    let (mut at, mut sum, mut end) = (newest, 0, turn.len());
+    for step in steps.into_iter().rev() {
+        sum += weight(&turn[step..end]);
+        end = step;
+        if step < newest && sum > room {
+            break;
+        }
+        at = at.min(step);
+    }
+    at
+}
+
+/// The results of the newest step, when they alone are too much. All of them get shorter until they fit.
+pub fn squeeze(turn: &mut [Message], room: u32) {
+    let mut most = 32_000;
+    while most > 500 && weight(turn) > room {
+        most /= 2;
+        turn.iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, most));
     }
 }
 

@@ -1,16 +1,20 @@
 use super::*;
-use crate::testkit::Lab;
+use crate::testkit::{DAILY, Lab, listed};
 use domain::task::TaskKind;
 use mock::Reply;
 use serde_json::json;
 use std::sync::Mutex;
 
 #[derive(Default)]
-struct Notes(Mutex<Vec<Message>>);
+struct Notes(Mutex<Vec<Message>>, Mutex<Folded>);
 
 impl Diary for Notes {
     fn note(&self, message: &Message, _: Option<&Answer>) -> store::Result<()> {
         self.0.lock().unwrap().push(message.clone());
+        Ok(())
+    }
+    fn fold(&self, folded: &Folded) -> store::Result<()> {
+        self.1.lock().unwrap().clone_from(folded);
         Ok(())
     }
 }
@@ -31,6 +35,7 @@ fn brief(lab: &Lab, scope: Scope, text: &str) -> Brief {
         wait: 0,
         effort: None,
         delivered: None,
+        folded: Folded::default(),
     }
 }
 
@@ -41,13 +46,27 @@ fn tool(name: &str, args: Value) -> Reply {
 struct Outcome {
     report: Result<Report, ProviderError>,
     notes: Vec<Message>,
+    folded: Folded,
 }
 
 async fn work(lab: &Lab, brief: Brief) -> Outcome {
-    let control = Arc::new(Control::new(0, 0, i64::MAX));
+    work_with(lab, brief, &Arc::new(Control::new(0, 0, i64::MAX))).await
+}
+
+async fn work_with(lab: &Lab, brief: Brief, control: &Arc<Control>) -> Outcome {
     let notes = Notes::default();
-    let report = Agent { desk: &lab.desk, control: &control, diary: &notes }.work(brief).await;
-    Outcome { report, notes: notes.0.into_inner().unwrap() }
+    let report = Agent { desk: &lab.desk, control, diary: &notes }.work(brief).await;
+    Outcome { report, notes: notes.0.into_inner().unwrap(), folded: notes.1.into_inner().unwrap() }
+}
+
+/// Every message of a request, as text.
+fn said(body: &Value) -> String {
+    body["messages"].as_array().unwrap().iter().map(|m| m["content"].to_string()).collect::<Vec<_>>().join("\n")
+}
+/// Also those that were written down in plain words.
+fn results_in(body: &Value) -> usize {
+    let messages = body["messages"].as_array().unwrap();
+    messages.iter().filter(|m| m["role"] == "tool").count() + said(body).matches(" returned:]").count()
 }
 
 #[tokio::test]
@@ -289,4 +308,254 @@ async fn a_request_that_is_too_long_is_sent_again_with_less() {
     let text = report.map(|r| r.text).map_err(|e| (e.kind, e.message));
     assert_eq!(text, Ok("Now it fits.".into()));
     assert!(!lab.mock("open").seen().last().unwrap().body.to_string().contains("old old"));
+}
+
+/// A project with files of about 600 tokens each, and a model that reads them one after the other.
+async fn long_work(context: u32, files: usize) -> (Lab, Scope) {
+    let mut lab = Lab::empty();
+    lab.add("open", "", "", vec![listed("alpha", context, "tools")]).await;
+    let texts: Vec<(String, String)> =
+        (0..files).map(|i| (format!("f{i}.txt"), format!("This is file {i}. {}", "word ".repeat(600)))).collect();
+    let texts: Vec<(&str, &str)> = texts.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    let mut scope = lab.project(&texts, "READ_ONLY");
+    lab.db
+        .write(|tx| Ok(tx.execute("INSERT INTO runs(id, mode, status, objective, created_at, updated_at) VALUES ('r', 'smart', 'RUNNING', '-', 0, 0)", [])?))
+        .unwrap();
+    scope.run_id = Some("r".into());
+    (lab, scope)
+}
+
+/// Which file comes next, by the newest one that was read.
+fn next_file(body: &Value, files: usize) -> Reply {
+    let calls = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .flat_map(|m| m["tool_calls"].as_array().cloned().unwrap_or_default());
+    let newest = calls
+        .filter_map(|c| {
+            c["function"]["arguments"].as_str()?.split_once("\"f")?.1.split('.').next()?.parse::<usize>().ok()
+        })
+        .next();
+    match newest.map_or(0, |n| n + 1) {
+        n if n < files => tool("read_file", json!({ "path": format!("f{n}.txt") })),
+        _ => Reply::Text("I have read them all.".into()),
+    }
+}
+
+#[tokio::test]
+async fn work_that_gets_longer_than_the_model_can_hold_goes_on_with_a_card() {
+    const FILES: usize = 40;
+    let (lab, scope) = long_work(14_000, FILES).await;
+    lab.mock("open").thinks(|b| {
+        Some(if b["tools"].is_null() {
+            Reply::Text("Every file has only words in it.".into())
+        } else {
+            next_file(b, FILES)
+        })
+    });
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    let out = work(&lab, b).await;
+    let report = out.report.unwrap();
+    assert_eq!((report.text.as_str(), report.tool_calls, report.limited), ("I have read them all.", 40, None));
+    let seen: Vec<Value> =
+        lab.mock("open").seen().into_iter().filter(|s| s.path.contains("chat")).map(|s| s.body).collect();
+    let steps: Vec<&Value> = seen.iter().filter(|b| !b["tools"].is_null()).collect();
+    assert_eq!(steps.len(), FILES + 1, "every file was asked for once");
+    // The first steps are gone, but not what they were.
+    let last = said(steps.last().unwrap());
+    let head = last.lines().take(2).collect::<Vec<_>>().join("\n");
+    for part in ["Read all the files", "Read f0.txt", "Every file has only words"] {
+        assert!(head.contains(part), "{part} is not in {head}");
+    }
+    assert!(results_in(steps.last().unwrap()) < 25 && last.contains("This is file 39."));
+    // The card stands in the question, so what a request begins with stays the same from step to step.
+    let first = |b: &Value| b["messages"][1]["content"].as_str().unwrap().to_string();
+    let changes = steps.windows(2).filter(|w| first(w[0]) != first(w[1])).count();
+    assert!((1..=6).contains(&changes), "{changes}");
+    let notes = seen.len() - steps.len();
+    assert_eq!(notes, changes, "each time once");
+    assert!(out.folded.upto > 10 && out.folded.found == "Every file has only words in it.");
+
+    // The app was closed here: with what was written down the work goes on from the same place.
+    let (lab, scope) = long_work(14_000, FILES).await;
+    lab.mock("open").thinks(|b| Some(next_file(b, FILES)));
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.turn.extend(out.notes[..out.notes.len() - 1].iter().cloned());
+    b.folded = out.folded.clone();
+    let report = work(&lab, b).await.report.unwrap();
+    assert_eq!((report.text.as_str(), report.tool_calls), ("I have read them all.", 0));
+    let again = lab.mock("open").seen().last().unwrap().body.clone();
+    assert_eq!((first(&again), results_in(&again)), (first(steps.last().unwrap()), results_in(steps.last().unwrap())));
+}
+
+#[tokio::test]
+async fn one_step_that_is_too_much_gets_shorter() {
+    let (lab, scope) = long_work(14_000, 0).await;
+    let all: Vec<(String, String)> =
+        (0..8).map(|i| (format!("big{i}.txt"), format!("Start {i}. {}End {i}.", "word ".repeat(4_000)))).collect();
+    all.iter().for_each(|(name, text)| std::fs::write(lab.folder.join("project").join(name), text).unwrap());
+    let calls = all.iter().map(|(name, _)| ("read_file".to_string(), json!({ "path": name }).to_string())).collect();
+    lab.mock("open").will("alpha", [Reply::Tools(calls), Reply::Text("Read.".into())]);
+    let out = work(&lab, brief(&lab, scope, "Read the big ones")).await;
+    assert_eq!(out.report.unwrap().text, "Read.");
+    let last = lab.mock("open").seen().last().unwrap().body.clone();
+    assert!(results_in(&last) == 8 && said(&last).contains("Start 7.") && said(&last).contains("Shortened"));
+}
+
+/// The whole job by what was done so far: two files are read, one is written, one is read again.
+fn job_step(body: &Value) -> Reply {
+    match results_in(body) {
+        0 => tool("read_file", json!({ "path": "a.txt" })),
+        1 => tool("read_file", json!({ "path": "b.txt" })),
+        2 => tool("write_file", json!({ "path": "c.txt", "content": "one two\n" })),
+        3 => tool("read_file", json!({ "path": "c.txt" })),
+        _ => Reply::Text("It says one two.".into()),
+    }
+}
+
+/// What a tool was used for, and how often.
+fn ledger(lab: &Lab) -> Vec<(String, u32)> {
+    lab.db
+        .read(|c| {
+            let mut s = c.prepare("SELECT tool || ' ' || json_extract(arguments_json, '$.path'), count(*) FROM tool_executions WHERE status = 'SUCCEEDED' GROUP BY 1 ORDER BY min(id)")?;
+            Ok(s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        })
+        .unwrap()
+}
+
+#[tokio::test]
+async fn another_model_can_take_over_at_every_point() {
+    let faults: [(&str, fn() -> Reply); 6] = [
+        ("an outage", || Reply::error(500, "boom")),
+        ("no allowance", || Reply::limited("Rate limit exceeded: free requests per day", 7_200)),
+        ("a refusal", || Reply::error(400, "I do not like this")),
+        ("a model that is gone", || Reply::error(404, "model not found")),
+        ("words that break off", || Reply::Cut("I am going to ".into())),
+        ("a call that breaks off", || {
+            Reply::CutCall("Let me see. ".into(), "write_file".into(), r#"{"path": "c.txt", "content": "half"}"#.into())
+        }),
+    ];
+    let whole = [("read_file a.txt", 1), ("read_file b.txt", 1), ("write_file c.txt", 1), ("read_file c.txt", 1)]
+        .map(|(t, n)| (t.to_string(), n));
+    for (what, fault) in faults {
+        for point in 0..5 {
+            let lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
+            let scope = lab.project(&[("a.txt", "one\n"), ("b.txt", "two\n")], "WORKSPACE_WRITE");
+            let fault = Mutex::new(Some(fault()));
+            lab.mock("open").thinks(move |b| {
+                let due = results_in(b) == point;
+                Some(due.then(|| fault.lock().unwrap().take()).flatten().unwrap_or_else(|| job_step(b)))
+            });
+            lab.mock("other").thinks(|b| Some(job_step(b)));
+            let mut b = brief(&lab, scope, "Join a.txt and b.txt in c.txt");
+            b.job.prefer = vec!["open".into()];
+            let out = work(&lab, b).await;
+            let report = out.report.unwrap_or_else(|e| panic!("{what} at {point}: {e:?}"));
+            assert!(report.text.ends_with("It says one two."), "{what} at {point}: {}", report.text);
+            assert_eq!((report.limited, report.cut.is_none()), (None, true), "{what} at {point}");
+            assert_eq!(ledger(&lab), whole, "{what} at {point}: everything is done, and nothing twice");
+            assert_eq!(lab.file("c.txt"), "one two\n");
+            // Whoever takes over in the middle is told how far everything is. The other one never needs that.
+            match lab.mock("other").seen().into_iter().find(|s| s.path.contains("chat")).map(|s| said(&s.body)) {
+                Some(first) => assert_eq!(first.contains("Another model"), point > 0, "{what} at {point}: {first}"),
+                // It could have been about the steps, and they can be written down in another way.
+                None => assert!(what == "a refusal" && point > 0, "{what} at {point}"),
+            }
+            // Words can be carried on by another model. A call that broke off is made anew, or it might never be made.
+            let go_on = lab.words().texts.fill("go_on", &[]);
+            let carried = lab.mock("other").seen().iter().any(|s| said(&s.body).contains(&go_on));
+            assert_eq!(carried, what == "words that break off", "{what} at {point}");
+            let own = |s: &mock::Seen| s.path.contains("chat") && results_in(&s.body) <= point;
+            let told =
+                lab.mock("open").seen().iter().filter(|s| own(s)).any(|s| said(&s.body).contains("Another model"));
+            assert!(!told, "{what} at {point}: nobody is told about their own work");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_model_with_less_room_goes_on_when_the_big_one_fails() {
+    goes_on_with_less_room(|| Reply::error(503, "down"), 0).await;
+    // Whoever may wait for hours does not have to: the small one is there now.
+    let ten_minutes = || Reply::limited("Too many requests, slow down", 600);
+    let work = goes_on_with_less_room(ten_minutes, 10_800_000);
+    tokio::time::timeout(Duration::from_secs(20), work).await.expect("it waits for the big one");
+}
+
+async fn goes_on_with_less_room(fault: fn() -> Reply, wait: i64) {
+    let mut lab = Lab::empty();
+    lab.add("open", DAILY, "", vec![listed("alpha", 128_000, "tools")]).await;
+    lab.add("small", DAILY, "", vec![listed("beta", 20_000, "tools")]).await;
+    let files: Vec<(String, String)> =
+        (0..12).map(|i| (format!("f{i}.txt"), format!("This is file {i}. {}", "word ".repeat(2_500)))).collect();
+    let texts: Vec<(&str, &str)> = files.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+    let scope = lab.project(&texts, "READ_ONLY");
+    lab.mock("open").thinks(move |b| Some(if results_in(b) == 9 { fault() } else { next_file(b, 12) }));
+    lab.mock("small")
+        .thinks(|b| Some(if b["tools"].is_null() { Reply::Text("Words.".into()) } else { next_file(b, 12) }));
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.job.prefer = vec!["open".into()];
+    b.limits = Limits { model_calls: 40, tool_calls: 40, minutes: 5 };
+    b.wait = wait;
+    let out = work(&lab, b).await;
+    let report = out.report.unwrap();
+    assert_eq!(
+        (report.text.as_str(), report.tool_calls, report.route.as_str()),
+        ("I have read them all.", 12, "beta at small")
+    );
+}
+
+#[tokio::test]
+async fn the_model_the_user_picks_takes_over_at_the_next_step() {
+    for point in 0..5 {
+        let lab = Lab::with(&[("open", "alpha"), ("other", "beta"), ("third", "gamma")]).await;
+        let scope = lab.project(&[("a.txt", "one\n"), ("b.txt", "two\n")], "WORKSPACE_WRITE");
+        let control = Arc::new(Control::new(0, 0, i64::MAX));
+        let (wish, route) = (control.clone(), lab.route_id("other", "beta"));
+        for m in ["open", "other", "third"] {
+            let (wish, route) = (wish.clone(), route.clone());
+            lab.mock(m).thinks(move |b| {
+                if results_in(b) == point && wish.chosen().is_none() {
+                    wish.change_model(Some(route.clone()));
+                }
+                Some(job_step(b))
+            });
+        }
+        let mut b = brief(&lab, scope, "Join a.txt and b.txt in c.txt");
+        b.job.pinned = Some(lab.route_id("open", "alpha"));
+        let out = work_with(&lab, b, &control).await;
+        let report = out.report.unwrap();
+        assert_eq!((report.text.as_str(), ledger(&lab).len()), ("It says one two.", 4), "{point}");
+        // The answer that was being written is the last one of the old model.
+        let asked = |m: &str| lab.mock(m).seen().iter().filter(|s| s.path.contains("chat")).count();
+        assert_eq!((asked("open"), asked("other"), asked("third")), (point + 1, 4 - point, 0));
+        let needs = control.needs().unwrap();
+        assert!(needs.tools && !needs.pictures && needs.least > 1_000, "{needs:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_new_choice_ends_a_long_wait() {
+    let lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
+    lab.mock("open").will("alpha", [Reply::limited("Too many requests, slow down", 600)]);
+    lab.mock("other").will("beta", [Reply::Text("Here I am.".into())]);
+    let control = Arc::new(Control::new(0, 0, i64::MAX));
+    let mut b = brief(&lab, Scope::default(), "Hello");
+    b.job.pinned = Some(lab.route_id("open", "alpha"));
+    b.wait = 10_800_000;
+    let (wish, route) = (control.clone(), lab.route_id("other", "beta"));
+    let mut watch = lab.hub.watch(None);
+    tokio::spawn(async move {
+        while let Ok(i) = watch.next.recv().await {
+            if matches!(i.envelope.event, RunEvent::Waiting { .. }) {
+                wish.change_model(Some(route));
+                return;
+            }
+        }
+    });
+    let out = tokio::time::timeout(Duration::from_secs(10), work_with(&lab, b, &control)).await.expect("it waits on");
+    assert_eq!(out.report.unwrap().text, "Here I am.");
 }

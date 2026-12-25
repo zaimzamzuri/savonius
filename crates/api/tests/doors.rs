@@ -584,6 +584,74 @@ async fn a_team_works_in_a_project_and_asks_before_it_changes_files() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_job_goes_back_to_a_step_and_changes_its_model() {
+    let h = House::new().await;
+    let root = h.folder.join("site");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.txt"), "one").unwrap();
+    let made = h.post("/projects", json!({ "root": root, "permission_mode": "WORKSPACE_WRITE" })).await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("llama-3.3-70b", "0")])).await;
+    let write = |path: &str, text: &str| {
+        Reply::Tools(vec![("write_file".into(), json!({ "path": path, "content": text }).to_string())])
+    };
+    let steps = [write("a.txt", "two"), write("b.txt", "new"), Reply::Text("Done.".into())];
+    mock.thinks(move |b| {
+        let done = b["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "tool").count();
+        steps.get(done).cloned()
+    });
+    let run = h.post("/ask", json!({ "text": "Change them", "mode": "coding", "project_id": made["id"] })).await;
+    assert_eq!(h.ended(&run).await["status"], "COMPLETED");
+    let chat = format!("/conversations/{}", run["conversation_id"].as_str().unwrap());
+    let messages = h.get(&chat).await["messages"].clone();
+    let n = |i: usize| messages[i]["n"].as_i64().unwrap();
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).ok();
+
+    // Before the second step: the file it made goes, and what the first one did stays.
+    let back = h.get(&format!("{chat}/back?n={}", n(3))).await;
+    assert_eq!(back["files"][0], json!({ "path": "b.txt", "kind": "gone", "others": false, "lost": false }), "{back}");
+    let went = h.post(&format!("{chat}/back"), json!({ "n": n(3), "files": true, "chat": true })).await;
+    assert_eq!((read("a.txt"), read("b.txt")), (Some("two".into()), None));
+    let now = h.get(&chat).await;
+    assert_eq!(now["messages"].as_array().unwrap().len(), 3);
+    let step = now["steps"].as_array().unwrap().iter().find(|s| s["tool"] == "go_back").unwrap().clone();
+    assert_eq!(step["id"], went["execution"]);
+    assert_eq!(h.get("/tools").await["titles"]["go_back"], "Go back to a step");
+    let kept = h.get(&format!("/conversations/{}", went["kept"].as_str().unwrap())).await;
+    assert_eq!(kept["messages"].as_array().unwrap().len(), messages.as_array().unwrap().len());
+
+    let id = step["id"].as_str().unwrap();
+    h.post(&format!("/executions/{id}/undo"), json!({})).await;
+    assert_eq!(read("b.txt"), Some("new".into()));
+    h.post(&format!("/executions/{id}/redo"), json!({})).await;
+    assert_eq!(read("b.txt"), None);
+
+    // Somebody else has worked on the other one. It is left alone, unless the user says otherwise.
+    std::fs::write(root.join("a.txt"), "by hand").unwrap();
+    assert_eq!(h.get(&format!("{chat}/back?n={}", n(0))).await["files"][0]["others"], true);
+    h.post(&format!("{chat}/back"), json!({ "n": n(0), "files": true })).await;
+    assert_eq!(read("a.txt"), Some("by hand".into()));
+    assert!(h.refused(Method::GET, &format!("{chat}/back?n=999999"), json!({})).await.contains("no longer there"));
+    // Asked again, the question finds the files as they were.
+    std::fs::write(root.join("a.txt"), "two").unwrap();
+    mock.thinks(|_| Some(Reply::Late(Duration::from_millis(400), Box::new(Reply::Text("Done.".into())))));
+    let again = h.post(&format!("{chat}/again"), json!({ "n": n(0), "text": "Look at them", "put_back": true })).await;
+    h.ended(&again).await;
+    assert_eq!(read("a.txt"), Some("one".into()));
+
+    // A job at work goes to another model, and back to whoever suits best.
+    let run = h.post("/ask", json!({ "text": "Tell me more", "conversation_id": run["conversation_id"] })).await;
+    let models = h.get("/models").await;
+    let other = models.as_array().unwrap().iter().find(|m| m["upstream_id"] == "llama-3.3-70b").unwrap().clone();
+    let path = format!("/runs/{}/model", run["id"].as_str().unwrap());
+    let changed = h.post(&path, json!({ "route_id": other["id"] })).await;
+    assert_eq!(changed["options"]["route_id"], other["id"]);
+    assert_eq!(h.get(&chat).await["conversation"]["route_id"], other["id"]);
+    assert_eq!(h.post(&path, json!({})).await["options"]["route_id"], Value::Null);
+    assert!(!h.refused(Method::POST, &path, json!({ "route_id": "nobody" })).await.is_empty());
+    h.ended(&run).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn other_programs_ask_in_the_language_of_openai() {
     let h = House::new().await;
     let mock = h

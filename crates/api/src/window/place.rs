@@ -124,8 +124,13 @@ pub async fn change(app: &Arc<App>, change: &Value, far: bool) -> Answer<()> {
     if moves {
         app.desk.local.may_move(&new.local.folder)?;
     }
+    let forget = before.tools.watch_files && !new.tools.watch_files;
     app.desk.settings.set(new)?;
     app.follow_settings().await;
+    if forget {
+        let toolbox = app.desk.toolbox.clone();
+        tokio::task::spawn_blocking(move || toolbox.forget_files());
+    }
     if moves {
         // Answers that are being written are finished first.
         let local = app.desk.local.clone();

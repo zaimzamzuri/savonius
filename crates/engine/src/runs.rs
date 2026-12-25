@@ -1,13 +1,14 @@
 //! Runs: every question the user asks is one. Started, watched, stopped, paused, and carried on after a crash.
 
 use crate::agent::Control;
-use crate::chats::{ConversationInput, KEPT, Origin};
+use crate::chats::{ConversationInput, KEPT, Origin, Stored};
 use crate::context::Attachments;
 use crate::crew::{Crew, Watch, own, waits};
 use crate::desk::Desk;
 use crate::modes::{Ending, copy_of, remove_copy};
 use crate::router::Job;
 use crate::tasks::{Permits, Tasks};
+use crate::toolbox::back::Back;
 use domain::chat::{Message, Part};
 use domain::clock::{DAY, MINUTE, local_time};
 use domain::error::{ErrorKind, ProviderError};
@@ -74,6 +75,26 @@ pub struct Ask {
     pub files: Vec<String>,
     pub mode: Option<Mode>,
     pub options: Options,
+    /// Only when a question is asked again: first the files become what they were before it.
+    pub put_back: bool,
+}
+
+/// How far to go back.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Wish {
+    pub files: bool,
+    /// Also the files that somebody else has changed since.
+    pub others: bool,
+    pub chat: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Went {
+    /// The step in the ledger with which the files can be brought back again. None: no file was touched.
+    pub execution: Option<String>,
+    /// The whole conversation as it was before, in the archive.
+    pub kept: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -264,12 +285,74 @@ impl Runs {
         if options.harder {
             options.not_again.extend(all.iter().filter(|m| m.n > at.n).filter_map(|m| m.route_id.clone()));
         }
+        self.is_quiet(conversation_id)?;
+        if change.put_back {
+            let back = self.way_back(conversation_id, &all, at.n)?;
+            if !back.files.is_empty() {
+                self.put_back(conversation_id, &back, false)?;
+            }
+        }
+        self.desk.chats.cut_from(conversation_id, at.n)?;
+        self.ask(&Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change })
+    }
+
+    /// While an answer is being written, its files and messages belong to it.
+    fn is_quiet(&self, conversation_id: &str) -> Result<()> {
         let open = RunFilter { conversation_id: Some(conversation_id.into()), open: true, ..Default::default() };
         if self.list(&open)?.iter().any(|r| r.status.is_active() || self.live().contains_key(&r.id)) {
             return Err(Error::other("An answer is still being written here. Stop it first, or wait for it."));
         }
-        self.desk.chats.cut_from(conversation_id, at.n)?;
-        self.ask(&Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change })
+        Ok(())
+    }
+
+    // Going back -----------------------------------------------------------------------------------
+
+    fn way_back(&self, conversation_id: &str, all: &[Stored], n: i64) -> Result<Back> {
+        let project = self.desk.chats.get(conversation_id)?.project_id;
+        let workspace = project.and_then(|p| self.desk.projects.get(&p).ok()).and_then(|p| p.workspace().ok());
+        self.desk.toolbox.way_back(conversation_id, all, n, workspace.as_ref())
+    }
+
+    /// What going back to the time before this message would do.
+    pub fn would_go_back(&self, conversation_id: &str, n: i64) -> Result<Back> {
+        self.way_back(conversation_id, &self.desk.chats.messages(conversation_id, None, usize::MAX >> 1)?, n)
+    }
+
+    fn put_back(&self, conversation_id: &str, back: &Back, others: bool) -> Result<Option<String>> {
+        let project = self.desk.chats.get(conversation_id)?.project_id;
+        let project = project.ok_or_else(|| Error::other("This conversation has no project any more."))?;
+        let workspace = self.desk.projects.get(&project)?.workspace().map_err(Error::Other)?;
+        self.desk.toolbox.go_back(conversation_id, back, others, &project, &workspace)
+    }
+
+    /// Goes back to the time before this message. The files become what they were then, and the conversation ends there. A
+    /// copy of the whole conversation goes to the archive.
+    pub fn go_back(&self, conversation_id: &str, n: i64, wish: &Wish) -> Result<Went> {
+        self.is_quiet(conversation_id)?;
+        let chats = &self.desk.chats;
+        let all = chats.messages(conversation_id, None, usize::MAX >> 1)?;
+        let back = self.way_back(conversation_id, &all, n)?;
+        let mut went = Went::default();
+        if wish.files && !back.files.is_empty() {
+            went.execution = self.put_back(conversation_id, &back, wish.others)?;
+        }
+        if wish.chat {
+            let title = format!("{} (before you went back)", chats.get(conversation_id)?.title);
+            let copy = chats.branch(conversation_id, i64::MAX - 1)?;
+            chats.change(
+                &copy.id,
+                &ConversationInput { title: Some(title), archived: Some(true), ..Default::default() },
+            )?;
+            went.kept = Some(copy.id);
+            // Work that waits for something must not go on with what is no longer said.
+            let open = RunFilter { conversation_id: Some(conversation_id.into()), open: true, ..Default::default() };
+            for run in self.list(&open)? {
+                self.stop(&run.id)?;
+            }
+            chats.cut_from(conversation_id, n)?;
+        }
+        self.desk.hub.changed("conversations");
+        Ok(went)
     }
 
     fn launch(self: &Arc<Self>, run: Run) {
@@ -561,6 +644,12 @@ impl Runs {
         if !run.status.can_resume() {
             return Err(Error::other("This run is over. Ask again to start a new one."));
         }
+        if let Some(c) = &run.conversation_id
+            && !self.desk.chats.has_run(c, id)?
+        {
+            let why = "The question of this run was taken back, so there is nothing to go on with. Ask it again.";
+            return Err(Error::other(why));
+        }
         if run.status == RunStatus::PartiallyCompleted {
             run.options.tries += 1;
             if let Some(c) =
@@ -574,6 +663,39 @@ impl Runs {
         self.keep_options(id, &run.options)?;
         self.tasks.requeue(id)?;
         self.launch(run);
+        self.get(id)
+    }
+
+    /// Another model carries on from the next step. None: the one that suits best. When it could not, nothing is changed,
+    /// and the error says why. Whoever waits for the allowance of the old one goes on at once.
+    pub fn change_model(self: &Arc<Self>, id: &str, route_id: Option<&str>) -> Result<Run> {
+        let mut run = self.get(id)?;
+        if run.status.is_final() && !run.status.can_resume() {
+            return Err(Error::other("This run is over. The next question goes to the model you pick."));
+        }
+        if run.mode == Mode::Consensus {
+            return Err(Error::other("Several models answer here, each on its own. Stop it first to ask only one."));
+        }
+        let control = self.live().get(id).cloned();
+        if let Some(route) = route_id {
+            let needs = control.as_ref().and_then(|c| c.needs());
+            // Before the first request nobody knows yet, so it is only looked at whether it can be asked at all.
+            if let Some(why) = self.desk.router.cannot_take_over(route, needs.unwrap_or_default())? {
+                return Err(Error::other(why));
+            }
+        }
+        run.options.route_id = route_id.map(str::to_string);
+        self.keep_options(id, &run.options)?;
+        if let Some(c) = &run.conversation_id {
+            let route_id = Some(run.options.route_id.clone().unwrap_or_default());
+            self.desk.chats.change(c, &ConversationInput { route_id, ..Default::default() })?;
+            self.desk.hub.changed("conversations");
+        }
+        match control {
+            Some(control) => control.change_model(run.options.route_id),
+            None if run.status == RunStatus::WaitingForQuota => return self.resume(id),
+            None => {}
+        }
         self.get(id)
     }
 

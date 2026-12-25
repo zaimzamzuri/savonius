@@ -1,5 +1,6 @@
 //! Sends a request to the best free route and moves on to the next one when a route fails, as long as nothing was shown yet.
 
+use crate::form::{Form, unreadable};
 use crate::local_models::{LocalModels, Ready};
 use crate::pcs::{Pcs, Turn};
 use crate::quota::{Hold, Outcome, Quotas};
@@ -22,8 +23,9 @@ use domain::tokens::{estimate_request, estimate_text};
 use providers::profile::{Auth, is_own_pc};
 use providers::{Call, Client, Timeouts};
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use store::{Db, params};
 use tokio_util::sync::CancellationToken;
@@ -51,6 +53,9 @@ pub struct Order {
     pub tries: Option<u32>,
     /// Nobody sees the text while it is written, so a broken answer can be replaced by another one.
     pub quiet: bool,
+    /// Whoever asks can also ask with less text. So they are told when the models that are left hold less, instead of
+    /// waiting for one that holds as much as the one that failed.
+    pub shorter: bool,
     pub cancel: CancellationToken,
 }
 
@@ -66,6 +71,7 @@ impl Order {
             wait: 0,
             tries: None,
             quiet: false,
+            shorter: false,
             cancel: CancellationToken::new(),
         }
     }
@@ -82,6 +88,8 @@ pub struct Answer {
     pub latency_ms: i64,
     /// The answer broke off after a part of it was already shown.
     pub cut: Option<ProviderError>,
+    /// It broke off while it was about to use a tool.
+    pub half_call: bool,
 }
 
 /// An answer while it is being put together.
@@ -151,6 +159,8 @@ pub struct Gateway {
     client: Client,
     local: Arc<LocalModels>,
     pcs: Arc<Pcs>,
+    /// Routes that need the steps of a job in another form than usual, as learned since the app was started.
+    forms: Mutex<HashMap<String, Form>>,
 }
 
 impl Gateway {
@@ -166,7 +176,7 @@ impl Gateway {
         local: Arc<LocalModels>,
         pcs: Arc<Pcs>,
     ) -> Self {
-        Self { db, clock, settings, registry, quotas, router, redactor, client, local, pcs }
+        Self { db, clock, settings, registry, quotas, router, redactor, client, local, pcs, forms: Mutex::default() }
     }
 
     pub async fn ask(&self, mut order: Order, sink: Sink<'_>) -> Result<Answer, ProviderError> {
@@ -176,6 +186,7 @@ impl Gateway {
         let mut attempts = 0;
         let mut last: Option<ProviderError> = None;
         let mut told: Option<Option<i64>> = None;
+        let mut refused = false;
         loop {
             if order.cancel.is_cancelled() {
                 return Err(cancelled());
@@ -206,6 +217,16 @@ impl Gateway {
                     Some(Some(at)) => at <= give_up_at,
                     None => false,
                 };
+                // A short pause is better than leaving something out, and a long one is worse.
+                let soon = worth_it && chance.flatten().is_none_or(|at| at - now <= MINUTE);
+                if order.shorter
+                    && !soon
+                    && (1..most).contains(&attempts)
+                    && decision.rejected.iter().any(|r| r.too_long)
+                {
+                    let why = "The model that failed held more text than the ones that are left.";
+                    return Err(ProviderError::not_sent(ErrorKind::ContextTooLong, why));
+                }
                 if !worth_it || attempts >= most {
                     // The real error says more than "nothing is left".
                     return Err(last
@@ -256,17 +277,45 @@ impl Gateway {
                         kind: error.kind,
                         message: error.message.clone(),
                     });
+                    if attempts < most && self.other_form(&route.id, &order.request, &error) {
+                        last = Some(error);
+                        continue;
+                    }
                     // An outage only rests the route, so that a single route gets another try after its pause.
                     if !error.kind.try_again() && !matches!(error.kind, ErrorKind::RateLimited) {
                         order.job.exclude.insert(route.id.clone());
                     }
-                    if !error.kind.try_elsewhere() || attempts >= most {
+                    // This app writes its requests itself, so a refusal says more about the provider than about the request,
+                    // and one other model is asked. Another program has to know what was wrong with its own.
+                    let once = error.kind == ErrorKind::InvalidRequest && !refused && order.purpose != "api";
+                    refused |= once;
+                    if !(error.kind.try_elsewhere() || once) || attempts >= most {
                         return Err(error);
                     }
                     last = Some(error);
                 }
             }
         }
+    }
+
+    /// Has the steps of a job written down in another way for a server that could not read them. False: that is not it.
+    fn other_form(&self, route_id: &str, request: &ChatRequest, error: &ProviderError) -> bool {
+        if error.kind != ErrorKind::InvalidRequest || !unreadable(request, error, false) {
+            return false;
+        }
+        let mut forms = self.forms.lock().unwrap_or_else(|e| e.into_inner());
+        let next = Form::after(forms.get(route_id).copied(), error);
+        match next {
+            Some(form) => forms.insert(route_id.into(), form),
+            // It was about something else, so nothing was learned.
+            None => forms.remove(route_id),
+        };
+        tracing::info!(route = %route_id, "refuses the steps as they are; next: {next:?}");
+        next.is_some()
+    }
+
+    fn form(&self, route_id: &str) -> Option<Form> {
+        self.forms.lock().unwrap_or_else(|e| e.into_inner()).get(route_id).copied()
     }
 
     /// Exactly what would be sent to the best route for this order, without the key. Nothing is sent and nothing is held.
@@ -278,7 +327,7 @@ impl Gateway {
         };
         let route = &candidate.view.route;
         let endpoint = self.registry.endpoint(&route.provider_id).map_err(own)?;
-        let request = prepare(&order.request, &order.job, candidate);
+        let request = prepare(&order.request, &order.job, candidate, self.form(&route.id));
         let call =
             Call { endpoint: &endpoint, key: None, model: &route.upstream_id, request: &request, extra: &route.extra };
         let to = match route.provider_id.as_str() {
@@ -311,7 +360,7 @@ impl Gateway {
         let route = &candidate.view.route;
         let started = self.clock.now();
         let request_id = new_id("req");
-        let request = prepare(&order.request, &order.job, candidate);
+        let request = prepare(&order.request, &order.job, candidate, self.form(&route.id));
         let words = self.settings.get().data.log_words;
         tracing::debug!(request = %request_id, route = %route.id, tokens = estimate_request(&request), "asks");
         if words {
@@ -326,11 +375,15 @@ impl Gateway {
         };
         let result = result.map_err(|mut e| {
             e.message = self.redactor.clean(&e.message);
+            if unreadable(&request, &e, route.class == CostClass::OwnComputer) {
+                e.kind = ErrorKind::InvalidRequest;
+            }
             e
         });
         let begun = draft.begun.unwrap_or(started);
         let latency_ms = self.clock.now() - begun;
         let first_token_ms = draft.first_at.map(|t| t - begun);
+        let calling = !draft.calls.is_empty();
         let whole = self.finish(order, candidate, &request, draft, result);
         let (response, cut, alert) = match whole {
             Ok(done) => done,
@@ -398,6 +451,7 @@ impl Gateway {
             attempts: 1,
             first_token_ms,
             latency_ms,
+            half_call: calling && cut.is_some(),
             cut,
         })
     }
@@ -738,7 +792,7 @@ fn nearest(wanted: &str, known: &[String]) -> Option<String> {
 }
 
 /// The request as this one route can take it.
-fn prepare(request: &ChatRequest, job: &Job, candidate: &Candidate) -> ChatRequest {
+fn prepare(request: &ChatRequest, job: &Job, candidate: &Candidate, form: Option<Form>) -> ChatRequest {
     let route = &candidate.view.route;
     let mut out = request.clone();
     out.max_output_tokens = Some(candidate.max_output);
@@ -772,6 +826,12 @@ fn prepare(request: &ChatRequest, job: &Job, candidate: &Candidate) -> ChatReque
             Some(system) => system.parts.push(Part::Text { text: words }),
             None => out.messages.insert(0, Message::system(words)),
         }
+    }
+    if let Some(h) = job.handover.as_ref().filter(|h| h.from != route.id) {
+        out.messages.push(Message::user(&h.text));
+    }
+    if let Some(form) = form {
+        form.write(&mut out.messages, route);
     }
     for field in &route.refuses {
         match field.as_str() {

@@ -11,8 +11,9 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use engine::chats::ConversationInput;
-use engine::runs::{Ask, Run, RunFilter};
+use engine::runs::{Ask, Run, RunFilter, Went, Wish};
 use engine::shelf::{Owner, kind_of};
+use engine::toolbox::back::Back;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -24,6 +25,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/conversations", get(list).post(create))
         .route("/conversations/{id}", get(open).patch(change).delete(remove))
         .route("/conversations/{id}/again", post(again))
+        .route("/conversations/{id}/back", get(would_go_back).post(go_back))
         .route("/conversations/{id}/branch", post(branch))
         .route("/conversations/{id}/export", get(export))
         .route("/search", get(search))
@@ -123,6 +125,29 @@ struct Again {
 
 async fn again(State(app): Here, Path(id): Path<String>, Input(a): Input<Again>) -> Answer<Json<Run>> {
     Ok(Json(app.runs.ask_again(&id, a.n, a.ask)?))
+}
+
+#[derive(Deserialize)]
+struct Since {
+    n: i64,
+}
+
+/// What going back to the time before this message would do.
+async fn would_go_back(State(app): Here, Path(id): Path<String>, Words(q): Words<Since>) -> Answer<Json<Back>> {
+    Ok(Json(app.runs.would_go_back(&id, q.n)?))
+}
+
+#[derive(Deserialize)]
+struct GoBack {
+    n: i64,
+    #[serde(flatten)]
+    wish: Wish,
+}
+
+async fn go_back(State(app): Here, Path(id): Path<String>, Input(b): Input<GoBack>) -> Answer<Json<Went>> {
+    let (runs, wish) = (app.runs.clone(), b.wish);
+    let went = tokio::task::spawn_blocking(move || runs.go_back(&id, b.n, &wish));
+    Ok(Json(went.await.map_err(|e| Oops::bad(e.to_string()))??))
 }
 
 #[derive(Deserialize)]

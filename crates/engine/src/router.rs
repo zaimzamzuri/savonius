@@ -1,13 +1,14 @@
 //! Picks the route for a request. First every reason why a route cannot take it, then a score for the rest.
 //! No model is asked, the same facts always give the same choice, and every choice can be explained.
 
+use crate::agent::Needs;
 use crate::classify::classify;
 use crate::priors::prior;
 use crate::quota::{Level, Quotas, Refusal, amount};
 use crate::registry::{Registry, RouteView, Which};
 use crate::settings::{Pcs, Settings, Shared};
 use domain::caps::{Modality, Requirements};
-use domain::chat::{ChatRequest, Part};
+use domain::chat::{ChatRequest, Message, Part, ToolSpec};
 use domain::clock::{DAY, MINUTE, SharedClock, local_time};
 use domain::cost::{Chooser, CostClass};
 use domain::error::{ErrorKind, ProviderError};
@@ -15,7 +16,7 @@ use domain::names::model_name;
 use domain::quota::{Metric, Need};
 use domain::route::Sensitivity;
 use domain::task::{Complexity, Mode, TaskKind};
-use domain::tokens::estimate_request;
+use domain::tokens::{estimate_request, estimate_text};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -54,6 +55,22 @@ pub struct Job {
     pub patience: i64,
     /// The cloud had its chances with this request. Now the user's own computers come first.
     pub home_now: bool,
+    /// What another model than the one that did the work so far is told before it carries on.
+    pub handover: Option<Handover>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Handover {
+    /// The route that did the last step.
+    pub from: String,
+    pub text: String,
+}
+
+impl Handover {
+    /// Tokens it adds to a request to another route.
+    pub fn weight(&self) -> u32 {
+        estimate_text(&self.text) + 8
+    }
 }
 
 impl Job {
@@ -67,6 +84,21 @@ impl Job {
             _ => {}
         }
         Self { kind, complexity, mode, ..Default::default() }
+    }
+
+    /// A small piece of work around this one, such as a summary. Its words may go exactly where those of this one may.
+    pub fn small(&self) -> Self {
+        let only: Vec<String> = self.pinned.iter().chain(&self.only).cloned().collect();
+        Self {
+            kind: TaskKind::Extraction,
+            complexity: Complexity::Low,
+            mode: Mode::Instant,
+            background: only.is_empty(),
+            sensitivity: self.sensitivity,
+            avoid: self.avoid.clone(),
+            only,
+            ..Default::default()
+        }
     }
 }
 
@@ -110,6 +142,8 @@ pub struct Rejected {
     pub reasons: Vec<String>,
     /// It could take the request later without anybody doing anything.
     pub later: bool,
+    /// It could take a shorter one.
+    pub too_long: bool,
     pub at: Option<i64>,
 }
 
@@ -240,6 +274,7 @@ impl Router {
                     provider: "this provider".into(),
                     reasons: vec!["It is no longer in the list. Choose another one or \"Automatic\".".into()],
                     later: false,
+                    too_long: false,
                     at: None,
                 });
             }
@@ -270,6 +305,7 @@ impl Router {
                 provider: view.route.provider_name.clone(),
                 reasons: vec![],
                 later: false,
+                too_long: false,
                 at: None,
             };
             let chooser = if job.pinned.is_some() { Chooser::Person } else { Chooser::Router };
@@ -307,7 +343,8 @@ impl Router {
                 no.reasons.push(format!("Privacy: {why}."));
                 lasting = true;
             }
-            let input = view.state.calibration.apply(guess);
+            let more = job.handover.as_ref().filter(|h| h.from != route.id).map_or(0, Handover::weight);
+            let input = view.state.calibration.apply(guess + more);
             let floor = request.max_output_tokens.unwrap_or(1_024).min(if route.caps.reasoning == Some(true) {
                 2_048
             } else {
@@ -320,9 +357,12 @@ impl Router {
                 input_tokens: input,
                 min_output: floor,
             };
+            let able = !lasting
+                && Requirements { input_tokens: 0, min_output: 0, ..needs.clone() }.missing(&route.caps).is_empty();
             for missing in needs.missing(&route.caps) {
                 no.reasons.push(sentence(&missing));
                 lasting = true;
+                no.too_long = able;
             }
             // The rest costs database reads, which are wasted on a route that is out anyway.
             if lasting {
@@ -336,6 +376,8 @@ impl Router {
                 no.reasons.push(refusal.message().to_string());
                 no.at = no.at.max(refusal.at());
                 lasting = matches!(refusal, Refusal::Never { .. });
+                // More tokens at once than the whole allowance has.
+                no.too_long = lasting;
             }
             if !no.reasons.is_empty() {
                 no.later = !lasting;
@@ -397,6 +439,7 @@ impl Router {
                 provider: c.view.route.provider_name,
                 reasons: vec![why.into()],
                 later: false,
+                too_long: false,
                 at: None,
             };
             list.into_iter().map(no).collect()
@@ -424,6 +467,24 @@ impl Router {
         // Everybody else takes over when it cannot do it.
         out.candidates.splice(0..0, by_wish);
         Ok(out)
+    }
+
+    /// Why this route could not take over a job with such needs, in words. None: it could. A short pause does not count.
+    pub fn cannot_take_over(&self, route_id: &str, needs: Needs) -> Result<Option<String>> {
+        // Some room on top, or it could not do a single step. A letter and a space are a token.
+        let mut message = Message::user("a ".repeat(needs.least as usize + 1_000));
+        if needs.pictures {
+            message.parts.push(Part::Image { mime: "image/png".into(), data: String::new() });
+        }
+        let tool = ToolSpec { name: "-".into(), description: String::new(), parameters: Value::Null };
+        let tools = if needs.tools { vec![tool] } else { vec![] };
+        let request = ChatRequest { messages: vec![message], tools, ..Default::default() };
+        let decision = self.decide(&request, &Job { pinned: Some(route_id.into()), ..Default::default() })?;
+        let soon = self.clock.now() + SOON;
+        let no = decision.rejected.iter().find(|r| !(r.later && r.at.is_some_and(|at| at <= soon)));
+        Ok(no
+            .filter(|_| decision.candidates.is_empty())
+            .map(|r| format!("{} cannot go on with this. {}", r.name, r.reasons.join(" "))))
     }
 
     /// The longest request, in tokens as this app guesses them, that one of the free models could take for such a job.
@@ -463,8 +524,10 @@ impl Router {
             if out {
                 continue;
             }
-            let answer = settings.context.answer_tokens.min(route.caps.max_output.unwrap_or(u32::MAX));
-            let window = route.caps.context_window.unwrap_or(32_000).saturating_sub(answer);
+            let window = route.caps.context_window.unwrap_or(32_000);
+            // In a small window the answer must not take the place of the question.
+            let answer = settings.context.answer_tokens.min(route.caps.max_output.unwrap_or(u32::MAX)).min(window / 4);
+            let window = window - answer;
             // A limit per minute or day also limits a single request.
             let limits = route.constraints.iter().filter(|c| c.metric.is_tokens() && c.metric != Metric::TokensOutput);
             let room = limits
@@ -477,7 +540,8 @@ impl Router {
                 Some(Refusal::Later { at, .. }) => at.is_some_and(|at| at > soon),
                 Some(Refusal::Never { .. }) => true,
             };
-            let rests = rests || (verdict.later && verdict.at.is_none_or(|at| at > soon));
+            // One that rests because it failed may fail again, and work that has grown to its size fits nobody else.
+            let rests = rests || (verdict.later && (view.state.failures > 0 || verdict.at.is_none_or(|at| at > soon)));
             let most = match () {
                 _ if rests => &mut later,
                 _ if chosen => &mut wish,

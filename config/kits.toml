@@ -75,6 +75,13 @@ tools = ["remember"]
 words = ["remember", "note", "notes", "ingat", "catat", "nota", "recuerda", "merke", "notiz"]
 
 [[kit]]
+id = "plan"
+about = "keep a plan with steps that the user sees"
+tools = ["update_plan"]
+project = true
+words = ["plan", "step by step", "steps", "rancang", "langkah demi langkah", "plane", "schritt für schritt", "paso a paso", "étape par étape"]
+
+[[kit]]
 id = "team"
 about = "hand parts of the work to other agents that work at the same time"
 tools = ["delegate_task", "delegate_parallel", "check_progress", "cancel_task", "merge_results", "review_result"]
