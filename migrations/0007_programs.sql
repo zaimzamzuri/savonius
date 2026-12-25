@@ -47,14 +47,17 @@ CREATE TABLE threads (
 ) STRICT;
 CREATE INDEX threads_head ON threads(head);
 
--- Work that was begun for a request with an "Idempotency-Key". When it comes again, nothing is done twice.
+-- What a request with an "Idempotency-Key" has led to. When it comes again, nothing is done twice.
 CREATE TABLE repeats (
   key_id TEXT NOT NULL REFERENCES api_keys(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   -- A hash of the request, because the same name must not be used for another one.
   asked TEXT NOT NULL,
-  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  -- The work of the app that was begun for it. When the user has deleted that, it was still begun, so its id stays.
+  run_id TEXT,
+  -- Its answer, if that is kept.
+  answer_id TEXT REFERENCES answers(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (key_id, name)
 ) STRICT;
-CREATE INDEX repeats_run ON repeats(run_id);
+CREATE INDEX repeats_answer ON repeats(answer_id);

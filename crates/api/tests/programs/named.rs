@@ -7,16 +7,7 @@ const NAME: &str = "X-Conversation-ID";
 const EXPECTED: &str = "X-Expected-Revision";
 const MODE: &str = "X-Conversation-Mode";
 
-type Headers<'a> = &'a [(&'a str, &'a str)];
-
 impl Desk {
-    async fn with_headers(&self, path: &str, headers: Headers<'_>, body: Value) -> Response {
-        let mut r = self.client.post(format!("{}{path}", self.address)).bearer_auth(&self.key).json(&body);
-        for (name, value) in headers {
-            r = r.header(*name, *value);
-        }
-        r.send().await.unwrap()
-    }
     /// The next thing the user says there.
     async fn say(&self, headers: Headers<'_>, text: &str) -> Got {
         self.step(headers, json!([says("user", text)])).await
@@ -66,11 +57,8 @@ async fn a_conversation_with_a_name_only_needs_what_is_new() {
     assert_eq!((place(&loose), heard(&mock)), (("", ""), vec!["user: Hi".to_string()]));
     assert_eq!(place(&d.say(&[(NAME, "coffee")], "Hi").await), ("coffee", "1"));
     assert_eq!(heard(&mock), ["user: Hi"]);
-    let made = h.post("/keys", json!({ "name": "Other" })).await;
-    let other =
-        Desk { key: made["secret"].as_str().unwrap().into(), address: d.address.clone(), client: d.client.clone() };
     assert_eq!(
-        place(&other.say(tea, "Hi").await),
+        place(&d.other(&h).await.say(tea, "Hi").await),
         ("tea", "1"),
         "the same name of another key is another conversation"
     );

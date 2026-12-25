@@ -171,7 +171,11 @@ impl House {
 
     /// A provider with these models, and an account there.
     async fn connect(&self, id: &str, models: Value) -> Mock {
-        let mock = Mock::start(Duration::ZERO).await.unwrap();
+        self.connect_at(Duration::ZERO, id, models).await
+    }
+    /// `pace`: its pause between two words.
+    async fn connect_at(&self, pace: Duration, id: &str, models: Value) -> Mock {
+        let mock = Mock::start(pace).await.unwrap();
         mock.stage().models = Some(json!({ "data": models }));
         self.post("/profiles", json!({ "text": profile(id, &mock.base_url()) })).await;
         let made = self

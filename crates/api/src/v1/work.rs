@@ -148,6 +148,27 @@ fn begin(app: &App, key: &Key, work: &Work) -> Read<Run> {
     Ok(run)
 }
 
+fn deleted() -> No {
+    No::new(StatusCode::SERVICE_UNAVAILABLE, "run_failed", "The work for it was deleted in the app.")
+}
+
+/// Begins the work, if an earlier request has not done that already.
+fn begin_once(app: &App, work: &Work, reply: &Reply) -> Read<Run> {
+    let once = reply.once.as_deref();
+    if let Some(id) = once.and_then(|o| o.run.as_ref()) {
+        return app.runs.get(id).map_err(|e| if matches!(e, store::Error::Other(_)) { deleted() } else { e.into() });
+    }
+    let run = begin(app, &reply.key, work)?;
+    if let Some(once) = once
+        && let Err(e) = app.answers.note_run(&once.mark, &run.id)
+    {
+        // When the same request comes again, it would be done twice.
+        let _ = app.runs.stop(&run.id);
+        return Err(e.into());
+    }
+    Ok(run)
+}
+
 /// Where an answer comes from, or will come from.
 fn routing(run: &Run) -> Value {
     // The user may have let a model answer what was meant for a website.
@@ -200,6 +221,8 @@ fn last_words(all: Vec<&Stored>) -> (String, Option<&str>) {
 /// What a program that reads along has not got yet.
 #[derive(Default)]
 struct Waiting {
+    /// The work was begun by an earlier request, so the beginning was not heard. The whole text comes at the end then.
+    late: bool,
     out: String,
     /// Something was said before this step. It gets a paragraph of its own then.
     said: bool,
@@ -209,7 +232,8 @@ struct Waiting {
 impl Waiting {
     /// Only what the run itself says counts, and not its helpers.
     fn hear(&mut self, item: &Item, reply: &mut Reply) {
-        if item.envelope.run_id != reply.head.row.run_id.as_deref().unwrap_or_default()
+        if self.late
+            || item.envelope.run_id != reply.head.row.run_id.as_deref().unwrap_or_default()
             || item.envelope.task_id.is_some()
         {
             return;
@@ -236,9 +260,7 @@ fn over(app: &App, id: &str) -> Option<Read<Done>> {
                 run.status.is_final() || matches!(run.status, RunStatus::WaitingForQuota | RunStatus::Interrupted);
             (stands && !at_work).then(|| outcome(app, &run))
         }
-        Err(store::Error::Other(_)) => {
-            Some(Err(No::new(StatusCode::SERVICE_UNAVAILABLE, "run_failed", "The work for it was deleted in the app.")))
-        }
+        Err(store::Error::Other(_)) => Some(Err(deleted())),
         Err(e) => Some(Err(e.into())),
     }
 }
@@ -248,7 +270,7 @@ pub async fn run(work: Work, mut reply: Reply) -> Read<Response> {
     let app = reply.app.clone();
     // Listening starts first, so that nothing the run does is missed.
     let mut hub = Listener::new(&app.desk.hub);
-    let run = begin(&app, &reply.key, &work)?;
+    let run = begin_once(&app, &work, &reply)?;
     let row = &mut reply.head.row;
     (row.run_id, row.conversation_id) = (Some(run.id.clone()), run.conversation_id.clone());
     let (lines, response) = Lines::new();
@@ -256,11 +278,19 @@ pub async fn run(work: Work, mut reply: Reply) -> Read<Response> {
     let stream = reply.stream;
     tokio::spawn(async move {
         let mut tell = Some(tell);
-        let mut waiting = Waiting::default();
+        let late = reply.once.as_ref().is_some_and(|o| o.run.is_some());
+        let mut waiting = Waiting { late, ..Default::default() };
         if stream {
             waiting.out.push_str(&reply.begin());
         }
+        // Work that was begun earlier may be over already, and then nothing more is heard of it.
+        let mut look = true;
         let result = loop {
+            if std::mem::take(&mut look)
+                && let Some(result) = over(&app, &run.id)
+            {
+                break result;
+            }
             let gone = async {
                 match &mut tell {
                     _ if stream => lines.closed().await,
@@ -270,27 +300,26 @@ pub async fn run(work: Work, mut reply: Reply) -> Read<Response> {
             };
             let heard = tokio::select! {
                 _ = gone => {
-                    // Whoever asked has gone. A team may have done a lot by then, so it can still be resumed in the app.
+                    // Whoever asked has gone, and nobody else waits for it. What was done by then can be seen in the app.
                     let _ = app.runs.stop(&run.id);
                     return;
                 }
                 _ = lines.flush(&mut waiting.out), if !waiting.out.is_empty() => continue,
                 heard = tokio::time::timeout(Duration::from_secs(10), hub.next()) => heard,
             };
-            match heard {
-                Err(_) if stream => waiting.out.push_str(&reply.alive()),
-                Err(_) => {}
+            look = match heard {
                 Ok(item) => {
                     waiting.hear(&item, &mut reply);
                     use RunEvent::{TextDelta, Thinking, ToolArgumentDelta};
-                    if matches!(item.envelope.event, TextDelta { .. } | Thinking { .. } | ToolArgumentDelta { .. }) {
-                        continue;
-                    }
+                    !matches!(item.envelope.event, TextDelta { .. } | Thinking { .. } | ToolArgumentDelta { .. })
                 }
-            }
-            if let Some(result) = over(&app, &run.id) {
-                break result;
-            }
+                Err(_) => {
+                    if stream {
+                        waiting.out.push_str(&reply.alive());
+                    }
+                    true
+                }
+            };
         };
         // It has said everything by now, but not all of it may have been heard.
         while let Some(item) = hub.ready() {
@@ -298,7 +327,7 @@ pub async fn run(work: Work, mut reply: Reply) -> Read<Response> {
         }
         if stream {
             let last = match result {
-                Ok(_) if hub.lost => reply.error(&No::new(
+                Ok(_) if hub.lost && !waiting.late => reply.error(&No::new(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "run_failed",
                     "This computer was too busy, so a part of the answer is missing here. All of it is in the app.",
@@ -320,10 +349,10 @@ pub async fn run(work: Work, mut reply: Reply) -> Read<Response> {
 /// Nobody waits. The program looks again later, and what is asked for by hand waits for the user until then.
 pub fn later(work: Work, mut reply: Reply) -> Read<Response> {
     let app = reply.app.clone();
-    let run = begin(&app, &reply.key, &work)?;
+    let run = begin_once(&app, &work, &reply)?;
     let row = &mut reply.head.row;
     (row.run_id, row.conversation_id, row.background) = (Some(run.id.clone()), run.conversation_id, true);
-    if let Err(e) = app.answers.begin(&reply.key, row) {
+    if let Err(e) = app.answers.begin(&reply.key, row, reply.once.as_ref().map(|o| &o.mark)) {
         // Nobody could ever ask for it.
         let _ = app.runs.stop(&run.id);
         return Err(e.into());
@@ -360,9 +389,12 @@ pub fn settle(app: &App, mut row: Kept) -> store::Result<Kept> {
             Err(no) if no.code == "cancelled" => row.cancel(now),
             Err(no) => row.fail(End { routing: routing(&run), ..End::failed(no.code, no.message) }, now),
         },
-        None => row.fail(End::failed("run_failed", "The work for it was deleted in the app."), now),
+        None => {
+            let no = deleted();
+            row.fail(End::failed(no.code, no.message), now);
+        }
     }
-    app.answers.end(&row)?;
+    app.answers.end(&row, None)?;
     // Somebody else may have been faster, or has deleted it.
     Ok(app.answers.read(&row.id)?.unwrap_or(row))
 }

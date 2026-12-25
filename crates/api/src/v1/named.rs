@@ -2,7 +2,7 @@
 //! request and know nothing else, so the name comes in a header. With it, a program only sends what is new.
 
 use super::{No, Read, name_results};
-use crate::answers::Kept;
+use crate::answers::{Kept, Mark};
 use crate::app::{App, held};
 use crate::keys::Key;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub const NAME: &str = "X-Conversation-ID";
 const EXPECTED: &str = "X-Expected-Revision";
 const MODE: &str = "X-Conversation-Mode";
+pub const HEADERS: [&str; 3] = [NAME, EXPECTED, MODE];
 const REVISION: HeaderName = HeaderName::from_static("x-conversation-revision");
 /// So long may a name be.
 const LONGEST: usize = 200;
@@ -54,24 +55,50 @@ fn conflict(why: String) -> No {
 
 impl Named {
     /// The answer becomes the next step. Without it, a program would go on from something that is not there.
-    pub fn add(&self, app: &App, key: &Key, answer: &Kept) -> Read<()> {
-        if app.answers.add(key, &self.name, self.revision, answer)? {
+    pub fn add(&self, app: &App, key: &Key, answer: &Kept, mark: Option<&Mark>) -> Read<()> {
+        if app.answers.add(key, &self.name, self.revision, answer, mark)? {
             return Ok(());
         }
         let why = "was deleted in the app while the answer was being written. Send all of it again.";
         Err(conflict(format!("The conversation \"{}\" {why}", self.name)).at(NAME))
     }
+}
 
-    /// What the program names the next time. In a stream the number holds as soon as the answer has ended well.
-    pub fn tell(&self) -> impl FnOnce(Response) -> Response + use<> {
-        let (name, now) = (HeaderValue::from_str(&self.name), HeaderValue::from(self.revision + 1));
-        move |mut response| {
-            if let (true, Ok(name)) = (response.status().is_success(), name) {
-                response.headers_mut().insert(NAME, name);
-                response.headers_mut().insert(REVISION, now);
-            }
-            response
+/// What the program names the next time. In a stream the number holds as soon as the answer has ended well.
+pub struct Tell {
+    name: String,
+    revision: i64,
+}
+
+impl Tell {
+    pub fn to(self, response: &mut Response) {
+        if let (true, Ok(name)) = (response.status().is_success(), HeaderValue::from_str(&self.name)) {
+            response.headers_mut().insert(NAME, name);
+            response.headers_mut().insert(REVISION, self.revision.into());
         }
+    }
+    /// For an answer that is there already. The request gets back what it had in front of it then.
+    pub fn of(
+        app: &App,
+        key: &Key,
+        headers: &HeaderMap,
+        answer: &Kept,
+        request: &mut ChatRequest,
+    ) -> Read<Option<Self>> {
+        let Some(name) = header(headers, NAME)? else { return Ok(None) };
+        let Ok(mut past) = app.answers.past(key, &answer.id)? else { return Ok(None) };
+        if let Some(last) = past.last_mut() {
+            last.answer = None;
+        }
+        let (rules, said) = standing(&past);
+        request.messages = [rules, said].concat();
+        Ok(Some(Self { name: name.into(), revision: past.len() as i64 }))
+    }
+}
+
+impl From<&Named> for Tell {
+    fn from(n: &Named) -> Self {
+        Self { name: n.name.clone(), revision: n.revision + 1 }
     }
 }
 
@@ -85,7 +112,7 @@ pub struct GoesOn {
     pub about: Value,
 }
 
-fn header<'a>(headers: &'a HeaderMap, name: &str) -> Read<Option<&'a str>> {
+pub fn header<'a>(headers: &'a HeaderMap, name: &str) -> Read<Option<&'a str>> {
     let Some(value) = headers.get(name) else { return Ok(None) };
     let text = value.to_str().map_err(|_| No::wrong(format!("{name} has to be plain letters.")).at(name))?;
     Ok(Some(text.trim()))

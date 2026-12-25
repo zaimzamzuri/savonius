@@ -1,12 +1,14 @@
 //! One answer on its way out, in the format it was asked for, and what is written down of it.
 
 use super::named::Named;
+use super::once::Once;
 use super::{No, Read, anthropic, openai, responses};
 use crate::answers::{End, Kept};
 use crate::app::App;
-use crate::events::ALIVE;
+use crate::events::{ALIVE, Lines};
 use crate::keys::{Format, Key};
 use axum::Json;
+use axum::http::{HeaderName, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use domain::chat::{ChatRequest, Finish, Message, Part, Usage};
 use domain::error::{ErrorKind, ProviderError};
@@ -97,6 +99,8 @@ pub struct Reply {
     /// The program wants one call of a tool at a time. A model that wrote more gets its next turn after the first.
     one_call: bool,
     pub keep: Keep,
+    /// The program may ask for the same answer again.
+    pub once: Option<Arc<Once>>,
     /// It is written down, and has not ended yet.
     open: bool,
     /// What a program that reads along has got.
@@ -119,6 +123,7 @@ impl Reply {
             stream: body["stream"] == true,
             one_call: body["parallel_tool_calls"] == false || body["tool_choice"]["disable_parallel_tool_use"] == true,
             keep: Keep::Nothing,
+            once: None,
             open: false,
             said: String::new(),
         }
@@ -135,7 +140,12 @@ impl Reply {
         if !matches!(self.keep, Keep::Alone) {
             return;
         }
-        let written = if self.open { answers.end(row).map(|_| ()) } else { answers.begin(&self.key, row) };
+        let mark = self.once.as_ref().map(|o| &o.mark);
+        // Somebody waits for it. Until it has words, the same request has led to nothing.
+        let written = match self.open {
+            true => answers.end(row, mark).map(|_| ()),
+            false => answers.begin(&self.key, row, mark.filter(|_| row.status.has_words())),
+        };
         match written {
             Ok(()) => self.open = row.status == AnswerStatus::InProgress,
             Err(e) => {
@@ -150,6 +160,10 @@ impl Reply {
 
     pub fn begin(&mut self) -> String {
         self.write();
+        self.first()
+    }
+
+    fn first(&mut self) -> String {
         let Self { head, shape, .. } = self;
         match shape {
             Shape::Chat { .. } => openai::begin(head),
@@ -184,10 +198,14 @@ impl Reply {
         self.head.row.complete(done.message, done.end, done.message_id, self.app.desk.clock.now());
         self.write();
         // The conversation is free before the last piece goes out, because the next request may come right after that.
-        match std::mem::replace(&mut self.keep, Keep::Nothing) {
-            Keep::Step(named) => named.add(&self.app, &self.key, &self.head.row),
-            _ => Ok(()),
+        let mark = self.once.as_ref().map(|o| &o.mark);
+        if let Keep::Step(named) = std::mem::replace(&mut self.keep, Keep::Nothing) {
+            named.add(&self.app, &self.key, &self.head.row, mark)?;
         }
+        if let Some(once) = &self.once {
+            once.good(&self.head.row.id);
+        }
+        Ok(())
     }
 
     /// The last pieces of a stream. Calls of tools go out only here, when they are whole: another route may have begun
@@ -198,13 +216,16 @@ impl Reply {
         if let Err(no) = self.finish(done) {
             return all_at_once + &self.error(&no);
         }
+        all_at_once + &self.rest()
+    }
+
+    fn rest(&mut self) -> String {
         let Self { head, shape, .. } = self;
-        all_at_once
-            + &match shape {
-                Shape::Chat { with_usage } => openai::end(head, *with_usage),
-                Shape::Messages(blocks) => anthropic::end(head, blocks),
-                Shape::Responses(pieces) => responses::end(&head.row, pieces),
-            }
+        match shape {
+            Shape::Chat { with_usage } => openai::end(head, *with_usage),
+            Shape::Messages(blocks) => anthropic::end(head, blocks),
+            Shape::Responses(pieces) => responses::end(&head.row, pieces),
+        }
     }
 
     /// The end of a stream that went wrong.
@@ -213,6 +234,9 @@ impl Reply {
         self.head.row.fail(End::failed(code, &no.message), self.app.desk.clock.now());
         self.write();
         self.keep = Keep::Nothing;
+        if let Some(once) = &self.once {
+            once.bad();
+        }
         match &mut self.shape {
             Shape::Chat { .. } => openai::error(no),
             Shape::Messages(_) => anthropic::error(no),
@@ -239,13 +263,54 @@ impl Reply {
         if let Err(no) = self.finish(done) {
             return self.format().no(no);
         }
-        let mut body = match &self.shape {
-            Shape::Chat { .. } => openai::whole(&self.head),
-            Shape::Messages(_) => anthropic::whole(&self.head),
-            Shape::Responses(_) => return Json(responses::object(&self.head.row)).into_response(),
+        self.body()
+    }
+
+    fn body(&self) -> Response {
+        let routing = &self.head.row.end.routing;
+        let with_routing = |mut body: Value| {
+            body["routing"] = routing.clone();
+            body
         };
-        body["routing"] = self.head.row.end.routing.clone();
-        Json(body).into_response()
+        let body = match &self.shape {
+            Shape::Chat { .. } => with_routing(openai::whole(&self.head)),
+            Shape::Messages(_) => with_routing(anthropic::whole(&self.head)),
+            Shape::Responses(_) => responses::object(&self.head.row),
+        };
+        let mut response = Json(body).into_response();
+        for (name, from) in [("x-route-provider", "provider"), ("x-route-model", "model")] {
+            if let Some(Ok(value)) = routing[from].as_str().map(HeaderValue::from_str) {
+                response.headers_mut().insert(HeaderName::from_static(name), value);
+            }
+        }
+        response
+    }
+}
+
+impl Reply {
+    /// An answer that is there already, in the way in which this request wants it.
+    pub async fn again(mut self, kept: Kept) -> Response {
+        if !self.stream {
+            self.head.row = kept;
+            return self.body();
+        }
+        let begun = Kept {
+            status: AnswerStatus::InProgress,
+            answer: None,
+            end: End::default(),
+            ended_at: None,
+            ..kept.clone()
+        };
+        self.head.row = begun;
+        let mut all = self.first();
+        if !kept.text().is_empty() {
+            all.push_str(&self.text(&kept.text()));
+        }
+        self.head.row = kept;
+        all.push_str(&self.rest());
+        let (lines, response) = Lines::new();
+        lines.send(all).await;
+        response
     }
 }
 
@@ -254,7 +319,7 @@ impl Drop for Reply {
     fn drop(&mut self) {
         if self.open {
             self.head.row.cancel(self.app.desk.clock.now());
-            if let Err(e) = self.app.answers.end(&self.head.row) {
+            if let Err(e) = self.app.answers.end(&self.head.row, None) {
                 tracing::warn!("the end of an answer could not be written down: {e}");
             }
         }

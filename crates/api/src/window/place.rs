@@ -1,7 +1,7 @@
 //! The app itself: how it stands, its settings, its texts, its log, and the folders on this computer.
 
 use super::{Input, Words};
-use crate::app::App;
+use crate::app::{App, held};
 use crate::door::{Far, not_from_there, only_here};
 use crate::keys::KeyInput;
 use crate::log;
@@ -250,6 +250,7 @@ async fn change_key(State(app): Here, Path(id): Path<String>, Input(input): Inpu
 
 async fn revoke_key(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
     app.keys.revoke(&id)?;
+    held(&app.answered).forget(|key, _| key == id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -417,6 +418,9 @@ async fn forget(State(app): Here, Input(f): Input<Forget>) -> Answer<StatusCode>
     });
     if !work.await.map_err(|e| Oops::bad(e.to_string()))?? {
         return Err(Oops::bad("Say what to forget."));
+    }
+    if f.what == "conversations" {
+        held(&app.answered).forget(|_, _| true);
     }
     for what in ["conversations", "runs", "usage"] {
         app.desk.hub.changed(what);

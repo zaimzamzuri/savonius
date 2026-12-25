@@ -2,15 +2,16 @@
 //! next request only has to name it. After the published description of the interface, version 2.3.0, read on 2026-12-25.
 
 use super::named::NAME;
+use super::once::Once;
 use super::openai::{DECLINED, call_of, choice, part, said, tools, wants};
 use super::reply::{Keep, Reply, Shape, counted};
 use super::work::{self, Work};
 use super::{
-    Chosen, No, Read, VIRTUAL, Way, by_hand, choose, given, name_results, neutral, number, parsed, plain, tell_ignored,
-    tokens, without_effect, yes_or_no,
+    Chosen, No, Read, VIRTUAL, Way, by_hand, choose, given, model_of, name_results, neutral, number, parsed, plain,
+    tell_ignored, tokens, without_effect, yes_or_no,
 };
 use crate::answers::{Gap, Kept};
-use crate::app::App;
+use crate::app::{App, held};
 use crate::keys::{Format, Key};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
@@ -498,13 +499,14 @@ fn told_or_refused(result: Read<Response>) -> Response {
 pub async fn respond(
     State(app): State<Arc<App>>,
     Extension(key): Extension<Key>,
+    Extension(once): Extension<Option<Arc<Once>>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    told_or_refused(answer(app, key, &headers, &body).await)
+    told_or_refused(answer(app, key, once, &headers, &body).await)
 }
 
-async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
+async fn answer(app: Arc<App>, key: Key, once: Option<Arc<Once>>, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
     let body = parsed(headers, body)?;
     if headers.contains_key(NAME) {
         let why =
@@ -519,10 +521,20 @@ async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Re
     let stream = yes_or_no(&body, "stream", false)?;
     let background = yes_or_no(&body, "background", false)?;
     let store = yes_or_no(&body, "store", true)?;
+    let name = model_of(&key, &body);
+    let mut request = request(&body)?;
+    let chosen = choose(&app, &key, &name, &request);
+    let more = chosen.as_ref().map_or(vec![], |c| more_without_effect(&body, &c.way));
+    let ignored = chosen.as_ref().ok().and_then(|c| without_effect(&body, KNOWN, &c.way, &more));
+    // The answer is there, so nothing has to be possible any more that was needed for it.
+    if let Some(kept) = once.as_ref().and_then(|o| o.answer.clone()) {
+        let reply = Reply::new(&app, &key, Shape::Responses(Pieces::default()), &name, &request, &body);
+        return Ok(tell_ignored(reply.again(kept).await, ignored));
+    }
+    let Chosen { way, project } = chosen?;
     let previous = text_of(&body, "previous_response_id")?;
     let past = previous.map_or(Ok(vec![]), |id| before(&app, &key, id))?;
     let find = |id: &str| Ok(find(&app, &key, id)?);
-    let mut request = request(&body)?;
     let mut messages = told(&past);
     let new = new_ones(&body, &messages, &find)?;
     let n = new.len();
@@ -535,9 +547,8 @@ async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Re
     let told = told..messages.len() - n;
     request.messages = messages;
 
-    let Chosen { name, way, project } = choose(&app, &key, &body, &request)?;
-    let ignored = without_effect(&body, KNOWN, &way, &more_without_effect(&body, &way));
     let mut reply = Reply::new(&app, &key, Shape::Responses(Pieces::default()), &name, &request, &body);
+    reply.once = once;
     let row = &mut reply.head.row;
     row.previous_id = previous.map(str::to_string);
     (row.asked, row.about) = (request.messages[told.end..].to_vec(), about(&body, &name));
@@ -605,6 +616,7 @@ pub async fn delete(State(app): State<Arc<App>>, Extension(key): Extension<Key>,
         let k = look(&app, &key, &id)?;
         stop(&app, &k);
         app.answers.forget(&key, &id)?;
+        held(&app.answered).forget(|_, answer| answer == Some(id.as_str()));
         Ok(Json(json!({ "id": id, "object": "response.deleted", "deleted": true })).into_response())
     };
     told_or_refused(delete())
@@ -620,7 +632,7 @@ pub async fn cancel(State(app): State<Arc<App>>, Extension(key): Extension<Key>,
         if k.status == AnswerStatus::InProgress {
             stop(&app, &k);
             k.cancel(app.desk.clock.now());
-            if !app.answers.end(&k)? {
+            if !app.answers.end(&k, None)? {
                 // It ended at the same moment.
                 k = look(&app, &key, &id)?;
             }

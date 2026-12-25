@@ -145,6 +145,8 @@ pub struct App {
     pub(crate) habits: Mutex<HashMap<String, String>>,
     /// Conversations with a name in which a program is waiting for an answer.
     pub(crate) talking: Mutex<HashSet<String>>,
+    /// Answers for requests that may come twice.
+    pub(crate) answered: Mutex<v1::Answered>,
     practice: tokio::sync::Mutex<Option<Mock>>,
     pace: Duration,
     /// When the models of an account were last asked for, whether that worked or not.
@@ -234,6 +236,7 @@ impl App {
             public: Default::default(),
             habits: Mutex::default(),
             talking: Mutex::default(),
+            answered: Mutex::default(),
             practice: Default::default(),
             pace,
             asked: Mutex::default(),

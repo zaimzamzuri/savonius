@@ -2,6 +2,7 @@
 //! user can take a question to.
 
 mod named;
+mod once;
 mod responses;
 
 use super::*;
@@ -42,9 +43,27 @@ async fn got(r: Response) -> Got {
     (status, headers, serde_json::from_str(&text).unwrap_or(Value::String(text)))
 }
 
+type Headers<'a> = &'a [(&'a str, &'a str)];
+
 impl Desk {
     async fn send(&self, path: &str, body: &Value) -> Response {
         self.client.post(format!("{}{path}", self.address)).bearer_auth(&self.key).json(body).send().await.unwrap()
+    }
+    async fn with_headers(&self, path: &str, headers: Headers<'_>, body: Value) -> Response {
+        let mut r = self.client.post(format!("{}{path}", self.address)).bearer_auth(&self.key).json(&body);
+        for (name, value) in headers {
+            r = r.header(*name, *value);
+        }
+        r.send().await.unwrap()
+    }
+    /// The same address with a key of another program.
+    async fn other(&self, h: &House) -> Self {
+        let made = h.post("/keys", json!({ "name": "Other" })).await;
+        Self {
+            key: made["secret"].as_str().unwrap().into(),
+            address: self.address.clone(),
+            client: self.client.clone(),
+        }
     }
     async fn ask(&self, path: &str, body: Value) -> Got {
         got(self.send(path, &body).await).await

@@ -3,6 +3,7 @@
 
 mod anthropic;
 mod named;
+mod once;
 mod openai;
 mod reply;
 mod responses;
@@ -34,6 +35,8 @@ use engine::projects::Project;
 use engine::registry::Which;
 use engine::router::Job;
 use engine::websites::{self, Website};
+use named::Tell;
+use once::Once;
 use reply::{Done, Keep, Reply, Shape};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -42,12 +45,15 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use work::Work;
 
+pub use once::Answered;
 pub use work::settle_all;
 
 /// Names that stand for a way of working, not for a model.
 const VIRTUAL: &str = "orchestrator/";
 /// Names of websites. Only the user can take a question there.
 const WEB: &str = "web/";
+/// So large may a request be.
+const MOST: usize = 64 * 1024 * 1024;
 /// Libraries wait so long before they ask again by themselves, and no longer.
 const PATIENCE: i64 = MINUTE;
 /// What only a single model can follow. The app's own work asks many, and a website goes by the settings the user has there.
@@ -76,13 +82,16 @@ pub fn routes(app: Arc<App>, network: bool) -> Router {
         .route("/ready", get(ready))
         .with_state(app.clone())
         .layer(from_fn_with_state(inside.clone(), only_here));
-    Router::new()
-        .route("/v1/models", get(models))
-        .route("/v1/models/{*id}", get(model))
+    let questions = Router::new()
         .route("/v1/chat/completions", post(chat))
         .route("/v1/messages", post(messages))
         .route("/v1/messages/count_tokens", post(count))
         .route("/v1/responses", post(responses::respond))
+        .route_layer(from_fn_with_state(app.clone(), once::once));
+    Router::new()
+        .route("/v1/models", get(models))
+        .route("/v1/models/{*id}", get(model))
+        .merge(questions)
         .route("/v1/responses/{id}", get(responses::show).delete(responses::delete))
         .route("/v1/responses/{id}/cancel", post(responses::cancel))
         .fallback(async |request: Request| {
@@ -90,7 +99,7 @@ pub fn routes(app: Arc<App>, network: bool) -> Router {
             Format::of(&request).no(No::new(StatusCode::NOT_FOUND, "not_found", what))
         })
         .with_state(app)
-        .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(MOST))
         .layer(from_fn_with_state(inside.clone(), guard))
         .layer(from_fn_with_state(inside, only_here))
         .merge(signs)
@@ -594,18 +603,19 @@ enum Way {
     ByHand(&'static Website),
 }
 
+/// As the answer calls the model. The one that was chosen for the key counts, whatever the program asks for.
+fn model_of(key: &Key, body: &Value) -> String {
+    let named = body["model"].as_str().filter(|n| !n.is_empty());
+    key.scopes.model.as_deref().or(named).unwrap_or("orchestrator/smart").into()
+}
+
 struct Chosen {
-    /// As the answer calls the model.
-    name: String,
     way: Way,
     project: Option<Project>,
 }
 
-fn choose(app: &App, key: &Key, body: &Value, request: &ChatRequest) -> Read<Chosen> {
-    // The model that was chosen for the key counts, whatever the program calls the one it wants.
-    let named = body["model"].as_str().filter(|n| !n.is_empty());
-    let name = key.scopes.model.as_deref().or(named).unwrap_or("orchestrator/smart").to_string();
-    let wanted = wanted(app, &name).map_err(|no| {
+fn choose(app: &App, key: &Key, name: &str, request: &ChatRequest) -> Read<Chosen> {
+    let wanted = wanted(app, name).map_err(|no| {
         let more = match &key.scopes.model {
             Some(_) => {
                 " It was chosen for this key in the app under Settings > Other programs. Choose another one there."
@@ -627,7 +637,7 @@ fn choose(app: &App, key: &Key, body: &Value, request: &ChatRequest) -> Read<Cho
         Wanted::Mode(mode) => Way::Model { mode, only: vec![] },
         Wanted::Routes(only) => Way::Model { mode: Mode::Smart, only },
     };
-    Ok(Chosen { name, way, project })
+    Ok(Chosen { way, project })
 }
 
 /// The same conversation has the same beginning, whoever carries it on.
@@ -643,13 +653,32 @@ fn beginning(request: &ChatRequest) -> String {
     tools::hash(text.as_bytes())
 }
 
-async fn chat(State(app): State<Arc<App>>, key: Extension<Key>, headers: HeaderMap, body: Bytes) -> Response {
-    let answer = ask(app, key.0, Format::OpenAi, &headers, &body).await;
+/// Who asks: which app, with which key, and whether the same request may come again.
+struct Asker {
+    app: Arc<App>,
+    key: Key,
+    once: Option<Arc<Once>>,
+}
+
+async fn chat(
+    State(app): State<Arc<App>>,
+    Extension(key): Extension<Key>,
+    Extension(once): Extension<Option<Arc<Once>>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let answer = ask(Asker { app, key, once }, Format::OpenAi, &headers, &body).await;
     answer.unwrap_or_else(|no| Format::OpenAi.no(no))
 }
 
-async fn messages(State(app): State<Arc<App>>, key: Extension<Key>, headers: HeaderMap, body: Bytes) -> Response {
-    let answer = ask(app, key.0, Format::Anthropic, &headers, &body).await;
+async fn messages(
+    State(app): State<Arc<App>>,
+    Extension(key): Extension<Key>,
+    Extension(once): Extension<Option<Arc<Once>>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let answer = ask(Asker { app, key, once }, Format::Anthropic, &headers, &body).await;
     answer.unwrap_or_else(|no| Format::Anthropic.no(no))
 }
 
@@ -661,11 +690,12 @@ async fn count(headers: HeaderMap, body: Bytes) -> Response {
     }
 }
 
-async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
+async fn ask(asker: Asker, format: Format, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
+    let Asker { app, key, once } = asker;
     let body = parsed(headers, body)?;
     let mut request = read(format, &body)?;
-    let Chosen { name, way, project } = choose(&app, &key, &body, &request)?;
-    let goes_on = named::go_on(&app, &key, headers, &mut request)?;
+    let name = model_of(&key, &body);
+    let chosen = choose(&app, &key, &name, &request);
     let (known, form, shape) = match format {
         Format::OpenAi => {
             let with_usage = body["stream_options"]["include_usage"] == true;
@@ -673,14 +703,23 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         }
         Format::Anthropic => (anthropic::KNOWN, "output_config", Shape::Messages(Default::default())),
     };
-    let ignored = without_effect(&body, known, &way, &[]);
+    let ignored = chosen.as_ref().ok().and_then(|c| without_effect(&body, known, &c.way, &[]));
+    // The answer is there, so nothing has to be possible any more that was needed for it.
+    if let Some(kept) = once.as_ref().and_then(|o| o.answer.clone()) {
+        let tell = Tell::of(&app, &key, headers, &kept, &mut request)?;
+        let reply = Reply::new(&app, &key, shape, &name, &request, &body);
+        return Ok(finished(reply.again(kept).await, ignored, tell));
+    }
+    let Chosen { way, project } = chosen?;
+    let goes_on = named::go_on(&app, &key, headers, &mut request)?;
     let mut reply = Reply::new(&app, &key, shape, &name, &request, &body);
+    reply.once = once;
     let (mut tell, mut after) = (None, None);
     if let Some(on) = goes_on {
         let row = &mut reply.head.row;
         row.previous_id = on.after.as_ref().map(|(last, _)| last.id.clone());
         (row.asked, row.about) = (on.asked, on.about);
-        (tell, after) = (Some(on.named.tell()), on.after);
+        (tell, after) = (Some(Tell::from(&on.named)), on.after);
         reply.keep = Keep::Step(on.named);
     }
     let response = match way {
@@ -692,11 +731,16 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         }
         Way::ByHand(site) => return Err(by_hand(site)),
     };
-    let response = tell_ignored(response, ignored);
-    Ok(match tell {
-        Some(tell) => tell(response),
-        None => response,
-    })
+    Ok(finished(response, ignored, tell))
+}
+
+/// What the headers say about an answer.
+fn finished(response: Response, ignored: Option<HeaderValue>, tell: Option<Tell>) -> Response {
+    let mut response = tell_ignored(response, ignored);
+    if let Some(tell) = tell {
+        tell.to(&mut response);
+    }
+    response
 }
 
 /// One request to one model.
@@ -732,15 +776,7 @@ async fn plain(
                 if let Some(cut) = &a.cut {
                     return format.refuse(cut, now);
                 }
-                let from =
-                    [("x-route-provider", a.route.provider_id.clone()), ("x-route-model", a.route.upstream_id.clone())];
-                let mut response = reply.whole(a.into());
-                for (name, value) in from {
-                    if let Ok(value) = HeaderValue::from_str(&value) {
-                        response.headers_mut().insert(HeaderName::from_static(name), value);
-                    }
-                }
-                response
+                reply.whole(a.into())
             }
             Err(e) => match Done::declined(&e) {
                 Some(done) => reply.whole(done),

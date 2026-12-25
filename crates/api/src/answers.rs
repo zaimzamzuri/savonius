@@ -134,6 +134,22 @@ pub struct Thread {
     pub revision: i64,
 }
 
+/// The name under which a request may come again, whose it is, and a hash of what it says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    pub key_id: String,
+    pub name: String,
+    pub asked: String,
+}
+
+/// What such a request has led to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Earlier {
+    pub asked: String,
+    pub run_id: Option<String>,
+    pub answer_id: Option<String>,
+}
+
 pub struct Answers {
     db: Arc<Db>,
     clock: SharedClock,
@@ -202,6 +218,14 @@ fn put(tx: &Transaction, key: &Key, k: &Kept, w: &Words, now: i64) -> Result<()>
     make_room(tx, &key.id, MOST, now)
 }
 
+fn note(tx: &Transaction, mark: &Mark, run_id: Option<&str>, answer_id: Option<&str>, now: i64) -> Result<()> {
+    tx.prepare_cached(
+        "INSERT OR REPLACE INTO repeats(key_id, name, asked, run_id, answer_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?
+    .execute(params![mark.key_id, mark.name, mark.asked, run_id, answer_id, now])?;
+    Ok(())
+}
+
 /// The youngest of a chain goes first. What it is built on can still be gone on from, but not the other way round.
 fn make_room(tx: &Transaction, key_id: &str, most: i64, now: i64) -> Result<()> {
     let all: i64 = tx
@@ -244,25 +268,34 @@ impl Answers {
         })
     }
 
-    /// Writes an answer down as it is now, at its beginning or after its end.
-    pub fn begin(&self, key: &Key, k: &Kept) -> Result<()> {
+    /// Writes an answer down as it is now, at its beginning or after its end. `mark`: when the same request comes again, this
+    /// is what it gets.
+    pub fn begin(&self, key: &Key, k: &Kept, mark: Option<&Mark>) -> Result<()> {
         let (now, words) = (self.clock.now(), self.words(k)?);
-        self.db.write(|tx| put(tx, key, k, &words, now))
+        self.db.write(|tx| {
+            put(tx, key, k, &words, now)?;
+            mark.map_or(Ok(()), |m| note(tx, m, k.run_id.as_deref(), Some(&k.id), now))
+        })
     }
 
     /// Writes down how it ended. False: it had ended already, or somebody has deleted it.
-    pub fn end(&self, k: &Kept) -> Result<bool> {
+    pub fn end(&self, k: &Kept, mark: Option<&Mark>) -> Result<bool> {
         let w = self.words(k)?;
         let more = w.answer.as_ref().map_or(0, String::len) as i64;
-        let rows = self.db.write(|tx| {
-            Ok(tx
+        let now = self.clock.now();
+        self.db.write(|tx| {
+            let rows = tx
                 .prepare_cached(
                     "UPDATE answers SET status = ?2, answer_json = ?3, end_json = ?4, message_id = ?5, ended_at = ?6, size = size + ?7
                      WHERE id = ?1 AND status = 'IN_PROGRESS'",
                 )?
-                .execute(params![k.id, k.status.as_str(), w.answer, w.end, k.message_id, k.ended_at, more])?)
-        })?;
-        Ok(rows > 0)
+                .execute(params![k.id, k.status.as_str(), w.answer, w.end, k.message_id, k.ended_at, more])?;
+            // One that failed is no answer, and the same request may try again.
+            if let Some(mark) = mark.filter(|_| rows > 0 && k.status.has_words()) {
+                note(tx, mark, k.run_id.as_deref(), Some(&k.id), now)?;
+            }
+            Ok(rows > 0)
+        })
     }
 
     /// For the app itself, whoever asked for it.
@@ -335,7 +368,7 @@ impl Answers {
     }
 
     /// Adds an answer that has ended well. False: the conversation is not where it was when the answer began.
-    pub fn add(&self, key: &Key, name: &str, revision: i64, k: &Kept) -> Result<bool> {
+    pub fn add(&self, key: &Key, name: &str, revision: i64, k: &Kept, mark: Option<&Mark>) -> Result<bool> {
         let (now, words) = (self.clock.now(), self.words(k)?);
         let project = key.scopes.project_id.as_deref().unwrap_or_default();
         self.db.write(|tx| {
@@ -351,31 +384,28 @@ impl Answers {
                  ON CONFLICT (key_id, project, name) DO UPDATE SET head = excluded.head, revision = excluded.revision",
             )?
             .execute(params![key.id, project, name, k.id, revision + 1])?;
-            Ok(true)
+            mark.map_or(Ok(true), |m| note(tx, m, k.run_id.as_deref(), Some(&k.id), now).map(|()| true))
         })
     }
 
     // Requests that come twice -------------------------------------------------------------------
 
-    /// Which run a request with this name began, and a hash of that request.
-    pub fn begun(&self, key_id: &str, name: &str) -> Result<Option<(String, String)>> {
+    /// What the last request with this name has led to, if there is anything left of it.
+    pub fn begun(&self, key_id: &str, name: &str) -> Result<Option<Earlier>> {
         let after = self.clock.now() - REPEATS;
         self.db.read(|c| {
-            let sql = "SELECT asked, run_id FROM repeats WHERE key_id = ?1 AND name = ?2 AND created_at > ?3";
-            let found = c.prepare_cached(sql)?.query_row(params![key_id, name, after], |r| Ok((r.get(0)?, r.get(1)?)));
-            optional(found)
+            let sql = "SELECT asked, run_id, answer_id FROM repeats
+                       WHERE key_id = ?1 AND name = ?2 AND created_at > ?3 AND coalesce(run_id, answer_id) IS NOT NULL";
+            let earlier =
+                |r: &store::rusqlite::Row| Ok(Earlier { asked: r.get(0)?, run_id: r.get(1)?, answer_id: r.get(2)? });
+            optional(c.prepare_cached(sql)?.query_row(params![key_id, name, after], earlier))
         })
     }
 
-    pub fn note_run(&self, key_id: &str, name: &str, asked: &str, run_id: &str) -> Result<()> {
+    /// Work of the app was begun for it.
+    pub fn note_run(&self, mark: &Mark, run_id: &str) -> Result<()> {
         let now = self.clock.now();
-        self.db.write(|tx| {
-            tx.execute(
-                "INSERT OR REPLACE INTO repeats(key_id, name, asked, run_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![key_id, name, asked, run_id, now],
-            )?;
-            Ok(())
-        })
+        self.db.write(|tx| note(tx, mark, Some(run_id), None, now))
     }
 
     // Now and then -------------------------------------------------------------------------------
@@ -458,8 +488,8 @@ mod tests {
             self.clock.advance(1_000);
             let now = self.clock.now();
             let k = Kept { previous_id: before.map(str::to_string), ..fresh(id, now) };
-            self.answers.begin(&self.key, &k).unwrap();
-            assert!(self.answers.end(&answered(k, now)).unwrap());
+            self.answers.begin(&self.key, &k, None).unwrap();
+            assert!(self.answers.end(&answered(k, now), None).unwrap());
         }
         fn words(&self, id: &str) -> std::result::Result<String, Gap> {
             let past = self.answers.past(&self.key, id).unwrap()?;
@@ -486,7 +516,7 @@ mod tests {
         assert_eq!(b.words("4").unwrap(), "q1 a1 q4 a4", "the other way is still there");
 
         // An answer that has ended stays as it is.
-        assert!(!b.answers.end(&Kept { status: AnswerStatus::Failed, ..fresh("1", 0) }).unwrap());
+        assert!(!b.answers.end(&Kept { status: AnswerStatus::Failed, ..fresh("1", 0) }, None).unwrap());
         assert_eq!(b.answers.get(&b.key, "1").unwrap().unwrap().status, AnswerStatus::Completed);
 
         // Nobody else sees it, and it does not look different from one that never was.
@@ -505,9 +535,9 @@ mod tests {
     #[test]
     fn nobody_goes_on_from_an_answer_that_has_no_words() {
         let b = bench();
-        b.answers.begin(&b.key, &fresh("1", 0)).unwrap();
+        b.answers.begin(&b.key, &fresh("1", 0), None).unwrap();
         assert_eq!(b.words("1"), Err(Gap::Open));
-        b.answers.begin(&b.key, &Kept { background: true, ..fresh("2", 0) }).unwrap();
+        b.answers.begin(&b.key, &Kept { background: true, ..fresh("2", 0) }, None).unwrap();
         assert_eq!(b.answers.recover().unwrap(), 1, "what goes on in the background is not lost");
         let lost = b.answers.get(&b.key, "1").unwrap().unwrap();
         assert!(lost.end.error.unwrap().message.contains("closed") && lost.ended_at.is_some());
@@ -547,7 +577,7 @@ mod tests {
         let b = bench();
         let add = |id: &str, before: Option<&str>, revision: i64| {
             let k = Kept { previous_id: before.map(str::to_string), ..answered(fresh(id, 0), 0) };
-            b.answers.add(&b.key, "shop", revision, &k).unwrap()
+            b.answers.add(&b.key, "shop", revision, &k, None).unwrap()
         };
         assert_eq!(b.answers.thread(&b.key, "shop").unwrap(), None);
         assert!(!add("0", None, 3) && add("1", None, 0) && add("2", Some("1"), 1));
@@ -561,10 +591,55 @@ mod tests {
     }
 
     #[test]
+    fn a_request_that_comes_again_finds_what_it_has_led_to() {
+        let b = bench();
+        let mark = |name: &str| Mark { key_id: b.key.id.clone(), name: name.into(), asked: format!("hash of {name}") };
+        let there = |name: &str| {
+            let found = b.answers.begun(&b.key.id, name).unwrap()?;
+            assert_eq!(found.asked, format!("hash of {name}"));
+            Some((found.run_id, found.answer_id))
+        };
+        let answer = |id: &str| Some((None, Some(id.to_string())));
+
+        // An answer counts from its end on, and only if it has words.
+        let (one, two) = (fresh("1", 0), fresh("2", 0));
+        b.answers.begin(&b.key, &one, None).unwrap();
+        assert_eq!(there("a"), None);
+        assert!(b.answers.end(&answered(one, 0), Some(&mark("a"))).unwrap());
+        assert_eq!(there("a"), answer("1"));
+        b.answers.begin(&b.key, &two, None).unwrap();
+        assert!(b.answers.end(&Kept { status: AnswerStatus::Failed, ..two }, Some(&mark("b"))).unwrap());
+        assert_eq!(there("b"), None, "it may be asked again");
+
+        // What waits in the background counts from its beginning on, and a step of a conversation when it is one.
+        b.answers.begin(&b.key, &Kept { background: true, ..fresh("3", 0) }, Some(&mark("c"))).unwrap();
+        assert!(b.answers.add(&b.key, "shop", 0, &answered(fresh("4", 0), 0), Some(&mark("d"))).unwrap());
+        assert!(!b.answers.add(&b.key, "shop", 0, &answered(fresh("5", 0), 0), Some(&mark("e"))).unwrap());
+        assert_eq!((there("c"), there("d"), there("e")), (answer("3"), answer("4"), None));
+
+        // Without its answer nothing is left of it. Work that was begun stays begun, also when it was deleted.
+        assert!(b.answers.forget(&b.key, "4").unwrap());
+        b.answers.note_run(&mark("f"), "run_of_long_ago").unwrap();
+        assert_eq!((there("d"), there("f")), (None, Some((Some("run_of_long_ago".into()), None))));
+
+        // Nobody else has it, and after a day nobody at all.
+        assert_eq!(b.answers.begun(&b.other.id, "a").unwrap(), None);
+        b.clock.advance(REPEATS);
+        assert_eq!((there("a"), there("f")), (None, None));
+        let rows =
+            || b.db.read(|c| Ok(c.query_row("SELECT count(*) FROM repeats", [], |r| r.get::<_, i64>(0))?)).unwrap();
+        b.answers.note_run(&mark("g"), "run").unwrap();
+        b.answers.prune(0).unwrap();
+        assert_eq!(rows(), 1);
+        Keys::new(b.db.clone(), b.clock.clone()).revoke(&b.key.id).unwrap();
+        assert_eq!(rows(), 0);
+    }
+
+    #[test]
     fn a_key_that_is_taken_back_leaves_nothing_behind() {
         let b = bench();
         b.say("1", None);
-        b.answers.begin(&b.key, &Kept { background: true, ..fresh("2", 0) }).unwrap();
+        b.answers.begin(&b.key, &Kept { background: true, ..fresh("2", 0) }, None).unwrap();
         Keys::new(b.db.clone(), b.clock.clone()).revoke(&b.key.id).unwrap();
         assert!(b.ids().is_empty());
     }
@@ -583,7 +658,7 @@ mod tests {
             status: AnswerStatus::Completed,
             ..Kept::new("1".into(), 0)
         };
-        b.answers.begin(&b.key, &k).unwrap();
+        b.answers.begin(&b.key, &k, None).unwrap();
         let all: String =
             b.db.read(|c| {
                 Ok(c.query_row("SELECT asked_json || about_json || answer_json || end_json FROM answers", [], |r| {
