@@ -1,4 +1,4 @@
-// llama.cpp, the program that runs the models. The app brings one fixed version here and starts and stops it by itself.
+// llama.cpp, the program that runs the models. The app brings one fixed version to a PC and starts and stops it by itself.
 
 import { CircleStop, Download, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -6,6 +6,7 @@ import { post, remove } from "../../lib/api";
 import { percent, size } from "../../lib/format";
 import { onItsWay } from "../../lib/local";
 import { Outside } from "../../lib/markdown";
+import { type At, useAt } from "../../lib/pcs";
 import type { LocalEngine } from "../../lib/types";
 import { Badge, Bar, Button, Card, Dialog, IconButton, Menu, Notice, Pop, ask, attempt, cx } from "../../ui";
 
@@ -28,14 +29,15 @@ export function Wrong({ text }: { text: string }) {
 }
 
 /** Leaves the choice of the build as it is set, or changes it. */
-const install = (build?: string) => attempt(() => post("/local/engine", { build }));
+const install = (at: At, build?: string) => attempt(() => post(`${at.base}/engine`, { build }));
 
 function Builds({ e, wish, onClose }: { e: LocalEngine; wish: string; onClose: () => void }) {
+  const at = useAt();
   const [build, setBuild] = useState(wish);
   const first = e.choices.find((c) => c.id === e.first);
   const all: [string, string, string][] = [
-    ["auto", "The right one for this PC", first ? `${first.name}, ${size(first.size)}. If it does not run, the next one is taken.` : "None fits this PC."],
-    ...e.choices.map((c) => [c.id, c.name, `${size(c.size)}${c.fits ? "" : ". Does not look right for this PC"}`] as [string, string, string]),
+    ["auto", `The right one for ${at.name}`, first ? `${first.name}, ${size(first.size)}. If it does not run, the next one is taken.` : `None fits ${at.name}.`],
+    ...e.choices.map((c) => [c.id, c.name, `${size(c.size)}${c.fits ? "" : `. Does not look right for ${at.name}`}`] as [string, string, string]),
   ];
   return (
     <Dialog
@@ -46,7 +48,7 @@ function Builds({ e, wish, onClose }: { e: LocalEngine; wish: string; onClose: (
           <Button kind="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button kind="main" icon={Download} onClick={() => (onClose(), void install(build))}>
+          <Button kind="main" icon={Download} onClick={() => (onClose(), void install(at, build))}>
             Install it
           </Button>
         </>
@@ -68,11 +70,12 @@ function Builds({ e, wish, onClose }: { e: LocalEngine; wish: string; onClose: (
 }
 
 export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: string; held: boolean; card?: string }) {
+  const at = useAt();
   const [choosing, setChoosing] = useState(false);
   const first = e.choices.find((c) => c.id === (wish === "auto" ? e.first : wish));
   const forget = async () => {
-    const yes = await ask({ title: "Remove llama.cpp?", text: "The models stay on the drive, but none of them can answer until it is here again.", yes: "Remove", bad: true });
-    if (yes !== null) await attempt(() => remove("/local/engine"), "Removed.");
+    const yes = await ask({ title: "Remove llama.cpp?", text: "The models stay on the drive, but none of them can answer until it is back.", yes: "Remove", bad: true });
+    if (yes !== null) await attempt(() => remove(`${at.base}/engine`), "Removed.");
   };
   const name = (
     <span className="font-medium">
@@ -94,22 +97,22 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
             {e.work
               ? e.work.size
                 ? `${e.work.name}: ${onItsWay({ ...e.work, state: "loading" })}`
-                : "Looking for the one that fits this PC"
+                : `Looking for the one that fits ${at.name}`
               : e.there
                 ? [e.there.name, ...e.there.devices].join(" · ")
                 : e.state === "old"
-                  ? `The one that is here (${e.old}) belongs to an earlier version of this app. One click brings it up to date.`
-                  : `The program that runs the models. The app brings it here, checks it, and starts and stops it by itself.${first ? ` ${first.name}, ${size(first.size)}.` : ""} Free, ${e.licence} licence.`}
+                  ? `The one that is there (${e.old}) belongs to an earlier version of this app. One click brings it up to date.`
+                  : `The program that runs the models. The app brings it, checks it, and starts and stops it by itself.${first ? ` ${first.name}, ${size(first.size)}.` : ""} Free, ${e.licence} licence.`}
           </div>
         </div>
         {e.work ? (
-          <Button small icon={CircleStop} onClick={() => attempt(() => post("/local/engine/stop"))}>
+          <Button small icon={CircleStop} onClick={() => attempt(() => post(`${at.base}/engine/stop`))}>
             Stop
           </Button>
         ) : (
           <>
             {e.state !== "ready" && (
-              <Button kind="main" icon={Download} disabled={held} onClick={() => install()}>
+              <Button kind="main" icon={Download} disabled={held} onClick={() => install(at)}>
                 {e.state === "old" ? "Bring it up to date" : "Install it"}
               </Button>
             )}
@@ -119,7 +122,7 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
                   close={close}
                   items={[
                     { label: "Take another build", icon: Repeat, note: "For another card, or for the processor alone", pick: () => setChoosing(true) },
-                    e.state === "ready" && { label: "Install it again", icon: Download, pick: () => void install() },
+                    e.state === "ready" && { label: "Install it again", icon: Download, pick: () => void install(at) },
                     e.state !== "missing" && { label: "Remove it", icon: Trash2, bad: true, line: true, pick: () => void forget() },
                   ]}
                 />
@@ -134,12 +137,12 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
         <Notice
           tone="warn"
           action={
-            <Button small icon={Download} disabled={held} onClick={() => install()}>
+            <Button small icon={Download} disabled={held} onClick={() => install(at)}>
               Install it again
             </Button>
           }
         >
-          llama.cpp did not find your {card}, so the processor does all the work, and that is slow. Get the newest driver from the maker of the card, then install llama.cpp again.
+          llama.cpp did not find the {card}, so the processor does all the work, and that is slow. Get the newest driver from the maker of the card, then install llama.cpp again.
         </Notice>
       )}
       {choosing && <Builds e={e} wish={wish} onClose={() => setChoosing(false)} />}

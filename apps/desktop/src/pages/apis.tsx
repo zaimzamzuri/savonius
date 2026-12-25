@@ -187,7 +187,7 @@ function Edit({ k, onClose, onMade }: { k?: ApiKey; onClose: () => void; onMade:
               ? "The name of a model that the program sends decides."
               : how === "app"
                 ? "The app picks a free model for every request, whatever name the program sends."
-                : "Always this one, whatever name the program sends. A model on this PC works too, and is loaded when it is needed."
+                : "Always this one, whatever name the program sends. A model on one of your PCs works too, and is loaded when it is needed."
           }
         >
           {() => (

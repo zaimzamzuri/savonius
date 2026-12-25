@@ -6,6 +6,7 @@ import { type Problem, asProblem, atKey, call, get, patch, post, remove } from "
 import { useData } from "../lib/data";
 import { brief, day, number, plural, took, until, when } from "../lib/format";
 import { Outside } from "../lib/markdown";
+import { THIS_PC } from "../lib/pcs";
 import { usePlace } from "../lib/route";
 import { change } from "../lib/state";
 import type { Account, Privacy, Proof, Provider, RefreshReport, State, Tier } from "../lib/types";
@@ -16,8 +17,8 @@ import {
 import { Levels } from "./chat/inspector";
 import { type Made, ServiceForm } from "./service";
 
-/** The models on this computer. They have a page of their own. */
-const THIS_PC = "this-pc";
+/** The models on this computer and on the others of the user. They have a page of their own. */
+const isPc = (id: string) => id === THIS_PC || id.startsWith("pc_");
 
 export function PrivacyBadge({ privacy }: { privacy: Privacy }) {
   const [tone, text, icon]: [Tone, string, typeof EyeOff] =
@@ -260,7 +261,7 @@ function Connected({ name, made, own, onClose }: { name: string; made: Made; own
 // The user's accounts ----------------------------------------------------------------------------
 
 function AccountCard({ a, p, onEdit, onProfile }: { a: Account; p: Provider; onEdit: () => void; onProfile: () => void }) {
-  const here = p.id === THIS_PC;
+  const here = isPc(p.id);
   const [busy, setBusy] = useState("");
   const work = async (what: string, job: () => Promise<unknown>) => {
     setBusy(what);
@@ -304,7 +305,7 @@ function AccountCard({ a, p, onEdit, onProfile }: { a: Account; p: Provider; onE
             <Link to={`/models?provider=${p.id}`} className="no-underline hover:underline">
               {a.ready} of {plural(a.free, "free model")} ready
             </Link>
-            {plan && !p.simulated && ` · ${plan.label}`}
+            {here ? p.id !== THIS_PC && " · one of your PCs" : plan && !p.simulated && ` · ${plan.label}`}
             {a.status === "UNVERIFIED" ? (a.has_key ? " · the key was not tried yet" : " · not tried yet") : a.verified_at && !here && ` · checked ${when(a.verified_at)}`}
           </p>
         </div>
@@ -314,7 +315,7 @@ function AccountCard({ a, p, onEdit, onProfile }: { a: Account; p: Provider; onE
               Try it
             </Button>
             {here ? (
-              <Link to="/this-pc" className="px-2 text-[0.8125rem]">
+              <Link to={p.id === THIS_PC ? "/pcs" : `/pcs/${p.id}`} className="px-2 text-[0.8125rem]">
                 Look after them
               </Link>
             ) : (
@@ -642,9 +643,9 @@ export default function Providers({ state }: { state: State }) {
   const [made, setMade] = useState<Made | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data) return <main className="flex-1">{error ? <Trouble error={error} retry={reload} /> : <Loading />}</main>;
-  const mine = data.flatMap((p) => p.accounts.map((a) => ({ p, a }))).filter((m) => m.p.id !== THIS_PC || m.a.listed > 0);
+  const mine = data.flatMap((p) => p.accounts.map((a) => ({ p, a }))).filter((m) => !isPc(m.p.id) || m.a.listed > 0);
   const real = mine.filter((m) => !m.p.simulated);
-  const others = data.filter((p) => !p.simulated && !p.from_form && p.id !== THIS_PC);
+  const others = data.filter((p) => !p.simulated && !p.from_form && !isPc(p.id));
   return (
     <Page
       title="Providers"
@@ -675,7 +676,7 @@ export default function Providers({ state }: { state: State }) {
         <h2 className="text-base">Your accounts</h2>
         {real.length === 0 && (
           <Empty icon={Plug} title="No account yet">
-            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/this-pc">on this PC</Link>.
+            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/pcs">on this PC</Link>.
           </Empty>
         )}
         <div className="grid gap-3 lg:grid-cols-2">

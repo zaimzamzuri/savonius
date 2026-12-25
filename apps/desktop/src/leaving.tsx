@@ -14,7 +14,7 @@ export function Leaving() {
     if (open) void reload();
   }, [open, reload]);
   if (!open || !state) return null;
-  // Nothing is at work, but somebody may ask through a bot or from another device.
+  // Nothing is at work, but somebody may ask through a bot, from another device or from another PC.
   const idle = !state.unfinished && state.reached;
   const leave = (stay: boolean) => {
     leaving.set(false);
@@ -38,7 +38,7 @@ export function Leaving() {
     >
       {idle ? (
         <>
-          <p>Your bots and your other devices reach the app only while it is open. In the background, the window goes away and they still get an answer. An icon beside the clock brings the window back.</p>
+          <p>Your bots, your other devices and a PC that this one helps reach the app only while it is open. In the background, the window goes away and they still get an answer. An icon beside the clock brings the window back.</p>
           <p className="mt-2 text-sm text-soft">The settings can make the background the rule.</p>
         </>
       ) : (

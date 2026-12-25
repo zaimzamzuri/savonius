@@ -7,6 +7,7 @@ import { useData } from "../../lib/data";
 import { brief, compact, dayOf, size } from "../../lib/format";
 import { FIT, repoOf, smallest, sum } from "../../lib/local";
 import { Outside } from "../../lib/markdown";
+import { useAt } from "../../lib/pcs";
 import type { FoundRepo, LocalPick, LocalView, Remote, RepoPage } from "../../lib/types";
 import { Badge, Button, Card, Dialog, Fold, Loading, Notice, Search, Switch, Trouble, cx } from "../../ui";
 import { Abilities } from "./model";
@@ -14,15 +15,14 @@ import { Abilities } from "./model";
 /** Orders the files of a model. True when it is on its way. */
 export type Bring = (name: string, repo: string, files: Remote[]) => Promise<boolean>;
 
-const BEST: Record<string, [string, string]> = {
-  overall: ["Best for this PC", "The strongest one in this list that still runs well here."],
-  quick: ["Quickest", "Smaller, and all of it fits on your graphics card."],
-};
+const best = (which: string, pc: string): [string, string] =>
+  which === "quick" ? ["Quickest", "Smaller, and all of it fits on the graphics card."] : [`Best for ${pc}`, "The strongest one in this list that still runs well there."];
 
 function Pick({ p, coming, bring }: { p: LocalPick; coming: boolean; bring: Bring }) {
   const [busy, setBusy] = useState(false);
   const [tone, fit, note] = FIT[p.fit];
-  const best = p.best && BEST[p.best];
+  const at = useAt();
+  const title = p.best && best(p.best, at.name);
   const files = [...p.files, p.eyes, p.helper].filter((f) => f !== null);
   const get = async () => {
     setBusy(true);
@@ -34,9 +34,9 @@ function Pick({ p, coming, bring }: { p: LocalPick; coming: boolean; bring: Brin
       <div className="min-w-64 flex-1">
         <h3 className="flex flex-wrap items-center gap-2 text-[0.95rem]">
           {p.name}
-          {best && (
-            <Badge tone="accent" tip={best[1]}>
-              {best[0]}
+          {title && (
+            <Badge tone="accent" tip={title[1]}>
+              {title[0]}
             </Badge>
           )}
           <Badge tone={tone} tip={note}>
@@ -54,10 +54,10 @@ function Pick({ p, coming, bring }: { p: LocalPick; coming: boolean; bring: Brin
       </div>
       {p.here ? (
         <Badge tone="good" icon={Check}>
-          Is here
+          Is there
         </Badge>
       ) : (
-        <Button small kind={best ? "main" : "plain"} icon={Download} busy={busy} disabled={coming} onClick={get}>
+        <Button small kind={title ? "main" : "plain"} icon={Download} busy={busy} disabled={coming} onClick={get}>
           {coming ? "On its way" : "Get it"}
         </Button>
       )}
@@ -66,6 +66,7 @@ function Pick({ p, coming, bring }: { p: LocalPick; coming: boolean; bring: Brin
 }
 
 export function Recommended({ v, bring }: { v: LocalView; bring: Bring }) {
+  const { name } = useAt();
   const list = (all: LocalPick[]) => (
     <ul>
       {all.map((p) => (
@@ -73,7 +74,7 @@ export function Recommended({ v, bring }: { v: LocalView; bring: Bring }) {
       ))}
     </ul>
   );
-  const best = v.picks.filter((p) => p.best);
+  const first = v.picks.filter((p) => p.best);
   const others = v.picks.filter((p) => !p.best && p.fit !== "too_large");
   const large = v.picks.filter((p) => p.fit === "too_large");
   const more = (title: string, all: LocalPick[]): ReactNode =>
@@ -85,22 +86,22 @@ export function Recommended({ v, bring }: { v: LocalView; bring: Bring }) {
       </div>
     );
   return (
-    <section aria-label="Models that fit this PC" className="flex flex-col gap-3">
+    <section aria-label={`Models that fit ${name}`} className="flex flex-col gap-3">
       <div>
-        <h2 className="text-base">Models that fit this PC</h2>
-        <p className="text-sm text-soft">Chosen for your graphics card and memory. All of them are free, also for work. Get one, then click Optimize.</p>
+        <h2 className="text-base">Models that fit {name}</h2>
+        <p className="text-sm text-soft">Chosen for its graphics card and memory. All of them are free, also for work. Get one, then click Optimize.</p>
       </div>
       <Card>
-        {best.length > 0 ? list(best) : <p className="px-4 py-3 text-sm text-soft">None of the models in this list runs on this PC. Smaller ones are on Hugging Face, below.</p>}
-        {more("Others that run here", others)}
-        {more("Too large for this PC", large)}
+        {first.length > 0 ? list(first) : <p className="px-4 py-3 text-sm text-soft">None of the models in this list runs on {name}. Smaller ones are on Hugging Face, below.</p>}
+        {more(`Others that run on ${name}`, others)}
+        {more(`Too large for ${name}`, large)}
       </Card>
     </section>
   );
 }
 
 function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; bring: Bring; onClose: () => void }) {
-  const { data, error, reload } = useData<RepoPage>(`/local/repo${query({ name: repo })}`);
+  const { data, error, reload } = useData<RepoPage>(`${useAt().base}/repo${query({ name: repo })}`);
   const [at, setAt] = useState<number | null>(null);
   const [sees, setSees] = useState(true);
   const [helped, setHelped] = useState(false);
@@ -167,7 +168,7 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
             })}
           </fieldset>
           {eyes && <Switch on={sees} onChange={setSees} label={`It can see pictures (${size(eyes.size)} more)`} />}
-          {helper && <Switch on={helped} onChange={setHelped} label={`A small model that helps it to be faster (${size(helper.size)} more)`} note="Optimize tries out whether it does that here." />}
+          {helper && <Switch on={helped} onChange={setHelped} label={`A small model that helps it to be faster (${size(helper.size)} more)`} note="Optimize tries out whether it does that on this PC." />}
           <p className="text-[0.8125rem] text-faint">What a page says about a model comes from whoever put it there. Take models from people you know, and read the licence before you use one for work.</p>
         </div>
       )}
@@ -176,10 +177,11 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
 }
 
 export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
+  const at = useAt();
   const [text, setText] = useState("");
   const [asked, setAsked] = useState<string | null>(null);
   const [repo, setRepo] = useState<string | null>(null);
-  const { data, error, reload } = useData<FoundRepo[]>(asked === null ? null : `/local/search${query({ q: asked })}`);
+  const { data, error, reload } = useData<FoundRepo[]>(asked === null ? null : `${at.base}/search${query({ q: asked })}`);
   const look = () => {
     const named = repoOf(text);
     if (named) setRepo(named);
@@ -190,7 +192,7 @@ export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
       <div>
         <h2 className="text-base">Every other model</h2>
         <p className="text-sm text-soft">
-          From <Outside href="https://huggingface.co/models?library=gguf">Hugging Face</Outside>, where makers publish them. The model comes to this PC and runs here, not there.
+          From <Outside href="https://huggingface.co/models?library=gguf">Hugging Face</Outside>, where makers publish them. The model comes to {at.name} and runs there, not on their computers.
         </p>
       </div>
       <form

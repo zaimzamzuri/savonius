@@ -1,21 +1,23 @@
-// Optimize: one click, and the app finds the settings with which a model runs best on this computer.
+// Optimize: one click, and the app finds the settings with which a model runs best on its PC.
 
 import { Check, CircleStop, Gauge, Minus, X } from "lucide-react";
 import { useState } from "react";
 import { post, remove } from "../../lib/api";
 import { brief, percent, size, took, when } from "../../lib/format";
 import { GOALS, gain, perSecond, places } from "../../lib/local";
+import { useAt } from "../../lib/pcs";
 import type { Goal, LocalModel, LocalView, Tried } from "../../lib/types";
 import { Button, Card, Dialog, Fold, Link, Notice, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 
 /** Begins it. */
 export function OptimizeDialog({ m, minutes, onClose }: { m: LocalModel; minutes: number; onClose: () => void }) {
+  const at = useAt();
   const [goal, setGoal] = useState<Goal>(m.outcome?.goal ?? "balanced");
   const [busy, setBusy] = useState(false);
   const begin = async () => {
     setBusy(true);
-    const begun = await attempt(() => post("/local/optimize", { id: m.id, goal }).then(() => true));
+    const begun = await attempt(() => post(`${at.base}/optimize`, { id: m.id, goal }).then(() => true));
     setBusy(false);
     if (begun) onClose();
   };
@@ -51,9 +53,9 @@ export function OptimizeDialog({ m, minutes, onClose }: { m: LocalModel; minutes
           <li>It gives this model real work and tries one setting after the other. Only what is clearly faster stays.</li>
           <li>What could make answers worse is never tried. Windows, the driver and the speed of your card stay as they are.</li>
           <li>
-            It takes {minutes} minutes at most (<Link to="/settings/this-pc">change that</Link>). Until then no model on this PC answers.
+            It takes {minutes} minutes at most{!at.id && <> (<Link to="/settings/this-pc">change that</Link>)</>}. Until then no model on {at.name} answers.
           </li>
-          <li>Close games and videos first. They would spoil the numbers.</li>
+          <li>{at.id ? "Games and videos there would spoil the numbers, so close them first." : "Close games and videos first. They would spoil the numbers."}</li>
         </ul>
       </div>
     </Dialog>
@@ -83,6 +85,7 @@ function Tries({ all }: { all: Tried[] }) {
 
 /** While it is at work. */
 export function Optimizing({ o }: { o: NonNullable<LocalView["optimizing"]> }) {
+  const at = useAt();
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -94,7 +97,7 @@ export function Optimizing({ o }: { o: NonNullable<LocalView["optimizing"]> }) {
           </div>
         </div>
         <span className="text-[0.8125rem] text-faint">done by {when(o.until)}</span>
-        <Button icon={CircleStop} tip="The model keeps the settings it had" onClick={() => attempt(() => remove("/local/optimize"))}>
+        <Button icon={CircleStop} tip="The model keeps the settings it had" onClick={() => attempt(() => remove(`${at.base}/optimize`))}>
           Stop
         </Button>
       </div>
@@ -105,6 +108,7 @@ export function Optimizing({ o }: { o: NonNullable<LocalView["optimizing"]> }) {
 
 /** What came out of it: before, now, and everything that was tried. */
 export function FoundDialog({ m, onClose }: { m: LocalModel; onClose: () => void }) {
+  const at = useAt();
   const o = m.outcome!;
   const { before, after } = o;
   const [was, is] = [before, after].map((t) => places(t.taken, t.tuning.eyes_in_ram));
@@ -161,7 +165,7 @@ export function FoundDialog({ m, onClose }: { m: LocalModel; onClose: () => void
         <p className="text-[0.8125rem] text-faint">One step of an agent stands for 2,000 tokens read, 200 written new and 200 written again.</p>
         {o.cut && (
           <Notice>
-            The time was up before everything was tried. With <Link to="/settings/this-pc">more time</Link> it may find more.
+            The time was up before everything was tried. With {at.id ? "more time" : <Link to="/settings/this-pc">more time</Link>} it may find more.
           </Notice>
         )}
         {o.tried.length > 0 && (

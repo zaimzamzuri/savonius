@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { type Problem, asProblem, patch } from "../../lib/api";
 import { brief, size } from "../../lib/format";
+import { useAt } from "../../lib/pcs";
 import type { Ahead, Extra, LocalModel, Tuning } from "../../lib/types";
 import { Button, Dialog, Field, Fold, Input, Notice, Select, Switch, Trouble, toast } from "../../ui";
 
 type Numbers = { [K in keyof Tuning]: Tuning[K] extends number | null ? K : never }[keyof Tuning];
 
 export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number; onClose: () => void }) {
+  const at = useAt();
   const [t, setAll] = useState(m.tuning);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
@@ -17,7 +19,7 @@ export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number
     setBusy(true);
     setError(null);
     try {
-      await patch("/local/models", { id: m.id, tuning });
+      await patch(`${at.base}/models`, { id: m.id, tuning });
       toast("Saved. It counts from the next question on.");
       onClose();
     } catch (e) {
@@ -147,8 +149,8 @@ export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number
               </Field>
               {amount("remember", "RAM for chats", "Keeps what it has read, so that going on with a chat is quick.", { unit: "MB" })}
             </div>
-            <Field label="More options of llama-server" note="As its documentation writes them. A few are closed, because the app needs them itself.">
-              {(id) => <Input id={id} value={t.extra} placeholder="--top-k 20" onChange={(e) => set({ extra: e.target.value })} className="font-mono text-[0.85rem]" />}
+            <Field label="More options of llama-server" note={at.id ? `They can name files on ${at.name}, so they are only typed there.` : "As its documentation writes them. A few are closed, because the app needs them itself."}>
+              {(id) => <Input id={id} value={t.extra} disabled={!!at.id} placeholder="--top-k 20" onChange={(e) => set({ extra: e.target.value })} className="font-mono text-[0.85rem]" />}
             </Field>
           </div>
         </Fold>

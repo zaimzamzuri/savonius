@@ -16,7 +16,7 @@ const stop = () => attempt(() => remove("/update"));
 /** The user knows about it and does not want to be told again. */
 const seen = () => attempt(() => post("/update/seen"));
 
-const WAITS: Record<string, string> = { runs: "a job", tests: "a benchmark", local: "the work on the page This PC", requests: "an answer" };
+const WAITS: Record<string, string> = { runs: "a job", tests: "a benchmark", local: "the work on the page My PCs", helping: "an answer for your main PC", requests: "an answer" };
 const waits = (what: string[]) => `${what.map((w) => WAITS[w] ?? w).join(" and ") || "everything"} ${what.length > 1 ? "are" : "is"} done`;
 
 function Changes({ title, changes, onClose, footer }: { title: string; changes: VersionChange[]; onClose: () => void; footer: ReactNode }) {

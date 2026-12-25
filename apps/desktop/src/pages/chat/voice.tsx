@@ -6,9 +6,10 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { post } from "../../lib/api";
 import { load } from "../../lib/data";
 import { size } from "../../lib/format";
+import { OnPc } from "../../lib/pcs";
 import { change } from "../../lib/state";
 import type { Settings, State, VoiceModel, VoiceView } from "../../lib/types";
-import { languages, listen, loudness, mic, quiet, quit, read, reading, ready, settingUp, useVoice } from "../../lib/voice";
+import { doer, engines, languages, listen, loudness, mic, quiet, quit, read, reading, ready, settingUp, useVoice } from "../../lib/voice";
 import { Bar, Button, Dialog, Field, IconButton, Notice, Select, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 import { Download as OnItsWay } from "../local/download";
@@ -98,14 +99,15 @@ export function SetUpDialog({ v, state, voice, onWait, onClose }: { v: VoiceView
   const [chosen, setChosen] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   const [ears, voices] = [v.models.filter((m) => m.does === "listen"), v.models.filter((m) => m.does === "read")];
-  // The one that is here already, or else the first one that speaks the language of the user and runs on this PC.
+  // The one that is there already, or else the first one that speaks the language of the user and runs on the PC.
   const suits = voices.find((m) => m.here) ?? voices.find((m) => m.fits && (!language || m.languages.includes(language))) ?? voices[0];
   const reads = chosen ?? suits.id;
   const wanted = v.models.filter((m) => m.id === listens || m.id === reads);
   const missing = wanted.filter((m) => !m.here);
-  const engine = v.engine.state === "ready" ? null : v.engine;
-  const works = engine?.choices.find((c) => c.id === engine.first)?.size ?? 0;
+  const llama = engines(v);
+  const works = llama.reduce((n, { engine }) => n + (engine.choices.find((c) => c.id === engine.first)?.size ?? 0), 0);
   const coming = v.models.filter((m) => m.coming);
+  const alone = !v.places.listen && !v.places.read;
   const get = async () => {
     setAsked(true);
     await attempt(async () => {
@@ -122,8 +124,8 @@ export function SetUpDialog({ v, state, voice, onWait, onClose }: { v: VoiceView
       {v.models.find((m) => m.id === id)?.about} {more}
     </>
   );
-  const done = !missing.length && !engine;
-  const goes = !!engine?.work || coming.some((m) => ["waiting", "loading"].includes(m.coming!.state));
+  const done = !missing.length && !llama.length;
+  const goes = llama.some(({ engine }) => engine.work) || coming.some((m) => ["waiting", "loading"].includes(m.coming!.state));
   return (
     <Dialog
       title="Speak and listen"
@@ -156,22 +158,33 @@ export function SetUpDialog({ v, state, voice, onWait, onClose }: { v: VoiceView
     >
       <div className="flex flex-col gap-4 text-sm">
         <p className="text-soft">
-          Two small models do this on your PC: one writes down what you say, the other one reads answers aloud. Your voice stays here. Only the text goes to the model that you use.
+          {alone ? (
+            "Two small models do this on your PC: one writes down what you say, the other one reads answers aloud. Your voice stays here. Only the text goes to the model that you use."
+          ) : (
+            <>
+              Two small models do this: on {doer(v, "listen").name} one writes down what you say, and on {doer(v, "read").name} the other one reads answers aloud. Your voice stays on your own PCs. Only the text goes to the model that you use.
+            </>
+          )}
         </p>
         {done ? (
           <Notice tone="good">Everything is here. Click on the microphone and speak. Your words appear in the message, and Enter sends it.</Notice>
         ) : goes || coming.length ? (
           <ul className="flex flex-col gap-3">
-            {engine?.work && (
-              <li>
-                <span className="font-medium">llama.cpp, which runs them</span>
-                <p className="mb-2 text-[0.8125rem] text-faint tabular-nums">{engine.work.waits ?? `${size(engine.work.done)} of ${size(engine.work.size)}`}</p>
-                <Bar done={engine.work.done} all={engine.work.size} label="llama.cpp: how much has arrived" />
-              </li>
+            {llama.map(
+              ({ at, engine: { work } }) =>
+                work && (
+                  <li key={at.id}>
+                    <span className="font-medium">llama.cpp, which runs them{!alone && ` on ${at.name}`}</span>
+                    <p className="mb-2 text-[0.8125rem] text-faint tabular-nums">{work.waits ?? `${size(work.done)} of ${size(work.size)}`}</p>
+                    <Bar done={work.done} all={work.size} label="llama.cpp: how much has arrived" />
+                  </li>
+                ),
             )}
             {coming.map((m) => (
               <li key={m.id}>
-                <OnItsWay d={m.coming!} name={m.name} />
+                <OnPc value={doer(v, m.does)}>
+                  <OnItsWay d={m.coming!} name={m.name} />
+                </OnPc>
               </li>
             ))}
           </ul>
@@ -183,10 +196,10 @@ export function SetUpDialog({ v, state, voice, onWait, onClose }: { v: VoiceView
             <Field label="Listens" note={about(listens)}>
               {(id) => <Select id={id} value={listens} options={ears.map((m) => [m.id, inWords(m)])} onPick={setListens} />}
             </Field>
-            <Field label="Reads aloud" note={reads ? about(reads, voices.find((m) => m.id === reads)?.fits === false && <span className="text-warn">This PC does not have one.</span>) : "Answers are only shown."}>
+            <Field label="Reads aloud" note={reads ? about(reads, voices.find((m) => m.id === reads)?.fits === false && <span className="text-warn">{doer(v, "read").title} does not have one.</span>) : "Answers are only shown."}>
               {(id) => <Select id={id} value={reads} options={[...voices.map((m): [string, string] => [m.id, inWords(m)]), ["", "Nothing"]]} onPick={setChosen} />}
             </Field>
-            {engine?.problem && <Notice tone="bad">{engine.problem}</Notice>}
+            {llama.map(({ at, engine: { problem } }) => problem && <Notice key={at.id} tone="bad">{problem}</Notice>)}
             {works > 0 && <p className="text-faint">llama.cpp, which runs them, comes along: {size(works)}.</p>}
           </>
         )}

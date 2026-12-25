@@ -551,8 +551,10 @@ export interface Settings {
     theme: "system" | "light" | "dark"; accent: string; text_size: number; density: "comfortable" | "compact";
     reduce_motion: boolean; send_with: "enter" | "ctrl_enter"; show_thinking: boolean; start_mode: Mode;
   };
-  desktop: { stay: boolean; call: boolean; autostart: boolean; terminal: boolean; look_for_updates: boolean };
-  away: { projects: string[]; mode: Mode | null; show_model: boolean; remote: boolean; port: number };
+  desktop: { stay: boolean; call: boolean; autostart: boolean; terminal: boolean; look_for_updates: boolean; awake: boolean };
+  away: { projects: string[]; mode: Mode | null; show_model: boolean; remote: boolean; port: number; awake: boolean };
+  /** `work`: a kind of work, and the PC or the model on one that gets it. */
+  pcs: { help: boolean; name: string; port: number; awake: boolean; work: Record<string, string> };
   data: { practice: boolean; keep_chat_days: number; keep_run_days: number; keep_log_days: number; log_level: "error" | "warn" | "info" | "debug"; log_words: boolean; instructions: string; backup_every_days: number; keep_backups: number; backup_folder: string };
 }
 export interface Backup {
@@ -800,6 +802,56 @@ export interface LocalView {
   machine: Machine;
   drives: Drive[];
 }
+/** What one of the user's PCs tells about itself. */
+export interface About {
+  /** Of the app there. */
+  version: string;
+  name: string;
+  /** `skip`: why it cannot answer. */
+  models: { id: string; name: string | null; skip: string | null; caps: Capabilities }[];
+  /** Those that are in memory. */
+  awake: string[];
+  /** The model that Optimize is trying out. */
+  trying: string | null;
+  machine: Machine;
+}
+/** Another PC of the user that runs models for this one. */
+export interface Helper {
+  id: string;
+  name: string;
+  address: string;
+  created_at: number;
+  seen_at: number | null;
+  state: "looking" | "on" | "off";
+  /** Why it cannot be asked. */
+  why: string | null;
+  about: About;
+}
+export interface PcsView {
+  here: About;
+  /** What Windows calls this PC. */
+  usual_name: string;
+  helpers: Helper[];
+  /** This PC as one that helps. */
+  helping: {
+    /** Null: it does not, or it cannot. */
+    port: number | null;
+    problem: string | null;
+    code: Pick<Code, "text" | "until" | "lost"> | null;
+    /** The PC that it helps. */
+    main: { name: string; created_at: number; seen_at: number | null; there: boolean } | null;
+    addresses: string[] | null;
+  };
+}
+/** One that helps, found in the network. */
+export interface FoundPc {
+  name: string;
+  address: string;
+  /** It shows a code right now. */
+  open: boolean;
+  ours: boolean;
+}
+
 /** What writes down what somebody says, or reads answers aloud. */
 export interface VoiceModel {
   id: string;
@@ -816,9 +868,11 @@ export interface VoiceModel {
   speed: boolean;
   /** It works on the graphics card. */
   card: boolean;
-  /** This computer has what it needs. */
+  /** The PC that does this has what it needs. */
   fits: boolean;
   here: boolean;
+  /** It is there, and so is llama.cpp. */
+  ready: boolean;
   /** Its name in the list of models that are here. */
   file: string | null;
   coming: LocalDownload | null;
@@ -828,7 +882,10 @@ export interface VoiceView {
   /** The two that are used, or would be if they were here. */
   listens: string;
   reads: string;
+  /** On this PC. */
   engine: { state: "ready" } | LocalEngine;
+  /** The other PCs that do one of the two, because the user wants it so and they are there. */
+  places: Partial<Record<VoiceModel["does"], { id: string; name: string; engine: { state: "ready" } | LocalEngine }>>;
 }
 
 /** One line of a search on Hugging Face. */

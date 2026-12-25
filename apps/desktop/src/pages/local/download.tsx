@@ -1,13 +1,14 @@
-// A model that is on its way here.
+// A model that is on its way to one of the PCs.
 
 import { Pause, Play, X } from "lucide-react";
 import { post, remove } from "../../lib/api";
 import { onItsWay } from "../../lib/local";
+import { useAt } from "../../lib/pcs";
 import type { LocalDownload } from "../../lib/types";
 import { Bar, Button, IconButton, Notice, ask, attempt } from "../../ui";
 
 export function Download({ d, name = d.name }: { d: LocalDownload; name?: string }) {
-  const at = `/local/downloads/${d.id}`;
+  const at = `${useAt().base}/downloads/${d.id}`;
   const giveUp = async () => {
     const yes = await ask({ title: `Give up ${name}?`, text: "What has arrived of it is deleted.", yes: "Give it up", bad: true });
     if (yes !== null) await attempt(() => remove(at));

@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { EngineCard, Wrong } from "../pages/local/engine";
 import { Recommended } from "../pages/local/find";
 import { ModelCard, SpeechCard } from "../pages/local/model";
+import { OptimizeDialog } from "../pages/local/optimize";
 import { gain, known, lies, onItsWay, repoOf, smallest } from "./local";
+import { OnPc, there as pc } from "./pcs";
 import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
 
 test("a card and a processor go by the name people know", () => {
@@ -44,6 +47,8 @@ const view = {
   ...{ folder: { path: "E:\\models", usual: false, room: 79 * GB, better: null }, engine, models: [], picks: [], downloads: [], optimizing: null },
   ...{ machine: { processor: { name: "", cores: 8, fast_cores: 8, threads: 16 }, memory: { total: 48 * GB, free: 20 * GB }, cards: [] }, drives: [] },
 } as LocalView;
+/** On the page about another PC of the user. */
+const at = (what: ReactNode) => renderToStaticMarkup(<OnPc value={pc({ id: "pc_1", name: "BEDROOM" })}>{what}</OnPc>);
 const card = (more: Partial<LocalModel>, v: Partial<LocalView> = {}) => renderToStaticMarkup(<ModelCard m={{ ...model, ...more }} v={{ ...view, ...v }} idle={10} minutes={10} />);
 
 test("a model is found by its name, by its address, and by the name that llama.cpp takes", () => {
@@ -127,7 +132,7 @@ test("a model for speech is no broken model that answers", () => {
 test("a card that llama.cpp does not find is not passed over in silence", () => {
   const there = { build: "cpu", name: "Without a graphics card", card: false, devices: [] };
   const show = (wish: string, card?: string, more: Partial<LocalEngine> = {}) => renderToStaticMarkup(<EngineCard e={{ ...engine, there, ...more }} wish={wish} held={false} card={card} />);
-  expect(show("auto", "RTX 3080 Ti")).toContain("did not find your RTX 3080 Ti");
+  expect(show("auto", "RTX 3080 Ti")).toContain("did not find the RTX 3080 Ti");
   expect(show("cpu", "RTX 3080 Ti"), "the user wants it so").not.toContain("did not find");
   expect(show("auto"), "there is no card").not.toContain("did not find");
   expect(show("auto", "RTX 3080 Ti", { there: engine.there })).not.toContain("did not find");
@@ -151,4 +156,20 @@ test("the best models come first, and one that is on its way cannot be ordered t
   expect(show({})).not.toContain("On its way");
   expect(show({ downloads: [{ id: "d", repo: "maker/good", name: "good", size: GB, state: "waiting", problem: null }] })).toContain("On its way");
   expect(show({ picks: [picks[1]] })).toContain("None of the models in this list runs on this PC");
+  // The same list for another PC of the user speaks of that one.
+  const there = at(<Recommended v={{ ...view, picks }} bring={async () => true} />);
+  expect(there).toContain("Models that fit BEDROOM");
+  expect(there).toContain("Best for BEDROOM");
+  expect(there).toContain("Too large for BEDROOM");
+  expect(there).not.toContain("this PC");
+});
+
+test("Optimize on another PC says where, and leads to no setting of this one", () => {
+  const dialog = <OptimizeDialog m={model} minutes={10} onClose={() => {}} />;
+  const here = renderToStaticMarkup(dialog);
+  expect(here).toContain("no model on this PC answers");
+  expect(here).toContain('href="/settings/this-pc"');
+  const there = at(dialog);
+  expect(there).toContain("no model on BEDROOM answers");
+  expect(there).not.toMatch(/this-pc|this PC/);
 });

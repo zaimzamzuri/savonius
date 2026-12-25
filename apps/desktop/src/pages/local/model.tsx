@@ -1,10 +1,11 @@
-// One model that is on this computer.
+// One model that is on a PC of the user.
 
 import { Brain, CircleStop, Eye, FileText, Gauge, ListChecks, MessageSquare, MoreHorizontal, Play, SlidersHorizontal, Trash2, Wrench, Zap } from "lucide-react";
 import { useState } from "react";
 import { get, post, query } from "../../lib/api";
 import { brief, percent, size, when } from "../../lib/format";
 import { FIT, gain, lies, speeds } from "../../lib/local";
+import { type At, routeOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { Facts, LocalModel, LocalView } from "../../lib/types";
 import { Badge, Button, Card, Dialog, Dot, IconButton, Link, Menu, Notice, Pop, type Tone, ask, attempt } from "../../ui";
@@ -36,13 +37,14 @@ const whole = (m: LocalModel, all: LocalModel[]) => {
   return [...m.eyes, ...m.helpers].reduce((n, f) => (others.has(f.path) ? n : n + f.size), m.size);
 };
 /** `what`: how it is called. */
-export async function forget(id: string, what: string, bytes: number, more = "") {
-  const yes = await ask({ title: `Delete ${what}?`, text: `Its files are deleted from the drive, ${size(bytes)}.${more}`, yes: "Delete", bad: true });
-  if (yes !== null) await attempt(() => post("/local/models/delete", { id }), "Deleted.");
+export async function forget(at: At, id: string, what: string, bytes: number, more = "") {
+  const yes = await ask({ title: `Delete ${what}?`, text: `Its files are deleted from ${at.id ? `the drive of ${at.name}` : "the drive"}, ${size(bytes)}.${more}`, yes: "Delete", bad: true });
+  if (yes !== null) await attempt(() => post(`${at.base}/models/delete`, { id }), "Deleted.");
 }
 
 /** One for speaking and listening. It starts by itself, so there is nothing to load or to set here. */
 export function SpeechCard({ m, all }: { m: LocalModel; all: LocalModel[] }) {
+  const at = useAt();
   const bytes = whole(m, all);
   return (
     <Card className="flex flex-wrap items-center gap-3 p-4">
@@ -52,13 +54,14 @@ export function SpeechCard({ m, all }: { m: LocalModel; all: LocalModel[] }) {
           {m.coming ? "Its files are still on their way" : m.facts.part === "listener" ? "Writes down what you say" : "Reads answers aloud"} · {size(bytes)} · set up in <Link to="/settings/voice">Settings, Voice</Link>
         </p>
       </div>
-      {!m.coming && <IconButton small icon={Trash2} label={`Delete ${m.title}`} onClick={() => forget(m.id, m.title, bytes)} />}
+      {!m.coming && <IconButton small icon={Trash2} label={`Delete ${m.title}`} onClick={() => forget(at, m.id, m.title, bytes)} />}
     </Card>
   );
 }
 
 type Open = "settings" | "optimize" | "found" | null;
 export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView; idle: number; minutes: number }) {
+  const at = useAt();
   const [open, setOpen] = useState<Open>(null);
   const [log, setLog] = useState<string | null>(null);
   const close = () => setOpen(null);
@@ -66,8 +69,8 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const [fitTone, fit, fitNote] = FIT[m.fit];
   const here = m.state === "ready" || m.state === "busy";
   const able = v.engine.state === "ready" && !v.optimizing && !m.coming;
-  const load = (anyway = false) => attempt(() => post("/local/models/start", { id: m.id, anyway }));
-  const leave = () => attempt(() => post("/local/models/stop", { id: m.id }));
+  const load = (anyway = false) => attempt(() => post(`${at.base}/models/start`, { id: m.id, anyway }));
+  const leave = () => attempt(() => post(`${at.base}/models/stop`, { id: m.id }));
   // The numbers of Optimize belong to the settings it found. With others they say nothing.
   const o = m.outcome;
   const measured = o && JSON.stringify(o.after.tuning) === JSON.stringify(m.tuning) ? o : null;
@@ -95,7 +98,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
               {m.tuned_at && <span className="text-faint"> (measured {when(m.tuned_at)})</span>}
             </p>
           )}
-          {!o && able && !m.problem && <p className="text-[0.8375rem] text-faint">Runs with the usual settings. Optimize finds the best ones for this PC.</p>}
+          {!o && able && !m.problem && <p className="text-[0.8375rem] text-faint">Runs with the usual settings. Optimize finds the best ones for {at.name}.</p>}
         </div>
         <div className="flex items-center gap-1.5">
           {m.state === "loading" || here ? (
@@ -115,12 +118,12 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
               <Menu
                 close={shut}
                 items={[
-                  { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(m.route_id)}`) },
+                  { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(routeOf(at, m.id))}`) },
                   { label: "Settings", icon: SlidersHorizontal, note: "Memory, card, threads and more, by hand", disabled: !!v.optimizing, pick: () => setOpen("settings") },
                   o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
                   !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
-                  here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`/local/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
-                  { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget(m.id, m.title, whole(m, v.models), " The chats with it stay.") },
+                  here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`${at.base}/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
+                  { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget(at, m.id, m.title, whole(m, v.models), " The chats with it stay.") },
                 ]}
               />
             )}

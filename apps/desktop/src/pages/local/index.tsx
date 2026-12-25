@@ -1,15 +1,15 @@
-// Models that run on this computer: what it can do, llama.cpp, the models that are here, and where to get more.
+// The models on one PC of the user: what it has, llama.cpp, the models that are there, and where to get more.
 
-import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug } from "lucide-react";
+import { useEffect, useState } from "react";
 import { far, post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
 import { known } from "../../lib/local";
+import { type Local, changeLocal, topicOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
-import { change } from "../../lib/state";
-import type { LocalView, State } from "../../lib/types";
-import { Button, Card, Empty, Loading, Notice, Page, Trouble, attempt, toast } from "../../ui";
+import type { LocalView } from "../../lib/types";
+import { Button, Card, Empty, Input, Loading, Notice, Trouble, attempt, toast } from "../../ui";
 import { Browse } from "../../ui/folder";
 import { Download } from "./download";
 import { EngineCard } from "./engine";
@@ -19,7 +19,7 @@ import { Optimizing } from "./optimize";
 
 const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
 
-/** What matters of this computer, in four numbers. */
+/** What matters of it, in four numbers. */
 function Computer({ v }: { v: LocalView }) {
   const { cards, memory, processor } = v.machine;
   const [card] = cards;
@@ -28,7 +28,7 @@ function Computer({ v }: { v: LocalView }) {
     [
       Gpu,
       "Graphics card",
-      card ? known(card.name) : "None with its own memory",
+      card ? known(card.name) : "None for models",
       card ? [size(card.memory), card.free !== null && `${size(card.free)} free`, cards.length > 1 && plural(cards.length - 1, "more card")].filter(Boolean).join(", ") : "The processor does the work",
       card && [`${card.name}${card.driver && `, driver ${card.driver}`}`, ...cards.slice(1).map((c) => c.name)].join("\n"),
     ],
@@ -56,24 +56,49 @@ function Computer({ v }: { v: LocalView }) {
   );
 }
 
+/** The system's folder chooser only knows this PC, so a folder on another one is typed. */
+function Typed({ v, onPick }: { v: LocalView; onPick: (path: string) => void }) {
+  const { path } = v.folder;
+  const [text, setText] = useState(path);
+  useEffect(() => setText(path), [path]);
+  return (
+    <form
+      className="flex w-full flex-col gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onPick(text.trim());
+      }}
+    >
+      <div className="flex gap-2">
+        <Input aria-label="Folder for models" value={text} onChange={(e) => setText(e.target.value)} className="font-mono text-[0.85rem]" />
+        <Button type="submit" disabled={!text.trim() || text.trim() === path}>
+          Use it
+        </Button>
+      </div>
+      {v.drives.length > 0 && <p className="text-[0.8125rem] text-faint">Drives there: {v.drives.map((d) => `${d.path} with ${size(d.free)} free`).join(", ")}.</p>}
+    </form>
+  );
+}
+
 function Folder({ v, brand }: { v: LocalView; brand: string }) {
+  const at = useAt();
   const { path, usual, better } = v.folder;
-  const move = (folder: string | null) => attempt(() => change({ local: { folder } }), "Models go there from now on.");
+  const move = (folder: string | null) => attempt(() => changeLocal(at, { folder }), "Models go there from now on.");
   return (
     <section aria-label="Folder for models" className="flex flex-col gap-3">
       <h2 className="text-base">Folder for models</h2>
       <Card className="flex flex-col gap-3 p-4 text-sm">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-64 flex-1">
-            <code className="block text-[0.82rem] break-all select-all">{path}</code>
-            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) that you put there yourself show up here too. If you choose another folder, the files that are here stay where they are.</p>
+            {at.id ? <Typed v={v} onPick={move} /> : <code className="block text-[0.82rem] break-all select-all">{path}</code>}
+            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) that you put there yourself show up here too. If you choose another folder, the files that are in this one stay where they are.</p>
           </div>
-          {!far && (
+          {!at.id && !far && (
             <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "models" }))}>
               Open it
             </Button>
           )}
-          <Browse small start={path} onPick={move} />
+          {!at.id && <Browse small start={path} onPick={move} />}
           {!usual && (
             <Button small kind="quiet" onClick={() => move(null)}>
               Back to the app's own
@@ -96,37 +121,24 @@ function Folder({ v, brand }: { v: LocalView; brand: string }) {
   );
 }
 
-export default function ThisPc({ state }: { state: State }) {
-  const { data: v, error, reload } = useData<LocalView>("/local", "local", "settings");
-  const [busy, setBusy] = useState(false);
-  if (!v) return <main className="flex-1">{error ? <Trouble error={error} retry={reload} /> : <Loading />}</main>;
-  const { local } = state.settings;
+/** Of the PC that `OnPc` names. */
+export function Models({ brand, local }: { brand: string; local: Local }) {
+  const at = useAt();
+  const { data: v, error, reload } = useData<LocalView>(at.base, topicOf(at), "settings");
+  if (!v) return error ? <Trouble error={error} retry={reload} /> : <Loading />;
   const bring: Bring = async (name, repo, files) => {
     const alone = v.engine.state === "ready" || v.engine.work;
     const ordered = await attempt(async () => {
-      await post("/local/downloads", { repo, files: files.map((f) => f.path) });
+      await post(`${at.base}/downloads`, { repo, files: files.map((f) => f.path) });
       // Without llama.cpp a model is only a large file.
-      if (!alone) await post("/local/engine", {});
+      if (!alone) await post(`${at.base}/engine`, {});
       return true;
     });
     if (ordered) toast(alone ? `${name} is on its way.` : `${name} is on its way, and llama.cpp with it.`);
     return !!ordered;
   };
-  const look = async () => {
-    setBusy(true);
-    await attempt(() => post("/local/look"));
-    setBusy(false);
-  };
   return (
-    <Page
-      title="This PC"
-      about="Models that run on your own computer. They cost nothing, what you write stays here, and they go on when the free allowances elsewhere are used up."
-      actions={
-        <Button icon={RefreshCw} busy={busy} tip="After you put files into the folder or closed other programs" onClick={look}>
-          Look again
-        </Button>
-      }
-    >
+    <>
       {error && <Trouble error={error} retry={reload} />}
       <Computer v={v} />
       <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} />
@@ -146,9 +158,9 @@ export default function ThisPc({ state }: { state: State }) {
         </section>
       )}
       {(v.models.length > 0 || !v.downloads.length) && (
-        <section aria-label="Your models" className="flex flex-col gap-3">
+        <section aria-label={`Models on ${at.name}`} className="flex flex-col gap-3">
           <div>
-            <h2 className="text-base">Your models</h2>
+            <h2 className="text-base">Models on {at.name}</h2>
             {v.models.length > 0 && <p className="text-sm text-soft">A question loads a model by itself. Several stay in memory together as long as they fit.</p>}
           </div>
           {v.models.map((m) =>
@@ -157,7 +169,7 @@ export default function ThisPc({ state }: { state: State }) {
           {!v.models.length && (
             <Card>
               <Empty icon={Cpu} title="No model yet">
-                {v.picks.some((p) => p.best) ? "Take the one from the list below that says “Best for this PC”." : "Look for a small one on Hugging Face, below."}
+                {v.picks.some((p) => p.best === "overall") ? `Take the one from the list below that says “Best for ${at.name}”.` : "Look for a small one on Hugging Face, below."}
               </Empty>
             </Card>
           )}
@@ -165,16 +177,18 @@ export default function ThisPc({ state }: { state: State }) {
       )}
       <Recommended v={v} bring={bring} />
       <Find v={v} bring={bring} />
-      <Folder v={v} brand={state.brand.name} />
-      <section aria-label="Models in other programs" className="flex flex-col gap-3">
-        <h2 className="text-base">Models in other programs</h2>
-        <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
-          <p className="min-w-64 flex-1 text-soft">Ollama, LM Studio, another llama.cpp: a program on this PC or on another one in your network joins with its address, as many as you like.</p>
-          <Button small icon={Plug} onClick={() => go("/providers?own")}>
-            Add its address
-          </Button>
-        </Card>
-      </section>
-    </Page>
+      <Folder v={v} brand={brand} />
+      {!at.id && (
+        <section aria-label="Models in other programs" className="flex flex-col gap-3">
+          <h2 className="text-base">Models in other programs</h2>
+          <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
+            <p className="min-w-64 flex-1 text-soft">Ollama, LM Studio, another llama.cpp: a program on this PC or on another one in your network joins with its address, as many as you like.</p>
+            <Button small icon={Plug} onClick={() => go("/providers?own")}>
+              Add its address
+            </Button>
+          </Card>
+        </section>
+      )}
+    </>
   );
 }

@@ -4,12 +4,12 @@ import { SetUpDialog } from "../pages/chat/voice";
 import { VoiceModels } from "../pages/voice";
 import { Problem } from "./api";
 import type { LocalDownload, LocalEngine, Settings, State, VoiceModel, VoiceView } from "./types";
-import { languages, readsAloud, wakeReader, whyNot } from "./voice";
+import { engines, languages, readsAloud, wakeReader, whyNot } from "./voice";
 
 const MB = 1024 ** 2;
 const one = (id: string, does: VoiceModel["does"], size: number, more: Partial<VoiceModel> = {}): VoiceModel => ({
   ...{ id, does, name: `The ${id}`, about: `About ${id}.`, licence: "apache-2.0", size: size * MB, page: "https://example.com", languages: ["en"], speakers: [{ id: "a", name: "Ann" }] },
-  ...{ speed: true, card: false, fits: true, here: false, file: null, coming: null },
+  ...{ speed: true, card: false, fits: true, here: false, ready: false, file: null, coming: null },
   ...more,
 });
 const engine: LocalEngine = {
@@ -17,13 +17,15 @@ const engine: LocalEngine = {
   choices: [{ id: "cuda", name: "For NVIDIA cards", size: 600 * MB, card: true, fits: true }],
 };
 const models = [one("ear", "listen", 900, { languages: ["en", "ms"] }), one("large", "listen", 2000), one("english", "read", 200), one("world", "read", 3000, { languages: ["en", "ms"] })];
-const view = (more: Partial<VoiceView> = {}, change: Record<string, Partial<VoiceModel>> = {}): VoiceView => ({
-  models: models.map((m) => ({ ...m, ...change[m.id] })),
-  listens: "ear",
-  reads: "english",
-  engine: { state: "ready" },
-  ...more,
-});
+/** As the engine tells it: a model is ready when it is there and llama.cpp is too, on the PC that does it. */
+const view = (more: Partial<VoiceView> = {}, change: Record<string, Partial<VoiceModel>> = {}): VoiceView => {
+  const v: VoiceView = { models: [], listens: "ear", reads: "english", engine: { state: "ready" }, places: {}, ...more };
+  v.models = models.map((m) => {
+    const now = { ...m, ...change[m.id] };
+    return { ...now, ready: now.here && (v.places[m.does]?.engine ?? v.engine).state === "ready" };
+  });
+  return v;
+};
 const usual: Settings["voice"] = { listens: "", reads: "", language: "", speaker: "", speed: 1, aloud: "speaking", microphone: "" };
 const HERE = { ear: { here: true, file: "ear:q8" }, english: { here: true, file: "english:f16" } };
 const coming = (more: Partial<LocalDownload>): LocalDownload => ({ id: "d", repo: "x", name: "x", size: 900 * MB, state: "loading", problem: null, done: 300 * MB, speed: null, waits: null, ...more });
@@ -69,11 +71,31 @@ test("the settings show what is used, what is here and what can be brought", () 
   expect(usual).not.toContain("Use it");
   expect(show(view({}, { ...HERE, world: { here: true, file: "w" } }))).toContain("Use it");
   expect(show(view()), "nothing is here").not.toMatch(/In use|Delete/);
-  expect(show(view({ engine }, HERE))).toContain("llama.cpp, which runs these models, is not here.");
-  expect(show(view({ engine }))).not.toContain("is not here.");
+  expect(show(view({ engine }, HERE))).toContain("llama.cpp, which runs these models, is not on this PC.");
+  expect(show(view({ engine }))).not.toContain("is not on this PC.");
   const small = show(view({}, { world: { fits: false, card: true } }));
   expect(small).toContain("no graphics card with that much to spare");
   expect(show(view({}, { ear: { coming: coming({}) } }))).toContain("300 MB of 900 MB");
+});
+
+test("another PC of the user may do one of the two, and then it is the one that is spoken of", () => {
+  const show = (v: VoiceView) => renderToStaticMarkup(<VoiceModels v={v} />);
+  const there = (its: VoiceView["engine"]) => ({ places: { read: { id: "pc_1", name: "BEDROOM", engine: its } } });
+  const small = { world: { fits: false, card: true } };
+  const settings = show(view(there(engine), { ...HERE, ...small }));
+  expect(settings).toContain('<a href="/pcs/work">BEDROOM</a>');
+  expect(settings).toContain("is not on BEDROOM.");
+  expect(settings).not.toContain("is not on this PC.");
+  expect(settings).toContain("BEDROOM has no graphics card with that much to spare");
+  const missing = (v: VoiceView) => engines(v).map((e) => e.at.id);
+  expect(missing(view({ engine, ...there(engine) }))).toEqual([null, "pc_1"]);
+  expect(missing(view({ engine })), "one PC does both, and needs it once").toEqual([null]);
+  expect(missing(view({ engine, ...there({ state: "ready" }) }))).toEqual([null]);
+  const both = dialog(view({ engine, ...there(engine) }));
+  expect(both).toContain("on this PC one writes down what you say, and on BEDROOM the other one reads");
+  expect(both, "llama.cpp has to come to both").toContain("comes along: 1.2 GB");
+  expect(dialog(view(there(engine), HERE)), "it is here, and not where it is needed").not.toContain("Start speaking");
+  expect(dialog(view({ engine, places: { listen: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } }, read: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } } } }, HERE)), "this PC needs nothing for it").toContain("Start speaking");
 });
 
 test("answers are read aloud only if that is wanted and possible", () => {

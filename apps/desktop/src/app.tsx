@@ -23,7 +23,7 @@ const Projects = lazy(() => import("./pages/projects"));
 const Runs = lazy(() => import("./pages/runs"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
-const ThisPc = lazy(() => import("./pages/local"));
+const Pcs = lazy(() => import("./pages/pcs"));
 const Away = lazy(() => import("./pages/away"));
 const Tools = lazy(() => import("./pages/tools"));
 const Playground = lazy(() => import("./pages/playground"));
@@ -37,7 +37,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "runs", name: "Agent runs", icon: Bot },
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
-  { id: "this-pc", name: "This PC", icon: Cpu },
+  { id: "pcs", name: "My PCs", icon: Cpu },
   { id: "away", name: "On the go", icon: Smartphone },
   { id: "tools", name: "Tools", icon: Wrench },
   { id: "playground", name: "Playground", icon: SlidersHorizontal },
@@ -177,8 +177,10 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Models state={state} />;
     case "providers":
       return <Providers state={state} />;
+    // What the page was called when there was only one.
     case "this-pc":
-      return <ThisPc state={state} />;
+    case "pcs":
+      return <Pcs state={state} />;
     case "away":
       return <Away state={state} />;
     case "tools":

@@ -1,5 +1,5 @@
 // The microphone and the voice that reads: what the window keeps of both, and how they get along with each other. The models
-// run in the engine on this computer. The page only records, plays, and puts words into the message.
+// run on this computer or on another one of the user. The page only records, plays, and puts words into the message.
 
 import { type Loudspeaker, type Message, Reader, type Reading, type Sound, messages, words } from "./aloud";
 import { Problem, post, send } from "./api";
@@ -8,7 +8,8 @@ import { drafts } from "./drafts";
 import { Ear, RATE, join } from "./ear";
 import { follow, stay } from "./live";
 import pieces from "./pieces.js?url";
-import type { Settings, VoiceView } from "./types";
+import { type At, HERE, there } from "./pcs";
+import type { LocalEngine, Settings, VoiceModel, VoiceView } from "./types";
 import { fail, toast } from "../ui";
 
 export const mic = store<"off" | "starting" | "on">("off");
@@ -18,8 +19,19 @@ export const reading = store<Reading | null>(null);
 /** The window in which the models for speech are chosen and brought here. */
 export const settingUp = store(false);
 
-export const useVoice = (on = true) => useData<VoiceView>(on ? "/voice" : null, "local", "settings");
-export const ready = (v: VoiceView, id: string) => v.engine.state === "ready" && v.models.some((m) => m.id === id && m.here);
+export const useVoice = (on = true) => useData<VoiceView>(on ? "/voice" : null, "local", "settings", "voice", "pcs");
+export const ready = (v: VoiceView, id: string) => v.models.some((m) => m.id === id && m.ready);
+/** The PC that does it. */
+export const doer = (v: VoiceView, does: VoiceModel["does"]): At => {
+  const place = v.places[does];
+  return place ? there(place) : HERE;
+};
+/** What is missing before the models can run, on every PC that does one of the two. */
+export function engines(v: VoiceView): { at: At; engine: LocalEngine }[] {
+  const all = (["listen", "read"] as const).map((does) => ({ at: doer(v, does), engine: v.places[does]?.engine ?? v.engine }));
+  const missing = all.flatMap(({ at, engine }) => (engine.state === "ready" ? [] : [{ at, engine: engine as LocalEngine }]));
+  return missing.filter((m, i) => missing.findIndex((o) => o.at.id === m.at.id) === i);
+}
 
 const names = new Intl.DisplayNames(["en"], { type: "language" });
 /** Languages by their English names, for a choice. */

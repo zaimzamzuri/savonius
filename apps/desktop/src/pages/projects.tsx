@@ -21,7 +21,7 @@ export const PERMISSIONS: [Permission, string, string][] = [
 const SENSITIVITY: [Project["sensitivity"], string, string][] = [
   ["normal", "Normal", "Every free provider may get text from here."],
   ["no_training", "Not for training", "Only providers that say they do not learn from your text. The web is searched only through a server of your own."],
-  ["private", "Private", "Only providers that say they neither learn from it nor keep it, and models on this PC. The web is searched only through a server of your own."],
+  ["private", "Private", "Only providers that say they neither learn from it nor keep it, and models on your own PCs. The web is searched only through a server of your own."],
 ];
 const permissionName = (id: Permission) => PERMISSIONS.find((p) => p[0] === id)?.[1] ?? id;
 

@@ -178,6 +178,7 @@ const General = () => (
         <Toggle path="desktop.stay" label="Keep going in the background" note="When the window is closed, jobs, tool servers and the local API go on. An icon beside the clock brings the window back." />
         <Toggle path="desktop.call" label="Blink in the taskbar" note="When a job is done or has a question while you are in another window." />
         <Toggle path="desktop.autostart" label="Start together with Windows" note="In the background, only with the icon beside the clock." />
+        <Toggle path="desktop.awake" label="Stay awake while it works" note="Windows does not put the PC to sleep in the middle of an answer, a download or a test. The screen may still go dark." />
       </>
     )}
     <Toggle path="desktop.look_for_updates" label="Look for new versions" note="Asks GitHub once a day whether there is a newer version, and says nothing about you. Nothing is installed before you click on it." />
@@ -306,7 +307,7 @@ function Choosing() {
       <Number path="routing.max_wait_seconds" label="Wait for a short limit" unit="seconds" note="If every model has just reached its limit per minute, the app waits this long before it gives up." />
       <Number path="routing.per_account" label="Requests at the same time" unit="per account" note="Used where a provider does not say how many it allows." />
       <Aside>
-        Your own marks for a model are on the <Link to="/models">Models page</Link>: open a model there.
+        Your own marks for a model are on the <Link to="/models">Models page</Link>: open a model there. Which of your PCs does what is on the page <Link to="/pcs/work">My PCs</Link>.
       </Aside>
     </>
   );
@@ -395,7 +396,7 @@ function Api() {
           note={<>Puts the command <code>{state.brand.slug}</code> into every new terminal, for example <code>{state.brand.slug} ask "What is new in this folder?" --project .</code></>}
         />
       )}
-      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts, agents and chat programs that speak OpenAI's or Anthropic's format can then use all your free models and the ones on this PC." />
+      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts, agents and chat programs that speak OpenAI's or Anthropic's format can then use all your free models and the ones on your PCs." />
       {state.settings.api.on && !words.length && (
         <div className="border-b border-line px-4 py-3 text-sm">
           {state.api.problem ? (
@@ -629,7 +630,7 @@ const ThisPc = () => (
     <Number path="local.idle_minutes" label="Take a model out of the memory after" unit="minutes" note="When nobody asked it anything for so long. The next question brings it back. 0: it stays until you stop it." />
     <Number path="local.optimize_minutes" label="Time for Optimize" unit="minutes" note="The most it takes for one model. With more time it can try more." />
     <Aside>
-      The models, their folder and llama.cpp are on the page <Link to="/this-pc">This PC</Link>. When the app takes these models by itself is under <Link to="/settings/choosing">Choosing models</Link>.
+      The models, their folder and llama.cpp are on the page <Link to="/pcs">My PCs</Link>, and so is letting this PC help another one. When the app takes these models by itself is under <Link to="/settings/choosing">Choosing models</Link>.
     </Aside>
   </>
 );
@@ -661,7 +662,7 @@ const SECTIONS: [string, string, () => ReactNode, string][] = [
   ["costs", "Costs", Costs, "The app never uses anything that is not proven to be free. Here you say what that means for you."],
   ["choosing", "Choosing models", Choosing, "How the app picks a model when you do not pick one yourself."],
   ["this-pc", "This PC", ThisPc, "For models that run on this computer."],
-  ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on this PC: your voice never leaves it, and only the text goes to the model that you use."],
+  ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on your own PC: your voice goes nowhere else, and only the text goes to the model that you use."],
   ["agents", "Agents", Agents, "Limits for Deep Work, Coding and Consensus, so that a job cannot run away with your allowance."],
   ["memory", "Long chats", Memory, "What a model gets to read with every question."],
   ["tools", "Tools", ToolPart, ""],

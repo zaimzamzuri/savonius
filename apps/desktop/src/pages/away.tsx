@@ -448,6 +448,16 @@ export default function Away({ state }: { state: State }) {
       </div>
       {(v.bots.telegram || v.bots.discord) && <Rules state={state} />}
       <Devices state={state} v={v} />
+      {state.desktop && (v.bots.telegram || v.bots.discord || state.settings.away.remote) && (
+        <Card className="p-4">
+          <Switch
+            label="Keep this PC awake"
+            note="Windows puts a PC to sleep that nobody touches, and then nothing from outside reaches the app. The screen may still go dark."
+            on={state.settings.away.awake}
+            onChange={(awake) => attempt(() => change({ away: { awake } }))}
+          />
+        </Card>
+      )}
     </Page>
   );
 }

@@ -1,4 +1,4 @@
-// Words and sums for the models on this computer.
+// Words and sums for the models on the user's own PCs.
 
 import type { Tone } from "../ui";
 import { number, size } from "./format";
@@ -14,13 +14,13 @@ export const known = (name: string) =>
     .replace(/ +/g, " ")
     .trim() || name;
 
-/** What the size of a model means on this computer. */
+/** What the size of a model means on a PC. */
 export const FIT: Record<Fit, [Tone, string, string]> = {
-  card: ["good", "Fast here", "All of it fits on your graphics card."],
-  shared: ["good", "Runs well here", "The graphics card does the heavy part and the RAM holds the rest. This model is made for that."],
-  slow: ["warn", "Slow here", "It does not fit on the graphics card, and the part in RAM makes it slow."],
+  card: ["good", "Runs fast", "All of it fits on the graphics card."],
+  shared: ["good", "Runs well", "The graphics card does the heavy part and the RAM holds the rest. This model is made for that."],
+  slow: ["warn", "Runs slowly", "It does not fit on the graphics card, and the part in RAM makes it slow."],
   ram: ["plain", "Without a card", "The processor does all the work, from RAM."],
-  too_large: ["bad", "Too large", "This computer does not have enough memory for it."],
+  too_large: ["bad", "Too large", "This PC does not have enough memory for it."],
 };
 
 export const GOALS: [Goal, string, string][] = [

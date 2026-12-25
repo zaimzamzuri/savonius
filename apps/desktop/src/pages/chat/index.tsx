@@ -59,7 +59,8 @@ function PracticeNote({ state }: { state: State }): ReactNode {
         action={
           <span className="flex shrink-0 flex-col font-medium">
             <Link to="/providers">Connect one for free</Link>
-            <Link to="/this-pc">Run one on this PC</Link>
+            <Link to="/pcs">Run one on this PC</Link>
+            <Link to="/pcs/help">Help another PC of mine</Link>
           </span>
         }
       >
