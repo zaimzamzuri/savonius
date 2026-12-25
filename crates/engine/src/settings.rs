@@ -121,6 +121,8 @@ pub struct Agents {
     pub run_tokens: u32,
     /// A run that had to stop for lack of allowance goes on by itself when it is back.
     pub go_on: bool,
+    /// A model that stops while its own plan still has open steps is asked once to go on, or to say why not.
+    pub keep_going: bool,
 }
 
 impl Default for Agents {
@@ -141,6 +143,7 @@ impl Default for Agents {
             run_requests: 80,
             run_tokens: 0,
             go_on: true,
+            keep_going: true,
         }
     }
 }

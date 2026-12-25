@@ -539,7 +539,7 @@ export interface Settings {
   agents: {
     workers: number; per_project: number; depth: number; children: number; model_calls: number; tool_calls: number;
     task_minutes: number; run_minutes: number; voices: number; repairs: number; approve_plan: boolean; copies: boolean;
-    run_requests: number; run_tokens: number; go_on: boolean;
+    run_requests: number; run_tokens: number; go_on: boolean; keep_going: boolean;
   };
   context: { fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number };
   tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };

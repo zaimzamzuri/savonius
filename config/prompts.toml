@@ -80,6 +80,14 @@ last_step = "You have used up the steps you were given. Use no more tools. Answe
 
 go_on = "Your answer was cut off. Continue exactly where it stopped. Do not repeat anything and do not comment on it."
 
+keep_going = """
+[This is from the app, not from the user.]
+You have stopped, but these steps of your plan are still open:
+{steps}
+If the user wants all of it, go on with the next step now. When you are through, give one answer for the whole work.
+If the steps are done or no longer needed, send the whole plan again with update_plan and write nothing else.
+If you have to stop here, because the user said so or has something to decide, say in one sentence what you wait for."""
+
 learn = """
 You keep the notebook of an assistant. Below is a conversation it had. Write down what will still help in later conversations, for somebody who has not read this one:
 - facts the user told about themselves, their work and their things

@@ -815,11 +815,12 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
     told.await.unwrap_or_else(|_| format.broken("The run ended without an answer."))
 }
 
-/// The answer as it was written into the conversation.
+/// The answer as it was written into the conversation. A model that was asked to go on may have written two in a row.
 fn desk_answer(app: &App, conversation: &str, run_id: &str) -> String {
     let all = app.desk.chats.messages(conversation, None, 200).unwrap_or_default();
-    let mine = all.iter().rev().find(|m| {
-        m.run_id.as_deref() == Some(run_id) && m.message.role == Role::Assistant && !m.message.text().is_empty()
-    });
-    mine.map(|m| m.message.text()).unwrap_or_default()
+    let mine = all.iter().filter(|m| m.run_id.as_deref() == Some(run_id) && m.message.role == Role::Assistant);
+    let mine: Vec<&Message> = mine.map(|m| &m.message).collect();
+    let end = mine.iter().rposition(|m| !m.text().is_empty()).map_or(0, |i| i + 1);
+    let start = mine[..end.max(1) - 1].iter().rposition(|m| !m.tool_calls.is_empty()).map_or(0, |i| i + 1);
+    mine[start..end].iter().map(|m| m.text()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
 }

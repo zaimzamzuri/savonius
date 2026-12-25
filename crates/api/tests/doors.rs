@@ -916,6 +916,22 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
     let text: String = pieces.iter().filter_map(|p| p["choices"][0]["delta"]["content"].as_str()).collect();
     assert_eq!(text, "I look into the notes.\n\nIt is heron.");
 
+    // A model that was asked to go on may leave two answers in a row. Both of them count.
+    mock.thinks(|body| {
+        let all = body["messages"].to_string();
+        let step = |text: &str, state: &str| json!({ "text": text, "state": state });
+        let plan = json!({ "steps": [step("Read", "done"), step("Tell", "todo")] }).to_string();
+        Some(if all.contains("plan are still open") {
+            Reply::Text("The rest is not needed.".into())
+        } else if all.contains("\"tool\"") {
+            Reply::Text("It is heron.".into())
+        } else {
+            Reply::Tools(vec![("update_plan".into(), plan)])
+        })
+    });
+    let r: Value = ask(json!({ "model": "orchestrator/coding", "messages": [{ "role": "user", "content": "Read notes.txt. What is the code word?" }] })).await.unwrap().json().await.unwrap();
+    assert_eq!(r["choices"][0]["message"]["content"], "It is heron.\n\nThe rest is not needed.", "{r}");
+
     mock.thinks(|_| Some(Reply::Text("Blue.".into())));
     let r = ask(json!({ "model": "orchestrator/consensus", "messages": [{ "role": "user", "content": "Which colour?" }], "stream": true })).await.unwrap();
     let pieces = events(r, |e| e == "[DONE]").await;
@@ -925,8 +941,8 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
         h.get("/conversations").await.as_array().unwrap().is_empty(),
         "they do not mix with the user's own conversations"
     );
-    assert_eq!(h.get("/conversations?archived=true").await.as_array().unwrap().len(), 3);
-    assert_eq!(h.get("/runs").await.as_array().unwrap().len(), 3);
+    assert_eq!(h.get("/conversations?archived=true").await.as_array().unwrap().len(), 4);
+    assert_eq!(h.get("/runs").await.as_array().unwrap().len(), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -329,6 +329,7 @@ const Agents = () => (
     <Toggle path="agents.approve_plan" label="Show me the plan first" note="Deep Work waits for your yes before the agents start." />
     <Toggle path="agents.copies" label="Work in a copy of the project" note="Your files stay as they are until you have seen all changes together. Switch it off to let agents work in the folder itself." />
     <Toggle path="agents.go_on" label="Go on by itself" note="A job that had to stop because every allowance was used up goes on when one is back." />
+    <Toggle path="agents.keep_going" label="Finish the plan" note="A model that stops while its own plan still has open steps is asked once to go on, or to say why not. That takes one more request." />
   </>
 );
 const Memory = () => (

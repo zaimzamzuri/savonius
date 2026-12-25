@@ -8,6 +8,7 @@ use crate::chats::{Origin, Stored};
 use crate::context::{Attachments, Frame, OLD_FILE, weight};
 use crate::crew::{Crew, Exact, Form, NoDiary, output, own, waits};
 use crate::gateway::Answer;
+use crate::halfway::{is_answer, left_open, settled};
 use crate::helpers::{problems, report, review_form};
 use crate::merge::Merge;
 use crate::router::Job;
@@ -118,7 +119,8 @@ impl Crew {
         let settings = desk.settings.get();
         let words = desk.words();
         let (raw, wrote) = self.so_far()?;
-        if raw.last().is_some_and(|m| m.role == Role::Assistant && m.tool_calls.is_empty()) {
+        let goes_on = settings.agents.keep_going && left_open(&raw).is_some();
+        if raw.last().is_some_and(is_answer) && !goes_on || settled(&raw).is_some() {
             // The app was closed between the last word and the note that it was the last.
             return Ok(Ending { status: RunStatus::Completed, result: self.sums(json!({})) });
         }

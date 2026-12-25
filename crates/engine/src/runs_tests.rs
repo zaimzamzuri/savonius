@@ -69,6 +69,55 @@ async fn an_empty_allowance_pauses_the_run_and_it_goes_on_by_itself() {
     assert_eq!(lab.chats.messages(run.conversation_id.as_ref().unwrap(), None, 10).unwrap().len(), 2);
 }
 
+/// A model that stops after the first of two steps. Then the allowance is used up, or the app is closed.
+#[tokio::test]
+async fn work_that_stopped_halfway_goes_on_after_a_wait_and_after_a_restart() {
+    let clock = ManualClock::at(1_798_000_000_000);
+    let mut lab = Lab::at(clock.clone());
+    lab.add("open", DAILY, "", vec![listed("alpha", 128_000, "tools")]).await;
+    let runs = lab.runs();
+    let plan = |first: &str, second: &str| {
+        let steps = [("Look around", first), ("Tell the user", second)].map(|(t, s)| json!({ "text": t, "state": s }));
+        use_tool("update_plan", json!({ "steps": steps }))
+    };
+    let begin = || [plan("done", "todo"), Reply::Text("I looked around. Next I tell you.".into())];
+    let end = || [plan("done", "done")];
+    let ask = Ask { mode: Some(Mode::Smart), ..say("Look around and tell me, and make a plan for the task first") };
+
+    // The allowance ends between the two steps. Later it goes on by itself, from there.
+    let gone = Reply::limited("Rate limit exceeded: free requests per day", 7_200);
+    lab.mock("open").will("alpha", begin().into_iter().chain([gone]));
+    let run = ended(&runs, &runs.ask(&ask).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::WaitingForQuota, "{:?}", runs.detail(&run.id));
+    clock.advance(7_300_000);
+    lab.mock("open").will("alpha", end());
+    assert_eq!(runs.tick().unwrap(), 1);
+    let run = ended(&runs, &run.id).await;
+    assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&run.id));
+    let last = asked(&lab.mock("open").seen().last().unwrap().body);
+    assert!(last.contains("steps of your plan are still open:\n- Tell the user"), "{last}");
+    let count = lab.mock("open").calls_to("alpha");
+    assert_eq!(count, 4, "the plan was only brought up to date, so the answer stands");
+
+    // The app was closed right after the first answer.
+    lab.settings.change(|s| s.agents.keep_going = false).unwrap();
+    lab.mock("open").will("alpha", begin());
+    let id = ended(&runs, &runs.ask(&ask).unwrap().id).await.id;
+    lab.settings.change(|s| s.agents.keep_going = true).unwrap();
+    let closed = async || {
+        let was = "UPDATE runs SET status = 'INTERRUPTED' WHERE id = ?1";
+        lab.db.write(|tx| Ok(tx.execute(was, [&id])?)).unwrap();
+        runs.resume(&id).unwrap();
+        let run = ended(&runs, &id).await;
+        assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&id));
+        lab.mock("open").calls_to("alpha") - count
+    };
+    lab.mock("open").will("alpha", end());
+    assert_eq!(closed().await, 3, "it was asked to go on");
+    // And once more, between the last word and the note that it was the last.
+    assert_eq!(closed().await, 3, "there is nothing left to ask");
+}
+
 #[tokio::test]
 async fn a_question_is_shown_in_the_state_of_the_run() {
     let lab = Lab::with(&[("open", "alpha")]).await;

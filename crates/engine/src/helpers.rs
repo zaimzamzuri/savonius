@@ -378,7 +378,7 @@ fn house() -> Vec<Offer> {
         offer(
             PLAN,
             "Keep the plan",
-            "Keeps your plan for a longer job. The user sees it, and it is there for whoever carries the work on. Use it at the start of a job of more than three steps, and again whenever a step is done or the plan changes. Send the whole plan every time. Small jobs need none.",
+            "Keeps your plan for a longer job. The user sees it, and it is there for whoever carries the work on. Use it at the start of a job of more than three steps, and again whenever a step is done, the last one too, or the plan changes. Send the whole plan every time. Small jobs need none.",
             Category::Utilities,
             object(
                 &["steps"],

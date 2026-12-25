@@ -5,10 +5,12 @@
 //! a card that says how far everything is. Work that gets longer than a model can hold keeps going the same way: its first
 //! steps are put away, and the card stands in for them.
 
-use crate::card::{Card, Folded, finished, plan_in, question};
+use crate::card::{Card, Folded, Step, finished, plan_in, question};
 use crate::context::{fold_at, squeeze, tighten, weight, with_card};
+use crate::crew::waits;
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, Sink};
+use crate::halfway::{is_answer, left_open, settled, with_questions};
 use crate::kits::MORE;
 use crate::router::{Handover, Job};
 use crate::toolbox::{Done, Offer, Scope};
@@ -326,6 +328,11 @@ impl Agent<'_> {
             } else {
                 None
             };
+            if limit.is_some() && b.turn.last().is_some_and(is_answer) {
+                // There is an answer, and no room to go on with the rest of its plan.
+                report.limited = limit.map(str::to_string);
+                return Ok(report);
+            }
             let last = limit.filter(|_| report.tool_calls > 0 || !offers.is_empty());
             let mut request = ChatRequest {
                 messages: vec![Message::system(&b.system)],
@@ -366,7 +373,11 @@ impl Agent<'_> {
             let room = b.room.min(most.or(known).unwrap_or(u32::MAX));
             self.fit(&mut b, room).await.map_err(own)?;
             request.messages.append(&mut b.before.clone());
-            request.messages.append(&mut with_card(&b.turn, &b.folded));
+            let ask = |open: &[Step]| {
+                let steps: Vec<String> = open.iter().map(|s| format!("- {}", s.text)).collect();
+                desk.words().texts.fill("keep_going", &[("steps", &steps.join("\n"))])
+            };
+            request.messages.append(&mut with_questions(&b.turn, with_card(&b.turn, &b.folded), ask));
             let size = estimate_request(&request) - fixed;
             if last.is_some() && report.model_calls > 0 {
                 request.messages.push(Message::user(desk.words().texts.fill("last_step", &[])));
@@ -383,6 +394,12 @@ impl Agent<'_> {
             self.state(&b.scope, TaskStatus::Running);
             let id = new_id("msg");
             self.tell(&b.scope, RunEvent::MessageStarted { message_id: id });
+            let answered = b.turn.last().is_some_and(is_answer);
+            let end = |report: Report, e: ProviderError| {
+                // Only the rest of its plan could not be asked for. The answer is there.
+                let stands = answered && e.kind != ErrorKind::Cancelled && !waits(&e);
+                if stands { Ok(Report { cut: Some(e), ..report }) } else { Err(e) }
+            };
             let mut answer = match self.say(order, &b.scope, &mut report, seen, &trouble).await {
                 Ok(Some(answer)) => answer,
                 Ok(None) => continue,
@@ -402,9 +419,9 @@ impl Agent<'_> {
                             continue;
                         }
                     }
-                    return Err(e);
+                    return end(report, e);
                 }
-                Err(e) => return Err(e),
+                Err(e) => return end(report, e),
             };
             smaller = 0;
             *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Trouble::default();
@@ -428,6 +445,12 @@ impl Agent<'_> {
             self.diary.note(&answer.response.message, Some(&answer)).map_err(own)?;
             b.turn.push(answer.response.message.clone());
             if calls.is_empty() {
+                let on = desk.settings.get().agents.keep_going && last.is_none() && answer.cut.is_none();
+                if on && left_open(&b.turn).is_some() {
+                    let reason = "Its plan still has open steps, so the model is asked to go on.";
+                    self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
+                    continue;
+                }
                 report.limited = last.map(str::to_string);
                 return Ok(report);
             }
@@ -439,6 +462,10 @@ impl Agent<'_> {
                 );
             }
             self.run_tools(&mut b, calls, &mut guard, &mut report, &mut pace, false).await?;
+            if let Some(text) = settled(&b.turn) {
+                report.text = text;
+                return Ok(report);
+            }
             if guard.bad >= 3 && b.job.pinned.is_some() {
                 // The user wants this model and no other, so it answers with what it knows.
                 guard.clumsy = true;
@@ -669,6 +696,7 @@ impl Agent<'_> {
                 end += 1;
             }
             let mut texts: Vec<Option<String>> = vec![None; end - at];
+            let mut names: Vec<Option<String>> = vec![None; end - at];
             let mut set: JoinSet<(usize, Done)> = JoinSet::new();
             for (i, call) in calls[at..end].iter().enumerate() {
                 if again && let Some(done) = self.desk.toolbox.recall(call, &b.scope).map_err(own)? {
@@ -696,7 +724,6 @@ impl Agent<'_> {
             }
             while let Some(result) = set.join_next().await {
                 let Ok((i, done)) = result else { continue };
-            let mut names: Vec<Option<String>> = vec![None; end - at];
                 let changed = offer(&calls[at + i].name).is_some_and(Offer::changes_something);
                 guard.after(&done, changed);
                 // The user's time to answer is not the agent's.

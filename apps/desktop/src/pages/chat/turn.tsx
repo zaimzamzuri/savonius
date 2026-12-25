@@ -42,6 +42,12 @@ export function turnsOf(open: OpenConversation): TurnData[] {
 }
 
 export const textOf = (parts: Part[]) => parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
+/** The answer to copy or to read aloud. A model that was asked to go on may have written two in a row. */
+export function answerOf(replies: Stored[]): string {
+  const end = replies.findLastIndex((r) => textOf(r.parts)) + 1;
+  const start = replies.slice(0, Math.max(end - 1, 0)).findLastIndex((r) => r.tool_calls?.length) + 1;
+  return replies.slice(start, end).map((r) => textOf(r.parts)).filter(Boolean).join("\n\n");
+}
 const KEPT = "artifact:";
 
 export function Files({ parts }: { parts: Part[] }) {
@@ -287,8 +293,8 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
               </>
             )}
             <span className="ml-auto flex items-center">
-              {answer && <CopyButton text={textOf(answer.parts)} label="Copy the answer" />}
-              {answer && <ReadAloud run={run?.id ?? answer.id} place={conversation.id} text={textOf(answer.parts)} />}
+              {answer && <CopyButton text={answerOf(replies)} label="Copy the answer" />}
+              {answer && <ReadAloud run={run?.id ?? answer.id} place={conversation.id} text={answerOf(replies)} />}
               <Pop role="menu" align="end" side="top" label="Again" trigger={(p) => <IconButton small icon={RotateCcw} label="Answer again" {...p} />}>
                 {(close) => (
                   <Menu

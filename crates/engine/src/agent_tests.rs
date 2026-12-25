@@ -567,3 +567,120 @@ async fn a_new_choice_ends_a_long_wait() {
     let out = tokio::time::timeout(Duration::from_secs(10), work_with(&lab, b, &control)).await.expect("it waits on");
     assert_eq!(out.report.unwrap().text, "Here I am.");
 }
+
+/// The plan of a job with three files. Steps by one letter each: "x" done, ">" being done, "." still to do.
+fn plan(steps: &str) -> Reply {
+    let state = |c: char| ["done", "doing", "todo"][usize::from(c != 'x') + usize::from(c == '.')];
+    let steps: Vec<Value> = steps
+        .chars()
+        .zip(["Write a.txt", "Write b.txt", "Write c.txt"])
+        .map(|(c, text)| json!({ "text": text, "state": state(c) }))
+        .collect();
+    tool("update_plan", json!({ "steps": steps }))
+}
+
+/// A model that plays its part word for word, with the tools of the app.
+async fn planned(replies: impl IntoIterator<Item = Reply>) -> (Lab, Scope) {
+    let mut lab = Lab::empty();
+    lab.add("open", DAILY, "", vec![listed("alpha", 128_000, "tools")]).await;
+    let mut scope = lab.project(&[], "WORKSPACE_WRITE");
+    scope.helpers.push(Arc::new(Planner));
+    lab.mock("open").will("alpha", replies);
+    (lab, scope)
+}
+
+/// Keeps a plan, as the app's own tool does.
+struct Planner;
+
+impl crate::toolbox::Helper for Planner {
+    fn offers(&self, _: &Scope) -> Vec<Offer> {
+        crate::helpers::known(&Default::default()).into_iter().filter(|o| o.name == "update_plan").collect()
+    }
+    fn plan(&self, _: &str, _: &Value, _: &Scope) -> tools::Result<tools::Plan> {
+        Ok(tools::Plan::new(tools::Access::Free, "The plan"))
+    }
+    fn run<'a>(&'a self, _: &'a str, _: &'a Value, _: &'a tools::Plan, _: &'a Scope) -> crate::toolbox::Work<'a> {
+        Box::pin(async { Ok(tools::Output::new("", "Noted.")) })
+    }
+}
+
+const ASKED: &str = "these steps of your plan are still open:";
+
+#[tokio::test]
+async fn a_model_that_stops_halfway_is_asked_to_go_on() {
+    let write = |name: &str| tool("write_file", json!({ "path": name, "content": "words\n" }));
+    let (lab, scope) = planned([
+        plan(">.."),
+        write("a.txt"),
+        plan("x.."),
+        Reply::Text("a.txt is there. Next I write b.txt.".into()),
+        write("b.txt"),
+        write("c.txt"),
+        plan("xxx"),
+        Reply::Text("All three are there.".into()),
+    ])
+    .await;
+    let mut told = lab.hub.watch(None);
+    let out = work(&lab, brief(&lab, Scope { run_id: Some("r".into()), ..scope }, "Write three files")).await;
+    let report = out.report.unwrap();
+    assert_eq!((report.text.as_str(), report.model_calls, report.limited), ("All three are there.", 8, None));
+    assert_eq!(lab.file("c.txt"), "words\n");
+    let seen: Vec<Value> = lab.mock("open").seen().into_iter().map(|s| s.body).collect();
+    let messages = |i: usize| seen[i]["messages"].as_array().unwrap().clone();
+    let asked = messages(4).last().unwrap().clone();
+    let words = asked["content"].as_str().unwrap();
+    assert!(
+        asked["role"] == "user" && words.contains(ASKED) && words.contains("- Write b.txt\n- Write c.txt"),
+        "{words}"
+    );
+    assert!(!words.contains("- Write a.txt"));
+    // It stays where it was asked, so each request begins with the one before it.
+    for i in 1..seen.len() {
+        assert_eq!(messages(i)[..messages(i - 1).len()], messages(i - 1)[..], "{i}");
+    }
+    // In the conversation it would be a word of the user.
+    assert!(out.notes.iter().all(|m| m.role != Role::User && !m.text().contains(ASKED)));
+    let mut says_so = false;
+    while let Ok(item) = told.next.try_recv() {
+        says_so |= matches!(&item.envelope.event, RunEvent::Loading { reason } if reason.contains("asked to go on"));
+    }
+    assert!(says_so, "the user sees why it writes twice");
+}
+
+#[tokio::test]
+async fn a_model_that_only_forgot_its_plan_does_not_write_the_answer_again() {
+    let done = || Reply::Text("All three are there.".into());
+    let (lab, scope) = planned([plan("x.."), done(), plan("xxx")]).await;
+    let out = work(&lab, brief(&lab, scope, "Write three files")).await;
+    let report = out.report.unwrap();
+    assert_eq!((report.text.as_str(), report.model_calls, report.limited), ("All three are there.", 3, None));
+
+    // Whoever does not want to go on is not asked twice.
+    let (lab, scope) = planned([plan("x.."), done(), Reply::Text("The others are not needed.".into())]).await;
+    let report = work(&lab, brief(&lab, scope, "Write three files")).await.report.unwrap();
+    assert_eq!((report.text.as_str(), report.model_calls), ("The others are not needed.", 3));
+
+    // The user may not want it at all.
+    let (lab, scope) = planned([plan("x.."), done()]).await;
+    lab.settings.change(|s| s.agents.keep_going = false).unwrap();
+    assert_eq!(work(&lab, brief(&lab, scope, "Write three files")).await.report.unwrap().model_calls, 2);
+}
+
+#[tokio::test]
+async fn an_answer_stays_when_the_rest_of_the_plan_cannot_be_done() {
+    let first = || Reply::Text("a.txt is there.".into());
+    // There is no room for another request.
+    let (lab, scope) = planned([plan("x.."), first()]).await;
+    let mut b = brief(&lab, scope, "Write three files");
+    // The step that is done does not count.
+    b.limits.model_calls = 2;
+    let report = work(&lab, b).await.report.unwrap();
+    assert_eq!((report.text.as_str(), report.model_calls), ("a.txt is there.", 2));
+    assert!(report.limited.unwrap().contains("model calls"));
+
+    // Something is wrong for which no waiting helps.
+    let broken = (0..6).map(|_| Reply::error(400, "I do not understand this."));
+    let (lab, scope) = planned([plan("x.."), first()].into_iter().chain(broken)).await;
+    let report = work(&lab, brief(&lab, scope, "Write three files")).await.report.unwrap();
+    assert!(report.text == "a.txt is there." && report.cut.is_some(), "{report:?}");
+}
