@@ -1,7 +1,9 @@
-//! Starts the engine and opens its doors: one on this computer for the window, and one for other programs, which speaks
-//! the protocol of OpenAI. Both programs around it, the desktop app and the command line, use exactly this.
+//! Starts the engine and opens its doors: one on this computer for the window, one for other programs, which speaks the
+//! protocols of OpenAI and Anthropic, and one for the window on the user's other devices. Both programs around it, the
+//! desktop app and the command line, use exactly this.
 
 pub mod app;
+mod devices;
 mod door;
 mod events;
 mod keys;
@@ -10,6 +12,7 @@ mod oops;
 pub mod outside;
 mod playground;
 pub mod prove;
+mod tailnet;
 pub mod update;
 mod v1;
 mod window;

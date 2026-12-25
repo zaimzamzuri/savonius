@@ -1,6 +1,7 @@
 //! What the window asks for. Each address does one thing and leaves the thinking to the engine.
 
 mod accounts;
+mod away;
 mod backups;
 mod bench;
 mod chat;
@@ -30,6 +31,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/playground", post(playground::ask))
         .route("/playground/preview", post(playground::preview))
         .merge(place::routes())
+        .merge(away::routes())
         .merge(backups::routes())
         .merge(accounts::routes())
         .merge(local::routes())

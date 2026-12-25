@@ -77,6 +77,8 @@ pub struct StandIn {
     pub admin: Option<crate::admin::Start>,
     /// Where bots are instead of Telegram and Discord.
     pub bots: Option<crate::away::Addresses>,
+    /// Runs instead of the command of Tailscale.
+    pub tailscale: Option<Program>,
 }
 
 /// Hears what is done before a model can answer.

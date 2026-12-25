@@ -14,6 +14,7 @@ local.workspace = true
 minisign-verify.workspace = true
 mock.workspace = true
 providers.workspace = true
+qrcodegen.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,6 +26,7 @@ tools.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+bots = { workspace = true, features = ["pretend"] }
 local = { workspace = true, features = ["pretend"] }
 
 [lints]

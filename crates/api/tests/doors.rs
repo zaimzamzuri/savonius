@@ -1,4 +1,6 @@
-//! The whole app from outside, through its two doors, with providers that run on this computer.
+//! The whole app from outside, through its doors, with providers that run on this computer.
+
+mod away;
 
 use api::app::Plain;
 use api::update::Source;

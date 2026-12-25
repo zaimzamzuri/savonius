@@ -2,6 +2,7 @@
 
 use super::{Input, Words};
 use crate::app::App;
+use crate::door::{Far, only_here};
 use crate::keys::KeyInput;
 use crate::log;
 use crate::oops::{Answer, Oops};
@@ -9,7 +10,7 @@ use crate::v1;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use domain::brand::{VERSION, brand};
 use engine::registry::{PRACTICE, Which};
 use engine::settings::Settings;
@@ -20,6 +21,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 type Here = State<Arc<App>>;
+/// The device that asks, if it is not this one.
+type From = Option<Extension<Far>>;
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -41,7 +44,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/forget", get(would_forget).post(forget))
 }
 
-async fn state(State(app): Here) -> Answer<Json<Value>> {
+async fn state(State(app): Here, far: From) -> Answer<Json<Value>> {
     let desk = &app.desk;
     // Read first: practice ends as soon as there is a real model. The other way round, a model that comes in between would
     // leave the window with neither.
@@ -53,12 +56,13 @@ async fn state(State(app): Here) -> Answer<Json<Value>> {
     Ok(Json(json!({
         "brand": brand(), "version": VERSION, "now": desk.clock.now(), "started_at": app.started_at,
         "settings": &*settings, "defaults": Settings::default(), "ui": desk.db.setting::<Value>("ui")?.unwrap_or(json!({})),
-        "desktop": app.shell.is_desktop(), "data": desk.data,
+        // Another device shows the window in a browser, whatever this computer does.
+        "desktop": app.shell.is_desktop() && far.is_none(), "far": far.is_some(), "data": desk.data,
         "practice": practice,
         // The models on this computer are there as long as one is in the folder.
         "accounts": accounts.iter().filter(|a| a.id != PRACTICE && desk.registry.profile(&a.provider_id).is_ok()).count(),
         "ready": views.iter().filter(|v| !v.route.simulated && v.verdict_ok()).count(),
-        "approvals": desk.approvals.pending()?, "admin": desk.admin.view(), "at_work": app.runs.at_work(), "live": app.live.chats(), "problems": app.problems(),
+        "approvals": desk.approvals.pending()?, "admin": desk.admin.view(), "at_work": app.runs.at_work(), "unfinished": app.unfinished(), "live": app.live.chats(), "problems": app.problems(),
         "brought_back": app.back.as_ref().and_then(|b| b.as_ref().ok()),
         "api": { "address": public.address(), "problem": public.problem() },
     })))
@@ -89,11 +93,15 @@ fn merge(into: &mut Value, change: &Value, usual: &Value) {
     }
 }
 
-async fn change_settings(State(app): Here, Input(change): Input<Value>) -> Answer<Json<Value>> {
-    let mut value = json!(&*app.desk.settings.get());
+async fn change_settings(State(app): Here, far: From, Input(change): Input<Value>) -> Answer<Json<Value>> {
+    let before = app.desk.settings.get();
+    let mut value = json!(&*before);
     merge(&mut value, &change, &json!(Settings::default()));
     let new: Settings =
         serde_json::from_value(value).map_err(|e| Oops::bad(format!("This setting cannot be used: {e}")))?;
+    if (new.away.remote, new.away.port) != (before.away.remote, before.away.port) {
+        only_here(far, "Change this on the PC itself. From here you would lock yourself out.")?;
+    }
     let browser = &new.tools.browser;
     if *browser != app.desk.settings.get().tools.browser
         && !browser.is_empty()
@@ -253,7 +261,8 @@ struct Open {
 }
 
 /// Opens a folder of the app or of a project, or a web page, with the system's own programs.
-async fn open(State(app): Here, Input(o): Input<Open>) -> Answer<StatusCode> {
+async fn open(State(app): Here, far: From, Input(o): Input<Open>) -> Answer<StatusCode> {
+    only_here(far, "This opens on the PC itself, so it only works there.")?;
     let desk = &app.desk;
     let folder = match o.what.as_str() {
         "data" => desk.data.clone(),
@@ -291,7 +300,8 @@ fn show(what: &str, web: bool) -> Answer<()> {
     crate::outside::show(what, web).map_err(|e| Oops::bad(format!("It could not be opened: {e}")))
 }
 
-async fn pick_folder(State(app): Here) -> Answer<Json<Value>> {
+async fn pick_folder(State(app): Here, far: From) -> Answer<Json<Value>> {
+    only_here(far, "The system's folder chooser would open on the PC.")?;
     match app.shell.pick_folder() {
         Some(asking) => Ok(Json(json!({ "path": asking.await }))),
         None => Err(Oops::new(
@@ -314,9 +324,10 @@ struct Leave {
 }
 
 /// The answer to the question the window asks when it is closed while something is at work.
-async fn leave(State(app): Here, Input(l): Input<Leave>) -> StatusCode {
+async fn leave(State(app): Here, far: From, Input(l): Input<Leave>) -> Answer<StatusCode> {
+    only_here(far, "The app is closed on the PC itself.")?;
     app.shell.leave(l.stay);
-    StatusCode::NO_CONTENT
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

@@ -1,9 +1,11 @@
 //! Starts everything in the right order, keeps the house clean while it runs, and stops it again.
 
-use crate::door::PublicDoor;
+use crate::devices::Devices;
+use crate::door::{Pages, PublicDoor};
 use crate::keys::Keys;
-use crate::log;
+use crate::tailnet::{self, Tailnet};
 use crate::update::{Source, Updates};
+use crate::{door, log};
 use domain::brand::{VERSION, brand};
 use domain::chat::{ChatRequest, Message};
 use domain::clock::{HOUR, MINUTE, SharedClock, SystemClock};
@@ -11,6 +13,7 @@ use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_secret;
 use domain::task::RunStatus;
+use engine::away::Away;
 use engine::backup::{self, Back, Backup, Why};
 use engine::bench::Bench;
 use engine::desk::{Desk, Outfit};
@@ -21,13 +24,14 @@ use engine::registry::{Account, AccountInput, PRACTICE, RefreshReport, THIS_PC, 
 use engine::runs::{RunFilter, Runs};
 use engine::settings::Settings;
 use futures_util::future::{BoxFuture, join_all};
+use local::server::Program;
 use mock::Mock;
 use providers::own::{Service, same_place};
 use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use store::{Db, SecretStore};
 use tokio_util::sync::CancellationToken;
@@ -112,6 +116,14 @@ pub struct App {
     pub runs: Arc<Runs>,
     pub bench: Arc<Bench>,
     pub live: Live,
+    /// The user's bots at Telegram and Discord.
+    pub away: Arc<Away>,
+    /// The user's other devices, and the way from there to here.
+    pub devices: Devices,
+    pub tailnet: Tailnet,
+    pub(crate) tailscale: Option<Program>,
+    /// What the window is made of, as soon as it has a door.
+    pub(crate) pages: OnceLock<Arc<dyn Pages>>,
     pub updates: Updates,
     pub keys: Keys,
     pub shell: Arc<dyn Shell>,
@@ -160,7 +172,7 @@ impl App {
     }
 
     pub async fn start(start: Start) -> Result<Arc<Self>, StartError> {
-        let Start { data, secrets, shell, pace, stand_in, updates } = start;
+        let Start { data, secrets, shell, pace, mut stand_in, updates } = start;
         let failed = |e: std::io::Error| StartError::Failed(tools::path::explain(&e, &data, &data.to_string_lossy()));
         std::fs::create_dir_all(&data).map_err(failed)?;
         let lock = File::options().create(true).truncate(false).write(true).open(data.join("lock")).map_err(failed)?;
@@ -174,12 +186,13 @@ impl App {
         let db = Arc::new(Db::open(&data.join("app.db"))?);
         let user_agent = format!("{}/{VERSION}", brand().slug);
         let updates = Updates::new(updates, &data, db.clone(), &user_agent).map_err(StartError::Failed)?;
+        let (bots, tailscale) = (stand_in.bots.take().unwrap_or_default(), stand_in.tailscale.take());
         let desk = Arc::new(Desk::new(Outfit {
             db: db.clone(),
             clock: clock.clone(),
-            secrets,
+            secrets: secrets.clone(),
             data: data.clone(),
-            user_agent,
+            user_agent: user_agent.clone(),
             timeouts: Default::default(),
             stand_in,
         })?);
@@ -193,6 +206,11 @@ impl App {
         let bench = Arc::new(Bench::new(desk.clone()));
         bench.recover()?;
         let app = Arc::new(Self {
+            away: Away::new(runs.clone(), secrets, &user_agent, bots),
+            devices: Devices::new(db.clone(), clock.clone()),
+            tailnet: Tailnet::default(),
+            tailscale,
+            pages: OnceLock::new(),
             keys: Keys::new(db, clock.clone()),
             token: new_secret(""),
             started_at: clock.now(),
@@ -223,6 +241,7 @@ impl App {
             None => {}
         }
         app.follow_settings().await;
+        app.away.start();
         tokio::spawn(keep_house(app.clone()));
         Ok(app)
     }
@@ -235,7 +254,8 @@ impl App {
         }
         let level = settings.data.log_level.as_str();
         log::set_level(if settings.data.log_words && level != "debug" { "info" } else { level });
-        crate::door::follow(self, &settings.api).await;
+        door::follow(self, &settings.api).await;
+        tailnet::follow(self, &settings.away).await;
         self.shell.dress(&settings);
     }
 
@@ -519,6 +539,11 @@ impl App {
         self.runs.at_work() + waiting + usize::from(self.bench.at_work()) + usize::from(self.desk.local.at_work())
     }
 
+    /// Somebody may ask from elsewhere at any time. That ends with the app, even if nothing is at work now.
+    pub fn is_reached(&self) -> bool {
+        self.away.is_on() || self.tailnet.is_on()
+    }
+
     fn count(&self, sql: &str) -> Option<i64> {
         self.desk.db.read(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).ok()
     }
@@ -554,6 +579,7 @@ impl App {
     /// Stops what the app started. Runs that were at work can go on after the next start.
     pub fn close(&self) {
         self.stop.cancel();
+        self.away.close();
         self.bench.stop();
         self.live.close();
         self.desk.toolbox.processes.stop_all();
