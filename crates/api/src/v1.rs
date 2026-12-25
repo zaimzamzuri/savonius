@@ -2,6 +2,7 @@
 //! Anthropic's Messages. The rules about money hold here as everywhere, and there is no way to switch them off from outside.
 
 mod anthropic;
+mod named;
 mod openai;
 mod reply;
 mod responses;
@@ -33,7 +34,7 @@ use engine::projects::Project;
 use engine::registry::Which;
 use engine::router::Job;
 use engine::websites::{self, Website};
-use reply::{Done, Reply, Shape};
+use reply::{Done, Keep, Reply, Shape};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -102,12 +103,14 @@ struct No {
     code: &'static str,
     /// The field that is to blame.
     param: Option<String>,
+    /// After so many seconds the same request may go through.
+    wait: Option<i64>,
     message: String,
 }
 
 impl No {
     fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
-        Self { status, code, param: None, message: message.into() }
+        Self { status, code, param: None, wait: None, message: message.into() }
     }
     fn wrong(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, "invalid_request", message)
@@ -196,10 +199,13 @@ impl Format {
             Self::OpenAi => openai::fault(&no),
             Self::Anthropic => anthropic::fault(no.status, &no.message),
         };
-        let response = (no.status, Json(body)).into_response();
+        let mut response = (no.status, Json(body)).into_response();
+        if let Some(seconds) = no.wait {
+            response.headers_mut().insert(RETRY_AFTER, seconds.into());
+        }
         // The first of these stays as it is, nobody else comes for the second, and the third may have changed something.
         let last = no.status == StatusCode::CONFLICT || matches!(no.code, "no_eligible_provider" | "run_failed");
-        if last { for_good(response) } else { response }
+        if last && no.wait.is_none() { for_good(response) } else { response }
     }
 
     /// The error with the words by which programs notice that they have to shorten the conversation. Many look for nothing
@@ -215,13 +221,8 @@ impl Format {
     }
 
     fn refuse(self, e: &ProviderError, now: i64) -> Response {
-        let mut response = self.no(self.explained(e));
-        if let Some(at) = e.retry_at {
-            let seconds = ((at - now) / SECOND).max(1).to_string();
-            if let Ok(value) = HeaderValue::from_str(&seconds) {
-                response.headers_mut().insert(RETRY_AFTER, value);
-            }
-        }
+        let wait = e.retry_at.map(|at| ((at - now) / SECOND).max(1));
+        let response = self.no(No { wait, ..self.explained(e) });
         if passes(e, now) { response } else { for_good(response) }
     }
 
@@ -662,8 +663,9 @@ async fn count(headers: HeaderMap, body: Bytes) -> Response {
 
 async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
     let body = parsed(headers, body)?;
-    let request = read(format, &body)?;
+    let mut request = read(format, &body)?;
     let Chosen { name, way, project } = choose(&app, &key, &body, &request)?;
+    let goes_on = named::go_on(&app, &key, headers, &mut request)?;
     let (known, form, shape) = match format {
         Format::OpenAi => {
             let with_usage = body["stream_options"]["include_usage"] == true;
@@ -672,17 +674,29 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         Format::Anthropic => (anthropic::KNOWN, "output_config", Shape::Messages(Default::default())),
     };
     let ignored = without_effect(&body, known, &way, &[]);
-    let reply = Reply::new(&app, &key, shape, &name, &request, &body);
+    let mut reply = Reply::new(&app, &key, shape, &name, &request, &body);
+    let (mut tell, mut after) = (None, None);
+    if let Some(on) = goes_on {
+        let row = &mut reply.head.row;
+        row.previous_id = on.after.as_ref().map(|(last, _)| last.id.clone());
+        (row.asked, row.about) = (on.asked, on.about);
+        (tell, after) = (Some(on.named.tell()), on.after);
+        reply.keep = Keep::Step(on.named);
+    }
     let response = match way {
         Way::Model { mode, only } => plain(project, request, mode, only, reply).await,
         Way::App(mode) => {
-            let work = Work { mode, site: None, request, after: None };
+            let work = Work { mode, site: None, request, after };
             work.check("messages", form)?;
             work::run(work, reply).await?
         }
         Way::ByHand(site) => return Err(by_hand(site)),
     };
-    Ok(tell_ignored(response, ignored))
+    let response = tell_ignored(response, ignored);
+    Ok(match tell {
+        Some(tell) => tell(response),
+        None => response,
+    })
 }
 
 /// One request to one model.

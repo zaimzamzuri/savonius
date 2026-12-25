@@ -1,8 +1,9 @@
 //! OpenAI's Responses, as other programs send them and as they want to be answered. An answer is written down, so that the
 //! next request only has to name it. After the published description of the interface, version 2.3.0, read on 2026-12-25.
 
+use super::named::NAME;
 use super::openai::{DECLINED, call_of, choice, part, said, tools, wants};
-use super::reply::{Reply, Shape, counted};
+use super::reply::{Keep, Reply, Shape, counted};
 use super::work::{self, Work};
 use super::{
     Chosen, No, Read, VIRTUAL, Way, by_hand, choose, given, name_results, neutral, number, parsed, plain, tell_ignored,
@@ -257,19 +258,20 @@ fn new_ones(body: &Value, told: &[Message], find: Find) -> Read<Vec<Message>> {
 
 /// The conversation up to an answer, as models get it.
 fn told(past: &[Kept]) -> Vec<Message> {
-    // A model that said nothing at all leaves nothing to go on from.
-    let says = |m: &&Message| !m.parts.is_empty() || !m.tool_calls.is_empty();
-    past.iter().flat_map(|k| k.asked.iter().chain(k.answer.iter().filter(says))).cloned().collect()
+    past.iter().flat_map(|k| k.asked.iter().chain(k.spoken())).cloned().collect()
+}
+
+/// An answer in this format. Those of a conversation with a name are kept in the same place, and have their own way to go on.
+fn find(app: &App, key: &Key, id: &str) -> store::Result<Option<Kept>> {
+    if id.starts_with("resp_") { app.answers.get(key, id) } else { Ok(None) }
 }
 
 /// The conversation that this answer ends.
 fn before(app: &App, key: &Key, id: &str) -> Read<Vec<Kept>> {
     // What is over in the app may not be written down yet.
-    if let Some(k) = app.answers.get(key, id)? {
-        work::settle(app, k)?;
-    }
+    let there = find(app, key, id)?.map(|k| work::settle(app, k)).transpose()?;
     let stuck = |why: String| No::new(StatusCode::CONFLICT, "conversation_conflict", why);
-    let no = match app.answers.past(key, id)? {
+    let no = match there.map_or(Ok(Err(Gap::Missing)), |k| app.answers.past(key, &k.id))? {
         Ok(past) => return Ok(past),
         Err(Gap::Missing) => {
             let no = missing(id);
@@ -504,6 +506,11 @@ pub async fn respond(
 
 async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
     let body = parsed(headers, body)?;
+    if headers.contains_key(NAME) {
+        let why =
+            "This format has a way of its own. Name the last answer in \"previous_response_id\" to go on from it.";
+        return Err(No::unsupported(NAME, why));
+    }
     cannot(&body)?;
     yes_or_no(&body, "parallel_tool_calls", true)?;
     if given(&body, "metadata").is_some_and(|m| !m.is_object()) {
@@ -514,7 +521,7 @@ async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Re
     let store = yes_or_no(&body, "store", true)?;
     let previous = text_of(&body, "previous_response_id")?;
     let past = previous.map_or(Ok(vec![]), |id| before(&app, &key, id))?;
-    let find = |id: &str| Ok(app.answers.get(&key, id)?);
+    let find = |id: &str| Ok(find(&app, &key, id)?);
     let mut request = request(&body)?;
     let mut messages = told(&past);
     let new = new_ones(&body, &messages, &find)?;
@@ -534,7 +541,7 @@ async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Re
     let row = &mut reply.head.row;
     row.previous_id = previous.map(str::to_string);
     (row.asked, row.about) = (request.messages[told.end..].to_vec(), about(&body, &name));
-    reply.keep = store;
+    reply.keep = if store { Keep::Alone } else { Keep::Nothing };
     let (mode, site) = match way {
         Way::Model { mode, only } => {
             if background {
@@ -576,8 +583,7 @@ async fn answer(app: Arc<App>, key: Key, headers: &HeaderMap, body: &[u8]) -> Re
 
 /// An answer that was asked for with this key, as it is now.
 fn look(app: &App, key: &Key, id: &str) -> Read<Kept> {
-    let found = if id.starts_with("resp_") { app.answers.get(key, id)? } else { None };
-    Ok(work::settle(app, found.ok_or_else(|| missing(id))?)?)
+    Ok(work::settle(app, find(app, key, id)?.ok_or_else(|| missing(id))?)?)
 }
 
 pub async fn show(

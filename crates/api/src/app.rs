@@ -31,7 +31,7 @@ use mock::Mock;
 use providers::own::{Service, same_place};
 use providers::profile::is_own_pc;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -143,6 +143,8 @@ pub struct App {
     pub(crate) public: tokio::sync::Mutex<PublicDoor>,
     /// Which route answered a conversation of another program, so that it stays there.
     pub(crate) habits: Mutex<HashMap<String, String>>,
+    /// Conversations with a name in which a program is waiting for an answer.
+    pub(crate) talking: Mutex<HashSet<String>>,
     practice: tokio::sync::Mutex<Option<Mock>>,
     pace: Duration,
     /// When the models of an account were last asked for, whether that worked or not.
@@ -231,6 +233,7 @@ impl App {
             stop: CancellationToken::new(),
             public: Default::default(),
             habits: Mutex::default(),
+            talking: Mutex::default(),
             practice: Default::default(),
             pace,
             asked: Mutex::default(),

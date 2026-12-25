@@ -91,6 +91,10 @@ impl Kept {
     pub fn text(&self) -> String {
         self.answer.as_ref().map(Message::text).unwrap_or_default()
     }
+    /// A model that said nothing at all leaves nothing to go on from.
+    pub fn spoken(&self) -> Option<&Message> {
+        self.answer.as_ref().filter(|m| !m.parts.is_empty() || !m.tool_calls.is_empty())
+    }
     pub fn calls(&self) -> &[ToolCall] {
         self.answer.as_ref().map_or(&[], |m| &m.tool_calls)
     }

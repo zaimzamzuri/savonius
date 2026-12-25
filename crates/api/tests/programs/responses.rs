@@ -57,7 +57,7 @@ fn kinds(events: &[Value]) -> Vec<&str> {
 }
 
 /// What a model was sent the last time.
-fn heard(mock: &Mock) -> Vec<String> {
+pub fn heard(mock: &Mock) -> Vec<String> {
     let seen = mock.seen();
     let all = seen.last().unwrap().body["messages"].as_array().unwrap().iter();
     let text = |m: &Value| m["content"].as_str().map_or_else(|| m["content"].to_string(), str::to_string);
@@ -65,7 +65,7 @@ fn heard(mock: &Mock) -> Vec<String> {
 }
 
 /// Answers as a provider sends them, piece by piece.
-fn pieces(deltas: &[Value], end: &str) -> Reply {
+pub fn pieces(deltas: &[Value], end: &str) -> Reply {
     let piece = |delta: &Value, end: Value| {
         format!("data: {}\n\n", json!({ "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] }))
     };

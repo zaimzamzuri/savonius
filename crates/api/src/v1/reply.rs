@@ -1,6 +1,7 @@
 //! One answer on its way out, in the format it was asked for, and what is written down of it.
 
-use super::{No, anthropic, openai, responses};
+use super::named::Named;
+use super::{No, Read, anthropic, openai, responses};
 use crate::answers::{End, Kept};
 use crate::app::App;
 use crate::events::ALIVE;
@@ -78,6 +79,15 @@ impl From<Answer> for Done {
     }
 }
 
+/// What is written down of an answer, because the program may want to go on from it.
+pub enum Keep {
+    Nothing,
+    /// Under its own id, from its beginning on.
+    Alone,
+    /// As the next step of a conversation with a name. Only an answer that ended well is one.
+    Step(Named),
+}
+
 pub struct Reply {
     pub app: Arc<App>,
     pub key: Key,
@@ -86,8 +96,7 @@ pub struct Reply {
     pub stream: bool,
     /// The program wants one call of a tool at a time. A model that wrote more gets its next turn after the first.
     one_call: bool,
-    /// The program may want to go on from it, so it is written down.
-    pub keep: bool,
+    pub keep: Keep,
     /// It is written down, and has not ended yet.
     open: bool,
     /// What a program that reads along has got.
@@ -109,7 +118,7 @@ impl Reply {
             shape,
             stream: body["stream"] == true,
             one_call: body["parallel_tool_calls"] == false || body["tool_choice"]["disable_parallel_tool_use"] == true,
-            keep: false,
+            keep: Keep::Nothing,
             open: false,
             said: String::new(),
         }
@@ -123,7 +132,7 @@ impl Reply {
     /// Writes down how far it is. If that fails, the program hears that nobody can go on from this answer.
     fn write(&mut self) {
         let (answers, row) = (&self.app.answers, &mut self.head.row);
-        if !self.keep {
+        if !matches!(self.keep, Keep::Alone) {
             return;
         }
         let written = if self.open { answers.end(row).map(|_| ()) } else { answers.begin(&self.key, row) };
@@ -131,7 +140,7 @@ impl Reply {
             Ok(()) => self.open = row.status == AnswerStatus::InProgress,
             Err(e) => {
                 tracing::warn!("an answer could not be written down: {e}");
-                self.keep = false;
+                self.keep = Keep::Nothing;
                 if let Some(about) = row.about.as_object_mut() {
                     about.insert("store".into(), false.into());
                 }
@@ -164,7 +173,7 @@ impl Reply {
         if matches!(self.shape, Shape::Messages(_)) { anthropic::alive() } else { ALIVE.into() }
     }
 
-    fn finish(&mut self, mut done: Done) {
+    fn finish(&mut self, mut done: Done) -> Read<()> {
         if self.one_call {
             done.message.tool_calls.truncate(1);
         }
@@ -174,6 +183,11 @@ impl Reply {
         }
         self.head.row.complete(done.message, done.end, done.message_id, self.app.desk.clock.now());
         self.write();
+        // The conversation is free before the last piece goes out, because the next request may come right after that.
+        match std::mem::replace(&mut self.keep, Keep::Nothing) {
+            Keep::Step(named) => named.add(&self.app, &self.key, &self.head.row),
+            _ => Ok(()),
+        }
     }
 
     /// The last pieces of a stream. Calls of tools go out only here, when they are whole: another route may have begun
@@ -181,7 +195,9 @@ impl Reply {
     pub fn end(&mut self, done: Done) -> String {
         let text = done.message.text();
         let all_at_once = if self.said.is_empty() && !text.is_empty() { self.text(&text) } else { String::new() };
-        self.finish(done);
+        if let Err(no) = self.finish(done) {
+            return all_at_once + &self.error(&no);
+        }
         let Self { head, shape, .. } = self;
         all_at_once
             + &match shape {
@@ -196,6 +212,7 @@ impl Reply {
         let code = if matches!(self.shape, Shape::Responses(_)) { responses::code(no.code) } else { no.code };
         self.head.row.fail(End::failed(code, &no.message), self.app.desk.clock.now());
         self.write();
+        self.keep = Keep::Nothing;
         match &mut self.shape {
             Shape::Chat { .. } => openai::error(no),
             Shape::Messages(_) => anthropic::error(no),
@@ -219,7 +236,9 @@ impl Reply {
 
     /// All of it in one piece.
     pub fn whole(&mut self, done: Done) -> Response {
-        self.finish(done);
+        if let Err(no) = self.finish(done) {
+            return self.format().no(no);
+        }
         let mut body = match &self.shape {
             Shape::Chat { .. } => openai::whole(&self.head),
             Shape::Messages(_) => anthropic::whole(&self.head),

@@ -1,6 +1,7 @@
 //! What the user's other programs can rely on: errors with a name, nothing left out quietly, and websites that only the
 //! user can take a question to.
 
+mod named;
 mod responses;
 
 use super::*;
