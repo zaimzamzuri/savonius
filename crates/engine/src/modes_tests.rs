@@ -175,9 +175,8 @@ async fn a_project_that_may_work_alone_is_tested_and_changed_without_a_question(
     let lab = three_lines().await;
     let runs = lab.runs();
     let scope = lab.project(&[("all.js", "console.log('all is well')")], "APPROVED_AUTOMATION");
-    let mut settings = scope.project.as_ref().unwrap().settings.clone();
-    settings.commands.test = ["node", "all.js"].map(String::from).into();
-    let input = crate::projects::ProjectInput { settings: Some(settings), ..Default::default() };
+    let settings = serde_json::json!({ "commands": { "test": ["node", "all.js"] } }).as_object().cloned();
+    let input = crate::projects::ProjectInput { settings, ..Default::default() };
     lab.projects.change(&scope.project.as_ref().unwrap().id, &input).unwrap();
     for m in ["one", "two", "three"] {
         lab.mock(m).thinks(team(vec![step("a", "coder", &[], "a.txt")], vec![]));

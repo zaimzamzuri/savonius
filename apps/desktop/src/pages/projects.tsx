@@ -408,7 +408,8 @@ function Change({ open }: { open: Open }) {
     return [...providers, ...[...new Set(models.map((m) => m.lineage))].sort().map((l) => [l, l] as [string, string])];
   }, [models]);
   const save = (what: Record<string, unknown>, done?: string) => attempt(() => patch(`/projects/${p.id}`, what), done);
-  const settings = (what: Record<string, unknown>, done?: string) => save({ settings: { ...p.settings, ...what } }, done);
+  // Only what changes: the rest may have been changed a moment ago, and this page does not know it yet.
+  const settings = (what: Record<string, unknown>, done?: string) => save({ settings: what }, done);
   const texts = { name: name.trim(), root: root.trim(), description, instructions };
   const more = {
     commands: Object.fromEntries(JOBS.map(([k]) => [k, words(own[k])])),
@@ -445,7 +446,7 @@ function Change({ open }: { open: Open }) {
           </Field>
         </div>
         <div>
-          <Button kind="main" disabled={!changed || !texts.name || !texts.root} onClick={() => save({ ...texts, root: texts.root === p.root ? undefined : texts.root, settings: { ...p.settings, ...more } }, "Saved.")}>
+          <Button kind="main" disabled={!changed || !texts.name || !texts.root} onClick={() => save({ ...texts, root: texts.root === p.root ? undefined : texts.root, settings: more }, "Saved.")}>
             Save
           </Button>
         </div>

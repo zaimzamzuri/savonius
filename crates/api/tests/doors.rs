@@ -473,6 +473,26 @@ async fn settings_texts_and_files_can_be_changed_and_mistakes_change_nothing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_switch_of_a_project_does_not_take_back_another_one() {
+    let h = House::new().await;
+    let root = h.folder.join("shop");
+    std::fs::create_dir_all(&root).unwrap();
+    let id = h.post("/projects", json!({ "root": root })).await["id"].as_str().unwrap().to_string();
+    let path = format!("/projects/{id}");
+    for one in [json!({ "no_index": true }), json!({ "off": ["run_command"] }), json!({ "run_requests": 7 })] {
+        let (status, now) = h.call(Method::PATCH, &path, Some(json!({ "settings": one }))).await;
+        assert_eq!(status, 200, "{now}");
+    }
+    let now = h.get(&path).await["project"]["settings"].clone();
+    assert_eq!(
+        (&now["no_index"], &now["off"], &now["run_requests"]),
+        (&json!(true), &json!(["run_command"]), &json!(7))
+    );
+    let (status, no) = h.call(Method::PATCH, &path, Some(json!({ "settings": { "run_requests": "many" } }))).await;
+    assert_eq!(status, 400, "{no}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_team_works_in_a_project_and_asks_before_it_changes_files() {
     let h = House::new().await;
     let root = h.folder.join("site");
