@@ -127,7 +127,8 @@ export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wi
   );
 }
 
-export function ProjectPicker({ project, onPick, empty = "No project" }: { project: string | null; onPick: (id: string | null) => void; empty?: string }) {
+/** With `brief`, a sign takes the place of the words on a phone, for the line under a message that has no room for them. */
+export function ProjectPicker({ project, onPick, empty = "No project", brief }: { project: string | null; onPick: (id: string | null) => void; empty?: string; brief?: boolean }) {
   const { data = [] } = useProjects();
   const [text, setText] = useState("");
   const now = data.find((p) => p.id === project);
@@ -140,8 +141,8 @@ export function ProjectPicker({ project, onPick, empty = "No project" }: { proje
       trigger={(p) => (
         <Button kind="quiet" small className={trigger} data-tip={now ? now.root : "Give it the files of a folder"} {...p}>
           <FolderOpen size={14} aria-hidden />
-          <span className={cx("max-w-40 truncate", now ? "max-sm:max-w-20" : "max-sm:sr-only")}>{now?.name ?? empty}</span>
-          <ChevronDown size={13} aria-hidden className="max-sm:hidden" />
+          <span className={cx("max-w-40 truncate", brief && (now ? "max-sm:max-w-20" : "max-sm:sr-only"))}>{now?.name ?? empty}</span>
+          <ChevronDown size={13} aria-hidden className={cx(brief && "max-sm:hidden")} />
         </Button>
       )}
     >

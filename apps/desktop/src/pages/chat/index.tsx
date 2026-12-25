@@ -372,7 +372,7 @@ export function Chat({ state }: { state: State }) {
             ) : (
               <ModelPicker route={route} onPick={pickRoute} />
             )}
-            <ProjectPicker project={project} onPick={pickProject} />
+            <ProjectPicker brief project={project} onPick={pickProject} />
           </Composer>
         </div>
       </main>

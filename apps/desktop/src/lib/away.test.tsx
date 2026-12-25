@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { Asked, Approvals } from "../approvals";
 import { guess } from "../enter";
 import { CodeBox, Connected, DeviceRow, WayNow } from "../pages/away";
+import { ProjectPicker } from "../pages/chat/pickers";
 import { Switch } from "../ui";
 import type { Approval, BotView, Code, Device, State, Way } from "./types";
 
@@ -13,6 +14,13 @@ const bot = (more: Partial<BotView> = {}): BotView => ({ name: "Tea helper", han
 const telegram = (more: Partial<BotView>) => renderToStaticMarkup(<Connected service="telegram" bot={bot(more)} />);
 const discord = (more: Partial<BotView>) => renderToStaticMarkup(<Connected service="discord" bot={bot(more)} />);
 const way = (w: Way) => renderToStaticMarkup(<WayNow way={w} />);
+
+test("only the line under a message leaves out the words for the project on a phone", () => {
+  const picker = (brief: boolean) => renderToStaticMarkup(<ProjectPicker brief={brief} project={null} onPick={() => {}} empty="No, only answers" />);
+  expect(picker(true)).toMatch(/class="[^"]*sr-only[^"]*">No, only answers</);
+  expect(picker(false)).toContain("No, only answers");
+  expect(picker(false)).not.toContain("sr-only");
+});
 
 test("a code is there as a picture and as text, until it was tried too often", () => {
   const box = (c: Code) => renderToStaticMarkup(<CodeBox code={c} picture="Opens the app on your phone" renew={() => {}}>Read this</CodeBox>);

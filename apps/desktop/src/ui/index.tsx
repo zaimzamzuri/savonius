@@ -171,7 +171,7 @@ export function Switch({ on, onChange, label, note, disabled, hideLabel }: { on:
 
 export function Segments<T extends string>({ value, options, onPick, label }: { value: T; options: [T, string][]; onPick: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex w-fit rounded-lg bg-sunken p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex w-fit max-w-full flex-wrap rounded-lg bg-sunken p-0.5">
       {options.map(([id, text]) => (
         <button
           key={id}
@@ -179,7 +179,7 @@ export function Segments<T extends string>({ value, options, onPick, label }: { 
           role="radio"
           aria-checked={value === id}
           onClick={() => onPick(id)}
-          className={cx("h-7 rounded-md px-3 text-[0.8125rem] transition-colors", value === id ? "bg-raised font-medium shadow-card" : "text-soft hover:text-text")}
+          className={cx("h-7 rounded-md px-3 text-[0.8125rem] whitespace-nowrap transition-colors", value === id ? "bg-raised font-medium shadow-card" : "text-soft hover:text-text")}
         >
           {text}
         </button>
