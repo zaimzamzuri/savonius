@@ -10,14 +10,19 @@ use crate::crew::{Crew, Exact, Form, NoDiary, output, own, waits};
 use crate::gateway::Answer;
 use crate::halfway::{is_answer, left_open, settled};
 use crate::helpers::{problems, report, review_form};
+use crate::library::overview;
 use crate::merge::Merge;
 use crate::router::Job;
 use crate::runs::Options;
 use crate::tasks::{NewTask, Plan, Step, Task, TaskOutput, TaskSpec};
-use domain::chat::{ChatRequest, Message, Part, Role, ToolCall};
+use crate::toolbox::Offer;
+use crate::warm::Read;
+use domain::chat::{ChatRequest, Message, Part, Role, ToolCall, ToolSpec};
+use domain::cost::CostClass;
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_id;
+use domain::route::ModelRoute;
 use domain::task::{Complexity, ExecutionStatus, Mode, RunStatus, TaskKind, TaskStatus};
 use domain::tokens::estimate_text;
 use serde_json::{Value, json};
@@ -25,6 +30,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::task::JoinSet;
 use tools::copy::{Difference, Kind, Snapshot};
 use tools::permission::PermissionMode;
@@ -38,11 +44,25 @@ pub struct Ending {
 }
 
 /// Writes the steps of an agent into the conversation, where the user sees them.
-pub struct ChatDiary<'a>(pub &'a Crew);
+struct ChatDiary<'a> {
+    crew: &'a Crew,
+    /// What a model with a good memory is about to read. None: nobody goes on from there.
+    read: Option<Read>,
+    /// The newest message of the conversation as it is stored.
+    newest: Mutex<Option<String>>,
+    /// There was no room for some of the earlier messages.
+    left_out: AtomicBool,
+}
+
+impl<'a> ChatDiary<'a> {
+    fn new(crew: &'a Crew) -> Self {
+        Self { crew, read: None, newest: Mutex::default(), left_out: AtomicBool::new(false) }
+    }
+}
 
 impl Diary for ChatDiary<'_> {
     fn note(&self, message: &Message, answer: Option<&Answer>) -> store::Result<()> {
-        let crew = self.0;
+        let crew = self.crew;
         let Some(conversation) = &crew.conversation_id else { return Ok(()) };
         let origin = Origin {
             run_id: Some(crew.run_id.clone()),
@@ -53,6 +73,7 @@ impl Diary for ChatDiary<'_> {
             simulated: answer.is_some_and(|a| a.route.simulated),
         };
         let stored = crew.desk.chats.add(conversation, message, &origin)?;
+        *self.newest.lock().unwrap_or_else(|e| e.into_inner()) = Some(stored.id.clone());
         if let Some(a) = answer {
             crew.tell(None, RunEvent::MessageCompleted { message_id: stored.id, finish: a.response.finish });
         }
@@ -60,7 +81,28 @@ impl Diary for ChatDiary<'_> {
     }
     fn fold(&self, folded: &Folded) -> store::Result<()> {
         // The agent that talks with the user has no task, so its place among the notes has no name.
-        self.0.tasks.checkpoint(&self.0.run_id, "", &json!({ "folded": folded }))
+        self.crew.tasks.checkpoint(&self.crew.run_id, "", &json!({ "folded": folded }))
+    }
+    fn read(&self, b: &Brief, offers: &[Offer], turn: Vec<Message>, route: &ModelRoute) {
+        let Some(read) = self.read.as_ref().filter(|_| route.class == CostClass::OwnComputer) else { return };
+        self.crew.desk.warm.keep(Read {
+            route_id: route.id.clone(),
+            at: self.crew.desk.clock.now(),
+            tools: offers.iter().map(Offer::spec).collect(),
+            pick: b.pick.clone().unwrap_or_default(),
+            before: b.before.clone(),
+            turn,
+            newest: self.newest.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            left_out: self.left_out.load(Ordering::Relaxed),
+            ..read.clone()
+        });
+    }
+    fn past(&self, room: u32) -> store::Result<Option<Vec<Message>>> {
+        let (chats, Some(id)) = (&self.crew.desk.chats, &self.crew.conversation_id) else { return Ok(None) };
+        let room = room.min(self.crew.desk.settings.get().context.summarize_above);
+        let past = self.crew.desk.past(&chats.get(id)?, &self.crew.run_id, room)?;
+        self.left_out.fetch_or(past.left_out, Ordering::Relaxed);
+        Ok(Some(past.messages))
     }
 }
 
@@ -79,8 +121,7 @@ struct Evidence {
 
 /// The conversation as it is stored right now.
 struct SoFar {
-    /// What does not belong to this run.
-    before: Vec<Stored>,
+    all: Vec<Stored>,
     /// The question of this run, and everything that came of it.
     mine: Vec<Message>,
     /// The route that wrote the last of it.
@@ -96,18 +137,24 @@ impl Crew {
     fn so_far(&self) -> Result<SoFar, ProviderError> {
         let goal = || vec![Message::user(&self.goal)];
         let Some(id) = &self.conversation_id else {
-            return Ok(SoFar { before: vec![], mine: goal(), wrote: None });
+            return Ok(SoFar { all: vec![], mine: goal(), wrote: None });
         };
         let all = self.desk.chats.messages(id, None, usize::MAX >> 1).map_err(own)?;
-        let (mine, before): (Vec<Stored>, Vec<Stored>) =
-            all.into_iter().partition(|m| m.run_id.as_ref() == Some(&self.run_id));
+        let mine: Vec<&Stored> = all.iter().filter(|m| m.run_id.as_ref() == Some(&self.run_id)).collect();
         let wrote = mine.iter().rev().find_map(|m| m.route_id.clone());
-        let mut mine: Vec<Message> = mine.into_iter().map(|m| m.message).collect();
+        let mut mine: Vec<Message> = mine.into_iter().map(|m| m.message.clone()).collect();
         let undone = self.desk.toolbox.undone(id).map_err(own)?;
         let gone = undone.iter().filter(|(run, _)| *run == self.run_id).map(|(_, call)| call.as_str());
         self.desk.taken_back(&mut mine, &mut gone.collect());
         let mine = if mine.is_empty() { goal() } else { mine };
-        Ok(SoFar { before, mine, wrote })
+        Ok(SoFar { all, mine, wrote })
+    }
+
+    /// What was said before this question. None if others were answered after it, because then that is not all of it.
+    fn earlier<'a>(&self, all: &'a [Stored]) -> Option<&'a [Stored]> {
+        let mine = |m: &Stored| m.run_id.as_ref() == Some(&self.run_id);
+        let start = all.iter().position(mine).unwrap_or(all.len());
+        all[start..].iter().all(mine).then_some(&all[..start])
     }
 
     /// The first steps of the agent that talks with the user, if they were put away before the app was closed.
@@ -133,7 +180,7 @@ impl Crew {
         let desk = &self.desk;
         let settings = desk.settings.get();
         let words = desk.words();
-        let SoFar { before: earlier, mine: raw, wrote } = self.so_far()?;
+        let SoFar { all, mine: raw, wrote } = self.so_far()?;
         let goes_on = settings.agents.keep_going && left_open(&raw).is_some();
         if raw.last().is_some_and(is_answer) && !goes_on || settled(&raw).is_some() {
             // The app was closed between the last word and the note that it was the last.
@@ -156,19 +203,27 @@ impl Crew {
 
         let mut scope = self.scope(None, self.control.cancel.clone());
         // Files of earlier questions go along in short, so they can be read on in as well.
-        let all: Vec<Message> = earlier.iter().map(|m| &m.message).chain(&raw).cloned().collect();
-        scope.helpers.extend(Attachments::of(desk, &all, OLD_FILE));
+        scope.helpers.extend(Attachments::of(desk, all.iter().map(|m| &m.message), OLD_FILE));
         let mut offers = if options.no_tools { vec![] } else { desk.toolbox.offers(&scope) };
         let conversation = self.conversation_id.as_ref().map(|id| desk.chats.get(id)).transpose().map_err(own)?;
-        let mut opened = self.groups_in_use()?;
-        opened.extend(desk.servers.always(self.project.as_ref().map(|p| p.id.as_str())));
-        let pick = Pick { text: text.clone(), mode: self.mode, opened };
+        let opened = self.groups_in_use(&[]).map_err(own)?;
+        let mut pick = Pick { text: text.clone(), mode: self.mode, opened };
+        let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
+        let frame = |tools: bool| Frame { summary, ..self.frame(tools, "") };
+        let bare = |tools: bool| desk.system(&Frame { overview: Some(""), ..frame(tools) });
+        let earlier = self.earlier(&all).filter(|_| settings.context.read_once);
+        let known = |offers: &[Offer], pick: &mut Pick| match earlier {
+            Some(e) => self.read_before(e, &raw, &bare(!offers.is_empty()), offers, pick, &job).map_err(own),
+            None => Ok(None),
+        };
+        let mut before = known(&offers, &mut pick)?;
         let wants = !words.kits.choose(offers.clone(), &pick.text, pick.mode, &pick.opened).is_empty();
         let mut room = desk.router.room(&job, wants, pictures).map_err(own)?;
         if room.is_none() && wants {
             room = desk.router.room(&job, false, pictures).map_err(own)?;
             if room.is_some() {
                 offers.clear();
+                before = known(&offers, &mut pick)?;
                 if self.workspace.is_some() {
                     let why = if job.pinned.is_some() {
                         "The model you chose cannot use tools"
@@ -188,21 +243,41 @@ impl Crew {
             (Some(p), Some(w)) if self.mode != Mode::Instant => desk.look_up(p, w, &text, &self.control.cancel).await,
             _ => vec![],
         };
-        let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
-        let system = desk.system(&Frame { notes: &notes, summary, ..self.frame(tools, "") });
         let mut turn = desk.unpack(raw, usize::MAX, FILE);
         let hint = desk.hints(&hits, tools);
-        if let Some(first) = turn.first_mut().filter(|_| !hint.is_empty()) {
-            first.parts.push(Part::Text { text: hint });
-        }
         let budget = self.fill(room);
-        let past = match &conversation {
-            Some(c) => {
-                let left = budget.saturating_sub(estimate_text(&system) + weight(&turn));
-                desk.past(c, &self.run_id, left.min(settings.context.summarize_above)).map_err(own)?
-            }
-            None => Default::default(),
+        let folder = self.workspace.as_ref().map(overview).unwrap_or_default();
+        if let Some(read) = &before {
+            job.stay.get_or_insert_with(|| read.route_id.clone());
+        }
+        let whole = before.is_some();
+        let mut read = match before {
+            // This very question, before the work on it was interrupted.
+            Some(read) if read.run_id == self.run_id => read,
+            Some(read) => read.go_on(&notes, &folder, hint, &words.texts),
+            None => Read {
+                system: desk.system(&Frame { notes: &notes, overview: Some(&folder), ..frame(tools) }),
+                bare: bare(tools),
+                overview: folder,
+                notes,
+                asked: if hint.is_empty() { vec![] } else { vec![Part::Text { text: hint }] },
+                undone: conversation
+                    .as_ref()
+                    .map(|c| desk.toolbox.undone(&c.id))
+                    .transpose()
+                    .map_err(own)?
+                    .unwrap_or_default(),
+                ..Default::default()
+            },
         };
+        if let Some(first) = turn.first_mut() {
+            first.parts.extend(read.asked.iter().cloned());
+        }
+        if let Some(c) = conversation.as_ref().filter(|_| !whole) {
+            let left = budget.saturating_sub(estimate_text(&read.system) + weight(&turn));
+            let past = desk.past(c, &self.run_id, left.min(settings.context.summarize_above)).map_err(own)?;
+            (read.before, read.left_out) = (past.messages, past.left_out);
+        }
         let usual = self.limits();
         let limits = match self.mode {
             Mode::Instant => {
@@ -215,11 +290,23 @@ impl Crew {
             },
             _ => usual,
         };
-        let diary = ChatDiary(self);
         let folded = self.folded(turn.len())?;
+        let (system, before) = (read.system.clone(), std::mem::take(&mut read.before));
+        read.run_id.clone_from(&self.run_id);
+        read.conversation_id = self.conversation_id.clone().unwrap_or_default();
+        read.count = earlier.map_or(0, <[_]>::len);
+        read.upto = earlier.and_then(|e| e.last()).map(|m| m.id.clone());
+        let diary = ChatDiary {
+            newest: Mutex::new(all.last().map(|m| m.id.clone())),
+            left_out: AtomicBool::new(read.left_out),
+            // What another program asks comes with a conversation of its own every time.
+            read: Some(read).filter(|_| earlier.is_some() && !self.alone),
+            ..ChatDiary::new(self)
+        };
         let brief = Brief {
             system,
-            before: past.messages,
+            before,
+            whole,
             turn,
             scope,
             job: job.clone(),
@@ -239,9 +326,9 @@ impl Crew {
             return Err(stopped());
         }
         if let Some(id) = self.conversation_id.clone() {
-            let desk = desk.clone();
+            let (desk, left_out) = (desk.clone(), diary.left_out.into_inner());
             tokio::spawn(async move {
-                if let Err(e) = desk.summarize(&id, &job, past.left_out).await {
+                if let Err(e) = desk.summarize(&id, &job, left_out).await {
                     tracing::warn!("a conversation could not be summed up: {e}");
                 }
             });
@@ -254,19 +341,23 @@ impl Crew {
         Ok(Ending { status, result: self.sums(json!({ "changed": changed, "note": note })) })
     }
 
-    /// Groups of tools the last answers used, so that "yes, do it" still finds them.
-    fn groups_in_use(&self) -> Result<BTreeSet<String>, ProviderError> {
-        let Some(id) = self.conversation_id.as_ref().filter(|_| self.mode != Mode::Instant) else {
-            return Ok(BTreeSet::new());
-        };
-        let last = self.desk.chats.messages(id, None, 40).map_err(own)?;
+    /// Groups of tools the last answers used, so that "yes, do it" still finds them, and those the user wants to be there in
+    /// any case. `there`: tools that go along anyway, for which no group has to be opened.
+    pub fn groups_in_use(&self, there: &[ToolSpec]) -> store::Result<BTreeSet<String>> {
+        let desk = &self.desk;
+        let always = desk.servers.always(self.project.as_ref().map(|p| p.id.as_str()));
+        let mut out: BTreeSet<String> = always.into_iter().collect();
+        let Some(id) = self.conversation_id.as_ref().filter(|_| self.mode != Mode::Instant) else { return Ok(out) };
+        let last = desk.chats.messages(id, None, 40)?;
         let calls = last.iter().flat_map(|m| &m.message.tool_calls).map(|c| c.name.as_str());
         // Whoever switched the administrator rights on wants them used.
-        let rights = self.desk.admin.is_on(id).then_some(tools::admin::NAME);
-        let used: BTreeSet<&str> = calls.chain(rights).collect();
-        let kits = &self.desk.words().kits.kits;
-        let own = kits.iter().filter(|k| k.tools.iter().any(|t| used.contains(t.as_str()))).map(|k| k.id.clone());
-        Ok(own.chain(self.desk.servers.in_use(&used)).collect())
+        let rights = desk.admin.is_on(id).then_some(tools::admin::NAME);
+        let used = calls.chain(rights).filter(|name| there.iter().all(|t| t.name != *name));
+        let used: BTreeSet<&str> = used.collect();
+        let kits = &desk.words().kits.kits;
+        out.extend(kits.iter().filter(|k| k.tools.iter().any(|t| used.contains(t.as_str()))).map(|k| k.id.clone()));
+        out.extend(desk.servers.in_use(&used));
+        Ok(out)
     }
 
     // Several opinions ----------------------------------------------------------------------------
@@ -408,6 +499,7 @@ impl Crew {
         let role = desk.words().texts.fill("voice", &[]);
         let brief = Brief {
             system: desk.system(&Frame { notes, ..self.frame(!offers.is_empty(), &role) }),
+            whole: false,
             before,
             turn,
             scope,
@@ -448,10 +540,11 @@ impl Crew {
         let desk = &self.desk;
         let job = self.job(kind, Complexity::High);
         let room = desk.router.room(&job, false, false).map_err(own)?;
-        let diary = ChatDiary(self);
+        let diary = ChatDiary::new(self);
         let brief = Brief {
             system: desk.system(&Frame { workspace: None, notes, ..self.frame(false, "") }),
             before,
+            whole: false,
             turn,
             scope: self.scope(None, self.control.cancel.clone()),
             job,
@@ -560,7 +653,7 @@ impl Crew {
     }
 
     fn say(&self, text: &str, status: RunStatus) -> Result<Ending, ProviderError> {
-        ChatDiary(self).note(&Message::assistant(text), None).map_err(own)?;
+        ChatDiary::new(self).note(&Message::assistant(text), None).map_err(own)?;
         Ok(Ending { status, result: self.sums(json!({})) })
     }
 

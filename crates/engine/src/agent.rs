@@ -6,7 +6,7 @@
 //! steps are put away, and the card stands in for them.
 
 use crate::card::{Card, Folded, Step, finished, plan_in, question};
-use crate::context::{fold_at, squeeze, tighten, weight, with_card};
+use crate::context::{cut, fold_at, squeeze, tighten, weight, with_card};
 use crate::crew::waits;
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, Sink};
@@ -19,6 +19,7 @@ use domain::clock::MINUTE;
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_id;
+use domain::route::ModelRoute;
 use domain::task::{Complexity, ExecutionStatus, Mode, TaskStatus};
 use domain::tokens::{estimate_request, estimate_text};
 use serde_json::Value;
@@ -141,7 +142,7 @@ pub struct Limits {
 }
 
 /// Which tools go along. None of the fields: all of them, always.
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Pick {
     pub text: String,
     pub mode: Mode,
@@ -154,6 +155,8 @@ pub struct Brief {
     pub system: String,
     /// The conversation before the question.
     pub before: Vec<Message>,
+    /// It is there in full, because a model has read it like that. Somebody else gets the usual short version.
+    pub whole: bool,
     /// The question, and everything that happened since.
     pub turn: Vec<Message>,
     pub scope: Scope,
@@ -181,6 +184,12 @@ pub trait Diary: Send + Sync {
     fn note(&self, message: &Message, answer: Option<&Answer>) -> store::Result<()>;
     /// The first steps were put away. The messages themselves stay where they are.
     fn fold(&self, folded: &Folded) -> store::Result<()>;
+    /// This route has read the conversation before the question and, as `turn`, the work since, exactly like this.
+    fn read(&self, _b: &Brief, _offers: &[Offer], _turn: Vec<Message>, _route: &ModelRoute) {}
+    /// The conversation before the question in the usual short version. None: there is no other than the one it has.
+    fn past(&self, _room: u32) -> store::Result<Option<Vec<Message>>> {
+        Ok(None)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -266,6 +275,10 @@ struct Trouble {
 fn left_for(room: u32, fixed: u32, fill: f64) -> u32 {
     ((room as f64 * fill) as u32).min(room.saturating_sub(fixed + room / 20)).max(500)
 }
+
+/// How much of the room is still used after the work of a model with a good memory was cut. All that is left has to be read
+/// again, so the next time should be far away.
+const AFTER_A_CUT: f64 = 0.6;
 
 /// How long it may take to have a model write down what the first steps found out.
 const NOTES_IN: Duration = Duration::from_secs(90);
@@ -366,18 +379,24 @@ impl Agent<'_> {
             }
             let extra = fixed + job.handover.as_ref().map_or(0, Handover::weight);
             // Allowances may be used up since the last step, and the model that goes on may hold less.
-            if let Some(room) = desk.router.room(&job, !offers.is_empty(), pictures).map_err(own)? {
+            let home = self.at_home(&job).map_err(own)?;
+            let room = |job: &Job| desk.router.room(job, !offers.is_empty(), pictures).map_err(own);
+            let its = match &home {
+                Some(id) => room(&Job { only: vec![id.clone()], ..job.clone() })?,
+                None => None,
+            };
+            if let Some(room) = its.map_or_else(|| room(&job), |r| Ok(Some(r)))? {
                 b.room = left_for(room, extra, desk.settings.get().context.fill);
             }
             let known = tight.as_ref().filter(|t| wrote.as_ref() == Some(&t.0)).map(|t| t.1);
-            let room = b.room.min(most.or(known).unwrap_or(u32::MAX));
-            self.fit(&mut b, room).await.map_err(own)?;
-            request.messages.append(&mut b.before.clone());
+            let most_now = b.room.min(most.or(known).unwrap_or(u32::MAX));
+            self.fit(&mut b, most_now, its.is_some()).await.map_err(own)?;
             let ask = |open: &[Step]| {
                 let steps: Vec<String> = open.iter().map(|s| format!("- {}", s.text)).collect();
                 desk.words().texts.fill("keep_going", &[("steps", &steps.join("\n"))])
             };
-            request.messages.append(&mut with_questions(&b.turn, with_card(&b.turn, &b.folded), ask));
+            let turn = with_questions(&b.turn, with_card(&b.turn, &b.folded), ask);
+            request.messages.extend(b.before.iter().chain(&turn).cloned());
             let size = estimate_request(&request) - fixed;
             if last.is_some() && report.model_calls > 0 {
                 request.messages.push(Message::user(desk.words().texts.fill("last_step", &[])));
@@ -413,8 +432,7 @@ impl Agent<'_> {
                     if !alone {
                         // Whoever is left may hold less than the one that failed. With less to read the work goes on now.
                         job.exclude.extend(failed(&trouble));
-                        let room = desk.router.room(&job, !offers.is_empty(), pictures).map_err(own)?;
-                        let room = room.map(|r| left_for(r, extra, desk.settings.get().context.fill));
+                        let room = room(&job)?.map(|r| left_for(r, extra, desk.settings.get().context.fill));
                         if room.is_some_and(|r| r < size) {
                             continue;
                         }
@@ -425,6 +443,7 @@ impl Agent<'_> {
             };
             smaller = 0;
             *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Trouble::default();
+            self.diary.read(&b, &offers, turn, &answer.route);
             let route = answer.route.id.clone();
             tight = most.take().map(|m| (route.clone(), m)).or(tight.filter(|t| t.0 == route));
             wrote = Some(route);
@@ -481,6 +500,14 @@ impl Agent<'_> {
         }
     }
 
+    /// The model on one of the user's own computers that does the next step, as far as anybody can know.
+    fn at_home(&self, job: &Job) -> store::Result<Option<String>> {
+        Ok(match job.named().or(job.stay.as_ref()) {
+            Some(id) if self.desk.settings.get().context.read_once && self.desk.is_own(id)? => Some(id.clone()),
+            _ => None,
+        })
+    }
+
     /// What another model is told before it carries on. Whoever has only seen the question needs nothing of the kind.
     fn handover(&self, b: &Brief, from: Option<&str>) -> store::Result<Option<Handover>> {
         let Some(from) = from.filter(|_| b.turn.len() > question(&b.turn)) else { return Ok(None) };
@@ -495,13 +522,29 @@ impl Agent<'_> {
 
     /// Makes the work fit into `room` tokens. First what the tools said gets shorter, then the conversation before it goes,
     /// and then the first steps, for which a card stands in. The newest step always stays.
-    async fn fit(&self, b: &mut Brief, room: u32) -> store::Result<()> {
+    ///
+    /// `remembers`: the next step is done by a model on one of the user's own computers. Reading is slow there, but what such
+    /// a model has read it keeps, as long as nothing in front of it changes. So nothing does while there is room.
+    async fn fit(&self, b: &mut Brief, room: u32, remembers: bool) -> store::Result<()> {
         let asked = question(&b.turn);
         let first = b.folded.upto.max(asked);
         let head = weight(&b.turn[..asked]);
         let left = room.saturating_sub(head + estimate_text(&b.folded.text));
-        tighten(&mut b.before, &mut b.turn[first..], left);
-        if weight(&b.before) + weight(&b.turn[first..]) <= left {
+        let size = |b: &Brief| weight(&b.before) + weight(&b.turn[first..]);
+        if remembers && size(b) <= left {
+            return Ok(());
+        }
+        let goal = if remembers { (f64::from(left) * AFTER_A_CUT) as u32 } else { left };
+        if std::mem::take(&mut b.whole) {
+            let room = if remembers { goal / 2 } else { left.saturating_sub(weight(&b.turn[first..])) };
+            b.before = self.diary.past(room)?.unwrap_or_default();
+        }
+        if remembers {
+            cut(&mut b.before, &mut b.turn[first..], goal);
+        } else {
+            tighten(&mut b.before, &mut b.turn[first..], left);
+        }
+        if size(b) <= goal {
             return Ok(());
         }
         // More goes than has to, or it would all begin again with the next step.

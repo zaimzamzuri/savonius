@@ -27,16 +27,16 @@ impl Prior {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct File {
+    rewrites: Vec<String>,
     family: Vec<Prior>,
 }
 
-static PRIORS: LazyLock<Vec<Prior>> = LazyLock::new(|| {
-    let read = toml::from_str::<File>(include_str!("../../../config/priors.toml")).map(|f| f.family);
-    let mut all = read.unwrap_or_default();
-    all.push(Prior { is: "*".into(), all: 0.5, speed: None, scarce: false, kinds: BTreeMap::new() });
-    all
+static PRIORS: LazyLock<File> = LazyLock::new(|| {
+    let mut read: File = toml::from_str(include_str!("../../../config/priors.toml")).unwrap_or_default();
+    read.family.push(Prior { is: "*".into(), all: 0.5, speed: None, scarce: false, kinds: BTreeMap::new() });
+    read
 });
 
 /// "glm-4*v-*" against "glm-4.6v-flash".
@@ -59,7 +59,13 @@ fn fits(pattern: &str, text: &str) -> bool {
 
 pub fn prior(family: &str) -> &'static Prior {
     // The list always ends with a line for everything else.
-    PRIORS.iter().find(|p| fits(&p.is, family)).unwrap_or(&PRIORS[0])
+    let all = &PRIORS.family;
+    all.iter().find(|p| fits(&p.is, family)).unwrap_or(&all[0])
+}
+
+/// Whether its chat format writes the steps of a finished turn differently as soon as the next question comes.
+pub fn rewrites(family: &str) -> bool {
+    PRIORS.rewrites.iter().any(|p| fits(p, family))
 }
 
 #[cfg(test)]
@@ -69,11 +75,11 @@ mod tests {
     #[test]
     fn the_file_reads_and_every_name_finds_its_line() {
         assert!(
-            PRIORS.len() > 30,
+            PRIORS.family.len() > 30,
             "config/priors.toml does not parse: {:?}",
             toml::from_str::<File>(include_str!("../../../config/priors.toml")).err()
         );
-        for p in PRIORS.iter() {
+        for p in &PRIORS.family {
             for value in p.kinds.values().chain([&p.all]).chain(&p.speed) {
                 assert!((0.0..=1.0).contains(value), "{}", p.is);
             }
@@ -86,6 +92,7 @@ mod tests {
         assert_eq!(prior("glm-4.6v-flash").at(TaskKind::Vision), 0.66);
         assert_eq!(prior("never-heard-of-it").at(TaskKind::Chat), 0.5);
         assert!(prior("gemini-helium").scarce && !prior("gpt-oss-20b").scarce);
+        assert!(rewrites("qwen3.5-9b") && !rewrites("qwen3.8-27b") && !rewrites("qwen4-35b-a3b"));
     }
 
     #[test]

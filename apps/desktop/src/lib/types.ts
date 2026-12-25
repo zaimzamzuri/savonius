@@ -541,7 +541,9 @@ export interface Settings {
     task_minutes: number; run_minutes: number; voices: number; repairs: number; approve_plan: boolean; copies: boolean;
     run_requests: number; run_tokens: number; go_on: boolean; keep_going: boolean;
   };
-  context: { fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number };
+  context: {
+    fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number; read_once: boolean;
+  };
   tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };

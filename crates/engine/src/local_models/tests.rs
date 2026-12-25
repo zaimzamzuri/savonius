@@ -1,15 +1,17 @@
 //! The life of a model, with a program in the place of llama.cpp that this test program plays itself.
 
 use super::*;
+use crate::brain::{Note, YOU};
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order};
 use crate::router::Job;
-use crate::testkit::{DAILY, Lab, listed};
+use crate::runs::{Ask, Options};
+use crate::testkit::{DAILY, Lab, ended, listed};
 use domain::chat::{ChatRequest, Message};
 use domain::clock::SystemClock;
 use domain::cost::CostClass;
 use domain::event::RunEvent;
-use domain::task::Mode;
+use domain::task::{Mode, RunStatus};
 use local::machine::{Card, GIB, MIB, Maker, Memory, Processor};
 use local::pretend::{self, BY_NAME, SLOWLY};
 use local::program::{Build, Packed};
@@ -139,6 +141,31 @@ async fn a_question_loads_the_model_and_the_next_one_finds_it() {
     assert_eq!(shown(&again, SMALL).await["ran"], now["ran"]);
     lab.local.stop(SMALL);
     until("it leaves", || awake(&lab).is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_model_has_read_leaves_the_memory_with_it() {
+    let lab = lab(&["Small"], 1).await;
+    let runs = lab.runs();
+    let ask = async |text: &str, chat: Option<String>| {
+        let options = Options { route_id: Some(format!("{THIS_PC}:{SMALL}")), ..Default::default() };
+        let ask = Ask { conversation_id: chat, text: text.into(), options, ..Default::default() };
+        let run = ended(&runs, &runs.ask(&ask).unwrap().id).await;
+        assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&run.id));
+        run.conversation_id
+    };
+    // Not before the first answer does the app know what this model can do.
+    let chat = ask("What time is it?", None).await;
+    ask("And in Kuala Lumpur?", chat.clone()).await;
+    let read = || lab.warm.of(chat.as_ref().unwrap()).unwrap();
+    let first = read();
+    lab.brain.add(Note { text: "The shop is in Ipoh.".into(), source: YOU.into(), ..Default::default() }).unwrap();
+    ask("And in Ipoh?", chat.clone()).await;
+    assert_eq!((read().system, read().before.len()), (first.system, 4), "it goes on from what it has read");
+    lab.local.stop(SMALL);
+    until("it leaves", || awake(&lab).is_empty()).await;
+    ask("And now?", chat.clone()).await;
+    assert!(read().system.contains("The shop is in Ipoh."), "it begins anew: {}", read().system);
 }
 
 #[tokio::test(flavor = "multi_thread")]

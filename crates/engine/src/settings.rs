@@ -160,11 +160,21 @@ pub struct Context {
     /// Files and notes that fit the question are added on their own.
     pub retrieve: bool,
     pub retrieve_tokens: u32,
+    /// For a model on the user's own computers nothing changes in what it has read, as long as there is room. So it only
+    /// has to read what is new.
+    pub read_once: bool,
 }
 
 impl Default for Context {
     fn default() -> Self {
-        Self { fill: 0.7, answer_tokens: 4_096, summarize_above: 60_000, retrieve: true, retrieve_tokens: 6_000 }
+        Self {
+            fill: 0.7,
+            answer_tokens: 4_096,
+            summarize_above: 60_000,
+            retrieve: true,
+            retrieve_tokens: 6_000,
+            read_once: true,
+        }
     }
 }
 

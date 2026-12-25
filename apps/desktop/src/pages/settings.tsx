@@ -339,6 +339,7 @@ const Memory = () => (
     <Number path="context.summarize_above" label="Sum up older messages above" unit="tokens" note="Long chats cost a lot of allowance with every question. The oldest part is then sent as a summary. Nothing is deleted." />
     <Toggle path="context.retrieve" label="Add fitting parts of the project" note="Looks through the files and notes of the project for what matches your question. This happens on your computer." />
     <Number path="context.retrieve_tokens" label="At most" unit="tokens" note="For these added parts." />
+    <Toggle path="context.read_once" label="Local models read everything only once" note="What a model on your own computers has read stays as it is, and only what is new comes on top. That makes long chats and jobs faster. Switch it off for a server that reads every request from the start anyway." />
   </>
 );
 function ToolPart() {

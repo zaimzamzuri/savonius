@@ -21,6 +21,7 @@ use crate::shelf::Shelf;
 use crate::suite::Suite;
 use crate::texts::Texts;
 use crate::toolbox::Toolbox;
+use crate::warm::Warm;
 use domain::brand::brand;
 use domain::clock::SharedClock;
 use domain::cost::CostClass;
@@ -77,6 +78,7 @@ pub struct Desk {
     pub shelf: Shelf,
     pub toolbox: Arc<Toolbox>,
     pub servers: Arc<Servers>,
+    pub warm: Warm,
     pub data: PathBuf,
     words: RwLock<Arc<Words>>,
 }
@@ -204,6 +206,7 @@ impl Desk {
             shelf,
             toolbox,
             servers,
+            warm: Warm::default(),
             data,
         };
         desk.reload_words();

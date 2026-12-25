@@ -34,6 +34,8 @@ pub struct Frame<'a> {
     pub mode: Mode,
     pub project: Option<&'a Project>,
     pub workspace: Option<&'a Workspace>,
+    /// What is in the folder, if it is not to be looked up.
+    pub overview: Option<&'a str>,
     pub copy: bool,
     pub tools: bool,
     pub notes: &'a [Note],
@@ -78,11 +80,12 @@ impl Desk {
                 "macos" => "macOS",
                 _ => "Linux",
             };
+            let folder = f.overview.map_or_else(|| overview(w), str::to_string);
             let values = [
                 ("name", p.name.as_str()),
                 ("system", system),
                 ("description", p.description.trim()),
-                ("overview", &overview(w)),
+                ("overview", &folder),
             ];
             parts.push(texts.fill("project", &values));
             if f.copy {
@@ -99,7 +102,7 @@ impl Desk {
             parts.push(texts.fill("project_instructions", &[("text", text)]));
         }
         if !f.notes.is_empty() {
-            let list: Vec<String> = f.notes.iter().map(|n| format!("- ({}) {}", n.kind, n.text)).collect();
+            let list: Vec<String> = f.notes.iter().map(as_line).collect();
             parts.push(texts.fill("notes", &[("text", &list.join("\n"))]));
         }
         if !f.role.is_empty() {
@@ -333,6 +336,11 @@ impl Desk {
     }
 }
 
+/// A note as models get it.
+pub fn as_line(note: &Note) -> String {
+    format!("- ({}) {}", note.kind, note.text)
+}
+
 /// Everything from one question to the next.
 pub(crate) fn turns(messages: Vec<Stored>) -> Vec<Vec<Stored>> {
     let mut out: Vec<Vec<Stored>> = Vec::new();
@@ -430,25 +438,38 @@ pub fn mend(messages: Vec<Message>) -> Vec<Message> {
     out
 }
 
-/// Makes room in the running work: older results first, then all but the newest, then the conversation before it.
+/// Makes room in the running work: older results first, then all but the newest, then the conversation before it. As early
+/// as it can, because allowances are counted in tokens.
 pub fn tighten(before: &mut Vec<Message>, turn: &mut [Message], room: u32) {
-    let asks: Vec<usize> = turn.iter().enumerate().filter(|(_, m)| !m.tool_calls.is_empty()).map(|(i, _)| i).collect();
-    let total = |before: &[Message], turn: &[Message]| weight(before) + weight(turn);
-    if total(before, turn) <= room / 2 {
+    if weight(before) + weight(turn) <= room / 2 {
         return;
     }
-    let mut cut = |keep: usize, most: usize| {
-        let upto = if asks.len() > keep { asks[asks.len() - keep.max(1)] } else { 0 };
-        let old = turn[..upto].iter_mut().filter(|m| m.role == Role::Tool);
-        old.for_each(|m| shorten(m, most));
-    };
-    cut(2, OLD_RESULT);
-    if total(before, turn) > room {
-        let upto = asks.last().copied().unwrap_or(0);
-        turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, 400));
+    shorten_old(turn, 2, OLD_RESULT);
+    if weight(before) + weight(turn) > room {
+        shorten_old(turn, 1, 400);
     }
-    while total(before, turn) > room && !before.is_empty() {
-        // Whole turns, so that no result is left without its call.
+    drop_old(before, room.saturating_sub(weight(turn)));
+}
+
+/// The same for a model that keeps what it has read as long as nothing changes in front of it. Here everything that can go
+/// goes at once, until no more than `goal` is left, so that many steps can follow without another change.
+pub fn cut(before: &mut Vec<Message>, turn: &mut [Message], goal: u32) {
+    if weight(before) + weight(turn) > goal {
+        shorten_old(turn, 2, OLD_RESULT);
+        drop_old(before, goal.saturating_sub(weight(turn)));
+    }
+}
+
+/// Shortens what the tools said before the newest steps, of which so many stay as they are.
+fn shorten_old(turn: &mut [Message], newest: usize, most: usize) {
+    let asks: Vec<usize> = turn.iter().enumerate().filter(|(_, m)| !m.tool_calls.is_empty()).map(|(i, _)| i).collect();
+    let upto = if asks.len() > newest { asks[asks.len() - newest] } else { 0 };
+    turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, most));
+}
+
+/// Takes away the oldest turns until the rest fits. Whole turns, so that no result is left without its call.
+fn drop_old(before: &mut Vec<Message>, room: u32) {
+    while weight(before) > room && !before.is_empty() {
         let next = before.iter().skip(1).position(|m| m.role == Role::User).map_or(before.len(), |i| i + 1);
         before.drain(..next);
     }
@@ -475,9 +496,13 @@ pub struct Attachments {
 
 impl Attachments {
     /// Files of more than `most` bytes. Of two with the same name the newer one counts.
-    pub fn of(desk: &Desk, messages: &[Message], most: usize) -> Option<Arc<dyn Helper>> {
+    pub fn of<'a>(
+        desk: &Desk,
+        messages: impl DoubleEndedIterator<Item = &'a Message>,
+        most: usize,
+    ) -> Option<Arc<dyn Helper>> {
         let mut files: Vec<(String, String)> = Vec::new();
-        for part in messages.iter().rev().flat_map(|m| &m.parts) {
+        for part in messages.rev().flat_map(|m| &m.parts) {
             if let Part::File { name, data, mime } = part
                 && mime != POINTED
                 && let Some(id) = data.strip_prefix(KEPT)

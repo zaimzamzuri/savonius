@@ -195,6 +195,9 @@ pub struct RouteView {
     pub first_seen_at: i64,
     /// A model on one of the user's computers that has to be loaded into memory before it can answer.
     pub asleep: bool,
+    /// Since when it is in memory without a break, where the app knows that. Before that it has read nothing.
+    #[serde(skip)]
+    pub awake_since: Option<i64>,
     /// Names of other models that the user accepted as answers of this one.
     #[serde(skip)]
     pub also_called: Vec<String>,
@@ -259,6 +262,8 @@ pub struct Registry {
     stale: Mutex<HashSet<String>>,
     /// By computer.
     homes: RwLock<HashMap<String, Home>>,
+    /// Since when a model has been in memory without a break, by computer and model.
+    since: RwLock<HashMap<(String, String), i64>>,
 }
 
 const READ_AGAIN: &str = "read_again";
@@ -292,6 +297,7 @@ impl Registry {
             own: RwLock::default(),
             stale,
             homes: RwLock::default(),
+            since: RwLock::default(),
         };
         registry.load_profiles()?;
         for account in registry.accounts()? {
@@ -540,6 +546,12 @@ impl Registry {
     }
 
     pub fn set_home(&self, pc: &str, home: Home) {
+        let mut since = self.since.write().unwrap_or_else(|e| e.into_inner());
+        since.retain(|(on, model), _| on != pc || home.awake.contains(model));
+        for model in &home.awake {
+            since.entry((pc.into(), model.clone())).or_insert_with(|| self.clock.now());
+        }
+        drop(since);
         self.homes.write().unwrap_or_else(|e| e.into_inner()).insert(pc.into(), home);
     }
 
@@ -914,6 +926,7 @@ impl Registry {
         let profiles = self.profiles.read().unwrap_or_else(|e| e.into_inner()).clone();
         let settings = self.settings.get();
         let homes = self.homes.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let since = self.since.read().unwrap_or_else(|e| e.into_inner()).clone();
         let now = self.clock.now();
         let (free_only, one) = match which {
             Which::All => (false, None),
@@ -989,8 +1002,9 @@ impl Registry {
                 }
                 let home = homes.get(&route.provider_id);
                 let asleep = is_own_pc(&route.provider_id) && !home.is_some_and(|h| h.awake.contains(&route.upstream_id));
+                let awake_since = since.get(&(route.provider_id.clone(), route.upstream_id.clone())).copied();
                 (around.busy, around.off) = home.map(|h| (h.busy.clone(), h.off.clone())).unwrap_or_default();
-                Ok(RouteView { route, state, note: more.note, first_seen_at: r.get("first_seen_at")?, asleep, also_called: more.also_called, around })
+                Ok(RouteView { route, state, note: more.note, first_seen_at: r.get("first_seen_at")?, asleep, awake_since, also_called: more.also_called, around })
             })?;
             Ok(rows.collect::<std::result::Result<_, _>>()?)
         })?;

@@ -23,6 +23,7 @@ fn brief(lab: &Lab, scope: Scope, text: &str) -> Brief {
     Brief {
         system: "You help.".into(),
         before: vec![],
+        whole: false,
         turn: vec![Message::user(text)],
         offers: lab.toolbox.offers(&scope),
         scope,

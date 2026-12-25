@@ -451,9 +451,8 @@ impl Runs {
         let files = match (&run.conversation_id, run.mode) {
             (Some(c), Mode::DeepWork | Mode::Consensus) => {
                 let mine = desk.chats.messages(c, None, 2_000).map_err(own)?;
-                let mine: Vec<Message> =
-                    mine.into_iter().filter(|m| m.run_id.as_ref() == Some(&run.id)).map(|m| m.message).collect();
-                Attachments::of(desk, &mine, 0)
+                let mine = mine.iter().filter(|m| m.run_id.as_ref() == Some(&run.id)).map(|m| &m.message);
+                Attachments::of(desk, mine, 0)
             }
             _ => None,
         };

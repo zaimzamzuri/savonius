@@ -395,6 +395,7 @@ impl Crew {
         let brief = |(turn, folded): (Vec<Message>, Folded)| Brief {
             system: system.clone(),
             before: vec![],
+            whole: false,
             turn,
             scope: scope.clone(),
             job: job.clone(),
@@ -505,6 +506,7 @@ impl Crew {
             let brief = Brief {
                 system: desk.system(&Frame { notes: &e.notes, ..self.frame(true, &role) }),
                 before: e.before.clone(),
+                whole: false,
                 turn: vec![Message::user(&e.question)],
                 scope,
                 job: job.clone(),

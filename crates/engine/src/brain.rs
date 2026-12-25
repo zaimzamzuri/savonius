@@ -257,6 +257,19 @@ impl Brain {
         self.db.read(|c| get(c, id))?.ok_or_else(|| Error::other("This note is no longer there."))
     }
 
+    /// Whether all of these are still what models may get to read.
+    pub fn still(&self, notes: &[Note]) -> Result<bool> {
+        self.db.read(|c| {
+            for old in notes {
+                let now = get(c, &old.id)?;
+                if now.is_none_or(|n| (n.state, n.private, &n.text) != (State::On, old.private, &old.text)) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        })
+    }
+
     pub fn has(&self, id: &str) -> Result<bool> {
         Ok(self.db.read(|c| get(c, id))?.is_some())
     }

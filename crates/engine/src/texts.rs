@@ -94,6 +94,8 @@ mod tests {
             "instructions",
             "project_instructions",
             "notes",
+            "notes_now",
+            "folder_now",
             "summary",
             "hints",
             "handover",

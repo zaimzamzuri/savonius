@@ -89,6 +89,11 @@ impl Job {
         Self { kind, complexity, mode, ..Default::default() }
     }
 
+    /// The one route that may do this, if there is only one.
+    pub fn named(&self) -> Option<&String> {
+        self.pinned.as_ref().or(self.only.first().filter(|_| self.only.len() == 1))
+    }
+
     /// A small piece of work around this one, such as a summary. Its words may go exactly where those of this one may.
     pub fn small(&self) -> Self {
         let only: Vec<String> = self.pinned.iter().chain(&self.only).cloned().collect();

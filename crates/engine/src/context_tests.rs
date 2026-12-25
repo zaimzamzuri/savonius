@@ -49,6 +49,26 @@ fn old_results_give_way_first() {
     assert!(before.is_empty() && turn[4].text().len() < 700 && turn[6].text() == long, "the newest result stays whole");
 }
 
+#[test]
+fn for_a_model_with_a_good_memory_everything_that_can_go_goes_at_once() {
+    let long = "word ".repeat(4_000);
+    let before = [Message::user("old"), Message::assistant(&long), Message::user("newer"), Message::assistant("Yes.")];
+    let (mut before, mut turn) = (before.to_vec(), vec![Message::user("now")]);
+    for id in ["1", "2", "3"] {
+        turn.push(asks(&[id]));
+        turn.push(Message::tool(&call(id), &long));
+    }
+    let (b, t) = (before.clone(), turn.clone());
+    let all = weight(&before) + weight(&turn);
+    cut(&mut before, &mut turn, all);
+    assert_eq!((&before, &turn), (&b, &t), "nothing happens while there is room");
+    cut(&mut before, &mut turn, all - 1);
+    assert!(turn[2].text().len() < 2_000 && turn[4].text() == long && before.len() == 4);
+    let goal = weight(&turn) + 100;
+    cut(&mut before, &mut turn, goal);
+    assert_eq!(before, b[2..], "the oldest turn went, and only that");
+}
+
 #[tokio::test]
 async fn old_turns_keep_their_words_and_a_long_conversation_is_summed_up() {
     let lab = Lab::with(&[("open", "alpha")]).await;
@@ -112,8 +132,9 @@ async fn attached_files_become_text_and_long_ones_can_be_read_on() {
     let later = &lab.unpack(vec![message.clone()], 0, 2_000)[0];
     assert!(later.text().contains("A picture was attached here"));
 
-    assert!(Attachments::of(&lab, std::slice::from_ref(&message), 1 << 20).is_none());
-    let scope = Scope { helpers: vec![Attachments::of(&lab, &[message], 2_000).unwrap()], ..Default::default() };
+    assert!(Attachments::of(&lab, [&message].into_iter(), 1 << 20).is_none());
+    let helpers = vec![Attachments::of(&lab, [&message].into_iter(), 2_000).unwrap()];
+    let scope = Scope { helpers, ..Default::default() };
     let read = |args: Value| {
         let call = ToolCall { id: "c".into(), name: "read_attachment".into(), arguments: args.to_string() };
         let (toolbox, scope) = (lab.toolbox.clone(), scope.clone());
@@ -134,7 +155,7 @@ async fn of_two_files_with_one_name_the_newer_one_is_read() {
         Message { parts: vec![file], ..Message::user("") }
     };
     let messages = [with("the first version"), Message::user("wrong one"), with("the second version")];
-    let helper = Attachments::of(&lab, &messages, 5).unwrap();
+    let helper = Attachments::of(&lab, messages.iter(), 5).unwrap();
     let names = &helper.offers(&Scope::default())[0].input["properties"]["name"]["enum"];
     assert_eq!(names, &json!(["list.txt"]));
     let args = json!({ "name": "list.txt" });
