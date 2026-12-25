@@ -103,9 +103,10 @@ pub fn overview(db: &Db, now: i64, days: u32, offset: i32, practice: bool) -> Re
         let runs: Vec<Value> = s
             .query_map([since], |r| Ok(json!({ "mode": r.get::<_, String>(0)?, "status": r.get::<_, String>(1)?, "times": r.get::<_, i64>(2)? })))?
             .collect::<std::result::Result<_, _>>()?;
-        let mut s = c.prepare_cached("SELECT tool, count(*), sum(status = 'SUCCEEDED') FROM tool_executions WHERE created_at >= ?1 GROUP BY 1 ORDER BY 2 DESC LIMIT 50")?;
+        let mut s = c.prepare_cached("SELECT tool, count(*), sum(status = 'SUCCEEDED') FROM tool_executions WHERE created_at >= ?1 AND tool <> ?2 GROUP BY 1 ORDER BY 2 DESC LIMIT 50")?;
+        // Going back is what the user did, not a model.
         let tools: Vec<Value> = s
-            .query_map([since], |r| Ok(json!({ "tool": r.get::<_, String>(0)?, "times": r.get::<_, i64>(1)?, "succeeded": r.get::<_, i64>(2)? })))?
+            .query_map(params![since, crate::toolbox::back::NAME], |r| Ok(json!({ "tool": r.get::<_, String>(0)?, "times": r.get::<_, i64>(1)?, "succeeded": r.get::<_, i64>(2)? })))?
             .collect::<std::result::Result<_, _>>()?;
         let (running, held): (i64, i64) = c.query_row(
             "SELECT (SELECT count(*) FROM model_requests WHERE status = 'running'), (SELECT count(DISTINCT reservation_id) FROM quota_reservations WHERE state = 'held' AND expires_at > ?1)",
