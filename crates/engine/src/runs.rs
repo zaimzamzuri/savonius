@@ -34,6 +34,8 @@ pub struct Options {
     pub no_tools: bool,
     /// Nobody is there to answer questions.
     pub alone: bool,
+    /// The messenger it was asked through, such as "telegram". Empty: the app itself.
+    pub through: String,
     /// The most this run may use. 0: as in the settings.
     pub requests: u32,
     pub tokens: u32,
@@ -357,6 +359,7 @@ impl Runs {
             base,
             effort: run.options.effort.clone(),
             alone: run.options.alone,
+            away: !run.options.through.is_empty(),
             answers_only: run.options.no_tools,
             wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
             watch: Some(self.watch(&run.id)),

@@ -1,6 +1,7 @@
 use super::*;
 use crate::approvals::{Approval, Remember, Verdict};
 use crate::testkit::{Lab, browser, question, site};
+use tools::permission::{PermissionMode, Rule, Say};
 
 fn call(name: &str, args: Value) -> ToolCall {
     ToolCall { id: new_id("call"), name: name.into(), arguments: args.to_string() }
@@ -85,6 +86,50 @@ async fn a_remembered_yes_lasts_as_long_as_the_user_said() {
     let (done, q) = tokio::join!(lab.toolbox.call(&delete, &scope), answer(&lab, yes(Remember::Project)));
     assert!(done.ok() && !q.question.can_remember, "{}", done.text);
     assert_eq!(lab.approvals.all_rules().unwrap().len(), 1);
+}
+
+/// Somebody else can hold the telephone, or have taken over the account there.
+#[tokio::test]
+async fn through_a_messenger_nothing_is_deleted_without_a_yes_in_the_app() {
+    let lab = Lab::empty();
+    let files = [("a.txt", "x"), ("b.txt", "x"), ("c.txt", "x"), (".env", "KEY=1")];
+    let here = lab.project(&files, "WORKSPACE_WRITE");
+    let away = Scope { away: true, ..here.clone() };
+    let delete = |n: &str| call("delete_file", json!({ "path": n }));
+    // The user allowed it for good, and in the app that holds.
+    lab.approvals
+        .add_rule(&Rule { tool: "delete_file".into(), subject: None, say: Say::Allow }, None, None, None)
+        .unwrap();
+    assert!(lab.toolbox.call(&delete("a.txt"), &here).await.ok());
+    let first = delete("b.txt");
+    let (done, _) = tokio::join!(lab.toolbox.call(&first, &away), async {
+        let q = question(&lab).await;
+        assert!(q.question.in_app && !q.question.can_remember && q.question.why.contains("messenger"), "{q:?}");
+        let why = lab.approvals.resolve_from_afar(&q.id, true).unwrap_err().to_string();
+        assert!(why.contains("in the app itself"), "{why}");
+        // It is still open, and the app may say yes.
+        lab.approvals.resolve(&q.id, yes(Remember::Once)).unwrap();
+    });
+    assert!(done.ok(), "{}", done.text);
+    // A no counts from everywhere.
+    let second = delete("c.txt");
+    let (done, _) = tokio::join!(lab.toolbox.call(&second, &away), async {
+        lab.approvals.resolve_from_afar(&question(&lab).await.id, false).unwrap();
+    });
+    assert_eq!((done.status, lab.file("c.txt").as_str()), (ExecutionStatus::Denied, "x"));
+    // So it is with everything dangerous, but not with an ordinary change.
+    let secrets = call("read_file", json!({ "path": ".env" }));
+    let (_, q) = tokio::join!(lab.toolbox.call(&secrets, &away), answer(&lab, Verdict::default()));
+    assert!(q.question.in_app, "{q:?}");
+    assert!(lab.toolbox.call(&call("write_file", json!({ "path": "d.txt", "content": "y" })), &away).await.ok());
+    let mut project = here.project.as_deref().unwrap().clone();
+    project.permission_mode = PermissionMode::AskBeforeWrite;
+    let careful = Scope { project: Some(Arc::new(project)), ..away };
+    let write = call("write_file", json!({ "path": "e.txt", "content": "y" }));
+    let (done, _) = tokio::join!(lab.toolbox.call(&write, &careful), async {
+        lab.approvals.resolve_from_afar(&question(&lab).await.id, true).unwrap();
+    });
+    assert!(done.ok(), "{}", done.text);
 }
 
 #[tokio::test]

@@ -44,6 +44,8 @@ pub struct Crew {
     pub effort: Option<String>,
     /// Nobody is there to answer questions.
     pub alone: bool,
+    /// The user asked through a messenger, so the app itself is not in front of them.
+    pub away: bool,
     /// The user, or a program from outside, wants answers and nothing else. No agent of the run gets a tool.
     pub answers_only: bool,
     /// Milliseconds a request may wait for an allowance.
@@ -207,6 +209,7 @@ impl Crew {
             cancel,
             copy: self.copy,
             alone: self.alone,
+            away: self.away,
             answers_only: self.answers_only,
             depth,
             claims: Some(self.claims.clone()),

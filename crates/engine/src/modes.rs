@@ -700,6 +700,7 @@ impl Crew {
             base: self.base.clone(),
             effort: self.effort.clone(),
             alone: self.alone,
+            away: self.away,
             answers_only: self.answers_only,
             wait: self.wait,
             watch: self.watch.clone(),

@@ -43,6 +43,8 @@ pub struct Question {
     pub summary: String,
     pub why: String,
     pub can_remember: bool,
+    /// Only the app itself takes a yes to this one. A messenger does not.
+    pub in_app: bool,
     pub subject: Option<String>,
     pub details: Value,
     pub run_id: Option<String>,
@@ -193,6 +195,14 @@ impl Approvals {
         }
         let _ = send.send(verdict);
         Ok(())
+    }
+
+    /// An answer that came through a messenger. It counts once, and a no always does.
+    pub fn resolve_from_afar(&self, id: &str, yes: bool) -> Result<()> {
+        if yes && self.get(id)?.question.in_app {
+            return Err(Error::other("This one needs your yes in the app itself."));
+        }
+        self.resolve(id, Verdict { yes, ..Default::default() })
     }
 
     fn allow(

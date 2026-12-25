@@ -110,6 +110,8 @@ pub struct Scope {
     pub copy: bool,
     /// Nobody sits in front of it, as with a request from another program. Questions are then answered with no.
     pub alone: bool,
+    /// The user asked through a messenger. Others may hold the telephone, or have taken over the account there.
+    pub away: bool,
     /// Nothing but what the agents need among themselves: tasks, their results, and the files that came with the question.
     pub answers_only: bool,
     /// How many agents are above this one.
@@ -151,10 +153,10 @@ impl Scope {
     fn site(&self) -> Option<Site> {
         Some(Site::new(self.workspace.clone()?, &self.project.as_ref()?.name))
     }
-    /// The conversation, if it is its own agent that works, with the user in front of it. No team, no helper of that agent
-    /// and no other program ever gets administrator rights.
+    /// The conversation, if it is its own agent that works, with the user in front of it. No team, no helper of that agent,
+    /// no messenger and no other program ever gets administrator rights.
     fn in_person(&self) -> Option<&str> {
-        let own = !(self.alone || self.copy || self.answers_only || self.depth > 0);
+        let own = !(self.alone || self.away || self.copy || self.answers_only || self.depth > 0);
         self.conversation_id.as_deref().filter(|_| own)
     }
     pub fn owner(&self) -> Owner {
@@ -504,6 +506,13 @@ impl Toolbox {
         if scope.copy && plan.access == Access::Delete && matches!(decision, Decision::Ask { can_remember: true, .. }) {
             decision = Decision::Allow;
         }
+        // Whoever only has the messenger can neither delete anything nor do what is dangerous, even if the user once
+        // allowed it for good: that takes a yes in the app itself.
+        let in_app = scope.away && (plan.risk.is_some() || (plan.access == Access::Delete && !scope.copy));
+        if in_app && decision == Decision::Allow {
+            let why = "Deletes something, and it was asked for through a messenger.";
+            decision = Decision::Ask { why: why.into(), can_remember: false };
+        }
         let (why, can_remember) = match decision {
             Decision::Allow => return approved(String::new()),
             Decision::Deny { why } => return Err(Failure::refused(why)),
@@ -520,7 +529,8 @@ impl Toolbox {
             title: self.redactor.ask(&offer.title),
             summary: self.redactor.ask(&plan.summary),
             why: self.redactor.ask(&why),
-            can_remember,
+            can_remember: can_remember && !in_app,
+            in_app,
             subject: plan.subject.clone(),
             details: self.redactor.ask_json(&plan.details),
             run_id: scope.run_id.clone(),
