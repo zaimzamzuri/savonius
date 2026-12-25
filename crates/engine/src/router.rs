@@ -25,6 +25,9 @@ use store::{Db, Result};
 
 /// Rather wait this long for a free cloud model than load one into the memory of this computer.
 const SOON: i64 = MINUTE;
+/// Small work in between may use a scarce allowance as long as more than this part of it is left. The rest belongs to the
+/// user's questions.
+pub const SPARE: f64 = 0.5;
 
 /// What the router has to know about a request besides its words.
 #[derive(Debug, Clone, Default)]
@@ -406,15 +409,19 @@ impl Router {
             }
             let route = &candidate.view.route;
             let scarce = prior(&route.family).scarce && !own;
-            let low =
-                levels.iter().filter(|l| !l.window.is_short()).filter_map(Level::fraction_left).fold(1.0, f64::min)
-                    <= settings.routing.reserve;
+            let left = Level::least_left(&levels);
             if chosen {
                 candidate.why = format!("You chose it for this. {}", candidate.why);
                 by_wish.push(candidate);
-            } else if scarce && job.background {
+            } else if scarce && job.background && left <= SPARE {
                 out.rejected.push(Rejected { reasons: vec!["Saved for harder tasks.".into()], ..no });
-            } else if scarce && low && job.complexity != Complexity::High && !named {
+            } else if scarce && job.background {
+                candidate.why = format!(
+                    "{} It is normally saved for hard tasks, but nothing smaller is free right now and most of its allowance is left.",
+                    candidate.why
+                );
+                second_choice.push(candidate);
+            } else if scarce && left <= settings.routing.reserve && job.complexity != Complexity::High && !named {
                 candidate.why = format!(
                     "{} It is normally saved for hard tasks, but nothing else is free right now.",
                     candidate.why

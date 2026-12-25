@@ -104,15 +104,24 @@ async fn the_last_part_of_a_rationed_model_is_kept_for_hard_work() {
     let hard = Job { complexity: Complexity::High, ..medium.clone() };
     let r = ask("x");
     assert_eq!(names(&lab.router.decide(&r, &medium).unwrap()).len(), 2);
-    spend(80);
+    // A title takes it only when nothing smaller is free, and only from the first half of the day's allowance.
+    let title = Job { background: true, complexity: Complexity::Low, ..Default::default() };
+    assert_eq!(names(&lab.router.decide(&r, &title).unwrap()), ["gemma-4-31b"]);
+    lab.registry.set_provider_enabled("two", false).unwrap();
+    let d = lab.router.decide(&r, &title).unwrap();
+    assert!(names(&d) == ["glm-5.3"] && d.candidates[0].why.contains("nothing smaller is free"));
+    spend(50);
+    let d = lab.router.decide(&r, &title).unwrap();
+    assert_eq!((names(&d).len(), reason(&d, "glm-5.3").as_str()), (0, "Saved for harder tasks."));
+    lab.registry.set_provider_enabled("two", true).unwrap();
+    spend(30);
     let d = lab.router.decide(&r, &medium).unwrap();
     assert_eq!((names(&d), reason(&d, "glm-5.3").contains("Kept back")), (vec!["gemma-4-31b"], true));
     assert!(names(&lab.router.decide(&r, &hard).unwrap()).contains(&"glm-5.3"));
-    // When nothing else is left, an answer is worth more than a reserve. But never for a title.
+    // When nothing else is left, an answer is worth more than a reserve. But not a title.
     lab.registry.set_provider_enabled("two", false).unwrap();
     let d = lab.router.decide(&r, &medium).unwrap();
     assert!(names(&d) == ["glm-5.3"] && d.candidates[0].why.contains("normally saved"));
-    let title = Job { background: true, complexity: Complexity::Low, ..Default::default() };
     assert!(lab.router.decide(&r, &title).unwrap().candidates.is_empty());
     spend(20);
     let d = lab.router.decide(&r, &hard).unwrap();

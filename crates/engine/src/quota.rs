@@ -88,6 +88,10 @@ impl Level {
             _ => None,
         }
     }
+    /// Of the allowance for a day or longer that is used up first. Those for a minute are back in a moment.
+    pub fn least_left(levels: &[Self]) -> f64 {
+        levels.iter().filter(|l| !l.window.is_short()).filter_map(Self::fraction_left).fold(1.0, f64::min)
+    }
 }
 
 pub struct Quotas {
