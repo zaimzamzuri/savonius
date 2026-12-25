@@ -17,7 +17,7 @@ And all the time: **check every provider with a real account.** OpenRouter and G
 - **Sign the installer**, so that Windows does not warn. That costs money or needs a program for open source.
 - **Pictures of web pages for models that can see.** They get the page as text so far, and the picture is only for you.
 - **Tool servers with a sign-in page** (OAuth), and their questions during a call.
-- **OpenAI's Responses** as one more protocol.
+- **OpenAI's Responses** as one more protocol for services that the app asks. Other programs can use it here already.
 - **Linux.** The engine is written for it, but the place for keys, the browser of agents, the desktop program and the packages are only made for Windows so far.
 - **A password for backups.**
 - **The window in other languages.** The texts for models and the words for routing already know several.
@@ -27,5 +27,6 @@ And all the time: **check every provider with a real account.** OpenRouter and G
 
 - Several accounts of one person at the same provider, or anything else that gets around limits.
 - Buying credits or signing up by itself.
+- Using chat websites such as ChatGPT's by itself. Their terms do not allow it, so it would need the written permission of their makers.
 - Tracking of any kind.
 - A model that picks the model. It would cost allowance for every question.

@@ -103,6 +103,15 @@ The same app runs there, and what it needs for that is a fourth door ([why](deci
 5. **A request gets a turn first** (`engine/pcs/way.rs`): the helper loads the model and keeps it for as long as the main PC is on the line. Then the request goes to the `llama-server` there. If the PC disappears in the middle, the next route takes over.
 6. **The page about its models is the one for this PC.** What it asks is passed on, from `/api/pcs/ID/local` here to `/local` there.
 
+## A question that the user takes to a website
+
+`engine/websites.rs` reads the list of them ([config/websites.toml](../config/websites.toml)), and `engine/errands.rs` does the rest ([why](decisions/0033-websites-by-hand.md)). They are no routes: the router, the helpers and the ledger of allowances do not know them, so nothing can choose one by itself.
+
+1. **It is a run like any other,** with a website in the place of a model. Whether the question may go there is decided before anything is written.
+2. **The text is written:** the question alone and what is new, if the last chat there still fits, or everything that matters for a new one.
+3. **The run waits** (`WAITING_FOR_ANSWER`). It is not at work, so it holds nothing up, and a new start of the app changes nothing.
+4. **The answer comes back** through the window. It is only taken if the conversation is still where it was when the text was written. In one step it becomes a message, and the app notes what the chat there knows from now on.
+
 ## Speaking and listening
 
 The window records and plays, and models on this computer do the rest ([why](decisions/0025-speaking-and-listening.md)). Which ones there are stands in [config/small-models.toml](../config/small-models.toml).
@@ -131,6 +140,16 @@ It is the same window and the same `/api`, through a third door that is closed u
 2. **`api/devices.rs` knows the devices.** A code from the PC becomes a key, and the key becomes a pass for each page.
 3. **`api/door.rs` lets them in** and marks what they ask for, so that a few things that belong to the PC are refused from there.
 4. **The window learns from its page** that it is on another device (`far` in `lib/api.ts`), and from the browser how large the screen is and whether a finger is used (`lib/screen.ts`).
+
+## Another program
+
+`/v1` is the second door, with a key for each program ([why](decisions/0034-what-other-programs-can-rely-on.md)). The formats differ, and the way is the same:
+
+1. **`api/v1/once.rs` looks whether the request was here before.** Then it tells the same answer again, also while that is still being written.
+2. **`v1/openai.rs`, `v1/responses.rs` and `v1/anthropic.rs` read the request** and refuse by name what nobody here can do.
+3. **What was said before is put in front of it,** if it goes on from an answer, or from a conversation with a name (`v1/named.rs`). `api/answers.rs` keeps them.
+4. **A plain question goes straight to the gateway.** Work of the app itself, and questions that the user takes to a website, become runs (`v1/work.rs`).
+5. **`v1/reply.rs` writes the answer** in the format of the program, whole or piece by piece.
 
 ## A command with administrator rights
 

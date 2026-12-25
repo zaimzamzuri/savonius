@@ -1,8 +1,8 @@
 # Status
 
-Updated on 26 December 2026, for the versions 0.2.0 to 0.7.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.8.0, which are not released yet.
 
-**In short:** models on your own PC work with the real llama.cpp. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
+**In short:** models on your own PC work with the real llama.cpp, and other programs reach the app through the official libraries of OpenAI and Anthropic. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
 ## Finished
 
@@ -32,6 +32,8 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.7.0, which are not rele
 | 21 Several PCs together | The user's other PCs run models for the main one: paired with a code, an encrypted line, all models looked after from one page, kinds of work given to a PC, others that take over when one is off, and no PC that falls asleep at work. **Played by four copies of the app on one computer so far**, not yet by real PCs |
 | 22 The Brain | Notes that a small model takes after a chat, a yes for whatever came from outside, private ones that stay at home, one page for all of them, one file to take along to another PC, and finding by meaning in notes and in the files of a project. **Finding was measured with the real model** |
 | 23 Long jobs | A plan that the user sees, a card for the model that takes over, another model at any time, reading on in long results, a way back to any step with files and words, and local models that read everything only once. **The tests change the model at every point of a job, with models that play their part** |
+| 24 Chat websites by hand | The app writes a text for ChatGPT, Qwen, DeepSeek, Kimi or GLM, the user takes it there and brings the answer back. One conversation over many chats there, and questions that wait for a day. **Tried with a test in the place of the user.** No text was taken to a real website yet |
+| 25 An interface that programs can rely on | OpenAI's Responses beside the other two formats, conversations that go on, the same request twice without doing anything twice, errors that say whether to ask again. **Tried with the official libraries, against practice models** |
 
 ## Packaging and release
 
@@ -121,6 +123,20 @@ On 25 and 26 December 2026, on the same Mac, with the real llama.cpp and, where 
 
 **Still to be tried:** a real job of some hours in which the model changes, notes by a model of the usual size, and all of it on Windows.
 
+## Other programs and websites by hand: what was really checked
+
+On 26 December 2026, on the same Mac, with practice models:
+
+| | |
+|---|---|
+| OpenAI's library for JavaScript (7.82.1): the list of models, whole answers and streams, tools that it runs itself, Responses with everything around them, errors, and a line that breaks twice | Works |
+| Anthropic's library for JavaScript (1.25.0): whole answers and streams, counting, a tool, errors | Works |
+| Requests as DeepSeek Harness sends them, in both of OpenAI's formats, with a tool and its result | Works. They were written after its source code. The program itself was not started |
+| Safeguards | 183 were taken out one by one. Each time a test failed |
+| The five websites | Never opened, neither by the app nor by a test. What the app says about them comes from their public pages, as far as those can be read without a browser |
+
+**Still to be tried:** a person who takes a question to each of the websites, and DeepSeek Harness itself.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -147,7 +163,8 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 
 1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date. The same for a bot at Telegram and at Discord, and for Tailscale with a phone.
 2. Several real PCs in one network.
-3. The checks of the window in the repository.
+3. A question to each of the five websites, taken there by a person.
+4. The checks of the window in the repository.
 
 What comes after that is in the [roadmap](ROADMAP.md).
 
@@ -169,6 +186,8 @@ No fault is known that is not fixed. These limits are:
 - A bot takes files up to 20 MB, and sends at most ten pictures back with an answer. The rest is in the app.
 - A helper has to be on. The app cannot wake it, and a closed lid or *Sleep* in the start menu counts more than its wish to stay awake. New versions are installed at the helper itself.
 - One model runs on one PC and is not spread over several.
+- How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
+- Other programs cannot get embeddings, pictures or speech from the app.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 

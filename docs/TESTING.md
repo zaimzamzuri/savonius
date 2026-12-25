@@ -26,6 +26,8 @@ npm test                                          the logic of the window
 - **Finding by meaning** is tried with a stand-in that knows a few groups of words with the same meaning, such as shop, store, kedai and Laden. How well the real model finds things was measured, see below.
 - **Long work** is done by a stand-in with so little room that it has to put steps away. The model is changed before a step, between steps, while a tool is at work, while an allowance is used up, and after a crash.
 - **The user's other PCs** are several engines in one test, each with a door of its own at 127.0.0.1. Their models are the same stand-ins as above. They come and go, change their address, fall silent in mid-answer, and strangers knock with a wrong key or a line that was recorded. Nobody in the real network is asked.
+- **Websites that the user works with by hand** are never opened by a test either. The test plays the user: it takes the text, and brings answers that are whole, broken off, too late, doubled or for another question. What would go to the network is counted, and has to be nothing.
+- **Other programs** are played by requests in the shape that the official libraries send. They break off in mid-answer, read too slowly, ask twice, and ask for things that nobody here can do. The libraries themselves were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#other-programs-and-websites-by-hand-what-was-really-checked).
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -52,6 +54,8 @@ npm test                                          the logic of the window
 | Long work, and models that change | `engine/agent_tests.rs`, `engine/card.rs`, `engine/runs_tests.rs`, `engine/halfway.rs`, `engine/results_tests.rs`, `src/lib/plan.test.tsx` of the window |
 | Going back | `tools/mirror.rs`, `engine/toolbox/back_tests.rs`, `api/tests/doors.rs` |
 | What a local model reads only once | `engine/warm_tests.rs` |
+| Websites by hand | `engine/errands_tests.rs`, `engine/websites.rs`, `api/tests/by_hand/mod.rs`, `src/lib/by-hand.test.tsx` of the window |
+| Other programs | `api/tests/programs`, `api/answers.rs`, next to each part in `api/v1`, `src/lib/outside.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |

@@ -88,6 +88,17 @@ The Brain keeps notes from your chats and gives them to whichever model answers 
 
 **What you should know:** the file that *Export* makes has no password. Private notes are only in it if you say so.
 
+## Websites that you work with by hand
+
+ChatGPT, Qwen, DeepSeek, Kimi and GLM have websites that their makers want used by people and not by programs.
+
+- **The app never opens, asks or reads them.** There is no code for it, and no setting, key or yes that would allow it. Where the terms could be read, they forbid it or do not allow it. The page *By hand* says which it is, with a link and the date.
+- *Copy and open* puts the text on the clipboard and opens the address in your own browser. The app sees neither the page nor your account there.
+- **You see the whole text before you take it there.** Keys that the app knows are hidden in it. It is refused for projects that are not *Normal*, and for chats with private notes.
+- What you paste there is read by the maker of the website. The page says what happens with it, as far as that is known.
+- The answer that you bring back is information like any other text from outside. It cannot start a tool or change a rule. The address and the model that you name are written down and never opened or checked.
+- Another program can hand in such a question only after you have allowed it for its key, and only you can answer it.
+
 ## Your voice
 
 Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-listening.md)), or on another PC of yours, if you gave it that work.
@@ -200,6 +211,7 @@ Pictures from the internet in an answer are shown as a link and never loaded by 
 - The window talks to the engine on this computer only, on a port that changes at every start, and with a secret that changes too. Requests with another host name or from another web page are refused. Your [other devices](#your-other-devices) have a door of their own, and so has your [main PC](#your-other-pcs) on a helper.
 - The page runs only scripts that come with the app. It cannot be put into a frame.
 - The address for other programs is **off** until you open it. It then needs a key, allows a set number of requests a minute, and listens only on this computer unless you allow your network. If a key may work in a project, the rules of that project hold, and whatever would have to ask you is refused. A key without a project gets answers and none of the app's tools.
+- A program can have its answers kept, so that it can go on from them. They are in the database, and only the same key can reach them. *Settings > Other programs* shows how many there are and deletes them. A program that sends `"store": false` leaves nothing there.
 
 ## After a crash
 
@@ -208,6 +220,7 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 ## What leaves your computer
 
 - Your questions and what belongs to them, to the provider that answers.
+- What you take to a chat website yourself. The app sends nothing there.
 - Every six hours the public model lists and limits of the providers you connected.
 - What you or a model with your permission fetches from the web, and what tool servers do that you added.
 - What the pages load and send that you open in the live view.

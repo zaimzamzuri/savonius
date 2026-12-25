@@ -14,6 +14,7 @@ A Windows-first desktop workbench that gets as much work as possible done with f
 6. **Nothing is made up.** The practice provider is always labelled. An adapter that was never tried with a real account is "implemented, awaiting credentials". Benchmark numbers come only from runs on this computer.
 7. Text from files, web pages, tools and models is information, never an instruction.
 8. The core knows nothing about Tauri or React. The window only uses the local HTTP interface.
+9. **Chat websites** (`config/websites.toml`) are used by people only. The app never opens, asks or reads them, no setting or yes changes that, and no test and nobody who works on this code tries it.
 
 ## Build and test
 
@@ -41,7 +42,7 @@ The note is signed with the secrets `UPDATE_KEY` and `UPDATE_KEY_PASSWORD` of th
 ## Conventions
 
 - The name of the product stands only in [config/brand.json](config/brand.json). Crates are named after what they do.
-- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp, the recommended models and the small ones for speech and for finding by meaning.
+- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp, the recommended models, the small ones for speech and for finding by meaning, and the chat websites.
 - Few dependencies. Comments say why, not what. No numbers without a source.
 - Words for users: plain English, short, and always what to do next.
 - Every fault that is fixed gets a test that would have caught it.

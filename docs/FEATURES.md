@@ -133,6 +133,16 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **It finishes its plan.** A model that stops halfway is asked once to go on.
 - **Local models do not read twice.** What a model on your PC has read, it keeps for the next question. In long chats that saves most of the waiting.
 
+## Ask ChatGPT and others by hand
+
+- **Five websites beside your models.** ChatGPT, Qwen, DeepSeek, Kimi and GLM are free for people and closed to programs. The app writes the text, you take it there and bring the answer back.
+- **One conversation, wherever it goes on.** Ask ChatGPT, go on with a free model, and take the next question to Kimi. Each of them gets to know what was said before.
+- **Only what is new.** While a chat there has room, the app writes nothing twice.
+- **A new chat in time.** When a chat there is nearly full, the next text has your instructions, a summary and the last questions in it.
+- **Notes and files come along.** Notes that fit and parts of your project's files go into the text, as far as there is room.
+- **Nothing gets lost.** A question waits for 24 hours, also when the app was closed. An answer that you paste twice is there once, and one that broke off can go on.
+- **Never behind your back.** There is nothing in the app that opens, asks or reads these websites. For each one you see why, and what it does with your words.
+
 ## Speak and listen
 
 - **Talk instead of typing.** Click on the microphone, and your words appear in the message while you speak. Enter sends them.
@@ -266,10 +276,16 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 ## For your other programs
 
 - **One address for everything.** Editors, chat programs and scripts that know OpenAI's or Anthropic's interface can use all your models through one address on your computer, those on your own PCs too.
+- **Three formats.** OpenAI's Chat Completions and Responses, and Anthropic's Messages.
 - **Many APIs at once.** Make one for each program: with its own name, key and format, and with its own model if you like. They all work at the same time.
 - **You say who answers.** One model for good, a free one that the app picks for each request, or whatever the program asks for.
 - **Pick by name.** Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.
 - **Tools, pictures and JSON.** Function calls, image input, JSON schemas and answers in pieces work as programs expect.
+- **Conversations that go on.** A program can go on from any earlier answer, or give a conversation a name and send only what is new.
+- **Nothing is done twice.** A program that lost its connection asks again and gets the same answer, without using your allowance again.
+- **Nothing left out in silence.** What no free model can do is refused by name, and what has no effect is listed.
+- **Questions for you.** If you allow it, a program can hand you a question for ChatGPT and the other websites, and fetch the answer later.
+- **You see what is kept.** For each program: how many answers it can go on from, and one click to delete them.
 - **Lines to copy.** The app shows address, key and model, ready to paste into the other program.
 - **Tied to a project, if you like.** Then the models can use the app's tools there, within the rules of that project.
 - **It cannot spend money.** No request from outside can switch the free rules off.

@@ -36,3 +36,5 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [30](0030-finding-by-meaning.md) | Finding by meaning, on the user's own PC | 2026-12-26 |
 | [31](0031-long-work-with-changing-models.md) | Long work, and models that change in the middle | 2026-12-26 |
 | [32](0032-read-once-at-home.md) | What a local model has read it does not read twice | 2026-12-26 |
+| [33](0033-websites-by-hand.md) | Chat websites, used by hand | 2026-12-25 |
+| [34](0034-what-other-programs-can-rely-on.md) | What other programs can rely on | 2026-12-25 |

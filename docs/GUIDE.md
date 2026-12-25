@@ -174,6 +174,21 @@ The *Usage* page shows what is left of each account and when it comes back. If n
 
 To get more out of what you have: use Instant for small things, start a new chat for a new topic (long chats are sent along again with every question), and connect a second or third service. A model [on your own PC](#models-on-your-own-pc) has no limit at all.
 
+## Questions that you take to a website
+
+ChatGPT, Qwen, DeepSeek, Kimi and GLM have websites that are free for people and closed to programs. So the app never opens, asks or reads them by itself, and no setting changes that. It does the work around it:
+
+1. Choose the website as the model of a chat. It stands under *By hand, on a website*. Then ask as usual.
+2. The app writes a text with everything that matters for this question. *Copy and open ChatGPT* copies it and opens the website in your own browser.
+3. Paste it there and send it. The text of small files goes along. Pictures and other files you attach there yourself, and the app names them.
+4. Copy the answer, come back, paste it and press *Use this answer*. The conversation goes on here, with the same website or with any other model.
+
+A question waits for you for 24 hours, also when the app was closed in between. The page *By hand* shows all that wait. *Let a model answer* gives a question to a free model instead.
+
+**One conversation, many chats there.** While a chat there has room, the app writes only what is new. When it is nearly full, or when you changed something here that it still remembers, the next text is for a new chat and brings along your instructions, a summary and the last questions with their answers. Tell the app the address of the chat there once, and the next time it opens the right one.
+
+**What it cannot do.** A new chat never lifts a limit of a website, and the app cannot see how much you may still ask there. The answers come as text: they cannot use the app's tools or change your files. *Deep Work* and *Consensus* do not go there. *By hand* also says what each website does with your words. Projects that are not *Normal* and chats with private notes never go there.
+
 ## Which model is good at what?
 
 The marks on the *Models* page start as a careful guess. Under *Benchmarks* the app can measure: a first look takes a few requests for each model. It never uses more than half of a daily allowance for this, and it stands back while you work. If you know better, move the mark yourself.
@@ -268,7 +283,9 @@ The app makes a copy of everything once a week and keeps the last five. *Back up
 
 ## Use it from other programs
 
-Settings > Other programs opens an address on your computer that works like OpenAI's and like Anthropic's. Make an API there for each program, as many as you like. Each has its own key, its own format and its own model: one that always answers, or whichever the app or the program picks. The app shows the lines to copy into the other program. More in [API.md](API.md).
+Settings > Other programs opens an address on your computer that works like OpenAI's and like Anthropic's. Make an API there for each program, as many as you like. Each has its own key, its own format and its own model: one that always answers, or whichever the app or the program picks. The app shows the lines to copy into the other program.
+
+A program can go on from an earlier answer, and when it loses its connection it can ask again without anything being done twice. If you allow it, it can also hand you a question for [a website](#questions-that-you-take-to-a-website). How all of this works, and what to enter in DeepSeek Harness, is in [API.md](API.md).
 
 ## New versions
 
@@ -291,6 +308,8 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | It remembers something wrong | Change or delete the note on the page *Brain*. |
 | A step cannot be taken back | The file was changed again since then. *Go back to before this step* shows you what would happen to it. |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
+| A website says that you have reached its limit | Wait as long as it says, or press *Let a model answer*. A new chat there does not help. |
+| "Something else has happened in this conversation" when you paste an answer | You asked something new in this chat before the answer came. Ask the question again, and paste the answer there. |
 | "The microphone may not be used" | Windows Settings > Privacy & security > Microphone: "Let desktop apps access your microphone" has to be on. |
 | No words appear while you speak | Look at the ring around the microphone: it grows when it hears you. If it does not, choose another one under Settings > Voice. |
 | Words are written down in the wrong language | Set your language under Settings > Voice. *Qwen3-ASR 1.7B* there makes fewer mistakes than the small one, but needs twice the memory. |

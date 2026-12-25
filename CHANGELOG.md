@@ -2,6 +2,24 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.8.0, not released yet
+
+ChatGPT and other websites that only people may use, and an interface that other programs can rely on.
+
+- **ChatGPT, Qwen, DeepSeek, Kimi and GLM by hand.** Their websites are free for people and closed to programs. Choose one as the model of a chat: the app writes a text with everything that matters, you take it there and paste the answer back. The app itself never opens, asks or reads these websites.
+- **One conversation across all of them.** Ask ChatGPT, go on with a free model, and take the next question to Kimi. While a chat there has room, you only take along what is new. When it is nearly full, the next text begins a new one, with a summary.
+- **It waits for you.** The new page *By hand* shows every question that is on its way. Each one waits for 24 hours, also when the app was closed.
+- **OpenAI's Responses for your programs,** beside Chat Completions and Anthropic's Messages. A program can go on from any earlier answer, and look for one later that takes its time.
+- **Conversations with a name.** A program can give its conversation a name and send only what is new. If two of them write at the same time, nothing gets mixed up.
+- **The same request twice, done once.** A program that lost its connection asks again under the same name and gets the same answer. Your allowance is not used a second time, and nothing is changed twice in your project.
+- **DeepSeek Harness with your free models.** What to enter there is in the [interface for other programs](docs/API.md#deepseek-harness).
+- **Programs can hand you a question** for one of the websites, if you allow it, and fetch the answer when you have brought it.
+
+### Changed
+
+- Errors for other programs have the names that OpenAI's libraries know, and say whether it is of use to ask again: `rate_limit_exceeded` instead of `rate_limited`, `free_entitlement_unavailable` instead of `quota_exhausted`, `provider_timeout` instead of `network_timeout`, and 503 instead of 502. The whole list is in the [interface](docs/API.md#errors).
+- What a program asks for and no model here can do, such as how likely each word was, is refused by name. Until now it was left out without a word.
+
 ## 0.7.0, not released yet
 
 It remembers, and it stays with long work.

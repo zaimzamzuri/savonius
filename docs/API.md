@@ -1,6 +1,6 @@
 # Interface for other programs
 
-Editors, chat programs, agents and scripts that speak OpenAI's Chat Completions or Anthropic's Messages can use all your free models through one address on your computer. The app has to run for this, also in the background.
+Editors, chat programs, agents and scripts that speak OpenAI's Chat Completions or Responses, or Anthropic's Messages, can use all your free models through one address on your computer. The app has to run for this, also in the background.
 
 ## Switch it on
 
@@ -24,7 +24,7 @@ Make as many as you like, one for each program. They all work at the same time, 
 - **The app chooses**, in one of its five ways, whatever name the program sends.
 - **One model** answers, whatever name the program sends. That helps with programs that only know the names of one company. `GET /v1/models` then lists just this one.
 
-Name, format, model and project can be changed later, and the key stays the same. Both formats work with every key. The one you choose only decides which address and which lines the window shows to copy.
+Name, format, model and project can be changed later, and the key stays the same. All formats work with every key. The one you choose only decides which address and which lines the window shows to copy.
 
 ## Models
 
@@ -35,6 +35,7 @@ Name, format, model and project can be changed later, and the key stays the same
 | `orchestrator/consensus` | Several models, and what they agree on |
 | `openrouter/z-ai/glm-5.3:free` | This model at this provider |
 | `glm-5.3` | This model, wherever it is free |
+| `web/chatgpt`, `web/qwen`, `web/deepseek`, `web/kimi`, `web/glm` | You, on that website. See [Questions that you take to a website](#questions-that-you-take-to-a-website) |
 
 `GET /v1/models` lists what can be used right now.
 
@@ -42,7 +43,7 @@ Name, format, model and project can be changed later, and the key stays the same
 
 ### `GET /v1/models`, `GET /v1/models/{id}`
 
-OpenAI's list, with four more fields where they are known: `name`, `context_window`, `max_output_tokens`, `simulated`. With the header `anthropic-version` it is Anthropic's list.
+OpenAI's list, with more fields where they are known: `name`, `context_window`, `max_output_tokens`, `simulated`, `by_hand`. With the header `anthropic-version` it is Anthropic's list.
 
 ### `POST /v1/chat/completions`
 
@@ -76,7 +77,31 @@ $ask = @{
 | `temperature`, `top_p`, `max_tokens`, `max_completion_tokens`, `stop`, `seed`, `reasoning_effort` | Left out for a model that refuses them |
 | `n` | Only 1 |
 
-Not there: embeddings, pictures as output, speech, the Responses API.
+What nobody here can do is refused by name: several answers at once, `logprobs`, `logit_bias`, sound as output, `web_search_options`, the old `functions`. Not there: embeddings, pictures as output, speech.
+
+### `POST /v1/responses`
+
+```
+curl http://127.0.0.1:8080/v1/responses \
+  -H "Authorization: Bearer YOUR-KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "orchestrator/smart", "input": "Hello"}'
+```
+
+| Works | Notes |
+|---|---|
+| `input` | A text or a list: messages, `function_call`, `function_call_output`, `item_reference` |
+| `previous_response_id` | Goes on from an answer, see [Conversations](#conversations) |
+| `instructions` | For this one answer, as at OpenAI |
+| `stream` | All events in the official order |
+| `store` | `true` unless you say otherwise. `false`: nothing is written down |
+| `background` | For the app's own work and for questions that you take to a website. Ask for the answer later with its id |
+| `tools`, `tool_choice`, `parallel_tool_calls` | Type `function` only. Your program runs them |
+| `text.format` | `json_object` and `json_schema` |
+| Pictures and files | As data, never as a link or a file id |
+| `reasoning.effort`, `temperature`, `top_p`, `max_output_tokens` | Left out for a model that refuses them |
+
+`GET /v1/responses/{id}` shows an answer that is kept, `POST /v1/responses/{id}/cancel` stops one in the background, and `DELETE /v1/responses/{id}` deletes it. Refused by name: `conversation`, `prompt`, `context_management`, `moderation`, and tools that only exist at OpenAI, such as its web search. Not there: the list of `input_items`, and reading a kept answer as a stream.
 
 ### `POST /v1/messages`, `POST /v1/messages/count_tokens`
 
@@ -101,9 +126,76 @@ curl http://127.0.0.1:8080/v1/messages \
 
 ### What an answer says about itself
 
-An answer tells where it came from in `routing` (provider, model, why, attempts, simulated), and in the headers `X-Route-Provider` and `X-Route-Model`. In OpenAI's format `usage` is left out if a provider does not say how many tokens were used, instead of showing an invented zero.
+An answer tells where it came from in `routing` (provider, model, why, attempts, simulated), and in the headers `X-Route-Provider` and `X-Route-Model`. In OpenAI's formats `usage` is left out if a provider does not say how many tokens were used, instead of showing an invented zero. Fields of a request that have no effect here are named in the header `X-Ignored-Fields`.
 
 `"simulated": true` marks a practice answer: no provider is connected yet.
+
+### `GET /health`, `GET /ready`
+
+For scripts, without a key. `/health` says that the app runs. `/ready` says whether a small question would be answered now: 200, or 503 if not.
+
+## Conversations
+
+Chat Completions and Messages carry the whole conversation in every request, and nothing of it is kept. Two ways need only what is new.
+
+**From answer to answer.** Send the `id` of an answer from `/v1/responses` as `previous_response_id`. Two requests may go on from the same answer: then the conversation goes on in two ways.
+
+**Under a name.** With `/v1/chat/completions` and `/v1/messages`, give the conversation a name in a header:
+
+| Header | Meaning |
+|---|---|
+| `X-Conversation-ID` | A name of your choice, 1 to 200 letters. Each key has its own names |
+| `X-Expected-Revision` | If you like: how many answers the conversation has, as the last answer said in `X-Conversation-Revision`. If somebody else was faster, you get 409 instead of a mixed-up conversation. `0`: it has to be new |
+| `X-Conversation-Mode` | `append`, the usual one: the request holds only what is new. `full`: it holds the whole conversation, and its beginning has to be what is kept |
+
+```
+curl http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer YOUR-KEY" \
+  -H "Content-Type: application/json" \
+  -H "X-Conversation-ID: tea" \
+  -d '{"model": "orchestrator/smart", "messages": [{"role": "user", "content": "And with milk?"}]}'
+```
+
+Tools and settings count for one request, so send them each time. New system messages take the place of the old ones. Of two requests for the same conversation at the same time, the second gets 409 and may ask again after a second. When a conversation is too long for every free model, the error says so. Nothing is left out in silence: begin another one with a short summary.
+
+**What is kept:** the questions and answers of both ways, on this computer, up to 100 MB for each key. The ones that nobody has used for the longest time make room, and go after the time under *Settings > Data > Keep the details of finished jobs*. *Settings > Other programs* shows how much there is and can delete it for each key. A key only finds its own answers, and only while it stays in the same project.
+
+## Questions that you take to a website
+
+The app never asks ChatGPT, Qwen, DeepSeek, Kimi or GLM on their websites by itself. A program can hand you a question for them instead:
+
+1. Allow it for the key: *It may hand you questions for chat websites*.
+2. The program sends `POST /v1/responses` with `"model": "web/chatgpt"` and `"background": true`.
+3. The question waits on the page *By hand*. You take it there and bring the answer back.
+4. The program asks `GET /v1/responses/{id}` until `status` is no longer `in_progress`. `routing.waits_until` says how long the question waits.
+
+Without `background` the answer is 409 `intervention_required`, because no program can wait that long.
+
+## The same request twice
+
+A program that loses its connection does not know whether it was heard. Give each request a name in the header `Idempotency-Key` (1 to 255 letters, such as a random id). When the program sends the same request again, letter by letter and with the same name, it gets the answer of the first one, marked with `Idempotent-Replayed: true`. Nothing is asked, counted or done a second time.
+
+- With such a name the answer is finished also when the program hangs up. Whoever comes back in the middle of a stream gets it from its first word on.
+- The same name with something else in the request: 409 `idempotency_conflict`.
+- A request that failed may be sent again under the same name.
+- Work of the app itself (`deep-work`, `consensus`, a key with a project) is begun only once. If it failed or was interrupted, the request says so each time, until you let the work go on in the app. Then it gets the answer.
+- A name holds for 24 hours. After a new start of the app, only answers that are kept and work of the app itself are still known.
+
+OpenAI's library for JavaScript makes and sends such names by itself after `client.idempotencyHeader = "Idempotency-Key"`. Tried on 26 December 2026 with a line that broke twice.
+
+## DeepSeek Harness
+
+DeepSeek's own agent (`dsh`) can work with your free models. In its *Settings > Models > Custom model API* enter:
+
+| Field | Value |
+|---|---|
+| Provider ID | `free-models`, or another name in small letters |
+| Base URL | `http://127.0.0.1:8080/v1` |
+| API protocol | OpenAI Responses or OpenAI completions, both work |
+| API key | The one you made |
+| Model | `orchestrator/coding`, or another name from the list above |
+
+Tried with requests as it sends them, and not with the program itself. Its makers call it an early version without a security audit.
 
 ## Work in a project
 
@@ -117,13 +209,27 @@ In the shape of the format that was asked in: `{"error": {"message", "type", "co
 
 | Status | Code | Meaning |
 |---|---|---|
+| 400 | `invalid_request` | Something in the request is wrong. `param` names the field |
+| 400 | `unsupported_feature` | Nobody here can do that. It is not left out in silence |
+| 400 | `context_length_exceeded` | Too long for every free model |
+| 400 | `content_filter` | The model declined to answer |
 | 401 | `invalid_api_key` | No key, or a wrong one |
 | 402 | `paid_route_blocked` | This model costs money. Nothing was sent |
 | 403 | `forbidden` | The request does not come from this computer |
-| 404 | `model_not_found` | |
-| 400 | `context_length_exceeded` | Too long for every free model |
-| 429 | `rate_limited`, `quota_exhausted` | `Retry-After` says when to try again |
-| 502, 504 | `provider_unavailable`, `network_timeout` and others | Every provider that was tried failed |
+| 403 | `permission_required`, `provider_disabled` | The key may not ask for answers by hand, or the website is switched off |
+| 404 | `model_not_found`, `conversation_not_found` | |
+| 409 | `intervention_required` | Only you can take this question there |
+| 409 | `conversation_conflict` | The conversation is not where the request takes it to be |
+| 409 | `idempotency_conflict` | The name was used for another request |
+| 409 | `cancelled` | The work was stopped in the app |
+| 413 | `request_too_large` | More than 64 MB |
+| 429 | `rate_limit_exceeded` | Too many requests for the moment. `Retry-After` says when to try again |
+| 429, 503 | `free_entitlement_unavailable` | The free allowances are used up, or the provider wants money |
+| 503 | `no_eligible_provider` | No free model may answer this |
+| 503, 504 | `provider_unavailable`, `provider_timeout` | Every provider that was tried failed |
+| 503 | `run_failed` | Work of the app ended without an answer. It may have changed something, so look in the app before you ask again |
+
+Where asking again by itself is of no use, the answer has the header `X-Should-Retry: false`. An error in the middle of a stream comes as its last event.
 
 ## Limits and safety
 
@@ -131,4 +237,4 @@ In the shape of the format that was asked in: `{"error": {"message", "type", "co
 - Only programs on this computer can connect, unless you open it to your network.
 - **Nothing sent to this address can make the app spend money.** There is no switch for it.
 - Requests use the same allowances as the chat and show up on the *Usage* page.
-- Work of `deep-work` and `consensus` appears under *Agent runs* and in the archived chats.
+- Work of `deep-work` and `consensus` appears under *Agent runs* and in the archived chats. It stops when the program hangs up, unless the request has an `Idempotency-Key`.

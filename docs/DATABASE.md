@@ -28,7 +28,7 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql) and [migrations/0005_brain.sql](../migrations/0005_brain.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql) and [migrations/0007_programs.sql](../migrations/0007_programs.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -49,6 +49,9 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `bot_letters`, `bot_answers` | Messages to a bot that were not asked yet, and how much of an answer has arrived there |
 | `devices` | Devices that may open the app from elsewhere, each with the hash of its key |
 | `pcs` | Your other PCs: those that help this one, and the one that this one helps. Each with the public half of its key, and with what it said about itself the last time |
+| `errands`, `web_chats` | Texts that you take to a chat website, and which chats there belong to a conversation. An address only if you wrote it down |
+| `answers`, `threads` | Answers that another program can go on from, and the names it gave to its conversations |
+| `repeats` | What a request with an `Idempotency-Key` has led to, for a day |
 | `mcp_servers`, `api_keys`, `audit` | Tool servers, hashes of keys for other programs, and a list of changes that matter for safety |
 
 `messages_fts`, `memories_fts` and `document_chunks_fts` are indexes for the full-text search.
@@ -77,6 +80,7 @@ Models on this PC and llama.cpp are not in it, because they can be downloaded ag
 | Chats | Until you delete them | Settings > Data |
 | Notes of the Brain | Until you delete them | The page *Brain* |
 | Details of jobs (steps, events) | 90 days | Settings > Data |
+| Answers for other programs | As long as details of jobs, counted from their last use, and at most 100 MB for each key | Settings > Data |
 | Log | 14 days | Settings > Data |
 | Rows of the ledger | 40 days, those of one-time allowances for good | |
 | Backups made by the app | The last five | Settings > Data |
