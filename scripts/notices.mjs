@@ -29,19 +29,13 @@ const parts = new Map();
 const add = (part) => parts.set(`${part.name} ${part.version}`, { texts: [], ...part });
 
 // Rust: what the two programs are linked with, for both ways to build on Windows.
+const cargo = (...args) => execFileSync("cargo", [...args, "--locked"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
 for (const target of ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"]) {
-  const all = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--locked", "--filter-platform", target], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }));
-  const packages = new Map(all.packages.map((p) => [p.id, p]));
-  const nodes = new Map(all.resolve.nodes.map((n) => [n.id, n]));
-  const seen = new Set();
-  const todo = all.packages.filter((p) => !p.source && ["cli", "desktop"].includes(p.name)).map((p) => p.id);
-  while (todo.length) {
-    const id = todo.pop();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const d of nodes.get(id).deps) if (d.dep_kinds.some((k) => k.kind === null)) todo.push(d.pkg);
-  }
-  for (const p of [...seen].map((id) => packages.get(id)).filter((p) => p.source)) {
+  // Where a package lies is only in "metadata". But that also names parts which nothing uses, because some package could use them with other features.
+  const tree = cargo("tree", "--target", target, "-p", "cli", "-p", "desktop", "--edges", "normal", "--prefix", "none", "--format", "{p}");
+  const used = new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));
+  const { packages } = JSON.parse(cargo("metadata", "--format-version", "1", "--filter-platform", target));
+  for (const p of packages.filter((p) => p.source && used.has(`${p.name} ${p.version}`))) {
     const licence = (p.license ?? "see its text").replaceAll("/", " OR ").replace(/\s+/g, " ");
     add({ name: p.name, version: p.version, licence, address: `https://crates.io/crates/${p.name}/${p.version}`, authors: p.authors, texts: terms(dirname(p.manifest_path), licence) });
   }
