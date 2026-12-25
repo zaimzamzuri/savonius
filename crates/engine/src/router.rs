@@ -193,8 +193,10 @@ impl Decision {
             error.retry_at = at;
             return error;
         }
+        // Whoever asked can do something about the length. So that counts more than what is wrong with the others.
+        let long = self.rejected.iter().any(|r| r.too_long);
         let mut count: BTreeMap<&str, usize> = BTreeMap::new();
-        for reason in self.rejected.iter().filter_map(|r| r.reasons.first()) {
+        for reason in self.rejected.iter().filter(|r| r.too_long || !long).filter_map(|r| r.reasons.first()) {
             *count.entry(reason).or_default() += 1;
         }
         let mut reasons: Vec<(usize, &str)> = count.into_iter().map(|(r, n)| (n, r)).collect();
@@ -202,10 +204,16 @@ impl Decision {
         let list: Vec<String> = reasons.iter().take(3).map(|(n, r)| format!("{r} ({n}×)")).collect();
         let message = if let [only] = self.rejected.as_slice() {
             format!("{} at {} cannot take this. {}", only.name, only.provider, only.reasons.join(" "))
+        } else if long {
+            format!(
+                "This is too long for all of your free models that could take it. The usual reason: {}",
+                list.join("; ")
+            )
         } else {
             format!("None of your free models can take this. The usual reason: {}", list.join("; "))
         };
-        ProviderError::not_sent(ErrorKind::UnsupportedCapability, message)
+        let kind = if long { ErrorKind::ContextTooLong } else { ErrorKind::UnsupportedCapability };
+        ProviderError::not_sent(kind, message)
     }
 
     /// The short version that is kept with the request, for "Why this model?".

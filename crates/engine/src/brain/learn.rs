@@ -252,7 +252,10 @@ impl Desk {
                 Err(e)
                     if matches!(
                         e.kind,
-                        ErrorKind::QuotaExhausted | ErrorKind::RateLimited | ErrorKind::UnsupportedCapability
+                        ErrorKind::QuotaExhausted
+                            | ErrorKind::RateLimited
+                            | ErrorKind::UnsupportedCapability
+                            | ErrorKind::ContextTooLong
                     ) =>
                 {
                     return Ok(Err(End::NotNow));

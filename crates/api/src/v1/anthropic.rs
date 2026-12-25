@@ -1,13 +1,34 @@
 //! Anthropic's Messages, as other programs send them and as they want to be answered.
 //! https://platform.claude.com/docs/en/api/messages, read on 2026-12-25.
 
-use super::{Entry, Read, Reply, checked};
+use super::{Entry, No, Read, Reply, checked, number, tokens, yes_or_no};
 use axum::http::StatusCode;
 use domain::chat::{ChatRequest, Finish, Message, Part, ResponseFormat, Role, ToolCall, ToolChoice, ToolSpec, Usage};
 use domain::clock::format_time;
 use domain::tokens::estimate_text;
 use serde_json::{Value, json};
 use std::slice;
+
+/// Fields that are used or refused, and those that say nothing about the answer itself. All others have no effect here, and
+/// a program is told so.
+pub const KNOWN: &[&str] = &[
+    "cache_control",
+    "max_tokens",
+    "mcp_servers",
+    "messages",
+    "metadata",
+    "model",
+    "output_config",
+    "service_tier",
+    "stop_sequences",
+    "stream",
+    "system",
+    "temperature",
+    "thinking",
+    "tool_choice",
+    "tools",
+    "top_p",
+];
 
 fn words(text: &str) -> Part {
     Part::Text { text: text.into() }
@@ -65,7 +86,8 @@ fn result(b: &Value) -> Read<(Message, Vec<Part>)> {
             },
             None => {
                 let kind = one["type"].as_str().unwrap_or("");
-                return Err(format!("A tool result has a block of the kind \"{kind}\", which is not supported here."));
+                let why = format!("A tool result has a block of the kind \"{kind}\", which is not supported here.");
+                return Err(why.into());
             }
         }
     }
@@ -82,7 +104,7 @@ fn turn(m: &Value, out: &mut Vec<Message>) -> Read<()> {
         "user" => Role::User,
         "assistant" => Role::Assistant,
         "system" => Role::System,
-        other => return Err(format!("\"{other}\" is not a role of a message.")),
+        other => return Err(format!("\"{other}\" is not a role of a message.").into()),
     };
     let mut said = Message { role, ..Message::user("") };
     for b in blocks(&m["content"]) {
@@ -107,7 +129,9 @@ fn turn(m: &Value, out: &mut Vec<Message>) -> Read<()> {
             // Only the model that wrote them can read them.
             "thinking" | "redacted_thinking" => {}
             other => {
-                return Err(format!("A message has a block of the kind \"{other}\", which is not supported here."));
+                return Err(
+                    format!("A message has a block of the kind \"{other}\", which is not supported here.").into()
+                );
             }
         }
     }
@@ -133,9 +157,10 @@ pub fn request(body: &Value) -> Read<ChatRequest> {
     for t in body["tools"].as_array().into_iter().flatten() {
         let name = t["name"].as_str().ok_or("A tool has no name.")?;
         if !t["input_schema"].is_object() {
-            return Err(format!(
+            let why = format!(
                 "The tool \"{name}\" exists only at Anthropic, so no model here can use it. Leave it out, or describe it with an \"input_schema\"."
-            ));
+            );
+            return Err(why.into());
         }
         tools.push(ToolSpec {
             name: name.into(),
@@ -155,14 +180,15 @@ pub fn request(body: &Value) -> Read<ChatRequest> {
         .then(|| ResponseFormat::Schema { name: "answer".into(), schema: output["format"]["schema"].clone() });
     let quiet = (body["thinking"]["type"] == "disabled").then_some("none");
     let stop = body["stop_sequences"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string));
+    yes_or_no(body, "stream", false)?;
     Ok(ChatRequest {
         messages,
         tools,
         tool_choice,
         response_format,
-        temperature: body["temperature"].as_f64(),
-        top_p: body["top_p"].as_f64(),
-        max_output_tokens: body["max_tokens"].as_u64().map(|n| n.clamp(1, u32::MAX as u64) as u32),
+        temperature: number(body, "temperature")?,
+        top_p: number(body, "top_p")?,
+        max_output_tokens: tokens(body, "max_tokens")?,
         stop: stop.collect(),
         reasoning_effort: output["effort"].as_str().or(quiet).map(str::to_string),
         max_thinking: body["thinking"]["budget_tokens"].as_u64().map(|n| n.min(u32::MAX as u64) as u32),
@@ -230,8 +256,8 @@ pub fn alive() -> String {
     event("ping", json!({ "type": "ping" }))
 }
 
-pub fn error(status: StatusCode, message: &str) -> String {
-    event("error", fault(status, message))
+pub fn error(no: &No) -> String {
+    event("error", fault(no.status, &no.message))
 }
 
 pub fn end(reply: &mut Reply, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage) -> String {
@@ -327,7 +353,7 @@ mod tests {
         let ask = |more: Value| {
             let mut body = json!({ "messages": [{ "role": "user", "content": "Hi" }] });
             body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-            request(&body).map(|_| ()).unwrap_err()
+            request(&body).map(|_| ()).unwrap_err().message
         };
         assert!(
             ask(json!({ "tools": [{ "type": "web_search_20260209", "name": "web_search" }] })).contains("web_search")

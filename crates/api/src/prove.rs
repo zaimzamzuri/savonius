@@ -47,8 +47,11 @@ fn step(what: &str, tried: Tried, look: impl FnOnce(&Answer) -> (bool, String)) 
             (Some(ok), Some(a.route.name), note, Some(a.latency_ms))
         }
         Err(e) => {
-            let not_asked =
-                matches!(e.kind, ErrorKind::QuotaExhausted | ErrorKind::UnsupportedCapability) && !e.reached;
+            let nobody = matches!(
+                e.kind,
+                ErrorKind::QuotaExhausted | ErrorKind::UnsupportedCapability | ErrorKind::ContextTooLong
+            );
+            let not_asked = nobody && !e.reached;
             (if not_asked { None } else { Some(false) }, None, e.message, None)
         }
     };

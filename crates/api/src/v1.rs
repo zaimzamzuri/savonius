@@ -8,7 +8,6 @@ use crate::app::{App, held};
 use crate::door::bearer;
 use crate::events::{ALIVE, Lines};
 use crate::keys::{Format, Key};
-use crate::oops::{kind_name, status_of};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header::{CONTENT_TYPE, HOST, RETRY_AFTER};
@@ -19,7 +18,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use base64::Engine as _;
 use domain::chat::{ChatRequest, Finish, Message, Part, Role, ToolCall, Usage};
-use domain::clock::SECOND;
+use domain::clock::{MINUTE, SECOND};
 use domain::cost::PriceVerdict;
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
@@ -35,7 +34,8 @@ use engine::registry::Which;
 use engine::router::Job;
 use engine::runs::{Ask, Options};
 use engine::shelf::Owner;
-use serde_json::{Value, json};
+use engine::websites::{self, Website};
+use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,6 +43,10 @@ use tokio::sync::mpsc;
 
 /// Names that stand for a way of working, not for a model.
 const VIRTUAL: &str = "orchestrator/";
+/// Names of websites. Only the user can take a question there.
+const WEB: &str = "web/";
+/// Libraries wait so long before they ask again by themselves, and no longer.
+const PATIENCE: i64 = MINUTE;
 
 struct Inside {
     app: Arc<App>,
@@ -52,6 +56,12 @@ struct Inside {
 
 pub fn routes(app: Arc<App>, network: bool) -> Router {
     let inside = Arc::new(Inside { app: app.clone(), network });
+    // Without a key, so they say nothing about the user, the models or the accounts.
+    let signs = Router::new()
+        .route("/health", get(async || Json(json!({ "status": "ok" }))))
+        .route("/ready", get(ready))
+        .with_state(app.clone())
+        .layer(from_fn_with_state(inside.clone(), only_here));
     Router::new()
         .route("/v1/models", get(models))
         .route("/v1/models/{*id}", get(model))
@@ -60,11 +70,91 @@ pub fn routes(app: Arc<App>, network: bool) -> Router {
         .route("/v1/messages/count_tokens", post(count))
         .fallback(async |request: Request| {
             let what = "This address has /v1/models, /v1/chat/completions and /v1/messages.";
-            Format::of(&request).fault(StatusCode::NOT_FOUND, "not_found", what)
+            Format::of(&request).no(No::new(StatusCode::NOT_FOUND, "not_found", what))
         })
         .with_state(app)
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
-        .layer(from_fn_with_state(inside, guard))
+        .layer(from_fn_with_state(inside.clone(), guard))
+        .layer(from_fn_with_state(inside, only_here))
+        .merge(signs)
+}
+
+/// Why a request is refused.
+#[derive(Debug)]
+struct No {
+    status: StatusCode,
+    code: &'static str,
+    /// The field that is to blame.
+    param: Option<String>,
+    message: String,
+}
+
+impl No {
+    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self { status, code, param: None, message: message.into() }
+    }
+    fn wrong(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "invalid_request", message)
+    }
+    /// Nobody here can do that. Leaving it out quietly would give a program something else than it asked for.
+    fn unsupported(param: &str, message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "unsupported_feature", message).at(param)
+    }
+    fn at(self, param: impl Into<String>) -> Self {
+        Self { param: Some(param.into()), ..self }
+    }
+    fn broken(e: impl ToString) -> Self {
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
+    }
+    /// What went wrong behind this door. Libraries decide by the status whether they ask again.
+    fn of(e: &ProviderError) -> Self {
+        use ErrorKind::*;
+        let (status, code) = match e.kind {
+            InvalidRequest => (StatusCode::BAD_REQUEST, "invalid_request"),
+            ContextTooLong => (StatusCode::BAD_REQUEST, "context_length_exceeded"),
+            UnsupportedCapability => (StatusCode::BAD_REQUEST, "unsupported_feature"),
+            Refused => (StatusCode::BAD_REQUEST, "content_filter"),
+            PaidRouteBlocked => (StatusCode::PAYMENT_REQUIRED, "paid_route_blocked"),
+            ModelNotFound => (StatusCode::NOT_FOUND, "model_not_found"),
+            Cancelled => (StatusCode::CONFLICT, "cancelled"),
+            InterventionRequired => (StatusCode::CONFLICT, "intervention_required"),
+            RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate_limit_exceeded"),
+            QuotaExhausted => (StatusCode::TOO_MANY_REQUESTS, "free_entitlement_unavailable"),
+            PaymentRequired => (StatusCode::SERVICE_UNAVAILABLE, "free_entitlement_unavailable"),
+            AccountNotEligible => (StatusCode::SERVICE_UNAVAILABLE, "no_eligible_provider"),
+            NetworkTimeout => (StatusCode::GATEWAY_TIMEOUT, "provider_timeout"),
+            AuthenticationFailed | ProviderUnavailable | StreamInterrupted | InvalidToolCall | EmptyAnswer
+            | LocalModelFailed | UnknownProviderError => (StatusCode::SERVICE_UNAVAILABLE, "provider_unavailable"),
+        };
+        Self::new(status, code, e.message.clone())
+    }
+}
+
+impl From<&str> for No {
+    fn from(message: &str) -> Self {
+        Self::wrong(message)
+    }
+}
+
+impl From<String> for No {
+    fn from(message: String) -> Self {
+        Self::wrong(message)
+    }
+}
+
+/// Whether the same request can go through in a moment, without anybody doing anything.
+fn passes(e: &ProviderError, now: i64) -> bool {
+    use ErrorKind::*;
+    match e.kind {
+        PaymentRequired | AccountNotEligible | AuthenticationFailed | Cancelled | InterventionRequired => false,
+        _ => e.retry_at.is_none_or(|at| at - now <= PATIENCE),
+    }
+}
+
+/// Tells a library that asking again by itself is of no use. Without it, some of them do that also after a conflict.
+fn for_good(mut response: Response) -> Response {
+    response.headers_mut().insert(HeaderName::from_static("x-should-retry"), HeaderValue::from_static("false"));
+    response
 }
 
 impl Format {
@@ -75,44 +165,73 @@ impl Format {
         if anthropic { Self::Anthropic } else { Self::OpenAi }
     }
 
-    fn fault(self, status: StatusCode, code: &str, message: impl Into<String>) -> Response {
-        let message = message.into();
+    fn no(self, no: No) -> Response {
         let body = match self {
-            Self::OpenAi => openai::fault(status, code, &message),
-            Self::Anthropic => anthropic::fault(status, &message),
+            Self::OpenAi => openai::fault(&no),
+            Self::Anthropic => anthropic::fault(no.status, &no.message),
         };
-        (status, Json(body)).into_response()
+        (no.status, Json(body)).into_response()
+    }
+
+    /// The error with the words by which programs notice that they have to shorten the conversation. Many look for nothing
+    /// else, not even for the code.
+    fn explained(self, e: &ProviderError) -> No {
+        let no = No::of(e);
+        let start = match self {
+            _ if e.kind != ErrorKind::ContextTooLong => return no,
+            Self::OpenAi => "This exceeds the context window of the model",
+            Self::Anthropic => "prompt is too long",
+        };
+        No { message: format!("{start}: {}", no.message), ..no }
     }
 
     fn refuse(self, e: &ProviderError, now: i64) -> Response {
-        let long = e.kind == ErrorKind::ContextTooLong;
-        let code = if long { "context_length_exceeded".into() } else { kind_name(e.kind) };
-        // Programs look for these words to know that they have to shorten the conversation.
-        let start = if long && self == Self::Anthropic { "prompt is too long: " } else { "" };
-        let mut response = self.fault(status_of(e.kind), &code, format!("{start}{}", e.message));
+        let mut response = self.no(self.explained(e));
         if let Some(at) = e.retry_at {
             let seconds = ((at - now) / SECOND).max(1).to_string();
             if let Ok(value) = HeaderValue::from_str(&seconds) {
                 response.headers_mut().insert(RETRY_AFTER, value);
             }
         }
-        response
+        if passes(e, now) { response } else { for_good(response) }
     }
 
     fn broken(self, e: impl ToString) -> Response {
-        self.fault(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string())
+        self.no(No::broken(e))
+    }
+}
+
+/// Other sites in a browser reach this address too, under a name of their own.
+async fn only_here(State(inside): State<Arc<Inside>>, request: Request, next: Next) -> Response {
+    let host = request.headers().get(HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    if !inside.network && !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+        let why = "This address answers only to programs on this computer.";
+        return Format::of(&request).no(No::new(StatusCode::FORBIDDEN, "forbidden", why));
+    }
+    next.run(request).await
+}
+
+/// Whether a small question would be answered now.
+async fn ready(State(app): State<Arc<App>>) -> Response {
+    let desk = &app.desk;
+    let hello = ChatRequest { messages: vec![Message::user("Hello")], ..Default::default() };
+    let decision = match desk.router.decide(&hello, &Job::of(&hello, Mode::Smart)) {
+        Ok(decision) => decision,
+        Err(e) => {
+            tracing::error!("{e}");
+            return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "status": "not_ready" }))).into_response();
+        }
+    };
+    match decision.candidates.first() {
+        Some(c) => Json(json!({ "status": "ready", "simulated": c.view.route.simulated })).into_response(),
+        None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "status": "not_ready" }))).into_response(),
     }
 }
 
 async fn guard(State(inside): State<Arc<Inside>>, mut request: Request, next: Next) -> Response {
     let format = Format::of(&request);
     let headers = request.headers();
-    let host = headers.get(HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    if !inside.network && !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
-        let why = "This address answers only to programs on this computer.";
-        return format.fault(StatusCode::FORBIDDEN, "forbidden", why);
-    }
     let app = &inside.app;
     let mut key = None;
     for secret in [bearer(headers), headers.get("x-api-key").and_then(|v| v.to_str().ok())].into_iter().flatten() {
@@ -126,11 +245,8 @@ async fn guard(State(inside): State<Arc<Inside>>, mut request: Request, next: Ne
         }
     }
     let Some(key) = key else {
-        return format.fault(
-            StatusCode::UNAUTHORIZED,
-            "invalid_api_key",
-            "Send a key as \"Authorization: Bearer …\" or \"x-api-key: …\". You make one in the app under Settings > Other programs.",
-        );
+        let why = "Send a key as \"Authorization: Bearer …\" or \"x-api-key: …\". You make one in the app under Settings > Other programs.";
+        return format.no(No::new(StatusCode::UNAUTHORIZED, "invalid_api_key", why));
     };
     if let Err(at) = app.keys.enter(&key.id, app.desk.settings.get().api.requests_per_minute) {
         let e = ProviderError {
@@ -158,6 +274,8 @@ struct Entry {
     context: Option<u32>,
     output: Option<u32>,
     simulated: Option<bool>,
+    /// A website where only the user can take a question.
+    by_hand: bool,
 }
 
 fn list(app: &App, key: &Key) -> store::Result<Vec<Entry>> {
@@ -169,6 +287,7 @@ fn list(app: &App, key: &Key) -> store::Result<Vec<Entry>> {
         context: None,
         output: None,
         simulated: None,
+        by_hand: false,
     };
     let way = |m: &Mode| plain(format!("{VIRTUAL}{}", m.as_str()), format!("Automatic ({})", m.as_str()));
     let mut out: Vec<Entry> = Mode::ALL.iter().map(way).collect();
@@ -188,8 +307,17 @@ fn list(app: &App, key: &Key) -> store::Result<Vec<Entry>> {
                 context: r.caps.context_window,
                 output: r.caps.max_output,
                 simulated: Some(r.simulated),
+                by_hand: false,
             });
         }
+    }
+    if key.scopes.by_hand {
+        let off = &app.desk.settings.get().by_hand.off;
+        out.extend(websites::all().iter().filter(|w| !off.contains(&w.id)).map(|w| Entry {
+            owner: "by-hand".into(),
+            by_hand: true,
+            ..plain(format!("{WEB}{}", w.id), format!("{} (website, by hand)", w.name))
+        }));
     }
     // A key with a model of its own has only that one. It is named even while it cannot answer.
     if let Some(only) = &key.scopes.model {
@@ -229,7 +357,7 @@ async fn model(
         .into_response(),
         Ok(None) => {
             let why = format!("There is no free model \"{id}\" right now.");
-            format.fault(StatusCode::NOT_FOUND, "model_not_found", why)
+            format.no(No::new(StatusCode::NOT_FOUND, "model_not_found", why).at("model"))
         }
         Err(e) => format.broken(e),
     }
@@ -237,29 +365,78 @@ async fn model(
 
 // Reading a request ------------------------------------------------------------------------------
 
-type Read<T> = Result<T, String>;
+type Read<T> = Result<T, No>;
 
 fn checked(data: &str) -> Read<()> {
     base64::engine::general_purpose::STANDARD
         .decode(data)
         .map(|_| ())
-        .map_err(|e| format!("The base64 data of a file is damaged: {e}"))
+        .map_err(|e| format!("The base64 data of a file is damaged: {e}").into())
+}
+
+/// Something that is there. What a program sends as "null" is not.
+fn given<'a>(body: &'a Value, name: &str) -> Option<&'a Value> {
+    body.get(name).filter(|v| !v.is_null())
+}
+
+/// Something that changes nothing: 0, no, or an empty text or list.
+fn neutral(v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Bool(false) => true,
+        Value::Bool(true) => false,
+        Value::Number(n) => n.as_f64() == Some(0.0),
+        Value::String(s) => s.is_empty(),
+        Value::Array(list) => list.is_empty(),
+        Value::Object(o) => o.is_empty(),
+    }
+}
+
+/// A number from the request. One that cannot be read is refused, and not left out as if nobody had sent it.
+fn number(body: &Value, name: &str) -> Read<Option<f64>> {
+    let read = |v: &Value| v.as_f64().ok_or_else(|| No::wrong(format!("\"{name}\" has to be a number.")).at(name));
+    given(body, name).map(read).transpose()
+}
+
+/// A number of tokens.
+fn tokens(body: &Value, name: &str) -> Read<Option<u32>> {
+    let read = |v: &Value| {
+        let n = v.as_u64().filter(|n| *n > 0);
+        n.map(|n| n.min(u32::MAX.into()) as u32)
+            .ok_or_else(|| No::wrong(format!("\"{name}\" has to be a whole number above 0.")).at(name))
+    };
+    given(body, name).map(read).transpose()
+}
+
+fn yes_or_no(body: &Value, name: &str, usual: bool) -> Read<bool> {
+    let read = |v: &Value| v.as_bool().ok_or_else(|| No::wrong(format!("\"{name}\" is true or false.")).at(name));
+    given(body, name).map_or(Ok(usual), read)
+}
+
+/// The names of the fields that have no effect here, so that nobody has to guess.
+fn without_effect(body: &Value, known: &[&str]) -> Option<HeaderValue> {
+    let fields = body.as_object().into_iter().flat_map(Map::iter);
+    let plain = |name: &str| name.len() <= 40 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b));
+    let names: Vec<&str> = fields
+        .filter(|(name, value)| !known.contains(&name.as_str()) && !neutral(value) && plain(name))
+        .map(|(name, _)| name.as_str())
+        .take(20)
+        .collect();
+    if names.is_empty() { None } else { HeaderValue::from_str(&names.join(", ")).ok() }
 }
 
 /// The question, whichever format it came in.
-fn read(format: Format, headers: &HeaderMap, body: &[u8]) -> Result<(Value, ChatRequest), Response> {
-    let bad = |why: String| format.fault(StatusCode::BAD_REQUEST, "invalid_request", why);
+fn read(format: Format, headers: &HeaderMap, body: &[u8]) -> Read<(Value, ChatRequest)> {
     if headers.get(CONTENT_TYPE).is_some_and(|t| !t.to_str().unwrap_or("").contains("json")) {
-        return Err(format.fault(StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid_request", "Send JSON."));
+        return Err(No::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid_request", "Send JSON."));
     }
-    let body: Value = serde_json::from_slice(body).map_err(|e| bad(format!("The request is not valid JSON: {e}")))?;
+    let body: Value =
+        serde_json::from_slice(body).map_err(|e| No::wrong(format!("The request is not valid JSON: {e}")))?;
     let mut request = match format {
-        Format::OpenAi => openai::request(&body),
-        Format::Anthropic => anthropic::request(&body),
-    }
-    .map_err(bad)?;
+        Format::OpenAi => openai::request(&body)?,
+        Format::Anthropic => anthropic::request(&body)?,
+    };
     if request.messages.is_empty() {
-        return Err(bad("\"messages\" is empty.".into()));
+        return Err(No::wrong("\"messages\" is empty.").at("messages"));
     }
     // Some protocols want the tool's name next to its result, and only the call before it has that.
     let names: HashMap<String, String> =
@@ -274,27 +451,42 @@ fn read(format: Format, headers: &HeaderMap, body: &[u8]) -> Result<(Value, Chat
 enum Wanted {
     Mode(Mode),
     Routes(Vec<String>),
+    ByHand(&'static Website),
 }
 
-struct No {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
+/// A website by its name for programs.
+fn website(app: &App, id: &str) -> Read<&'static Website> {
+    let Some(site) = websites::find(id) else {
+        let all: Vec<String> = websites::all().iter().map(|w| format!("{WEB}{}", w.id)).collect();
+        let all = all.join(", ");
+        if id == "auto" {
+            let why = format!(
+                "No website can be asked automatically: their terms speak against it, or nobody has shown that they allow it. One of them by hand: {all}. \"{VIRTUAL}smart\" asks a free model."
+            );
+            return Err(No::new(StatusCode::SERVICE_UNAVAILABLE, "no_eligible_provider", why));
+        }
+        let why = format!("There is no website \"{id}\" on the list of the app. It has {all}.");
+        return Err(No::new(StatusCode::NOT_FOUND, "model_not_found", why));
+    };
+    if app.desk.settings.get().by_hand.off.contains(&site.id) {
+        let why = format!("{} is switched off in the app, on the page By hand.", site.name);
+        return Err(No::new(StatusCode::FORBIDDEN, "provider_disabled", why));
+    }
+    Ok(site)
 }
 
-fn wanted(app: &App, name: &str) -> Result<Wanted, No> {
-    let missing = |message: String| No { status: StatusCode::NOT_FOUND, code: "model_not_found", message };
+fn wanted(app: &App, name: &str) -> Read<Wanted> {
+    let missing = |message: String| No::new(StatusCode::NOT_FOUND, "model_not_found", message);
+    if let Some(id) = name.strip_prefix(WEB) {
+        return website(app, id).map(Wanted::ByHand);
+    }
     if let Some(mode) = name.strip_prefix(VIRTUAL) {
         return mode.parse().map(Wanted::Mode).map_err(|_| {
             let all: Vec<&str> = Mode::ALL.iter().map(|m| m.as_str()).collect();
             missing(format!("After \"{VIRTUAL}\" comes one of: {}.", all.join(", ")))
         });
     }
-    let views = app.desk.registry.routes(Which::All).map_err(|e| No {
-        status: StatusCode::INTERNAL_SERVER_ERROR,
-        code: "internal",
-        message: e.to_string(),
-    })?;
+    let views = app.desk.registry.routes(Which::All).map_err(No::broken)?;
     let known = model_name(name).canonical;
     let fits = |v: &&engine::registry::RouteView| {
         let r = &v.route;
@@ -311,18 +503,30 @@ fn wanted(app: &App, name: &str) -> Result<Wanted, No> {
         )));
     }
     if found.iter().all(|v| matches!(v.route.price.verdict(), PriceVerdict::Costs(_))) {
-        return Err(No {
-            status: StatusCode::PAYMENT_REQUIRED,
-            code: "paid_route_blocked",
-            message: format!("\"{name}\" costs money. This address only uses models that are free."),
-        });
+        let why = format!("\"{name}\" costs money. This address only uses models that are free.");
+        return Err(No::new(StatusCode::PAYMENT_REQUIRED, "paid_route_blocked", why));
     }
     Ok(Wanted::Routes(found.iter().map(|v| v.route.id.clone()).collect()))
 }
 
 /// Whether a key can be given this model.
 pub fn check_model(app: &App, name: &str) -> Result<(), String> {
-    wanted(app, name).map(|_| ()).map_err(|no| no.message)
+    match wanted(app, name).map_err(|no| no.message)? {
+        Wanted::ByHand(site) => Err(format!(
+            "{} cannot be the model of an API, because you have to take each question there yourself. Let the program choose the model, and allow questions by hand.",
+            site.name
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Somebody has to carry the question, so no program can be answered while it waits.
+fn by_hand(site: &Website) -> No {
+    let why = format!(
+        "The app never asks {} by itself: you take the question there and bring the answer back. No program can wait for that.",
+        site.name
+    );
+    No::new(StatusCode::CONFLICT, "intervention_required", why).at("model")
 }
 
 // Answering --------------------------------------------------------------------------------------
@@ -349,6 +553,8 @@ struct Reply {
     stream: bool,
     /// OpenAI's format tells the count of a stream only to those who want it.
     with_usage: bool,
+    /// The program wants one call of a tool at a time. A model that wrote more gets its next turn after the first.
+    one_call: bool,
     /// Our own count of the question.
     asked: u32,
     /// Anthropic's format numbers the blocks of an answer: which one it is at, and whether that is open.
@@ -375,19 +581,24 @@ impl Reply {
             Format::Anthropic => anthropic::alive(),
         }
     }
-    fn error(&self, status: StatusCode, code: &str, message: &str) -> String {
+    fn error(&self, no: &No) -> String {
         match self.format {
-            Format::OpenAi => openai::error(code, message),
-            Format::Anthropic => anthropic::error(status, message),
+            Format::OpenAi => openai::error(no),
+            Format::Anthropic => anthropic::error(no),
         }
     }
+    fn calls<'a>(&self, all: &'a [ToolCall]) -> &'a [ToolCall] {
+        if self.one_call { &all[..all.len().min(1)] } else { all }
+    }
     fn end(&mut self, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage) -> String {
+        let calls = self.calls(calls);
         match self.format {
-            Format::OpenAi => openai::end(self, calls, finish, usage),
+            Format::OpenAi => openai::end(self, text, calls, finish, usage),
             Format::Anthropic => anthropic::end(self, text, calls, finish, usage),
         }
     }
     fn whole(&self, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage, routing: Value) -> Response {
+        let calls = self.calls(calls);
         let mut body = match self.format {
             Format::OpenAi => openai::whole(self, text, calls, finish, usage),
             Format::Anthropic => anthropic::whole(self, text, calls, finish, usage),
@@ -409,7 +620,7 @@ impl Reply {
             }
         }
         out.push_str(&match &a.cut {
-            Some(cut) => self.error(status_of(cut.kind), &kind_name(cut.kind), &cut.message),
+            Some(cut) => self.error(&No::of(cut)),
             None => self.end(&text, &r.message.tool_calls, r.finish, &r.usage),
         });
         out
@@ -424,11 +635,18 @@ impl Reply {
             model: "x".into(),
             stream: true,
             with_usage: false,
+            one_call: false,
             asked: 5,
             block: 0,
             open: false,
         }
     }
+}
+
+/// A model that wants to say nothing about it has still answered, and both formats have a place for that. As an error, some
+/// libraries would ask again and again.
+fn declined(e: &ProviderError) -> bool {
+    e.kind == ErrorKind::Refused
 }
 
 fn routing(a: &Answer) -> Value {
@@ -447,15 +665,24 @@ async fn messages(State(app): State<Arc<App>>, key: Extension<Key>, headers: Hea
 async fn count(headers: HeaderMap, body: Bytes) -> Response {
     match read(Format::Anthropic, &headers, &body) {
         Ok((_, request)) => Json(json!({ "input_tokens": estimate_request(&request) })).into_response(),
-        Err(no) => no,
+        Err(no) => Format::Anthropic.no(no),
     }
 }
 
 async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body: &[u8]) -> Response {
     let (body, request) = match read(format, headers, body) {
         Ok(both) => both,
-        Err(no) => return no,
+        Err(no) => return format.no(no),
     };
+    let ignored = without_effect(&body, if format == Format::OpenAi { openai::KNOWN } else { anthropic::KNOWN });
+    let mut response = answer(app, key, format, &body, request).await;
+    if let Some(names) = ignored.filter(|_| response.status().is_success()) {
+        response.headers_mut().insert(HeaderName::from_static("x-ignored-fields"), names);
+    }
+    response
+}
+
+async fn answer(app: Arc<App>, key: Key, format: Format, body: &Value, request: ChatRequest) -> Response {
     // The model that was chosen for the key counts, whatever the program calls the one it wants.
     let named = body["model"].as_str().filter(|n| !n.is_empty());
     let name = key.scopes.model.as_deref().or(named).unwrap_or("orchestrator/smart").to_string();
@@ -468,7 +695,7 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
                 }
                 None => "",
             };
-            return format.fault(no.status, no.code, format!("{}{more}", no.message));
+            return format.no(No { message: format!("{}{more}", no.message), ..no.at("model") });
         }
     };
     let reply = Reply {
@@ -481,6 +708,7 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         model: name,
         stream: body["stream"].as_bool().unwrap_or(false),
         with_usage: body["stream_options"]["include_usage"].as_bool().unwrap_or(false),
+        one_call: body["parallel_tool_calls"] == false || body["tool_choice"]["disable_parallel_tool_use"] == true,
         asked: estimate_request(&request),
         block: 0,
         open: false,
@@ -490,10 +718,11 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         Ok(project) => project,
         Err(e) => {
             let why = format!("{e} Choose another one for this key in the app under Settings > Other programs.");
-            return format.fault(StatusCode::BAD_REQUEST, "invalid_request", why);
+            return format.no(No::wrong(why));
         }
     };
     match wanted {
+        Wanted::ByHand(site) => for_good(format.no(by_hand(site))),
         Wanted::Mode(mode @ (Mode::DeepWork | Mode::Consensus)) => run(app, key, request, mode, reply).await,
         // Work in a project needs the app's own tools. A program that brings tools of its own wants to use those.
         Wanted::Mode(mode) if key.scopes.project_id.is_some() && request.tools.is_empty() => {
@@ -548,6 +777,9 @@ async fn plain(
                 }
                 response
             }
+            Err(e) if declined(&e) => {
+                reply.whole("", &[], Finish::Refused, &Usage::default(), json!({ "why": e.message }))
+            }
             Err(e) => format.refuse(&e, app.desk.clock.now()),
         };
     }
@@ -581,6 +813,12 @@ async fn plain(
                 remember(&app, &a);
                 let (lines, response) = Lines::new();
                 lines.send(reply.last(&a, true)).await;
+                return response;
+            }
+            Ok(Err(e)) if declined(&e) => {
+                let (lines, response) = Lines::new();
+                lines.send(reply.begin()).await;
+                lines.send(reply.end("", &[], Finish::Refused, &Usage::default())).await;
                 return response;
             }
             Ok(Err(e)) => return format.refuse(&e, app.desk.clock.now()),
@@ -617,8 +855,9 @@ async fn plain(
                             remember(&app, &a);
                             reply.last(&a, false)
                         }
-                        Ok(Err(e)) => reply.error(status_of(e.kind), &kind_name(e.kind), &e.message),
-                        Err(e) => reply.error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &e.to_string()),
+                        Ok(Err(e)) if declined(&e) => reply.end("", &[], Finish::Refused, &Usage::default()),
+                        Ok(Err(e)) => reply.error(&reply.format.explained(&e)),
+                        Err(e) => reply.error(&No::broken(e)),
                     };
                     lines.send(last).await;
                     return;
@@ -660,19 +899,16 @@ impl Waiting {
 /// Work for a team, several opinions, or one agent with tools. It is a run like any other, and can be seen in the app.
 async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut reply: Reply) -> Response {
     let (desk, format) = (&app.desk, reply.format);
-    let fail = |e: store::Error| format.fault(StatusCode::BAD_REQUEST, "invalid_request", e.to_string());
+    let fail = |e: store::Error| format.no(No::wrong(e.to_string()));
     if !request.tools.is_empty() {
-        return format.fault(
-            StatusCode::BAD_REQUEST,
-            "unsupported_capability",
-            format!(
-                "\"{VIRTUAL}{}\" does the work itself and cannot hand calls of your own tools back. Use \"{VIRTUAL}smart\" or \"{VIRTUAL}coding\" for that.",
-                mode.as_str()
-            ),
+        let why = format!(
+            "\"{VIRTUAL}{}\" does the work itself and cannot hand calls of your own tools back. Use \"{VIRTUAL}smart\" or \"{VIRTUAL}coding\" for that.",
+            mode.as_str()
         );
+        return format.no(No::unsupported("tools", why));
     }
     let Some(at) = request.messages.iter().rposition(|m| m.role == Role::User) else {
-        return format.fault(StatusCode::BAD_REQUEST, "invalid_request", "There is no question from the user.");
+        return format.no(No::wrong("There is no question from the user.").at("messages"));
     };
     let start = || -> store::Result<engine::runs::Run> {
         let input = ConversationInput {
@@ -726,6 +962,7 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
             put_back: false,
         })
     };
+    let failed = |why: String| No::new(StatusCode::SERVICE_UNAVAILABLE, "run_failed", why);
     // Listening starts first, so that nothing the run does is missed.
     let mut hub = Listener::new(&desk.hub);
     let run = match start() {
@@ -788,24 +1025,24 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
         let info = json!({ "run_id": run.id, "status": now.status, "result": now.result });
         // A run asks many models. What they used together is on the Usage page and not said here.
         let usage = Usage::default();
-        let failed = |why: &str| (StatusCode::SERVICE_UNAVAILABLE, "run_failed", why.to_string());
         let bad = match () {
-            _ if !good => Some(failed(&why)),
+            _ if !good => Some(failed(why)),
             _ if stream && hub.lost => Some(failed(
-                "This computer was too busy, so a part of the answer is missing here. All of it is in the app.",
+                "This computer was too busy, so a part of the answer is missing here. All of it is in the app.".into(),
             )),
             _ => None,
         };
         if stream {
             let end = match &bad {
                 None => reply.end(&last, &[], Finish::Stop, &usage),
-                Some((status, code, why)) => reply.error(*status, code, why),
+                Some(no) => reply.error(no),
             };
             lines.send(waiting.out + &end).await;
         } else if let Some(tell) = tell {
             let _ = tell.send(match bad {
                 None => reply.whole(&last, &[], Finish::Stop, &usage, info),
-                Some((status, code, why)) => format.fault(status, code, why),
+                // It may have changed something, so nothing asks for it again by itself.
+                Some(no) => for_good(format.no(no)),
             });
         }
     });

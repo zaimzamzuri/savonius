@@ -88,6 +88,29 @@ async fn what_a_request_needs_leaves_models_out() {
     assert!(d.refusal(0).message.contains("Privacy"), "{}", d.refusal(0).message);
 }
 
+/// Whoever asked can shorten a conversation, and a program does that only when the error says so.
+#[tokio::test]
+async fn a_request_that_is_only_too_long_is_refused_for_its_length() {
+    let mut lab = Lab::empty();
+    let models = [
+        listed("gpt-oss-20b", 128_000, ALL),
+        listed("gpt-oss-120b", 128_000, ALL),
+        listed("gemma-4-31b", 1_000_000, "response_format"),
+        listed("gemma-4-26b", 1_000_000, "response_format"),
+        listed("gemma-4-12b", 1_000_000, "response_format"),
+    ];
+    lab.add("one", DAILY, "", models.into()).await;
+    let tool = ToolSpec { name: "look".into(), description: String::new(), parameters: json!({ "type": "object" }) };
+    let r = ChatRequest { tools: vec![tool], ..ask(&"word ".repeat(140_000)) };
+    let no = lab.router.decide(&r, &Job::default()).unwrap().refusal(0);
+    assert_eq!((no.kind, no.reached), (ErrorKind::ContextTooLong, false), "{}", no.message);
+    assert!(no.message.contains("Context: needs about") && !no.message.contains("Tool calling"), "{}", no.message);
+    // Where a shorter one could not be taken either, the length is not what is wrong.
+    let small = Job { pinned: Some(lab.route_id("one", "gemma-4-12b")), ..Default::default() };
+    let no = lab.router.decide(&r, &small).unwrap().refusal(0);
+    assert_eq!(no.kind, ErrorKind::UnsupportedCapability, "{}", no.message);
+}
+
 #[tokio::test]
 async fn the_last_part_of_a_rationed_model_is_kept_for_hard_work() {
     let mut lab = Lab::empty();

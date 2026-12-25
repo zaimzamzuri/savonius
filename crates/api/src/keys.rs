@@ -29,6 +29,8 @@ pub struct Scopes {
     /// It may work in this project, with the project's own permissions. Nobody is there to answer questions,
     /// so whatever would have to be asked is refused.
     pub project_id: Option<String>,
+    /// It may hand in questions that the user takes to a website by hand.
+    pub by_hand: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -178,7 +180,8 @@ mod tests {
         assert!(keys.find("sav-wrong").unwrap().is_none());
         assert_eq!(keys.list().unwrap()[0].last_used_at, Some(1_000_000));
         let id = made["id"].as_str().unwrap();
-        let scopes = Scopes { format: Format::Anthropic, model: Some("orchestrator/coding".into()), project_id: None };
+        let scopes =
+            Scopes { format: Format::Anthropic, model: Some("orchestrator/coding".into()), ..Default::default() };
         keys.change(id, &KeyInput { name: "Terminal".into(), scopes: scopes.clone() }).unwrap();
         let now = keys.find(secret).unwrap().unwrap();
         assert_eq!((now.name.as_str(), now.scopes), ("Terminal", scopes), "the same key with another model");
