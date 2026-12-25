@@ -7,7 +7,7 @@ use crate::agent::Pick;
 use crate::brain::Note;
 use crate::card;
 use crate::chats::Stored;
-use crate::context::{OLD_FILE, as_line, mend};
+use crate::context::{OLD_FILE, as_line, mend, weight};
 use crate::crew::Crew;
 use crate::registry::Which;
 use crate::router::Job;
@@ -21,6 +21,10 @@ use store::Result;
 /// So many conversations are remembered. The program behind a model has room for a few as well, and not for many.
 const MOST: usize = 3;
 
+/// Some models can only go back to places that llama.cpp has kept for them. The one at the last question is there as long as
+/// the work on it is no longer than 8,192 tokens. Somewhat less here, because the app only estimates.
+const NEAR: u32 = 6_000;
+
 /// What a model has read of a conversation, exactly as it was sent.
 #[derive(Debug, Clone, Default)]
 pub struct Read {
@@ -30,8 +34,8 @@ pub struct Read {
     pub route_id: String,
     /// Its chat format leaves finished steps as they are when the next question comes.
     pub keeps: bool,
-    /// It does not, so everything after the last question has to be read once more: what `before` says from this place on, and
-    /// the same as it is stored.
+    /// It does not, so all of it has to be read once more from the last place on that the model can go back to: where that is in
+    /// `before`, and what was said since then as it is stored.
     pub again: Option<(usize, Vec<Stored>)>,
     pub at: i64,
     pub system: String,
@@ -67,10 +71,12 @@ impl Read {
         self.system.contains(line) || self.before.iter().any(|m| m.text().contains(line))
     }
 
-    /// The question it was read for was taken back, with everything that came of it.
-    fn without_the_question(&mut self) {
-        self.turn.clear();
-        self.moved.clear();
+    /// Takes away what the conversation says from this place on. What stood under a question there is no longer known then.
+    pub fn back_to(&mut self, place: usize) {
+        self.before.truncate(place);
+        if !self.says(&self.moved) {
+            self.moved.clear();
+        }
         let mut notes = std::mem::take(&mut self.notes);
         notes.retain(|n| self.says(&as_line(n)));
         self.notes = notes;
@@ -162,14 +168,22 @@ impl Crew {
             match later.iter().position(|m| Some(&m.id) == read.newest.as_ref()) {
                 Some(at) if later.iter().all(|m| m.run_id.as_ref() == Some(&last)) => {
                     let rest = mend(later[at + 1..].iter().map(|m| m.message.clone()).collect());
-                    let place = read.before.len() + card::question(&read.turn);
-                    let work = later.iter().skip_while(|m| m.message.role == Role::User);
-                    read.again = (!read.keeps).then(|| (place, work.cloned().collect()));
+                    let asked = card::question(&read.turn);
+                    let near = asked == read.turn.len() || weight(&read.turn) <= NEAR;
+                    read.again = (!read.keeps).then(|| {
+                        let work = later.iter().skip_while(|m| m.message.role == Role::User);
+                        if near { (read.before.len() + asked, work.cloned().collect()) } else { (0, earlier.to_vec()) }
+                    });
                     read.before.append(&mut read.turn);
                     read.before.extend(desk.unpack(rest, usize::MAX, OLD_FILE));
                     runs.insert(&last);
                 }
-                None if later.is_empty() => read.without_the_question(),
+                // The question it was read for was taken back, with everything that came of it.
+                None if later.is_empty() => {
+                    read.turn.clear();
+                    read.moved.clear();
+                    read.back_to(read.before.len());
+                }
                 // Somebody else has answered a question since.
                 _ => return Ok(None),
             }

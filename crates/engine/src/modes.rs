@@ -276,12 +276,15 @@ impl Crew {
             // This very question, before the work on it was interrupted.
             Some(read) if read.run_id == self.run_id => (read, true),
             Some(mut read) => {
-                if let Some((from, last)) = read.again.take() {
-                    // It reads these steps once more in any case, and in short they are less.
-                    let last = desk.told(last, left).map_err(own)?;
-                    read.before.truncate(from);
-                    read.before.extend(last.messages);
-                    read.left_out = read.left_out.max(last.left_out);
+                if let Some((from, since)) = read.again.take() {
+                    // It reads this once more in any case, and in short it is less.
+                    read.back_to(from);
+                    let upto = conversation.as_ref().map_or(0, |c| c.summary_upto);
+                    let since = since.into_iter().filter(|m| m.n > upto).collect();
+                    let all = left.saturating_sub(estimate_text(&read.system)).min(settings.context.summarize_above);
+                    let short = desk.told(since, if from > 0 { left } else { all }).map_err(own)?;
+                    read.before.extend(short.messages);
+                    read.left_out = read.left_out.filter(|_| from > 0).max(short.left_out);
                 }
                 (read.go_on(&begins.notes, &begins.folder, begins.hint.clone(), &words.texts), true)
             }

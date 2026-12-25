@@ -294,6 +294,48 @@ async fn finished_steps_that_have_to_be_read_again_are_told_in_short() {
     assert_eq!(fourth.to_string().matches("+ later.txt").count(), 1, "what it was told stays: {fourth:#}");
 }
 
+/// After so much work llama.cpp has let go of the place at the last question.
+#[tokio::test]
+async fn after_much_work_everything_that_is_read_once_more_is_told_in_short() {
+    let mut t = Talk::with("qwen3.5-9b").await;
+    for n in 0..8 {
+        t.write(&format!("long{n}.txt"), &format!("Line {n} about tea.\n").repeat(400));
+    }
+    let look = |files: std::ops::Range<usize>, says: &str| -> Vec<Reply> {
+        let read = files.map(|n| use_tool("read_file", json!({ "path": format!("long{n}.txt") })));
+        read.chain([Reply::Text(says.into())]).collect()
+    };
+    // The files whose text goes along, all of them in full length or all of them in short.
+    let steps = |body: &Value, long: bool| -> String {
+        let results = messages(body).iter().filter(|m| m["role"] == "tool").map(Value::to_string);
+        let fits = |r: &String| if long { r.len() > 6_000 } else { r.len() < 2_500 };
+        results.map(|r| if fits(&r) { r.split_once(".txt").unwrap().0.chars().last().unwrap() } else { '?' }).collect()
+    };
+    t.will(look(0..4, "They are about tea."));
+    let first = t.ask("What is in the first files?").await;
+    t.write("later.txt", "x");
+    let note = t.note("The tea comes from Ipoh.", false);
+    t.will(look(4..8, "These as well."));
+    let second = t.ask("Where does the tea come from, and what is in the others?").await;
+    let begins = &second[0];
+    assert_eq!(steps(first.last().unwrap(), true), "0123");
+    assert_eq!(steps(begins, false), "0123");
+    assert!(question(begins).contains(&note.text) && question(begins).contains("+ later.txt"), "{begins:#}");
+    let long = "I have a letter about it here. ".repeat(1_000);
+    let third = t.ask(&format!("Where was the tea from?\n{long}")).await.pop().unwrap();
+    // The instructions and the tools stay word for word. Of the first question only the words are left.
+    assert_eq!((system(&third), &third["tools"]), (system(&first[0]), &first[0]["tools"]));
+    assert_eq!(steps(&third, false), "4567");
+    let all = third.to_string();
+    assert!(all.contains("They are about tea."), "{third:#}");
+    // What stood under a question went with it, so it is said once more.
+    let once = |text: &str| all.matches(text).count() == 1 && question(&third).contains(text);
+    assert!(once(&note.text) && once("+ later.txt"), "{third:#}");
+    // One request alone leaves the place where it is, however long the question is. So now it goes on from there.
+    let fourth = t.ask("Thanks.").await.pop().unwrap();
+    assert!(goes_on(&fourth, &third), "{fourth:#}");
+}
+
 #[tokio::test]
 async fn a_question_that_is_asked_in_other_words_takes_the_place_of_the_old_one() {
     let mut t = Talk::with("alpha").await;
@@ -315,6 +357,15 @@ async fn a_question_that_is_asked_in_other_words_takes_the_place_of_the_old_one(
     assert!(asked.contains("+ milk.txt") && asked.contains(&note.text), "it is told again: {asked}");
     let fourth = t.ask("Thanks.").await.pop().unwrap();
     assert!(goes_on(&fourth, &third) && question(&fourth) == "Thanks.", "{fourth:#}");
+    // What it was told last about the folder stood under a question that is taken back.
+    t.write("cocoa.txt", "Cocoa");
+    let fifth = question(&t.ask("And the cocoa?").await.pop().unwrap());
+    assert!(fifth.contains("+ cocoa.txt\n+ milk.txt"), "{fifth}");
+    t.remove("cocoa.txt");
+    t.ask("Is it gone?").await;
+    t.ask_again(8, t.this()).await;
+    let last = question(&t.sent().pop().unwrap());
+    assert!(last.contains("Is it gone?") && last.contains("+ milk.txt") && !last.contains("cocoa.txt"), "{last}");
 }
 
 #[tokio::test]
