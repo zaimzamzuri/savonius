@@ -82,6 +82,11 @@ pub fn below(folder: &Path, path: &str) -> PathBuf {
     path.split('/').fold(folder.to_path_buf(), |at, step| at.join(step))
 }
 
+/// Such a model is here for something else than answers.
+pub const LISTENS: &str =
+    "This one writes down what you say. The microphone in the chat uses it, see Settings > Voice.";
+pub const READS: &str = "This one reads answers aloud, see Settings > Voice.";
+
 type State = Vec<(u64, Option<SystemTime>)>;
 
 /// Remembers what stands in each file, so that a file is read again only when it has changed.
@@ -172,6 +177,8 @@ impl Library {
                     let why = match facts.part {
                         Part::Model => None,
                         Part::Embedding => Some("This one turns texts into numbers. It cannot answer."),
+                        Part::Listener => Some(LISTENS),
+                        Part::Reader => Some(READS),
                         Part::Eyes | Part::Helper => Some("This file only helps another model."),
                         Part::Other => Some("There is no model in this file."),
                     };

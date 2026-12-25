@@ -1,0 +1,100 @@
+# Models that listen, and models that read aloud. They run in llama.cpp on this computer, beside the model that answers.
+# What somebody says here never leaves the computer. All of them are free to use, also for work, and need no account.
+#
+# repo and revision name the exact state on https://huggingface.co, so that everybody gets the same files. The first file is
+# the model, the second one turns sound into numbers, or numbers into sound. Sizes are in bytes. memory is what it takes while
+# it runs, in bytes, measured on 2026-12-25 with the llama.cpp of this app. The languages are those that the makers name on
+# their pages, read on the same day. The first model of each kind is the one the app suggests.
+#
+# card = true: it only speaks quickly enough on a graphics card. The others run on the processor, so that the card stays free
+# for the model that answers.
+
+[[model]]
+id = "qwen3-asr-0.6b"
+does = "listen"
+name = "Qwen3-ASR 0.6B"
+about = "Understands 30 languages. It is quick, also without a graphics card."
+repo = "ggml-org/Qwen3-ASR-0.6B-GGUF"
+revision = "b98bf4381df3b400b929dcaff0dc83b6dafe221b"
+licence = "apache-2.0"
+languages = ["ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fil", "fr", "hi", "hu", "id", "it", "ja", "ko", "mk", "ms", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "yue", "zh"]
+files = [
+  { path = "Qwen3-ASR-0.6B-Q8_0.gguf", size = 804749536, sha256 = "05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d" },
+  { path = "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", size = 214392544, sha256 = "3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d" },
+]
+memory = 2_320_000_000
+
+[[model]]
+id = "qwen3-asr-1.7b"
+does = "listen"
+name = "Qwen3-ASR 1.7B"
+about = "Makes fewer mistakes, above all in other languages than English. It needs twice the memory and three times as long."
+repo = "ggml-org/Qwen3-ASR-1.7B-GGUF"
+revision = "3b2c29585c2180452ccb14d3b6b58127f352400d"
+licence = "apache-2.0"
+languages = ["ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fil", "fr", "hi", "hu", "id", "it", "ja", "ko", "mk", "ms", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "yue", "zh"]
+files = [
+  { path = "Qwen3-ASR-1.7B-Q8_0.gguf", size = 2165035232, sha256 = "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d" },
+  { path = "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", size = 355709376, sha256 = "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883" },
+]
+memory = 4_330_000_000
+
+# Kokoro has 28 English voices. These are the ones that its makers grade C- or better, the best first:
+# https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md. In llama.cpp it can only read English text by itself.
+[[model]]
+id = "kokoro-82m"
+does = "read"
+name = "Kokoro"
+about = "Natural voices, for English only. Small and quick, also without a graphics card."
+repo = "ggml-org/Kokoro-82M-GGUF"
+revision = "ed4a98eab16351c7d803ff011e88267a5b036666"
+licence = "apache-2.0"
+languages = ["en"]
+speed = true
+files = [
+  { path = "Kokoro-82M-F32.gguf", size = 61774240, sha256 = "be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e" },
+  { path = "mmproj-Kokoro-82M-F16.gguf", size = 208456512, sha256 = "071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d" },
+]
+memory = 650_000_000
+speakers = [
+  { id = "af_heart", name = "Heart, American woman" },
+  { id = "af_bella", name = "Bella, American woman" },
+  { id = "af_nicole", name = "Nicole, American woman" },
+  { id = "bf_emma", name = "Emma, British woman" },
+  { id = "am_michael", name = "Michael, American man" },
+  { id = "am_fenrir", name = "Fenrir, American man" },
+  { id = "am_puck", name = "Puck, American man" },
+  { id = "af_aoede", name = "Aoede, American woman" },
+  { id = "af_kore", name = "Kore, American woman" },
+  { id = "af_sarah", name = "Sarah, American woman" },
+  { id = "bm_fable", name = "Fable, British man" },
+  { id = "bm_george", name = "George, British man" },
+  { id = "bf_isabella", name = "Isabella, British woman" },
+  { id = "af_alloy", name = "Alloy, American woman" },
+  { id = "af_nova", name = "Nova, American woman" },
+  { id = "af_sky", name = "Sky, American woman" },
+]
+
+# It would speak every sentence with another voice, so a short clip goes along with each of them: config/voices. The model made
+# these four clips itself from a description, on 2026-12-25. None of them is the voice of a real person.
+[[model]]
+id = "voxcpm2"
+does = "read"
+name = "VoxCPM2"
+about = "Speaks 30 languages, each voice in all of them. It needs a graphics card with 4 GB to spare."
+repo = "ggml-org/VoxCPM2-GGUF"
+revision = "7ea3060b0878d56dc14325b24daadd18de7a943c"
+licence = "apache-2.0"
+languages = ["ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "km", "ko", "lo", "ms", "my", "nl", "no", "pl", "pt", "ru", "sv", "sw", "th", "tl", "tr", "vi", "zh"]
+card = true
+files = [
+  { path = "VoxCPM2-Q8_0.gguf", size = 1565764064, sha256 = "b09cd3afab454f23922632fd474aa0d5d667e128e8bf36e81e77ec7e71fac64b" },
+  { path = "mmproj-VoxCPM2-BF16.gguf", size = 2007741504, sha256 = "2d0be367461d11e12a8544487491936a8f1d61d70d5313bb25dd50a4693be2ee" },
+]
+memory = 4_000_000_000
+speakers = [
+  { id = "calm-woman", name = "Woman, calm and clear" },
+  { id = "warm-woman", name = "Woman, warm and gentle" },
+  { id = "calm-man", name = "Man, calm and clear" },
+  { id = "deep-man", name = "Man, deep and warm" },
+]

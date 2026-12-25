@@ -18,6 +18,23 @@ pub const BY_NAME: &str = "by-name";
 /// A question with these words is answered late.
 pub const SLOWLY: &str = "take your time";
 
+/// These words are read without an end, unless the seed is another one than 1.
+pub const ENDLESS: &str = "on and on";
+
+/// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
+pub fn spoken(words: &str) -> Vec<u8> {
+    let mut out = b"RIFF".to_vec();
+    out.extend((words.len() as u32 + 36).to_le_bytes());
+    out.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x80>\0\0\0}\0\0\x02\0\x10\0data");
+    out.extend((words.len() as u32).to_le_bytes());
+    out.extend(words.as_bytes());
+    out
+}
+/// What stands behind the 44 bytes that every such file begins with.
+fn words_in(sound: &[u8]) -> String {
+    String::from_utf8_lossy(sound.get(44..).unwrap_or_default()).into_owned()
+}
+
 /// The test program itself, told to play a part. `test` is the name of an ignored test in it that only calls [`play`].
 pub fn program(test: &str, role: &str) -> Program {
     Program {
@@ -95,6 +112,8 @@ async fn serve(role: String, args: Vec<String>) {
         .route("/health", get(health))
         .route("/props", get(props))
         .route("/v1/chat/completions", post(chat))
+        .route("/v1/audio/transcriptions", post(hear))
+        .route("/tts", post(read))
         .with_state(stage.clone());
     say("load_tensors: offloaded 20/33 layers to GPU");
     say("load_tensors:   CPU_Mapped model buffer size =    40.00 MiB");
@@ -140,6 +159,54 @@ async fn props(State(s): State<Arc<Stage>>, headers: HeaderMap) -> Response {
         "build_info": "b13692-pretend",
     }))
     .into_response()
+}
+
+/// Writes down the words that the sound holds, and the language it was told.
+async fn hear(State(s): State<Arc<Stage>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !knows_key(&s, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let kind = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let edge = kind.split_once("boundary=").map(|(_, e)| format!("--{e}")).unwrap_or_default();
+    let find = |all: &[u8], what: &[u8]| all.windows(what.len()).position(|w| w == what);
+    let mut rest = &body[..];
+    let (mut words, mut language) = (String::new(), String::new());
+    while let Some(at) = find(rest, edge.as_bytes()) {
+        rest = &rest[at + edge.len()..];
+        let Some(end) = find(rest, edge.as_bytes()) else { break };
+        let part = &rest[..end];
+        let Some(gap) = find(part, b"\r\n\r\n") else { continue };
+        let (head, value) = (String::from_utf8_lossy(&part[..gap]).into_owned(), &part[gap + 4..part.len() - 2]);
+        if head.contains("name=\"file\"") {
+            words = words_in(value);
+        } else if head.contains("name=\"language\"") {
+            language = format!(" ({})", String::from_utf8_lossy(value));
+        }
+    }
+    Json(json!({ "type": "transcript.text.done", "text": format!("{words}{language}") })).into_response()
+}
+
+/// Says who reads it, how fast, and what.
+async fn read(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<Value>) -> Response {
+    if !knows_key(&s, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let text = ask["input"].as_str().unwrap_or_default();
+    let clip = ask["speaker_ref_b64"]
+        .as_str()
+        .map(|c| format!("a clip of {} bytes", c.len() / 4 * 3 - c.matches('=').count()));
+    if clip.is_some() && text == ENDLESS && ask["seed"] == 1 {
+        return ([(CONTENT_TYPE, "audio/wav")], spoken(&" ".repeat(200_000))).into_response();
+    }
+    let voice = clip.as_deref().or(ask["voice"].as_str()).unwrap_or_default();
+    if voice == "nobody" {
+        let error =
+            json!({ "error": { "code": 400, "message": "unknown voice \"nobody\", see \"voices\" in GET /props" } });
+        return (StatusCode::BAD_REQUEST, Json(error)).into_response();
+    }
+    let speed = ask["speed"].as_f64().unwrap_or(1.0);
+    let words = format!("{voice} {speed}: {text}");
+    ([(CONTENT_TYPE, "audio/wav")], spoken(&words)).into_response()
 }
 
 /// Speeds that follow from the arguments in a simple way, so that a test can know what has to come out.

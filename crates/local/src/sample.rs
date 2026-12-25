@@ -65,6 +65,9 @@ impl Sample {
     pub fn words(self, name: &str, count: usize) -> Self {
         self.list(name, 8, count, (0..count).flat_map(|n| text(&format!("word{n}"))).collect())
     }
+    pub fn tags(self, name: &str, all: &[&str]) -> Self {
+        self.list(name, 8, all.len(), all.iter().flat_map(|t| text(t)).collect())
+    }
     pub fn tensor(mut self, name: &str, size: u64) -> Self {
         self.tensors.push((name.into(), size));
         self

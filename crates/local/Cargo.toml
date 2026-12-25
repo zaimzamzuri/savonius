@@ -10,6 +10,7 @@ pretend = ["dep:axum"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
+base64.workspace = true
 domain.workspace = true
 tools.workspace = true
 serde.workspace = true

@@ -17,6 +17,8 @@ const LONGEST_HEAD: u64 = 1 << 29;
 const LONGEST_TEXT: u64 = 1 << 22;
 /// Longer lists, such as all the words a model knows, are passed over.
 const LONGEST_LIST: u64 = 4_096;
+/// Longer lists of words are what a model knows, not what it says about itself.
+const FEW_WORDS: u64 = 64;
 /// llama.cpp leaves a table in the file and reads it where needed if it is larger than this.
 const LAZY_FROM: u64 = 4 << 30;
 /// llama.cpp keeps each number of a conversation in two bytes, and those of a state in four.
@@ -35,6 +37,10 @@ pub enum Part {
     Helper,
     /// Turns texts into numbers, to compare them.
     Embedding,
+    /// Writes down what somebody says.
+    Listener,
+    /// Reads a text aloud.
+    Reader,
     Other,
 }
 
@@ -110,6 +116,7 @@ enum Value {
     Number(i64),
     Text(String),
     List(Vec<i64>),
+    Words(Vec<String>),
     Passed,
 }
 
@@ -192,6 +199,9 @@ impl Reader {
             8 => self.text(LONGEST_TEXT)?.map_or(Value::Passed, Value::Text),
             9 => {
                 let (kind, count) = (self.short()?, self.long()?);
+                if kind == 8 && count <= FEW_WORDS {
+                    return (0..count).map(|_| self.name()).collect::<Result<_>>().map(Value::Words);
+                }
                 if kind == 8 {
                     for _ in 0..count {
                         let length = self.long()?;
@@ -306,6 +316,13 @@ impl Header {
         }
     }
 
+    fn words(&self, key: &str) -> &[String] {
+        match self.keys.get(key) {
+            Some(Value::Words(all)) => all,
+            _ => &[],
+        }
+    }
+
     /// Some values stand once for all layers, or in a list with one for each.
     fn at_layer(&self, key: &str, layer: usize) -> Option<i64> {
         match self.keys.get(key) {
@@ -354,6 +371,16 @@ impl Header {
         }
         if self.number(&format!("{architecture}.pooling_type")).is_some_and(|n| n > 0) {
             return Part::Embedding;
+        }
+        // Models that answer can also carry the tags of speech, but only these have such a template, or none for a chat.
+        let template = self.text("tokenizer.chat_template");
+        if template.contains("<asr_text>") {
+            return Part::Listener;
+        }
+        let reads = self.keys.contains_key("tokenizer.chat_template.tts")
+            || self.words("general.tags").iter().any(|t| t == "text-to-speech");
+        if reads && template.is_empty() {
+            return Part::Reader;
         }
         // The heads that guess the next words can come in a file of their own, with only the last layers of the model.
         let there: HashSet<&str> = tensors
@@ -531,6 +558,17 @@ mod tests {
         assert_eq!(part("d.gguf", Sample::empty("clip").tensor("v.blk.0.attn_q.weight", 64)).part, Part::Eyes);
         assert_eq!(part("e.gguf", Sample::empty("dflash").tensor("blk.0.attn_q.weight", 64)).part, Part::Helper);
         assert_eq!(part("f.gguf", Sample::model("N").number("llama.pooling_type", 3)).part, Part::Embedding);
+        let listens = Sample::model("L").text("tokenizer.chat_template", "{{ message.content }}<asr_text>");
+        assert_eq!(part("g.gguf", listens).part, Part::Listener);
+        let reads = |s: Sample| s.tags("general.tags", &["text-to-speech"]);
+        assert_eq!(part("h.gguf", reads(Sample::model("R"))).part, Part::Reader);
+        assert_eq!(part("i.gguf", Sample::model("R").text("tokenizer.chat_template.tts", "x")).part, Part::Reader);
+        let both = reads(Sample::model("B")).text("tokenizer.chat_template", "{{ messages }}");
+        assert_eq!(
+            part("j.gguf", both).part,
+            Part::Model,
+            "one that answers and also speaks is still one that answers"
+        );
         std::fs::remove_dir_all(place).unwrap();
     }
 

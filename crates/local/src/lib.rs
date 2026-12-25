@@ -1,5 +1,6 @@
 //! Models that run on this computer: what the computer has, where the models come from, how each of them runs best, and the
-//! program that runs them. Which of them answers a question is decided elsewhere; this knows nothing about accounts and routes.
+//! program that runs them. Some answer, others listen or read aloud. Which of them answers a question is decided elsewhere;
+//! this knows nothing about accounts and routes.
 
 pub mod advice;
 pub mod fetch;
@@ -18,6 +19,7 @@ pub mod server;
 pub mod speed;
 pub mod tune;
 pub mod tuning;
+pub mod voice;
 
 /// A size as Windows writes it: "7.2 GB", "610 MB".
 pub fn size_words(bytes: u64) -> String {
