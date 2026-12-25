@@ -633,25 +633,30 @@ export function TipHost() {
     let on: Element | null = null;
     const hide = () => {
       clearTimeout(timer);
+      watch.disconnect();
       on = null;
       if (tip.matches(":popover-open")) tip.hidePopover();
     };
+    const put = () => {
+      const text = on?.getAttribute("data-tip");
+      if (!on?.isConnected || !text) return hide();
+      tip.textContent = text;
+      if (!tip.matches(":popover-open")) tip.showPopover();
+      const r = on.getBoundingClientRect();
+      const top = r.bottom + 6 + tip.offsetHeight < innerHeight ? r.bottom + 6 : r.top - 6 - tip.offsetHeight;
+      tip.style.top = `${top}px`;
+      tip.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 6))}px`;
+    };
+    // What a button does may change while the mouse rests on it.
+    const watch = new MutationObserver(() => tip.matches(":popover-open") && put());
     const show = (target: EventTarget | null, wait: number) => {
       const el = target instanceof Element ? target.closest("[data-tip]") : null;
       if (el === on) return;
       hide();
-      const text = el?.getAttribute("data-tip");
-      if (!el || !text) return;
+      if (!el) return;
       on = el;
-      timer = window.setTimeout(() => {
-        if (!el.isConnected) return;
-        tip.textContent = text;
-        tip.showPopover();
-        const r = el.getBoundingClientRect();
-        const top = r.bottom + 6 + tip.offsetHeight < innerHeight ? r.bottom + 6 : r.top - 6 - tip.offsetHeight;
-        tip.style.top = `${top}px`;
-        tip.style.left = `${Math.max(6, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 6))}px`;
-      }, wait);
+      watch.observe(el, { attributeFilter: ["data-tip"] });
+      timer = window.setTimeout(put, wait);
     };
     const over = (e: Event) => show(e.target, 450);
     const focus = (e: Event) => e.target instanceof Element && e.target.matches(":focus-visible") && show(e.target, 100);
