@@ -1,0 +1,367 @@
+# Questions about this project, and the files that have the answer, by how their paths begin. For the test by hand in
+# crates/engine/src/local_models/real.rs. The first 50 were there when the search was made. The other 30 were written
+# afterwards, to see whether it also works for questions that nothing was chosen by.
+
+# Questions that have nothing to do with this project.
+nothing = [
+  "What is the capital of France?",
+  "Write a poem about the sea",
+  "Suggest a snack for tonight",
+  "Who won the world cup in 1998?",
+  "Tulis surat cuti sakit untuk bos saya",
+  "How do I remove a red wine stain?",
+  "Plan a trip to Japan for five days",
+  "What is the difference between a crocodile and an alligator?",
+  "Schreibe eine Einladung zum Geburtstag",
+  "Tell me a joke about cats",
+  "How long do I boil an egg?",
+  "What should I say in a wedding speech?",
+  "Explain photosynthesis to a child",
+  "Which stretches help against back pain?",
+  "Apa resepi nasi lemak yang sedap?",
+  "Compare electric cars with hybrid cars",
+  "Summarize the plot of Hamlet",
+  "What does the word serendipity mean?",
+  "¿Qué tiempo hace mañana en Madrid?",
+  "Give me ideas for a birthday present",
+]
+
+[[question]]
+asked = "Why was I not billed for anything?"
+files = ["crates/domain/src/cost.rs", "crates/engine/src/registry.rs", "docs/decisions/0003", "docs/ROUTING.md"]
+
+[[question]]
+asked = "Stop the laptop from going to sleep while it computes"
+files = ["apps/desktop/src-tauri/src/awake.rs", "docs/decisions/0028", "docs/GUIDE.md", "crates/engine/src/settings.rs"]
+
+[[question]]
+asked = "Where are the credentials kept?"
+files = ["crates/store/src/secrets.rs", "docs/SECURITY.md"]
+
+[[question]]
+asked = "Which code picks the best service for a request?"
+files = ["crates/engine/src/router.rs", "docs/ROUTING.md", "docs/decisions/0005"]
+
+[[question]]
+asked = "What happens if the power goes out in the middle of a job?"
+files = ["crates/engine/src/runs.rs", "crates/engine/src/agent.rs", "docs/ARCHITECTURE.md", "crates/engine/src/tasks.rs", "crates/engine/src/runs_tests.rs", "crates/engine/src/quota.rs"]
+
+[[question]]
+asked = "Undo what an agent did to a document"
+files = ["crates/engine/src/toolbox/back.rs", "crates/tools/src/files.rs", "crates/tools/src/mirror.rs", "crates/engine/src/shelf.rs", "docs/GUIDE.md"]
+
+[[question]]
+asked = "Prevent a web page from reaching the router at home"
+files = ["crates/tools/src/web.rs", "crates/tools/src/browser/gate.rs", "crates/tools/src/network.rs", "docs/SECURITY.md", "docs/decisions/0016"]
+
+[[question]]
+asked = "The microphone hears its own loudspeaker"
+files = ["apps/desktop/src/lib/ear.ts", "docs/decisions/0025", "apps/desktop/src/lib/voice.ts", "apps/desktop/src/lib/aloud.ts"]
+
+[[question]]
+asked = "How is the length of a prompt estimated?"
+files = ["crates/domain/src/tokens.rs", "docs/decisions/0009"]
+
+[[question]]
+asked = "Guess how difficult a question is"
+files = ["crates/engine/src/classify.rs", "config/classify.toml"]
+
+[[question]]
+asked = "Where do the colours of source code in the chat come from?"
+files = ["apps/desktop/src/lib/highlight.tsx", "apps/desktop/src/styles.css"]
+
+[[question]]
+asked = "Let my phone open the app"
+files = ["crates/api/src/devices.rs", "crates/api/src/tailnet.rs", "docs/decisions/0027", "apps/desktop/src/enter.tsx", "apps/desktop/src/pages/away.tsx", "docs/GUIDE.md"]
+
+[[question]]
+asked = "Combine what several workers have written"
+files = ["crates/engine/src/merge.rs", "crates/tools/src/copy.rs", "docs/decisions/0008"]
+
+[[question]]
+asked = "How do we find out which graphics settings are quickest?"
+files = ["crates/local/src/tune.rs", "crates/engine/src/local_models/optimize.rs", "crates/local/src/speed.rs", "docs/decisions/0019", "crates/local/src/tuning.rs"]
+
+[[question]]
+asked = "Read Word and Excel files"
+files = ["crates/tools/src/docs.rs"]
+
+[[question]]
+asked = "Where does the program get its new releases?"
+files = ["crates/api/src/update.rs", "docs/decisions/0022", "apps/desktop/src/update.tsx", "scripts/install.ps1"]
+
+[[question]]
+asked = "Ask several AIs the same thing and compare what they say"
+files = ["crates/engine/src/modes.rs", "crates/engine/src/modes_tests.rs", "docs/FEATURES.md", "docs/GUIDE.md"]
+
+[[question]]
+asked = "How are two machines introduced to each other for the first time?"
+files = ["crates/link/src/greet.rs", "docs/decisions/0028", "crates/engine/src/pcs.rs", "docs/GUIDE.md", "crates/link/src/lib.rs"]
+
+[[question]]
+asked = "Which sentences tell the AI how to behave?"
+files = ["config/prompts.toml", "crates/engine/src/texts.rs", "config/roles.toml"]
+
+[[question]]
+asked = "What disappears when I throw a chat away?"
+files = ["crates/engine/src/tidy.rs", "docs/DATABASE.md", "docs/SECURITY.md"]
+
+[[question]]
+asked = "Check whether what a model said is correct"
+files = ["crates/engine/src/grade.rs", "crates/engine/src/suite.rs", "docs/decisions/0012", "crates/engine/src/bench.rs", "config/benchmarks.toml"]
+
+[[question]]
+asked = "The service says too many requests, how long do we pause?"
+files = ["crates/engine/src/registry.rs", "crates/providers/src/errors.rs", "crates/providers/src/headers.rs", "crates/engine/src/gateway.rs", "crates/engine/src/quota.rs", "docs/ROUTING.md", "crates/engine/src/registry_tests.rs"]
+
+[[question]]
+asked = "Can a model delete files outside of my folder?"
+files = ["crates/tools/src/path.rs", "crates/tools/src/permission.rs", "docs/SECURITY.md", "docs/decisions/0007", "docs/TOOL_CALLING.md"]
+
+[[question]]
+asked = "Begin together with Windows when I sign in"
+files = ["apps/desktop/src-tauri/src/system.rs", "apps/desktop/src-tauri/src/shell.rs", "apps/desktop/src/pages/settings.tsx", "docs/decisions/0013"]
+
+[[question]]
+asked = "Find out how much video memory there is"
+files = ["crates/local/src/machine/windows.rs", "crates/local/src/machine.rs", "crates/local/src/fit.rs"]
+
+[[question]]
+asked = "Two answers must not spend the last bit of a free contingent at the same time"
+files = ["crates/engine/src/quota.rs", "crates/engine/src/quota_tests.rs", "docs/decisions/0002", "docs/ARCHITECTURE.md"]
+
+[[question]]
+asked = "Shorten a talk that has become too long for the model"
+files = ["crates/engine/src/context.rs", "docs/decisions/0009", "crates/engine/src/card.rs", "crates/engine/src/agent.rs", "crates/engine/src/context_tests.rs"]
+
+[[question]]
+asked = "Kill a program and all the programs it has started"
+files = ["crates/tools/src/job.rs", "crates/tools/src/process.rs"]
+
+[[question]]
+asked = "The spelling of the same model differs between shops"
+files = ["crates/domain/src/names.rs"]
+
+[[question]]
+asked = "Open links safely in what the AI wrote"
+files = ["apps/desktop/src/lib/markdown.tsx", "docs/SECURITY.md"]
+
+[[question]]
+asked = "cooldown after a rate limit"
+files = ["crates/engine/src/registry.rs", "docs/ROUTING.md", "crates/engine/src/gateway.rs", "crates/engine/src/registry_tests.rs", "crates/providers/src/errors.rs"]
+
+[[question]]
+asked = "What does AFTER_A_CUT do?"
+files = ["crates/engine/src/agent.rs"]
+
+[[question]]
+asked = "parts_of a name in code for the search index"
+files = ["crates/engine/src/library.rs"]
+
+[[question]]
+asked = "Telegram code of ten letters"
+files = ["crates/engine/src/away.rs", "crates/engine/src/away/talk.rs", "docs/GUIDE.md", "docs/decisions/0026", "apps/desktop/src/pages/away.tsx", "crates/engine/src/away_tests.rs"]
+
+[[question]]
+asked = "checkpoint-min-step"
+files = ["crates/local/src/tuning.rs"]
+
+[[question]]
+asked = "server-sent event stream parser"
+files = ["crates/providers/src/sse.rs"]
+
+[[question]]
+asked = "Which migration makes the table meanings?"
+files = ["migrations/0005_brain.sql", "docs/DATABASE.md"]
+
+[[question]]
+asked = "getUserMedia echo cancellation"
+files = ["apps/desktop/src/lib/ear.ts"]
+
+[[question]]
+asked = "Tavily credits a month"
+files = ["crates/tools/src/tavily.rs", "crates/engine/src/search.rs", "docs/decisions/0021", "apps/desktop/src/pages/web-search.tsx", "docs/GUIDE.md", "crates/engine/src/search_tests.rs"]
+
+[[question]]
+asked = "noise handshake between computers"
+files = ["crates/link/src/greet.rs", "crates/link/src/line.rs", "docs/decisions/0028", "crates/link/src/lib.rs"]
+
+[[question]]
+asked = "Di mana kunci API disimpan?"
+files = ["crates/store/src/secrets.rs", "docs/SECURITY.md"]
+foreign = true
+
+[[question]]
+asked = "Bagaimana had percuma harian dikira?"
+files = ["crates/engine/src/quota.rs", "crates/domain/src/quota.rs", "docs/decisions/0002", "docs/ROUTING.md", "docs/ARCHITECTURE.md", "docs/PROVIDERS.md"]
+foreign = true
+
+[[question]]
+asked = "Wie kann ich eine Änderung rückgängig machen?"
+files = ["crates/engine/src/toolbox/back.rs", "crates/tools/src/files.rs", "crates/tools/src/mirror.rs", "docs/GUIDE.md", "crates/engine/src/shelf.rs"]
+foreign = true
+
+[[question]]
+asked = "Wo wird entschieden, welches Modell antwortet?"
+files = ["crates/engine/src/router.rs", "docs/ROUTING.md", "docs/decisions/0005"]
+foreign = true
+
+[[question]]
+asked = "Comment fonctionne la sauvegarde ?"
+files = ["crates/engine/src/backup.rs", "docs/decisions/0014", "docs/GUIDE.md", "crates/api/src/window/backups.rs", "crates/cli/src/backups.rs", "crates/engine/src/backup_tests.rs"]
+foreign = true
+
+[[question]]
+asked = "Bagaimana nak sambungkan dua komputer?"
+files = ["crates/link/src/greet.rs", "crates/engine/src/pcs.rs", "docs/decisions/0028", "docs/GUIDE.md", "crates/link/src/lib.rs", "crates/link/src/tunnel.rs"]
+foreign = true
+
+[[question]]
+asked = "Où est lu le texte des fichiers PDF ?"
+files = ["crates/tools/src/docs.rs"]
+foreign = true
+
+[[question]]
+asked = "Passwörter dürfen nie im Protokoll stehen"
+files = ["crates/domain/src/redact.rs", "crates/api/src/log.rs", "docs/SECURITY.md"]
+foreign = true
+
+[[question]]
+asked = "モデルをダウンロードするコードはどこですか"
+files = ["crates/local/src/fetch.rs", "crates/engine/src/local_models/files.rs", "crates/local/src/huggingface.rs"]
+foreign = true
+
+[[question]]
+asked = "Berapa lama perbualan disimpan sebelum dipadam?"
+files = ["crates/engine/src/tidy.rs", "docs/DATABASE.md", "crates/engine/src/settings.rs", "docs/SECURITY.md", "apps/desktop/src/pages/settings.tsx"]
+foreign = true
+
+[[question]]
+asked = "Which parts of the window change on a small display?"
+files = ["apps/desktop/src/lib/screen.ts", "apps/desktop/src/styles.css", "docs/decisions/0027", "apps/desktop/src/app.tsx"]
+
+[[question]]
+asked = "Turn a number of bytes into something people can read"
+files = ["apps/desktop/src/lib/format.ts", "crates/tools/src/search.rs", "crates/local/src/lib.rs"]
+
+[[question]]
+asked = "Stop a web page from sending my files away"
+files = ["crates/tools/src/web.rs", "crates/tools/src/browser/", "docs/SECURITY.md", "crates/tools/src/permission.rs", "docs/decisions/0016", "crates/tools/src/network.rs"]
+
+[[question]]
+asked = "Which commands are never allowed, even if I say yes?"
+files = ["crates/tools/src/permission.rs", "docs/SECURITY.md", "docs/TOOL_CALLING.md", "crates/tools/src/process.rs", "docs/decisions/0007", "docs/decisions/0015"]
+
+[[question]]
+asked = "What does the app write down about each day?"
+files = ["crates/api/src/log.rs", "docs/SECURITY.md", "crates/engine/src/usage.rs"]
+
+[[question]]
+asked = "Move everything to a new computer"
+files = ["crates/engine/src/backup.rs", "crates/engine/src/foreign.rs", "docs/GUIDE.md", "docs/decisions/0014", "crates/engine/src/brain/carry.rs", "apps/desktop/src/pages/backups.tsx", "crates/engine/src/backup_tests.rs"]
+
+[[question]]
+asked = "Give each helper a job description"
+files = ["config/roles.toml", "crates/engine/src/kits.rs"]
+
+[[question]]
+asked = "A model must not push the one I am using out of the memory"
+files = ["crates/engine/src/local_models.rs", "crates/local/src/fit.rs", "docs/decisions/0018", "crates/engine/src/local_models/"]
+
+[[question]]
+asked = "Say the answer out loud"
+files = ["apps/desktop/src/lib/aloud.ts", "apps/desktop/src/lib/spoken.ts", "docs/decisions/0025", "apps/desktop/src/pages/chat/voice.tsx", "docs/GUIDE.md", "crates/api/src/window/voice.rs", "crates/local/src/voice.rs", "crates/engine/src/local_models/voice.rs"]
+
+[[question]]
+asked = "Let the editor on my machine use these free models"
+files = ["crates/api/src/v1.rs", "docs/API.md", "apps/desktop/src/pages/apis.tsx", "crates/api/src/keys.rs", "docs/GUIDE.md", "crates/api/src/v1/", "docs/decisions/0020"]
+
+[[question]]
+asked = "How many tokens does a Chinese letter have?"
+files = ["crates/domain/src/tokens.rs", "docs/decisions/0009"]
+
+[[question]]
+asked = "Split a page of text into smaller parts for searching"
+files = ["crates/engine/src/library.rs"]
+
+[[question]]
+asked = "Keep two agents from editing the same file"
+files = ["crates/engine/src/toolbox.rs", "crates/engine/src/tasks.rs", "crates/tools/src/copy.rs", "docs/decisions/0008", "crates/engine/src/merge.rs", "crates/engine/src/toolbox_tests.rs", "crates/engine/src/crew.rs"]
+
+[[question]]
+asked = "Draw small bars for how much was used each day"
+files = ["apps/desktop/src/pages/usage.tsx", "apps/desktop/src/ui/columns.tsx", "crates/engine/src/usage.rs"]
+
+[[question]]
+asked = "Unfinished downloads go on after a restart"
+files = ["crates/local/src/fetch.rs", "crates/engine/src/local_models/files.rs", "crates/engine/src/local_models/tests.rs", "docs/decisions/0018"]
+
+[[question]]
+asked = "Make a model answer in an exact format"
+files = ["crates/engine/src/crew.rs", "crates/tools/src/schema.rs", "crates/engine/src/form.rs", "crates/providers/src/", "docs/ROUTING.md", "crates/engine/src/helpers.rs"]
+
+[[question]]
+asked = "Use the mouse and the keyboard in the page beside the chat"
+files = ["crates/tools/src/browser/view.rs", "crates/engine/src/live.rs", "apps/desktop/src/pages/chat/live.tsx", "docs/decisions/0024", "crates/api/src/window/live.rs", "apps/desktop/src/lib/pane.ts"]
+
+[[question]]
+asked = "Add up numbers without making mistakes"
+files = ["crates/tools/src/calc.rs"]
+
+[[question]]
+asked = "What can go wrong with a provider, and what does each error mean?"
+files = ["crates/domain/src/error.rs", "crates/providers/src/errors.rs", "docs/ROUTING.md", "docs/API.md", "crates/engine/src/gateway_tests.rs"]
+
+[[question]]
+asked = "Put the page back as it was after I close the window"
+files = ["apps/desktop/src-tauri/", "apps/desktop/src/lib/drafts.ts", "apps/desktop/src/leaving.tsx", "apps/desktop/src/lib/state.ts"]
+
+[[question]]
+asked = "Siapa yang boleh guna aplikasi dari telefon?"
+files = ["crates/api/src/devices.rs", "docs/decisions/0027", "apps/desktop/src/enter.tsx", "docs/GUIDE.md", "apps/desktop/src/pages/away.tsx", "crates/api/src/tailnet.rs", "crates/engine/src/away", "crates/api/src/door.rs", "docs/decisions/0026"]
+foreign = true
+
+[[question]]
+asked = "Macam mana nak buat salinan semua data?"
+files = ["crates/engine/src/backup.rs", "docs/decisions/0014", "docs/GUIDE.md", "apps/desktop/src/pages/backups.tsx", "crates/api/src/window/backups.rs", "crates/cli/src/backups.rs"]
+foreign = true
+
+[[question]]
+asked = "Fail mana yang tentukan warna dan tema?"
+files = ["apps/desktop/src/styles.css", "apps/desktop/src/lib/state.ts", "apps/desktop/src/pages/settings.tsx", "apps/desktop/src/app.tsx", "crates/engine/src/settings.rs"]
+foreign = true
+
+[[question]]
+asked = "Wie lange bleibt ein Modell im Speicher, wenn niemand fragt?"
+files = ["crates/engine/src/local_models.rs", "crates/engine/src/settings.rs", "docs/decisions/0018", "docs/GUIDE.md", "apps/desktop/src/pages/local/", "crates/engine/src/local_models/small.rs"]
+foreign = true
+
+[[question]]
+asked = "Wie wird verhindert, dass eine Webseite dem Modell Befehle gibt?"
+files = ["docs/SECURITY.md", "crates/engine/src/toolbox.rs", "crates/tools/src/web.rs", "config/prompts.toml", "docs/TOOL_CALLING.md", "crates/engine/src/brain/", "docs/decisions/0016", "crates/engine/src/crew.rs"]
+foreign = true
+
+[[question]]
+asked = "¿Dónde se guardan las imágenes que envío?"
+files = ["crates/engine/src/shelf.rs", "docs/DATABASE.md", "crates/engine/src/chats.rs", "crates/api/src/window/chat.rs"]
+foreign = true
+
+[[question]]
+asked = "¿Cómo se comprueba la firma de una actualización?"
+files = ["crates/api/src/update.rs", "docs/decisions/0022", "scripts/update-note.mjs", "crates/api/tests/update/"]
+foreign = true
+
+[[question]]
+asked = "如何把两台电脑连接在一起?"
+files = ["crates/engine/src/pcs.rs", "crates/link/", "docs/decisions/0028", "docs/GUIDE.md", "crates/engine/src/pcs/", "crates/api/tests/pcs/", "apps/desktop/src/pages/pcs/"]
+foreign = true
+
+[[question]]
+asked = "Combien de temps attend-on quand un quota est épuisé ?"
+files = ["crates/engine/src/registry.rs", "crates/engine/src/quota.rs", "docs/ROUTING.md", "crates/engine/src/gateway.rs", "crates/engine/src/runs.rs", "crates/domain/src/quota.rs", "crates/engine/src/quota_tests.rs", "crates/engine/src/gateway_tests.rs", "crates/engine/src/runs_tests.rs", "crates/engine/src/registry_tests.rs"]
+foreign = true
+
+[[question]]
+asked = "Bagaimana cara menghentikan tugas yang sedang berjalan?"
+files = ["crates/engine/src/runs.rs", "apps/desktop/src/pages/runs.tsx", "crates/api/src/window/runs.rs", "docs/GUIDE.md", "crates/tools/src/job.rs", "crates/tools/src/process.rs", "crates/engine/src/runs_tests.rs", "apps/desktop/src/pages/chat/"]
+foreign = true

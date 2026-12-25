@@ -1,0 +1,145 @@
+# Notes, and what a user could say when each of them would help. For the test by hand in crates/engine/src/local_models/real.rs.
+
+# Questions that no note helps with.
+nothing = [
+  "What is the capital of France?",
+  "Write a poem about the sea",
+  "Explain quantum entanglement",
+  "Hello",
+  "Thanks, that works!",
+  "Translate 'good morning' to Spanish",
+  "Compute 17 * 23",
+  "Who won the world cup in 1998?",
+  "Tell me a joke",
+  "What is the difference between TCP and UDP?",
+  "Summarize the plot of Hamlet",
+  "How far is the moon?",
+  "ok do it",
+  "yes",
+  "Continue",
+  "Why is the sky blue?",
+  "Name three rivers in Africa",
+  "What does the word 'ephemeral' mean?",
+  "Convert 30 degrees Celsius to Fahrenheit",
+  "Apa maksud perkataan gigih?",
+]
+
+[[note]]
+text = "The shop is in Ipoh and sells tea in boxes of 20."
+asked = ["Where is our store located?", "Schreib einen Text über unseren Laden"]
+
+[[note]]
+text = "Invoices are written on the first of each month."
+asked = ["When do we bill people?", "Set up a reminder for billing"]
+
+[[note]]
+text = "Tests are run with cargo test --locked."
+asked = ["How do I check that nothing broke before I commit?", "Run the test suite"]
+
+[[note]]
+text = "The user likes short answers without tables."
+asked = ["Keep it brief this time as well"]
+
+[[note]]
+text = "We decided to use SQLite and not PostgreSQL, because nobody should have to install a server."
+asked = ["Which database are we using?", "Should we move to MySQL?"]
+
+[[note]]
+text = "Colours come from theme.css. Never write a colour into a component."
+asked = ["Make the button blue", "Change the background of the header"]
+
+[[note]]
+text = "The customer Aminah wants a red cover for the wedding album."
+asked = ["What did the bride ask for?", "Prepare the album for Aminah"]
+
+[[note]]
+text = "Passwords are hashed with argon2id."
+asked = ["How are the secrets of users stored?", "Write the sign-up form's backend"]
+
+[[note]]
+text = "The website is served by Cloudflare. After a change the cache has to be emptied."
+asked = ["I changed the page but still see the old one", "Deploy the new landing page"]
+
+[[note]]
+text = "Kedai tutup pada hari Jumaat."
+asked = ["Bila kedai tidak buka?", "What day of the week are we closed?"]
+
+[[note]]
+text = "Le client préfère les livraisons le matin."
+asked = ["When should the parcel arrive?", "À quelle heure livrer ?"]
+
+[[note]]
+text = "The login page broke because the cookie had no SameSite attribute. Setting it to Lax fixed it."
+asked = ["Users are signed out again and again", "The login does not work in Safari"]
+
+[[note]]
+text = "Dates are shown as day, month, year."
+asked = ["Add a date picker", "How should I format the timestamp?"]
+
+[[note]]
+text = "The API answers in JSON, and errors have a field called detail."
+asked = ["Handle a failed request in the client"]
+
+[[note]]
+text = "We ship to Singapore and Brunei, not to Indonesia."
+asked = ["Can we send a parcel to Jakarta?", "Which countries do we deliver to?"]
+
+[[note]]
+text = "The user's daughter is called Nur and is seven."
+asked = ["A birthday present for my girl", "Wie heißt meine Tochter?"]
+
+[[note]]
+text = "Backups run every night at two and are kept for thirty days."
+asked = ["What happens if the disk dies?", "Can I get back a file from last week?"]
+
+[[note]]
+text = "Prices include tax."
+asked = ["Write the price list", "Calculate what the customer pays in the end"]
+
+[[note]]
+text = "The logo is an open ring with a thin globe."
+asked = ["Describe our logo for the designer"]
+
+[[note]]
+text = "Do not use jQuery in this project."
+asked = ["Can I use $('.menu').hide() here?", "Which JavaScript library do we use for the menu?"]
+
+[[note]]
+text = "Die Rechnung geht immer an die Buchhaltung in Köln."
+asked = ["Wohin schicke ich die Rechnung?", "Where do bills go?"]
+
+[[note]]
+text = "店はイポーにあります。お茶を売っています。"
+asked = ["お店はどこですか"]
+
+[[note]]
+text = "The user is allergic to peanuts."
+asked = ["Suggest a snack for tonight", "Plan my dinner"]
+
+[[note]]
+text = "Meetings with the team are on Tuesdays at ten."
+asked = ["When do I talk to my colleagues next?", "Find a free slot this week"]
+
+[[note]]
+text = "The server runs Ubuntu 26.04 with 2 GB of RAM."
+asked = ["Will Elasticsearch run on our machine?", "Install PHP on the server"]
+
+[[note]]
+text = "The newsletter goes out every second Thursday and is written in Malay."
+asked = ["Draft the next newsletter", "Tulis emel untuk pelanggan"]
+
+[[note]]
+text = "Images are kept below 200 KB."
+asked = ["Add photos to the gallery", "The page loads slowly on phones"]
+
+[[note]]
+text = "The user drives an electric car, a Proton e.MAS 7."
+asked = ["Plan a trip to Penang with stops"]
+
+[[note]]
+text = "Function names are written in snake_case."
+asked = ["Write a helper that adds two numbers", "Review the style of this code"]
+
+[[note]]
+text = "The budget for ads is RM 1,500 a month."
+asked = ["Plan a Facebook campaign", "How much can we spend on marketing?"]

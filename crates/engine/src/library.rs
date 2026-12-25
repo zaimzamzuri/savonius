@@ -384,6 +384,29 @@ impl Library {
         })
     }
 
+    /// Names from code that stand in a single file, and that file. For a test by hand.
+    #[cfg(test)]
+    pub(crate) fn names_in_one_file(&self, project_id: &str) -> Result<Vec<(String, String)>> {
+        let sql = "SELECT d.path, c.text FROM document_chunks c JOIN documents d ON d.id = c.document_id WHERE c.project_id = ?1";
+        let mut names: std::collections::BTreeMap<String, BTreeSet<String>> = Default::default();
+        self.db.read(|c| {
+            let mut s = c.prepare(sql)?;
+            let mut rows = s.query([project_id])?;
+            while let Some(r) = rows.next()? {
+                let text: String = r.get(1)?;
+                for name in words(&text).filter(|w| w.len() > 7 && !parts_of(w).is_empty()) {
+                    names.entry(name.to_string()).or_default().insert(r.get(0)?);
+                }
+            }
+            Ok(())
+        })?;
+        Ok(names
+            .into_iter()
+            .filter(|(_, f)| f.len() == 1)
+            .filter_map(|(n, f)| Some((n, f.into_iter().next()?)))
+            .collect())
+    }
+
     pub fn size(&self, project_id: &str) -> Result<(i64, i64)> {
         self.db.read(|c| {
             Ok(c.query_row(
