@@ -1313,7 +1313,17 @@ async fn backups_are_made_without_asking_and_a_damaged_database_is_named() {
     h.again(|folder| {
         std::fs::write(folder.join("app.db"), "nonsense ".repeat(1_000)).unwrap();
         let secrets = Arc::default();
-        let tried = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(start(folder, &secrets)));
+        let start =
+            || tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(start(folder, &secrets)));
+        // On a Mac, a test beside this one that starts a program holds every lock of ours for an instant longer.
+        let mut tried = start();
+        for _ in 0..200 {
+            if !matches!(tried, Err(StartError::AlreadyOpen(_))) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+            tried = start();
+        }
         assert!(matches!(tried, Err(StartError::Damaged(_))), "{:?}", tried.map(|_| ()));
         api::backup::plan(folder, &backup).unwrap();
     })
