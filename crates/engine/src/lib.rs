@@ -37,6 +37,7 @@ pub mod projects;
 pub mod quota;
 pub mod registry;
 pub mod router;
+pub mod results;
 pub mod runs;
 pub mod search;
 pub mod servers;

@@ -12,6 +12,7 @@ use crate::helpers::{House, Team};
 use crate::kits::Role as Part;
 use crate::library::Shelves;
 use crate::projects::Project;
+use crate::results::READ_ON;
 use crate::router::Job;
 use crate::tasks::{Permits, Task, TaskOutput, Tasks};
 use crate::toolbox::{Claims, Helper, Offer, Scope, Work};
@@ -364,7 +365,7 @@ impl Crew {
         let job = self.job(role.kind, role.hard);
         let mut scope = self.scope(Some(task), cancel);
         let mut names = words.kits.tools(&role.kits);
-        names.push("read_attachment".into());
+        names.extend(["read_attachment", READ_ON].map(String::from));
         let project = self.project.as_ref().map(|p| p.id.as_str());
         names.extend(desk.servers.called_for(project, &format!("{}\n{}", self.goal, task.objective)));
         scope.only = Some(names);
@@ -496,7 +497,7 @@ impl Crew {
         if let Some(room) = desk.router.room(&job, true, false).map_err(own)? {
             let mut scope = self.scope(Some(&task), self.control.cancel.clone());
             let mut names = words.kits.tools(&e.kits);
-            names.extend([e.form.tool.to_string(), "read_attachment".to_string()]);
+            names.extend([e.form.tool, "read_attachment", READ_ON].map(String::from));
             scope.only = Some(names);
             scope.helpers.push(handover.clone());
             let offers = desk.toolbox.offers(&scope);

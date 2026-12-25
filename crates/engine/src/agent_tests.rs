@@ -238,14 +238,22 @@ async fn work_goes_on_after_a_crash_without_doing_anything_twice() {
     };
     // The first call was finished before the crash, the second one never started.
     assert!(lab.toolbox.call(&call("c1", "one.txt"), &scope).await.ok());
+    let sum = ToolCall {
+        id: "c0".into(),
+        name: "calculator".into(),
+        arguments: json!({ "expression": "6 * 7" }).to_string(),
+    };
+    let summed = lab.toolbox.call(&sum, &scope).await;
     std::fs::write(lab.folder.join("project/one.txt"), "changed by the user since\n").unwrap();
     let mut b = brief(&lab, scope, "Write two files");
     let mut asked = Message::assistant("");
-    asked.tool_calls = vec![call("c1", "one.txt"), call("c2", "two.txt")];
+    asked.tool_calls = vec![sum, call("c1", "one.txt"), call("c2", "two.txt")];
     b.turn.push(asked);
     lab.mock("open").will("alpha", [Reply::Text("Both are there.".into())]);
     let out = work(&lab, b).await;
-    assert_eq!((out.report.unwrap().text.as_str(), out.notes.len()), ("Both are there.", 3));
+    assert_eq!((out.report.unwrap().text.as_str(), out.notes.len()), ("Both are there.", 4));
+    assert!(out.notes[0].text().contains("42") && summed.kept_as.is_some());
+    assert_eq!(out.notes[0].kept_as, summed.kept_as, "it can still be read again");
     assert_eq!(lab.file("one.txt"), "changed by the user since\n");
     assert_eq!(lab.file("two.txt"), "from the first time\n");
 }
@@ -402,7 +410,7 @@ async fn one_step_that_is_too_much_gets_shorter() {
     let out = work(&lab, brief(&lab, scope, "Read the big ones")).await;
     assert_eq!(out.report.unwrap().text, "Read.");
     let last = lab.mock("open").seen().last().unwrap().body.clone();
-    assert!(results_in(&last) == 8 && said(&last).contains("Start 7.") && said(&last).contains("Shortened"));
+    assert!(results_in(&last) == 8 && said(&last).contains("Start 7.") && said(&last).contains("only a part"));
 }
 
 /// The whole job by what was done so far: two files are read, one is written, one is read again.

@@ -157,6 +157,10 @@ async fn a_team_works_side_by_side_and_asks_once() {
         ["one", "two", "three"].iter().flat_map(|m| lab.mock(m).seen()).filter(|s| s.path.contains("chat")).collect();
     let docs = seen.iter().map(|s| asked(&s.body)).find(|t| part(t).as_deref() == Some("docs")).unwrap();
     assert!(docs.contains("Report of api.") && docs.contains("Report of ui."), "{docs}");
+    let (reads, reads_on): (Vec<_>, Vec<_>) = ["read_file", crate::results::READ_ON]
+        .map(|tool| seen.iter().filter(|s| has_tool(&s.body, tool)).map(|s| asked(&s.body)).collect::<Vec<_>>())
+        .into();
+    assert!(!reads.is_empty() && reads == reads_on, "planning and checking, too: {reads_on:?}");
     // Another line of models does the check than the ones that did the work.
     let who = |key: &str| t(key).output.clone().unwrap().lineage;
     assert!(

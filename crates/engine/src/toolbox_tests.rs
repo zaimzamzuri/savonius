@@ -316,6 +316,11 @@ async fn the_words_of_a_page_stand_behind_the_mark() {
         assert_eq!(done.text, format!("{begins}{FROM_OUTSIDE}{PAGE}"));
         let again = lab.toolbox.recall(&use_it, &scope).unwrap().unwrap();
         assert_eq!(again.text, done.text, "and the same after the app was closed");
+        assert_eq!(
+            (done.kept_as.is_some(), &again.kept_as),
+            (works, &done.kept_as),
+            "only what worked can be read again"
+        );
     }
     let mut told = String::new();
     while let Ok(item) = watch.next.try_recv() {

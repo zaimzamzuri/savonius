@@ -1,5 +1,6 @@
 //! Which tools go along with a request, and the roles agents can have.
 
+use crate::results::{READ_ON, has_long};
 use crate::texts::user_file;
 use crate::toolbox::Offer;
 use domain::task::{Complexity, Mode, TaskKind};
@@ -144,6 +145,9 @@ impl Kits {
                 };
                 closed.push((group, about));
             }
+        }
+        if !has_long(&chosen) {
+            chosen.retain(|o| o.name != READ_ON);
         }
         if !closed.is_empty() && mode != Mode::Instant {
             chosen.push(more(&closed));

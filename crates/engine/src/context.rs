@@ -9,6 +9,7 @@ use crate::gateway::Order;
 use crate::library::{Hit, overview};
 use crate::live::{POINTED, in_words};
 use crate::projects::Project;
+use crate::results::{only_a_part, part};
 use crate::router::Job;
 use crate::shelf::Shelf;
 use crate::toolbox::{Helper, Offer, Scope, Work};
@@ -55,7 +56,6 @@ const OLD_RESULT: usize = 1_600;
 pub const OLD_FILE: usize = 6_000;
 /// A handover card is never longer than this, in tokens.
 const CARD: u32 = 2_000;
-const SHORTENED: &str = "\n[Shortened. Use the tool again if you need all of it.]";
 
 pub fn weight(messages: &[Message]) -> u32 {
     messages.iter().map(estimate_message).sum()
@@ -349,12 +349,13 @@ pub(crate) fn turns(messages: Vec<Stored>) -> Vec<Vec<Stored>> {
 
 /// Cuts the words of a message in the middle.
 pub fn shorten(m: &mut Message, most: usize) {
+    let note = only_a_part(m.kept_as.as_deref());
     for part in &mut m.parts {
         if let Part::Text { text } = part
             && text.len() > most + 200
         {
-            let before = text.strip_suffix(SHORTENED).unwrap_or(text);
-            *text = format!("{}{SHORTENED}", middle_cut(before, most));
+            let before = text.strip_suffix(note.as_str()).unwrap_or(text);
+            *text = format!("{}{note}", middle_cut(before, most));
         }
     }
 }
@@ -501,7 +502,7 @@ pub fn attachment_offer(names: &[&String]) -> Offer {
             timeout_ms: 60_000,
             idempotent: true,
             needs_project: false,
-            returns: "Lines of the file with their numbers.".into(),
+            returns: "Lines of the file.".into(),
             source: "built in".into(),
             input: json!({ "type": "object", "required": ["name"], "additionalProperties": false, "properties": {
                 "name": { "type": "string", "enum": names, "description": "The file." },
@@ -527,14 +528,8 @@ impl Helper for Attachments {
             let bytes = self.shelf.bytes(id).map_err(|e| Failure::failed(e.to_string()))?;
             let text = tokio::task::spawn_blocking(move || document_text(&name, bytes)).await;
             let text = text.map_err(|e| Failure::failed(e.to_string()))??;
-            let start = args["start_line"].as_u64().unwrap_or(1) as usize;
-            let find = args["find"].as_str().unwrap_or("").to_lowercase();
-            let numbered = text.lines().enumerate().skip(start - 1);
-            let fits = numbered.filter(|(_, l)| find.is_empty() || l.to_lowercase().contains(&find));
-            let lines: Vec<String> =
-                fits.take(if find.is_empty() { 400 } else { 60 }).map(|(i, l)| format!("{}: {l}", i + 1)).collect();
-            let out = if lines.is_empty() { "Nothing there.".into() } else { lines.join("\n") };
-            Ok(Output { untrusted: true, ..Output::new(format!("{} lines", lines.len()), out) })
+            let (what, out) = part(&text, args)?;
+            Ok(Output { untrusted: true, ..Output::new(what, out) })
         })
     }
 }

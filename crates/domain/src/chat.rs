@@ -52,13 +52,16 @@ pub struct Message {
     pub tool_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuation: Option<Continuation>,
+    /// Under this name the app finds the result of the tool again, also when these words get shorter to make room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_as: Option<String>,
 }
 
 impl Message {
     fn new(role: Role, text: impl Into<String>) -> Self {
         let text = text.into();
         let parts = if text.is_empty() { vec![] } else { vec![Part::Text { text }] };
-        Self { role, parts, tool_calls: vec![], tool_call_id: None, tool_name: None, continuation: None }
+        Self { role, parts, tool_calls: vec![], tool_call_id: None, tool_name: None, continuation: None, kept_as: None }
     }
     pub fn system(text: impl Into<String>) -> Self {
         Self::new(Role::System, text)

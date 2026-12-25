@@ -43,7 +43,7 @@ fn old_results_give_way_first() {
     tighten(&mut before, &mut turn, 100_000);
     assert_eq!((&before, &turn), (&b, &t), "nothing happens while there is room");
     tighten(&mut before, &mut turn, 30_000);
-    assert!(turn[2].text().len() < 2_000 && turn[2].text().contains("Shortened"));
+    assert!(turn[2].text().len() < 2_000 && turn[2].text().contains("only a part"));
     assert!(turn[4].text() == long && turn[6].text() == long && before.len() == 2);
     tighten(&mut before, &mut turn, 6_000);
     assert!(before.is_empty() && turn[4].text().len() < 700 && turn[6].text() == long, "the newest result stays whole");
@@ -67,7 +67,7 @@ async fn old_turns_keep_their_words_and_a_long_conversation_is_summed_up() {
     let past = lab.past(&get(), "now", 50_000).unwrap();
     let texts: Vec<String> = past.messages.iter().map(Message::text).collect();
     assert_eq!(texts.len(), 2 + 2 + 4);
-    assert!(texts[1] == "answer r1" && texts[3] == "answer r2" && texts[6].contains("Shortened") && !past.left_out);
+    assert!(texts[1] == "answer r1" && texts[3] == "answer r2" && texts[6].contains("only a part") && !past.left_out);
     assert!(texts.iter().all(|t| !t.contains("the new question")));
     let small = lab.past(&get(), "now", 900).unwrap();
     assert!(small.left_out && small.messages.len() == 4);
@@ -119,7 +119,7 @@ async fn attached_files_become_text_and_long_ones_can_be_read_on() {
         let (toolbox, scope) = (lab.toolbox.clone(), scope.clone());
         async move { toolbox.call(&call, &scope).await.text }
     };
-    assert!(read(json!({ "name": "list.txt", "start_line": 2_500 })).await.contains("2500: entry 2500"));
+    assert!(read(json!({ "name": "list.txt", "start_line": 2_500 })).await.contains(":\nentry 2500\nentry 2501\n"));
     assert!(read(json!({ "name": "list.txt", "find": "ENTRY 4321" })).await.ends_with("4321: entry 4321"));
     assert!(read(json!({ "name": "other.txt" })).await.starts_with("Error"));
 }

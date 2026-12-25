@@ -660,7 +660,7 @@ impl Agent<'_> {
         let offer = |name: &str| b.offers.iter().find(|o| o.name == name);
         // Reading can happen at the same time. Everything else waits for what came before it.
         let together = |c: &ToolCall| offer(&c.name).is_some_and(Offer::side_by_side);
-        let mut results: Vec<(ToolCall, String)> = Vec::new();
+        let mut results: Vec<Message> = Vec::new();
         let mut opened: Vec<String> = Vec::new();
         let mut at = 0;
         while at < calls.len() {
@@ -672,7 +672,7 @@ impl Agent<'_> {
             let mut set: JoinSet<(usize, Done)> = JoinSet::new();
             for (i, call) in calls[at..end].iter().enumerate() {
                 if again && let Some(done) = self.desk.toolbox.recall(call, &b.scope).map_err(own)? {
-                    texts[i] = Some(done.text);
+                    (texts[i], names[i]) = (Some(done.text), done.kept_as);
                     continue;
                 }
                 if b.scope.cancel.is_cancelled() {
@@ -696,22 +696,23 @@ impl Agent<'_> {
             }
             while let Some(result) = set.join_next().await {
                 let Ok((i, done)) = result else { continue };
+            let mut names: Vec<Option<String>> = vec![None; end - at];
                 let changed = offer(&calls[at + i].name).is_some_and(Offer::changes_something);
                 guard.after(&done, changed);
                 // The user's time to answer is not the agent's.
                 pace.until += done.waited;
-                texts[i] = Some(told(&done));
+                (texts[i], names[i]) = (Some(told(&done)), done.kept_as);
             }
-            for (call, text) in calls[at..end].iter().zip(texts) {
-                results.push((call.clone(), text.unwrap_or_else(|| "Error: the tool broke down.".into())));
+            for ((call, text), kept_as) in calls[at..end].iter().zip(texts).zip(names) {
+                let text = text.unwrap_or_else(|| "Error: the tool broke down.".into());
+                results.push(Message { kept_as, ..Message::tool(call, text) });
             }
             at = end;
         }
         if let Some(pick) = &mut b.pick {
             pick.opened.extend(opened);
         }
-        for (call, text) in results {
-            let message = Message::tool(&call, text);
+        for message in results {
             self.diary.note(&message, None).map_err(own)?;
             b.turn.push(message);
         }

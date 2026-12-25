@@ -5,6 +5,7 @@ use crate::crew::{Crew, Exact, Form, key};
 use crate::gateway::Order;
 use crate::kits::Kits;
 use crate::quota::amount;
+use crate::results::{self, READ_ON};
 use crate::tasks::{NewTask, Task, TaskSpec};
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use domain::chat::{ChatRequest, Message, ToolCall};
@@ -163,6 +164,7 @@ pub fn review_form() -> Form {
 pub fn known(kits: &Kits) -> Vec<Offer> {
     let mut all = team(kits);
     all.extend(house());
+    all.push(results::offer());
     all.extend(crate::library::offers());
     all.extend(crate::brain::notebook::offers());
     all.push(crate::context::attachment_offer(&[]));
@@ -408,7 +410,8 @@ fn house() -> Vec<Offer> {
 impl Helper for House {
     fn offers(&self, scope: &Scope) -> Vec<Offer> {
         // Whoever does one task of a plan needs none of its own.
-        house().into_iter().filter(|o| o.name != PLAN || scope.task_id.is_none()).collect()
+        let own = house().into_iter().filter(|o| o.name != PLAN || scope.task_id.is_none());
+        own.chain([results::offer()]).collect()
     }
 
     fn plan(&self, name: &str, args: &Value, scope: &Scope) -> tools::Result<Plan> {
@@ -445,6 +448,7 @@ impl Helper for House {
                 }
                 Plan::new(Access::Free, format!("The plan: {} of {} steps done", finished(&plan), plan.len()))
             }
+            READ_ON => Plan::new(Access::Free, format!("Read on: {}", self.said(args, scope)?.what)),
             _ => Plan::new(Access::Free, "See what is left of the free allowances"),
         })
     }
@@ -462,6 +466,11 @@ impl Helper for House {
                     });
                     Ok(Output::new("", text))
                 }
+                READ_ON => {
+                    let said = self.said(args, scope)?;
+                    let (what, text) = results::part(&said.text, args)?;
+                    Ok(Output { untrusted: said.untrusted, ..Output::new(what, text) })
+                }
                 _ => self.summarize(args, scope).await,
             }
         })
@@ -474,6 +483,14 @@ fn plan_of(args: &Value) -> Vec<Step> {
 }
 
 impl House {
+    fn said(&self, args: &Value, scope: &Scope) -> tools::Result<results::Said> {
+        let id = args["id"].as_str().unwrap_or("").trim();
+        let said = self.0.said(id, scope).map_err(own)?;
+        said.ok_or_else(|| {
+            Failure::invalid(format!("Nothing here has the id \"{id}\". The id stands below the result."))
+        })
+    }
+
     fn quota(&self) -> tools::Result<Output> {
         let desk = &self.0.desk;
         let mut lines = Vec::new();
