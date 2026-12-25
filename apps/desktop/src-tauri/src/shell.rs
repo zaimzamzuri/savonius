@@ -238,8 +238,10 @@ impl Desktop {
             .on_document_title_changed(|window, title| {
                 let _ = window.set_title(&title);
             })
+            // Only the app's own page is ever shown here, and it listens only after a click on its microphone.
             .on_permission_request(|_, kind| match kind {
                 PermissionKind::ClipboardRead => PermissionResponse::Default,
+                PermissionKind::Microphone => PermissionResponse::Allow,
                 _ => PermissionResponse::Deny,
             });
         if let Some(data) = self.data.get() {
@@ -361,6 +363,10 @@ impl Desktop {
         self.icon(true);
         if let Some(window) = self.window() {
             let _ = window.hide();
+        }
+        // The page lives on where nobody sees it, so it must not go on listening.
+        if let Some(engine) = self.engine() {
+            engine.desk.hub.changed("away");
         }
     }
 
