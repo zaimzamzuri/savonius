@@ -25,6 +25,24 @@ No account at all? Then run a model [on your own PC](#models-on-your-own-pc).
 
 You can also pick one model yourself. The app then uses that one or tells you why it cannot. Everything around the answer keeps to it too: helpers, teams and summaries. Only Consensus always asks several.
 
+## Speak and listen
+
+Click on the microphone in the message box. The first time, the app brings two small models: one writes down what you say, the other one reads answers aloud. Both run on your PC, so your voice stays here. Only the text goes to the model that answers.
+
+1. **Say which language you speak,** if it is always the same one. Short words are then understood better.
+2. **Press *Get it*.** That is 1.2 GB for English, and llama.cpp comes along if it is not here yet. You can go on working meanwhile.
+3. **Click on the microphone and speak.** The words appear in the message. Change them if you like, and press Enter. Nothing is sent by itself.
+4. **Listen.** While the microphone is on, answers are read aloud. Start talking to interrupt, or click on the small loudspeaker beside the microphone.
+
+- **Any answer** can be read aloud later: the loudspeaker below it does that.
+- **When it listens:** from your click until you click again, go to another page of the app, or close the window. It also listens while another window is in front.
+- **Two voices for answers.** *Kokoro* speaks only English and runs on any PC. *VoxCPM2* speaks 30 languages, such as Malay, Arabic, Chinese and Spanish. It is 3.3 GB and needs a graphics card with 4 GB to spare.
+- **What is left out:** code and signs. Of a long address you hear only the site, and of a long path only the name of the file.
+- **With loudspeakers** the app may hear itself. It knows its own words and goes on. If it stops by mistake, use headphones.
+- **Everything else** is under Settings > Voice: the voice and its speed, the microphone, and whether answers are read always, only while the microphone is on, or never.
+
+The makers of VoxCPM2 forbid using it to pass for somebody else, for fraud and for false news, and ask you to say so when a recording was made by it.
+
 ## Models on your own PC
 
 *This PC* runs open models on your own computer. They need no account, they have no limit, and what you write stays here.
@@ -164,6 +182,9 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | A model on this PC does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
 | A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
+| "The microphone may not be used" | Windows Settings > Privacy & security > Microphone: "Let desktop apps access your microphone" has to be on. |
+| No words appear while you speak | Look at the ring around the microphone: it grows when it hears you. If it does not, choose another one under Settings > Voice. |
+| Words are written down in the wrong language | Set your language under Settings > Voice. *Qwen3-ASR 1.7B* there makes fewer mistakes than the small one, but needs twice the memory. |
 | "Nothing answers at localhost:3000" in the live view | The program behind the page is not running. Ask the agent to start it. The page comes by itself once it answers. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |

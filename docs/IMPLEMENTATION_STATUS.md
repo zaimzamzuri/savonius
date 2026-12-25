@@ -1,6 +1,6 @@
 # Status
 
-Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are not released yet. Version 0.4.0 is in the making: the live view is there, talking and listening are not.
+Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are not released yet.
 
 **In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
 
@@ -26,6 +26,7 @@ Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are 
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
 | 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **Built and tested without Windows so far.** Windows' own question was not tried yet |
 | 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried with Chrome on a Mac so far**, not yet on Windows |
+| 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
 
 ## Packaging and release
 
@@ -56,6 +57,21 @@ With the real llama.cpp, in the version that the app installs (b13692), and Qwen
 | What llama.cpp writes into its log | Nothing of what was asked or answered |
 
 Everything else about it runs against a stand-in so far. **Still to be tried:** the same on Windows with a graphics card, a model that is larger than the card, two models at once, and a small model that guesses ahead for a large one.
+
+## Speaking and listening: what was really checked
+
+With the same llama.cpp, Qwen3-ASR 0.6B and Kokoro on the processor, on 25 December 2026 on the same Mac, in Chrome with a microphone that played recorded sentences:
+
+| | |
+|---|---|
+| Words appear in the message while somebody speaks | Works. The first ones after 1.5 seconds, the whole sentence 0.4 seconds after its last word |
+| An answer is read while it is written | Works. The voice begins 1.7 seconds after Enter if the model answers at once |
+| Interrupting it | Works. It is silent 1.6 to 1.7 seconds after somebody begins to speak |
+| The microphone hears the voice of the app | Works with a softer copy of the voice. The reading goes on, and nothing of it gets into the message |
+| Speaking and typing at the same time | Works |
+| Qwen3-ASR 1.7B and VoxCPM2 | Tried alone and not inside the app. On this Mac VoxCPM2 needs about twice as long for a sentence as it takes to say it |
+
+**Still to be tried:** all of it on Windows, with a person, a real microphone and loudspeakers, and VoxCPM2 on a graphics card. How quick it is there is not known yet. The download with one click ran only against a stand-in.
 
 ## Providers: what was really checked
 
@@ -98,6 +114,8 @@ No fault is known that is not fixed. These limits are:
 - The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
 - The live view has no sound, no downloads, no files for a page, and no pickers for dates and colours. A screen reader is told only the title of the page.
+- The small voice, Kokoro, reads nothing but English. The one for 30 languages needs a graphics card.
+- Whoever repeats exactly what is being read aloud is taken for its echo.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 
@@ -107,13 +125,13 @@ Real checks need keys from people who have an account at a provider. Nothing els
 
 ## Tests last executed
 
-Version 0.2.0 so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.4.0, with everything from 0.2.0 and 0.3.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 546 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 600 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 36 passed |
+| `npm run check`, `npm test` | types are right, 100 passed |
 | The two tests with the real llama.cpp | passed |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
@@ -122,4 +140,4 @@ Most tests that Cargo calls "ignored" are not skipped checks: they are small ser
 
 ## Next recommended action
 
-Run everything on Windows, with a model that is larger than the graphics card, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.
+Run everything on Windows, with a model that is larger than the graphics card and with a real microphone, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.

@@ -92,6 +92,19 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **What every model should know.** Write once who you are and how you like your answers. It goes along with every question.
 - **Long chats stay affordable.** Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.
 
+## Speak and listen
+
+- **Talk instead of typing.** Click on the microphone, and your words appear in the message while you speak. Enter sends them.
+- **Hear the answer.** It is read aloud while it is being written, sentence by sentence.
+- **Interrupt it.** Start talking, and the voice stops. It knows its own words from yours.
+- **Your voice stays on your PC.** Two small open models do the work here. Only the text goes to the model that you use.
+- **30 languages.** The app finds out by itself which one you speak, or you set it.
+- **Voices to choose from.** 16 natural ones for English run on any PC. Four others speak 30 languages and need a graphics card.
+- **With every model.** Whatever answers, in the cloud or on your PC, you can talk with it.
+- **Speak and type together.** Correct a word with the keyboard while you go on talking.
+- **It reads like a person.** Code and signs are left out. Of a long address you hear only the site, and of a long path only the name of the file.
+- **One click to set up.** The app brings everything it needs, and says how much that is.
+
 ## A live view beside the chat
 
 - **See it grow.** The page your agents build stands beside the chat and shows each change a moment after it was made.

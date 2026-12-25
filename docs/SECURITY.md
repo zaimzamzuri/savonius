@@ -71,6 +71,17 @@ The page beside the chat runs in a hidden browser of its own. The window of the 
 
 **What you should know:** a page of your project runs whatever agents have written into it, as soon as it is shown and again after each change. Like any page, it can load things from the internet and also send something there, and nobody asks you about that. If this is not fine for a project, leave the live view closed there. Or switch off Settings > Tools > *Load the live view again by itself*, and look at the changes before you load the page.
 
+## Your voice
+
+Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-listening.md)).
+
+- **The microphone is off until you click on it.** It listens until you click again, go to another page of the app, or close the window. A ring around the button shows that it is on. If no words arrive because something is broken, it switches itself off and says so.
+- **The sound goes nowhere else.** The window hands it to llama.cpp on this computer and forgets it as soon as the words are there. No recording is kept, no log mentions what was said, and the sound of what is read aloud is not kept either.
+- **Only the text goes out**, to the model that you use, and only after you have sent the message.
+- **A voice cannot say yes.** What is heard becomes text in the message box and nothing more. It does not press a button, and it does not answer a question of the app. Still, look at the message before you send it: the microphone hears everybody in the room.
+- **Only the app's own window** may use the microphone. Pages that agents or you open in the app never can.
+- The four voices of VoxCPM2 in this app were made by the model itself from a description. None of them is the voice of a real person.
+
 ## Administrator rights
 
 The app does not have them, unless you started it as administrator yourself. When a command needs them, Windows asks you with its own box, and a small helper of the app gets them ([why](decisions/0023-administrator-rights-for-one-chat.md)).

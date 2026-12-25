@@ -68,6 +68,17 @@ To the router and the gateway it is a provider like any other, with the id `this
 
 llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
 
+## Speaking and listening
+
+The window records and plays, and models on this computer do the rest ([why](decisions/0025-speaking-and-listening.md)). Which ones there are stands in [config/voice.toml](../config/voice.toml).
+
+1. **`lib/ear.ts` finds out where somebody speaks.** While they do, it has the whole phrase written down again and again, because a word is often clear only from the next. After a pause the phrase is complete.
+2. **`engine/local_models/voice.rs` keeps the two models:** each in a `llama-server` of its own. They start when somebody wants to speak, stay beside the model that answers, and leave when nobody has needed them for a while or when a model that answers needs the room.
+3. **`local/voice.rs` speaks with them.** Sound goes in only in the one form that the window records.
+4. **`lib/spoken.ts` cuts an answer into pieces** that can be read aloud, while it is still being written. `lib/aloud.ts` fetches each piece shortly before it is its turn, plays it, and stops when somebody else speaks.
+
+The words belong to the chat that was open when they were said. They stand in the message, and the user sends it.
+
 ## A command with administrator rights
 
 The app itself runs with the rights of the user. For a chat that needs more, `tools/admin.rs` starts the same program once more, through the box in which Windows asks the user. This helper only runs what the app names and sends back the outcome, over a pipe that nobody else can use. `engine/admin.rs` knows which chat has one, and ends it. More in [Tools](TOOL_CALLING.md#administrator-rights) and [Security](SECURITY.md#administrator-rights).

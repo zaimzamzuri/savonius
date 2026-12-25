@@ -4,14 +4,13 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next, one release after the other
 
-1. **Talk to it.** A microphone button in the chat, and answers read aloud. All of it on your PC.
-2. **The assistant to go.** Write to it from Telegram or Discord, begin a new chat there, and use the whole app from anywhere through your own private network (Tailscale). Whatever is risky still needs your yes in the app.
-3. **Several PCs together.** One is the main one, the others lend it their models.
-4. **Long work on code.** A plan you can follow, a way back to every single step, and changes of the model in the middle that lose nothing. **And a memory:** facts, decisions and lessons from your work, which you can read, change, switch off, and take along to another PC.
-5. **Work by the clock.** Jobs at a set time, when files change, or when a free allowance is back. **And skills** in the open SKILL.md format.
-6. **The Mac**, for Apple's own chips.
-7. **Pictures, video, music and sounds**, with open models on your PC.
-8. **A video editor that the AI can read and work in**, together with you.
+1. **The assistant to go.** Write to it from Telegram or Discord, begin a new chat there, and use the whole app from anywhere through your own private network (Tailscale). Whatever is risky still needs your yes in the app.
+2. **Several PCs together.** One is the main one, the others lend it their models.
+3. **Long work on code.** A plan you can follow, a way back to every single step, and changes of the model in the middle that lose nothing. **And a memory:** facts, decisions and lessons from your work, which you can read, change, switch off, and take along to another PC.
+4. **Work by the clock.** Jobs at a set time, when files change, or when a free allowance is back. **And skills** in the open SKILL.md format.
+5. **The Mac**, for Apple's own chips.
+6. **Pictures, video, music and sounds**, with open models on your PC.
+7. **A video editor that the AI can read and work in**, together with you.
 
 And all the time: **check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
 

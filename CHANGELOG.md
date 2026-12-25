@@ -4,8 +4,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## 0.4.0, not released yet
 
-See what is being built, while it is built.
+Talk with it, and see what is being built, while it is built.
 
+- **Speak instead of typing.** Click on the microphone in the message box. Your words appear while you speak, and Enter sends them.
+- **Hear the answer.** It is read aloud while it is being written, and stops as soon as you start talking. The loudspeaker below an answer reads that one at any time.
+- **Your voice stays on your PC.** Open models write down 30 languages and read aloud here, and only the text goes to the model that you use. The first click brings them, 1.2 GB for English.
+- **Choose the voice.** 16 voices for English run on any PC. Four others speak 30 languages and need a graphics card. Language, microphone, voice, speed, and when answers are read: all of it is under *Settings > Voice*.
 - **A live view beside the chat.** The page your agents work on, as it is right now. Click in it, type and scroll as in any browser. It finds the program that an agent started, or shows the pages in your folder without any server.
 - **Point at it.** Click on a button, a picture or a heading in the page, and say what should be different. The agent gets its name, its place, its look and its file, so you need not describe where it is.
 - **It keeps up.** When files change, the page loads itself again, and it waits while you are typing in it. Switch that off under *Settings > Tools*.

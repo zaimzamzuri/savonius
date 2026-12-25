@@ -20,6 +20,7 @@ npm test                                          the logic of the window
 - **New versions** are offered by a small server of the test, with a note that is signed by a key made only for tests.
 - **The browser of agents** is tried with the Edge or Chrome of the computer, on pages that the test serves itself. `TEST_BROWSER` names another one. Without any, these tests say so and end.
 - **The live view** is tried in the same way: its pictures point by point, the mouse, the keys, a finger, and clicks in the very moment in which a picture is made. What a browser rarely does, such as never answering, is tried with a browser that is none.
+- **Speaking and listening** is tried with models that are none: a recording has its words written inside, and the stand-in reads them. In the window the sound is made of numbers, so a test knows to the piece where somebody speaks, pauses, coughs or interrupts.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -37,6 +38,7 @@ npm test                                          the logic of the window
 | New versions | `api/update.rs`, `api/tests/doors.rs` |
 | Tools | next to each tool in `tools/src`, `tools/browser/tests.rs`, `engine/toolbox_tests.rs`, `engine/agent_tests.rs` |
 | The live view | `tools/browser/view_tests.rs`, `tools/browser/site.rs`, `engine/live_tests.rs`, `api/tests/doors.rs`, `src/lib/pane.test.ts` and `src/lib/beside.test.tsx` of the window |
+| Speaking and listening | `local/voice.rs`, `engine/local_models/voice.rs`, `api/tests/doors.rs`, and in the window `src/lib/ear.test.ts`, `src/lib/spoken.test.ts`, `src/lib/aloud.test.ts` and `src/lib/voice.test.tsx` |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -69,6 +71,13 @@ REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --lo
 The pages are also checked in a hidden browser, with a stand-in provider: every page in the light and the dark theme, contrast of all texts, keyboard, narrow windows, and the whole way of a job with tools and a team. The installer is tried on a Windows desktop nobody sees: install, start, update over an older version with data, remove with and without data. These scripts are not part of the repository yet.
 
 Two more tests are here, and both need a Windows on which the app is not installed. `scripts/try-install.ps1` refuses a download that was changed, installs, opens the app, asks a question in the terminal, updates, and removes everything again. `scripts/try-update.mjs` lets an installed app find a new version, install it and come back, the way a click does it.
+
+**Speaking** needs a person as well, in the installed app, with loudspeakers and not with headphones:
+
+1. Click on the microphone. Say a long sentence, pause in the middle, and change a word with the keyboard while you go on.
+2. Ask for a long answer. The voice must not be stopped by itself, by a cough or by a door. It must stop when you talk, and your words have to be in the message.
+3. Switch off "Let desktop apps access your microphone" in Windows. The app has to say so. Pull the microphone out while it listens. The app has to say that too.
+4. Take VoxCPM2 as the voice while a model on the graphics card answers. Both have to fit, or the app says why not.
 
 **Windows' question for administrator rights** can only be answered by a person, so this is tried by hand, in the installed app:
 

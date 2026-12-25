@@ -28,3 +28,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [22](0022-new-versions.md) | New versions from inside the app | 2026-12-25 |
 | [23](0023-administrator-rights-for-one-chat.md) | Administrator rights for one chat | 2026-12-25 |
 | [24](0024-a-live-view.md) | A live view beside the chat | 2026-12-25 |
+| [25](0025-speaking-and-listening.md) | Speaking and listening | 2026-12-25 |
