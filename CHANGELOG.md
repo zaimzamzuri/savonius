@@ -24,6 +24,8 @@ Models on your own PC, and new versions with one click. This version has to be i
 - Keys are hidden in very long results of tools as well. When such a result was cut in the middle of a key, a part of it could be left, and the whole result that is kept on your PC was not cleaned.
 - A model can read on in a long attached file with later questions too, not only with the first one.
 - Programs that let the app do a longer piece of work and read along get a blank line between its steps. The texts ran together before.
+- When another model takes over in the middle of a job, it gets the earlier steps in the form that its family reads. Mistral, Llama, Kimi and gpt-oss each want them differently, and could refuse the whole conversation before.
+- Every model gets all instructions when a program sends them in several parts. gpt-oss and MiniMax left one out without a word, and Qwen 3.5 refused the request.
 
 ## 0.1.0, 2026-12-24
 

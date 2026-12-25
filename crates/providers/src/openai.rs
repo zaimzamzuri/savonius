@@ -9,6 +9,7 @@ use domain::error::{ErrorKind, ProviderError};
 use domain::event::ProviderEvent;
 use serde_json::{Map, Value, json};
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 pub type Out = Vec<Result<ProviderEvent, ProviderError>>;
 
@@ -52,8 +53,10 @@ fn message(m: &Message, to: &Target) -> Value {
             .tool_calls
             .iter()
             .map(|c| {
-                // An empty text is not JSON, and some providers refuse the whole conversation because of it.
-                let arguments = if c.arguments.trim().is_empty() { "{}" } else { &c.arguments };
+                // Models write broken JSON now and then. The answer to such a call says so, but the call itself stays in the
+                // conversation, and servers that read it refuse everything from then on.
+                let whole = serde_json::from_str::<Map<String, Value>>(&c.arguments).is_ok();
+                let arguments = if whole { &c.arguments } else { "{}" };
                 json!({ "id": c.id, "type": "function", "function": { "name": c.name, "arguments": arguments } })
             })
             .collect();
@@ -72,23 +75,140 @@ fn message(m: &Message, to: &Target) -> Value {
     Value::Object(out)
 }
 
-/// A question that never got an answer leaves two messages of the user in a row, and models with a strict template
-/// refuse the whole conversation because of it.
+/// What `m` says goes behind what `last` says.
+fn join(last: &mut Message, m: &Message) {
+    let mut more = m.parts.iter().peekable();
+    if let (Some(Part::Text { text }), Some(Part::Text { text: next })) = (last.parts.last_mut(), more.peek()) {
+        text.push_str("\n\n");
+        text.push_str(next);
+        more.next();
+    }
+    last.parts.extend(more.cloned());
+}
+
+/// A question that never got an answer leaves two messages of the user in a row, and a model that was asked to go on
+/// leaves two of its own. Models with a strict template refuse the whole conversation because of it.
+///
+/// Other programs send instructions in several parts, or new ones later. Those become one message at the start. Of two, the
+/// templates of gpt-oss and MiniMax leave one out without a word, and those of Qwen 3.5 and Mistral refuse the conversation.
 fn one_after_the_other(messages: &[Message]) -> Vec<Cow<'_, Message>> {
     let mut out: Vec<Cow<Message>> = Vec::with_capacity(messages.len());
-    for m in messages {
-        let Some(last) = out.last_mut().filter(|l| l.role == Role::User && m.role == Role::User) else {
+    for m in messages.iter().filter(|m| m.role == Role::System) {
+        match out.first_mut() {
+            Some(rules) => join(rules.to_mut(), m),
+            None => out.push(Cow::Borrowed(m)),
+        }
+    }
+    for m in messages.iter().filter(|m| m.role != Role::System) {
+        let goes_on = |l: &Message| match m.role {
+            Role::User => l.role == Role::User,
+            Role::Assistant => l.role == Role::Assistant && l.tool_calls.is_empty(),
+            _ => false,
+        };
+        let Some(last) = out.last_mut().filter(|l| goes_on(l)) else {
             out.push(Cow::Borrowed(m));
             continue;
         };
-        let parts = &mut last.to_mut().parts;
-        let mut more = m.parts.iter().peekable();
-        if let (Some(Part::Text { text }), Some(Part::Text { text: next })) = (parts.last_mut(), more.peek()) {
-            text.push_str("\n\n");
-            text.push_str(next);
-            more.next();
+        let last = last.to_mut();
+        last.tool_calls.clone_from(&m.tool_calls);
+        last.continuation = m.continuation.clone().or(last.continuation.take());
+        join(last, m);
+    }
+    out
+}
+
+/// What the chat templates of some families of models insist on, as read in the templates themselves. A server that runs
+/// one refuses the whole conversation otherwise, or leaves a part of it out without a word. Models take over from each
+/// other in the middle of a job, so each of them gets to see steps that another one wrote.
+struct Habits {
+    /// The names of calls have nine letters or digits (Mistral).
+    nine_letters: bool,
+    /// They are "functions.NAME:NUMBER", counted through the whole conversation (Kimi).
+    counted: bool,
+    /// One call in each message. Llama 3 refuses more, and gpt-oss only gets to see the first.
+    one_call: bool,
+    /// After a result the model has to speak before the user does (Mistral).
+    model_first: bool,
+}
+
+impl Habits {
+    fn of(model: &str) -> Self {
+        let name = model.to_ascii_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+        // Mistral, Ministral, Magistral, Devstral, Codestral; Mixtral, Pixtral, Voxtral.
+        let mistral = has(&["stral", "xtral"]);
+        Self {
+            nine_letters: mistral,
+            counted: has(&["kimi"]),
+            one_call: has(&["llama-3", "llama3", "gpt-oss", "gigachat"]),
+            model_first: mistral,
         }
-        parts.extend(more.cloned());
+    }
+
+    fn apply<'a>(&self, messages: Vec<Cow<'a, Message>>) -> Vec<Cow<'a, Message>> {
+        let messages = if self.one_call { one_call_each(messages) } else { messages };
+        let mut out: Vec<Cow<Message>> = Vec::with_capacity(messages.len() + 1);
+        let mut names: HashMap<String, String> = HashMap::new();
+        let mut count = 0;
+        for mut m in messages {
+            if self.model_first && m.role == Role::User && out.last().is_some_and(|l| l.role == Role::Tool) {
+                out.push(Cow::Owned(Message::assistant("I have read this.")));
+            }
+            if self.nine_letters || self.counted {
+                for i in 0..m.tool_calls.len() {
+                    let call = &m.tool_calls[i];
+                    let name =
+                        if self.counted { format!("functions.{}:{count}", call.name) } else { nine_letters(&call.id) };
+                    count += 1;
+                    names.insert(call.id.clone(), name.clone());
+                    m.to_mut().tool_calls[i].id = name;
+                }
+                if let Some(name) = m.tool_call_id.as_ref().and_then(|id| names.get(id)).cloned() {
+                    m.to_mut().tool_call_id = Some(name);
+                }
+            }
+            out.push(m);
+        }
+        out
+    }
+}
+
+/// Always the same name for the same call.
+fn nine_letters(id: &str) -> String {
+    if id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return id.into();
+    }
+    let mut n = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |n, b| (n ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    let mut letter = || {
+        let c = b"0123456789abcdefghijklmnopqrstuvwxyz"[(n % 36) as usize];
+        n /= 36;
+        char::from(c)
+    };
+    (0..9).map(|_| letter()).collect()
+}
+
+/// Calls that were made at the same time, as if they had been made one after the other.
+fn one_call_each(messages: Vec<Cow<'_, Message>>) -> Vec<Cow<'_, Message>> {
+    let mut out = Vec::with_capacity(messages.len());
+    let mut rest = messages.into_iter().peekable();
+    while let Some(m) = rest.next() {
+        if m.tool_calls.len() < 2 {
+            out.push(m);
+            continue;
+        }
+        let mut results: Vec<Cow<Message>> = Vec::new();
+        while let Some(result) = rest.next_if(|r| r.role == Role::Tool) {
+            results.push(result);
+        }
+        for (i, call) in m.tool_calls.iter().enumerate() {
+            // Words and thoughts came before the first of them.
+            let step = if i == 0 { m.clone().into_owned() } else { Message::assistant("") };
+            out.push(Cow::Owned(Message { tool_calls: vec![call.clone()], ..step }));
+            let (mine, others) = results.into_iter().partition(|r| r.tool_call_id.as_ref() == Some(&call.id));
+            out.extend::<Vec<_>>(mine);
+            results = others;
+        }
+        out.append(&mut results);
     }
     out
 }
@@ -111,7 +231,8 @@ fn put(body: &mut Map<String, Value>, path: &str, value: Value) {
 pub fn body(request: &ChatRequest, to: &Target, quirks: &Quirks, extra: &Value) -> Value {
     let mut out = Map::new();
     out.insert("model".into(), to.model.into());
-    out.insert("messages".into(), one_after_the_other(&request.messages).iter().map(|m| message(m, to)).collect());
+    let messages = Habits::of(to.model).apply(one_after_the_other(&request.messages));
+    out.insert("messages".into(), messages.iter().map(|m| message(m, to)).collect());
     let format = request
         .response_format
         .as_ref()
@@ -466,6 +587,7 @@ impl Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::chat::ToolCall;
 
     #[test]
     fn a_question_without_an_answer_and_the_next_one_go_as_one() {
@@ -489,5 +611,125 @@ mod tests {
         assert_eq!((parts[1]["type"].as_str(), parts[2]["text"].as_str()), (Some("image_url"), Some("Third?")));
         assert_eq!(out["messages"][3]["content"], "Fourth?");
         assert_eq!(request.messages.len(), 6, "what is stored stays as it is");
+    }
+
+    #[test]
+    fn every_model_gets_all_instructions() {
+        let messages = vec![
+            Message::system("Be short."),
+            Message::system("Speak Malay."),
+            Message::user("Hello"),
+            Message::assistant("Hai."),
+            Message::system("The user is in a hurry."),
+            Message::user("The weather?"),
+        ];
+        let request = ChatRequest { messages, ..Default::default() };
+        let out = body(&request, &Target { provider: "p", model: "m" }, &Quirks::default(), &Value::Null);
+        let messages = out["messages"].as_array().unwrap();
+        assert_eq!(roles(messages), ["system", "user", "assistant", "user"]);
+        assert_eq!(messages[0]["content"], "Be short.\n\nSpeak Malay.\n\nThe user is in a hurry.");
+    }
+
+    /// The app asked it to go on, and that stands in no conversation.
+    #[test]
+    fn two_answers_in_a_row_go_as_one() {
+        let call = ToolCall { id: "c".into(), name: "read_file".into(), arguments: "{}".into() };
+        let thought = |what: &str| {
+            let data = json!({ "reasoning_content": what });
+            Some(domain::chat::Continuation { provider: "p".into(), model: "m".into(), data })
+        };
+        let request = ChatRequest {
+            messages: vec![
+                Message::user("Do both."),
+                Message { continuation: thought("first"), ..Message::assistant("One is there.") },
+                Message {
+                    continuation: thought("second"),
+                    tool_calls: vec![call.clone()],
+                    ..Message::assistant("Now the other.")
+                },
+                Message::tool(&call, "ok"),
+                Message::assistant("Both are there."),
+                Message::assistant("Nothing is left."),
+            ],
+            ..Default::default()
+        };
+        let out = body(&request, &Target { provider: "p", model: "m" }, &Quirks::default(), &Value::Null);
+        let messages = out["messages"].as_array().unwrap();
+        assert_eq!(roles(messages), ["user", "assistant", "tool", "assistant"]);
+        assert_eq!(messages[1]["content"], "One is there.\n\nNow the other.");
+        assert_eq!(
+            (&messages[1]["tool_calls"][0]["id"], &messages[1]["reasoning_content"]),
+            (&json!("c"), &json!("second"))
+        );
+        assert_eq!(messages[3]["content"], "Both are there.\n\nNothing is left.");
+    }
+
+    /// Two calls at the same time with what came back, and then the user speaks.
+    fn steps() -> ChatRequest {
+        let call = |id: &str, name: &str, arguments: &str| ToolCall {
+            id: id.into(),
+            name: name.into(),
+            arguments: arguments.into(),
+        };
+        let calls = vec![call("call_1a", "read_file", "{\"path\":\"a\"}"), call("call_2b", "list_files", "{\"pa")];
+        let results = [Message::tool(&calls[0], "A"), Message::tool(&calls[1], "B")];
+        let mut messages = vec![Message::system("Help."), Message::user("Look")];
+        messages.push(Message { tool_calls: calls, ..Message::assistant("I look.") });
+        messages.extend(results);
+        messages.push(Message::user("And now?"));
+        ChatRequest { messages, ..Default::default() }
+    }
+    fn sent(model: &str) -> Vec<Value> {
+        let out = body(&steps(), &Target { provider: "p", model }, &Quirks::default(), &Value::Null);
+        out["messages"].as_array().unwrap().clone()
+    }
+    fn roles(messages: &[Value]) -> Vec<&str> {
+        messages.iter().filter_map(|m| m["role"].as_str()).collect()
+    }
+
+    #[test]
+    fn each_family_gets_the_steps_of_the_others_as_its_template_wants_them() {
+        let usual = sent("qwen4-35b-a3b");
+        assert_eq!(roles(&usual), ["system", "user", "assistant", "tool", "tool", "user"]);
+        assert_eq!(
+            (usual[2]["tool_calls"][0]["id"].as_str(), usual[3]["tool_call_id"].as_str()),
+            (Some("call_1a"), Some("call_1a"))
+        );
+
+        for model in ["openai/gpt-oss-120b", "llama3.1-8b", "meta-llama/Llama-3.3-70B-Instruct"] {
+            let one = sent(model);
+            assert_eq!(roles(&one), ["system", "user", "assistant", "tool", "assistant", "tool", "user"], "{model}");
+            assert_eq!((one[2]["content"].as_str(), one[4]["content"].is_null()), (Some("I look."), true));
+            for (step, name) in [(2, "read_file"), (4, "list_files")] {
+                let calls = one[step]["tool_calls"].as_array().unwrap();
+                assert_eq!((calls.len(), calls[0]["function"]["name"].as_str()), (1, Some(name)));
+                assert_eq!(calls[0]["id"], one[step + 1]["tool_call_id"], "each result stands behind its call");
+            }
+        }
+
+        for model in ["mistral-small-latest", "devstral-2512", "open-mixtral-8x22b"] {
+            let strict = sent(model);
+            assert_eq!(roles(&strict), ["system", "user", "assistant", "tool", "tool", "assistant", "user"], "{model}");
+            for (i, result) in [(0, 3), (1, 4)] {
+                let id = strict[2]["tool_calls"][i]["id"].as_str().unwrap();
+                assert!(id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric()), "{id}");
+                assert_eq!(strict[result]["tool_call_id"], id);
+            }
+            assert_ne!(strict[3]["tool_call_id"], strict[4]["tool_call_id"]);
+        }
+        assert_eq!(nine_letters("D681PevKs"), "D681PevKs", "its own names stay");
+
+        let counted = sent("moonshotai/kimi-k3");
+        let ids: Vec<&str> =
+            counted[2]["tool_calls"].as_array().unwrap().iter().filter_map(|c| c["id"].as_str()).collect();
+        assert_eq!(ids, ["functions.read_file:0", "functions.list_files:1"]);
+        assert_eq!((&counted[3]["tool_call_id"], &counted[4]["tool_call_id"]), (&json!(ids[0]), &json!(ids[1])));
+    }
+
+    #[test]
+    fn a_call_with_broken_arguments_does_not_spoil_the_conversation() {
+        let calls = sent("qwen3.5-9b")[2]["tool_calls"].clone();
+        assert_eq!(calls[0]["function"]["arguments"], "{\"path\":\"a\"}");
+        assert_eq!(calls[1]["function"]["arguments"], "{}");
     }
 }

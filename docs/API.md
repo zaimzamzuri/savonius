@@ -68,7 +68,7 @@ $ask = @{
 
 | Works | Notes |
 |---|---|
-| `messages` with system, developer, user, assistant, tool | |
+| `messages` with system, developer, user, assistant, tool | Several instructions become one at the start, because many models read only the first |
 | `stream`, `stream_options.include_usage` | Signs of life every ten seconds during a wait |
 | `tools`, `tool_choice` | Type `function` only. Your program runs them. Not with `deep-work` and `consensus` |
 | `response_format` | `json_object` and `json_schema`. Only models that can do it are used |
