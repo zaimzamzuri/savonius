@@ -16,7 +16,7 @@ It remembers, and it stays with long work.
 - **How full is its memory?** The small ring beside the microphone shows it. When it gets full, the oldest part goes along as a summary, and the model can still look up everything in it.
 - **Long jobs keep their facts.** When a job gets longer than the memory of the model, its first steps make room. Before that a model writes down what the job needs from them, and these notes stay word for word until the end.
 - **Long results to the end.** When a file or the output of a command is too long, a model can now read on in it instead of doing the same thing again.
-- **Less waiting with models on your PC.** What such a model has read, it need not read again with the next question. A recorded job of 40 steps took 16 to 39 % less reading, and a long chat 82 % less.
+- **Less waiting with models on your PC.** What such a model has read, it need not read again with the next question. With room for 32,000 tokens or more, a recorded job of 40 steps took 20 to 53 % less reading. With 16,000 it depends on the model. A long chat took 82 % less.
 - **Fewer useless hits.** Words such as "where" and "which" no longer lead the search in a project astray.
 
 ## 0.6.0, not released yet

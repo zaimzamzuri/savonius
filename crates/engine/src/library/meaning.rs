@@ -2,8 +2,8 @@
 //! background and only in projects where the user wants that. From then on a question also finds a place that uses other words
 //! or another language.
 //!
-//! How both searches are put together was tried on 2026-12-26 with the 468 files of this project. For 70 of 80 questions the
-//! right file was among the first six places, by words alone for 34. 20 of them were in other languages: 18 instead of 2. But
+//! How both searches are put together was tried on 2026-12-26 with the 468 files of this project. For 69 of 80 questions the
+//! right file was among the first six places, by words alone for 36. 20 of them were in other languages: 18 instead of 3. But
 //! a name means nothing to a model. Of 120 names that stand in one file only the plain sum of both lists lost 44, so the best
 //! places by words always come along, and 119 of them are found.
 
@@ -21,8 +21,8 @@ use store::{Result, Transaction, params};
 pub const MOST: i64 = 50_000;
 /// A piece that the model cannot read is tried so often. Its words still find it.
 const TRIES: u8 = 2;
-/// From which closeness on a piece has to do with a question. The closest one was at least at 0.39 for each of the 80 questions,
-/// and below this for 19 of 20 about something else.
+/// From which closeness on a piece has to do with a question. When this was chosen, the closest one was at 0.39 or more for
+/// each of the 80 questions, and below this for 19 of 20 about something else.
 const CLOSE: f64 = 0.36;
 /// So many of the best places by words always come along.
 const SURE: usize = 2;

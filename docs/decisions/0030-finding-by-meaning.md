@@ -19,15 +19,15 @@
 | | By words alone | By meaning too |
 |---|---|---|
 | The right note, for 55 questions about 30 notes | 8 | 51 |
-| The right file of this project among the first six places, for 80 questions | 34 | 70 |
-| The 20 of them that were asked in other languages | 2 | 18 |
-| The right file for 120 names that stand in one file only | 119 | 119 |
-| Places for 20 questions about something else, where none would be right | 98 | 42 |
+| The right file of this project among the first six places, for 80 questions | 36 | 69 |
+| The 20 of them that were asked in other languages | 3 | 18 |
+| The right file for 120 names that stand in one file only | 120 | 119 |
+| Places for 20 questions about something else, where none would be right | 88 | 48 |
 
 **Alternatives.**
 
 - *Numbers from a service in the cloud.* Every piece of every file would use up allowance and leave the PC. The numbers of two models cannot be compared, so whenever a free offer ends, everything would have to be read again.
-- *Meaning alone.* It found only 63 of the 120 names. Adding both lists up without a fixed place for the best words lost 44 of them.
+- *Meaning alone.* In a trial before that it found only 63 of the 120 names. Adding both lists up without a fixed place for the best words lost 44 of them.
 - *[sqlite-vec](https://github.com/asg017/sqlite-vec),* the add-on that turns SQLite into a vector database. It was planned and then left out after measuring version 0.1.9, because the app's own few lines are quicker and nothing has to be built for each system:
 
   | One question compared with | The app's own code | The function of sqlite-vec | Its own kind of table |
@@ -36,4 +36,4 @@
   | 10,000 texts | 3.3 ms | 12.9 ms | 11.1 ms |
   | 50,000 texts | 17.6 ms | 65.7 ms | 56.0 ms |
 
-**Consequences.** While it works, the small model takes about 1.5 GB of memory, and it usually leaves again ten minutes after its last work. A project the size of this one, 468 files in 4,126 pieces, kept that processor busy for 41 minutes the first time. Of a very large project the newest 50,000 pieces are read. Another model for this would have to read everything once more.
+**Consequences.** While it works, the small model takes about 1.5 GB of memory, and it usually leaves again ten minutes after its last work. A project the size of this one, 468 files in 4,126 pieces, kept that processor busy for 42 minutes the first time. Of a very large project the newest 50,000 pieces are read. Another model for this would have to read everything once more.

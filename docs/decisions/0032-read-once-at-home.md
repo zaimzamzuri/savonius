@@ -14,14 +14,16 @@
 - The places that llama.cpp keeps to go back to take memory. Their size is worked out from the model file, and their number is chosen so that they fit into the RAM for chats.
 - Models in the cloud keep the short version, because it saves allowance.
 
-**Measured** on 2026-12-26 with llama.cpp b13692: a recorded job of 40 steps with four questions, and how many tokens the model had to read, with a memory of 16K, 32K and 64K tokens.
+**Measured** on 2026-12-26 with llama.cpp b13692: a recorded job of 40 steps with four questions, and how many tokens the model had to read, with a memory of 16K, 32K and 64K tokens. The notes about steps that had to go are part of it. "Switched off" means the setting below.
 
 | | 16K | 32K | 64K |
 |---|---|---|---|
-| Format of Qwen 4, before | 129,512 | 122,689 | 111,221 |
-| Format of Qwen 4, now | 82,726 | 92,703 | 67,899 |
-| Format of Qwen 3.5, before | 130,225 | 123,396 | 111,855 |
-| Format of Qwen 3.5, now | 98,756 | 103,827 | 81,809 |
+| Format of Qwen 4, switched off | 134,001 | 158,039 | 143,381 |
+| Format of Qwen 4, now | 98,941 | 92,673 | 67,710 |
+| Format of Qwen 3.5, switched off | 134,322 | 158,927 | 144,169 |
+| Format of Qwen 3.5, now | 139,746 | 127,781 | 81,598 |
+
+So with room for 32K or more it is 20 to 53 % less. With 16K and the format of Qwen 3.5 nothing is gained: such a model has to read the steps anew before it can write notes about them.
 
 A chat of 60 questions without tools at 16K: 74,889 tokens instead of 418,082.
 

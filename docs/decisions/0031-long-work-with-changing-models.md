@@ -20,6 +20,8 @@
 
 The tests change the model at every point of a job: before a step, between steps, while a tool is at work, while an allowance is used up, and after a crash.
 
+**Measured** on 2026-12-26 with the real llama.cpp and Qwen3.5 4B: it reads sixteen reports one after the other with room for 12,288 tokens, which is far too little for them, and writes a table of all of them at the end. As long as it had to copy its old notes each time, one of four tables was right. With notes that stay word for word six of six were, each with all sixteen lines and the right order at the top.
+
 **Alternatives.** Asking the old model for a summary before a change needs that model, and the change is often made because it is gone. A summary by a model also leaves things out that the records have. Keeping one model for a whole job would leave the work standing whenever its allowance is used up.
 
 **Consequences.** A newcomer has the facts, but not the thoughts of the one before, so it may look at a file once more. Comparing the files before and after a command takes time in large projects; that can be switched off, and then the app only knows what its own tools have changed.
