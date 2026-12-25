@@ -22,6 +22,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 - An idea from the start page no longer comes back into the message after you have sent it. And a file that takes long to read stays in the chat you gave it to.
 - *How this answer was made* opens and closes at the first press.
 - Keys are hidden in very long results of tools as well. When such a result was cut in the middle of a key, a part of it could be left, and the whole result that is kept on your PC was not cleaned.
+- A model can read on in a long attached file with later questions too, not only with the first one.
 
 ## 0.1.0, 2026-12-24
 

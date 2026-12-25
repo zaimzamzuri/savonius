@@ -7,6 +7,7 @@ use crate::gateway::Order;
 use crate::library::{Hit, Note, overview};
 use crate::projects::Project;
 use crate::router::Job;
+use crate::shelf::Shelf;
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use base64::Engine;
 use domain::brand::brand;
@@ -47,7 +48,7 @@ pub struct Past {
 /// Pictures are sent again for so many questions. After that the model has its own words about them.
 const PICTURES_FOR: usize = 3;
 const OLD_RESULT: usize = 1_600;
-const OLD_FILE: usize = 6_000;
+pub const OLD_FILE: usize = 6_000;
 
 pub fn weight(messages: &[Message]) -> u32 {
     messages.iter().map(estimate_message).sum()
@@ -371,25 +372,25 @@ fn file_text(name: &str, bytes: Vec<u8>, most: usize) -> String {
 
 /// Lets a model read on in an attached file that was too long to go along.
 pub struct Attachments {
-    /// Name and text.
-    pub files: Vec<(String, String)>,
+    /// Name and id. Models rarely want to read on, so no text is taken out of them before.
+    files: Vec<(String, String)>,
+    shelf: Shelf,
 }
 
 impl Attachments {
-    /// Only files longer than what goes along anyway.
+    /// Files of more than `most` bytes. Of two with the same name the newer one counts.
     pub fn of(desk: &Desk, messages: &[Message], most: usize) -> Option<Arc<dyn Helper>> {
-        let mut files = Vec::new();
-        for part in messages.iter().flat_map(|m| &m.parts) {
+        let mut files: Vec<(String, String)> = Vec::new();
+        for part in messages.iter().rev().flat_map(|m| &m.parts) {
             if let Part::File { name, data, .. } = part
                 && let Some(id) = data.strip_prefix(KEPT)
-                && let Ok(bytes) = desk.shelf.bytes(id)
-                && let Ok(text) = document_text(name, bytes)
-                && text.len() > most
+                && files.iter().all(|f| f.0 != *name)
+                && desk.shelf.get(id).is_ok_and(|a| a.size > most as i64)
             {
-                files.push((name.clone(), text));
+                files.push((name.clone(), id.to_string()));
             }
         }
-        if files.is_empty() { None } else { Some(Arc::new(Self { files })) }
+        if files.is_empty() { None } else { Some(Arc::new(Self { files, shelf: desk.shelf.clone() })) }
     }
 }
 
@@ -401,7 +402,7 @@ pub fn attachment_offer(names: &[&String]) -> Offer {
             category: Category::Documents,
             access: Access::Free,
             side_effect: SideEffect::ReadOnly,
-            timeout_ms: 10_000,
+            timeout_ms: 60_000,
             idempotent: true,
             needs_project: false,
             returns: "Lines of the file with their numbers.".into(),
@@ -424,9 +425,12 @@ impl Helper for Attachments {
 
     fn run<'a>(&'a self, _: &'a str, args: &'a Value, _: &'a Plan, _: &'a Scope) -> Work<'a> {
         Box::pin(async move {
-            let name = args["name"].as_str().unwrap_or("");
-            let text = self.files.iter().find(|f| f.0 == name).map(|f| f.1.as_str());
-            let text = text.ok_or_else(|| Failure::invalid("There is no such file."))?;
+            let name = args["name"].as_str().unwrap_or("").to_string();
+            let id = self.files.iter().find(|f| f.0 == name).map(|f| f.1.as_str());
+            let id = id.ok_or_else(|| Failure::invalid("There is no such file."))?;
+            let bytes = self.shelf.bytes(id).map_err(|e| Failure::failed(e.to_string()))?;
+            let text = tokio::task::spawn_blocking(move || document_text(&name, bytes)).await;
+            let text = text.map_err(|e| Failure::failed(e.to_string()))??;
             let start = args["start_line"].as_u64().unwrap_or(1) as usize;
             let find = args["find"].as_str().unwrap_or("").to_lowercase();
             let numbered = text.lines().enumerate().skip(start - 1);

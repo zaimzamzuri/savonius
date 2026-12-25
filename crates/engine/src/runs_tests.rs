@@ -127,6 +127,24 @@ async fn pause_waits_and_going_on_goes_on() {
 }
 
 #[tokio::test]
+async fn a_long_file_can_be_read_on_in_with_the_next_question_as_well() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    let text: String = (1..=5_000).map(|i| format!("entry {i}\n")).collect();
+    let file = lab.shelf.add(&Default::default(), "list.txt", "text/plain", text.as_bytes()).unwrap();
+    let find = use_tool("read_attachment", json!({ "name": "list.txt", "find": "entry 4321" }));
+    let answers = [Reply::Text("A long list.".into()), find, Reply::Text("Yes, in line 4321.".into())];
+    lab.mock("open").will("alpha", answers);
+    let first = runs.ask(&Ask { files: vec![file.id], ..say("What is this?") }).unwrap();
+    let chat = ended(&runs, &first.id).await.conversation_id;
+    let next = runs.ask(&Ask { conversation_id: chat, ..say("Is the entry 4321 in it?") }).unwrap();
+    assert_eq!(ended(&runs, &next.id).await.status, RunStatus::Completed);
+    let seen = lab.mock("open").seen();
+    let said = seen.last().unwrap().body["messages"].as_array().unwrap().last().unwrap()["content"].clone();
+    assert!(said.as_str().unwrap().ends_with("4321: entry 4321"), "{said}");
+}
+
+#[tokio::test]
 async fn asking_again_takes_away_the_old_answer() {
     let lab = Lab::with(&[("open", "alpha"), ("other", "beta")]).await;
     let runs = lab.runs();

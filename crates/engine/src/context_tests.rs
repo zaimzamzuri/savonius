@@ -125,6 +125,25 @@ async fn attached_files_become_text_and_long_ones_can_be_read_on() {
 }
 
 #[tokio::test]
+async fn of_two_files_with_one_name_the_newer_one_is_read() {
+    let lab = Lab::empty();
+    let with = |text: &str| {
+        let kept = lab.shelf.add(&Owner::default(), "list.txt", "text/plain", text.as_bytes()).unwrap();
+        let file =
+            Part::File { name: "list.txt".into(), mime: "text/plain".into(), data: format!("{KEPT}{}", kept.id) };
+        Message { parts: vec![file], ..Message::user("") }
+    };
+    let messages = [with("the first version"), Message::user("wrong one"), with("the second version")];
+    let helper = Attachments::of(&lab, &messages, 5).unwrap();
+    let names = &helper.offers(&Scope::default())[0].input["properties"]["name"]["enum"];
+    assert_eq!(names, &json!(["list.txt"]));
+    let args = json!({ "name": "list.txt" });
+    let plan = helper.plan("read_attachment", &args, &Scope::default()).unwrap();
+    let out = helper.run("read_attachment", &args, &plan, &Scope::default()).await.unwrap();
+    assert!(out.text.ends_with("the second version"), "{}", out.text);
+}
+
+#[tokio::test]
 async fn a_question_about_the_project_comes_with_places_to_look() {
     let lab = Lab::empty();
     let scope = lab.project(

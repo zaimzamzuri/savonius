@@ -3,7 +3,7 @@
 use crate::agent::{Brief, Diary, Limits, Pick, stopped};
 use crate::approvals::Question;
 use crate::chats::Origin;
-use crate::context::{Attachments, Frame, weight};
+use crate::context::{Attachments, Frame, OLD_FILE, weight};
 use crate::crew::{Crew, Exact, Form, NoDiary, output, own, waits};
 use crate::gateway::Answer;
 use crate::helpers::{problems, report, review_form};
@@ -112,7 +112,10 @@ impl Crew {
         }
 
         let mut scope = self.scope(None, self.control.cancel.clone());
-        scope.helpers.extend(Attachments::of(desk, &raw, FILE));
+        // Files of earlier questions go along in short, so they can be read on in as well.
+        let all = self.conversation_id.as_ref().map(|id| desk.chats.messages(id, None, 2_000)).transpose();
+        let all: Vec<Message> = all.map_err(own)?.into_iter().flatten().map(|m| m.message).collect();
+        scope.helpers.extend(Attachments::of(desk, &all, OLD_FILE));
         let mut offers = if options.no_tools { vec![] } else { desk.toolbox.offers(&scope) };
         let conversation = self.conversation_id.as_ref().map(|id| desk.chats.get(id)).transpose().map_err(own)?;
         let mut opened = self.groups_in_use()?;
