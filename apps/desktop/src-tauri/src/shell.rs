@@ -1,5 +1,6 @@
 //! What only a program on the desktop can do: a window, an icon beside the clock, the system's folder chooser.
 
+use crate::awake::Awake;
 use crate::frame::{Area, Frame};
 use crate::{behind, system};
 use api::{App, Shell};
@@ -44,6 +45,8 @@ pub struct Desktop {
     pub again: AtomicBool,
     /// After its end this installer puts a new version in its place.
     pub setup: OnceLock<PathBuf>,
+    /// There as long as Windows must not put the computer to sleep.
+    awake: Mutex<Option<Awake>>,
 }
 
 impl Shell for Desktop {
@@ -116,6 +119,20 @@ impl Shell for Desktop {
         if let Err(e) = system::terminal(settings.desktop.terminal) {
             tracing::warn!("the command line could not be put into the PATH, or taken out of it: {e}");
         }
+    }
+
+    fn stay_awake(&self, yes: bool) {
+        let mut awake = self.awake.lock().unwrap();
+        *awake = match awake.take() {
+            now if !yes => {
+                drop(now);
+                None
+            }
+            Some(now) => Some(now),
+            None => Awake::new()
+                .inspect_err(|e| tracing::warn!("Windows may put the computer to sleep in the middle of work: {e}"))
+                .ok(),
+        };
     }
 }
 
