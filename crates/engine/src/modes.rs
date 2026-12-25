@@ -77,22 +77,37 @@ struct Evidence {
     tests: Option<bool>,
 }
 
+/// The conversation as it is stored right now.
+struct SoFar {
+    /// What does not belong to this run.
+    before: Vec<Stored>,
+    /// The question of this run, and everything that came of it.
+    mine: Vec<Message>,
+    /// The route that wrote the last of it.
+    wrote: Option<String>,
+}
+
 impl Crew {
     fn messages(&self) -> Result<Vec<Message>, ProviderError> {
-        Ok(self.so_far()?.0)
+        Ok(self.so_far()?.mine)
     }
 
     /// The messages of this run, and which model wrote the last of them.
-    fn so_far(&self) -> Result<(Vec<Message>, Option<String>), ProviderError> {
-        let Some(id) = &self.conversation_id else { return Ok((vec![Message::user(&self.goal)], None)) };
+    fn so_far(&self) -> Result<SoFar, ProviderError> {
+        let goal = || vec![Message::user(&self.goal)];
+        let Some(id) = &self.conversation_id else {
+            return Ok(SoFar { before: vec![], mine: goal(), wrote: None });
+        };
         let all = self.desk.chats.messages(id, None, usize::MAX >> 1).map_err(own)?;
-        let mine: Vec<Stored> = all.into_iter().filter(|m| m.run_id.as_ref() == Some(&self.run_id)).collect();
-        let route = mine.iter().rev().find_map(|m| m.route_id.clone());
+        let (mine, before): (Vec<Stored>, Vec<Stored>) =
+            all.into_iter().partition(|m| m.run_id.as_ref() == Some(&self.run_id));
+        let wrote = mine.iter().rev().find_map(|m| m.route_id.clone());
         let mut mine: Vec<Message> = mine.into_iter().map(|m| m.message).collect();
         let undone = self.desk.toolbox.undone(id).map_err(own)?;
         let gone = undone.iter().filter(|(run, _)| *run == self.run_id).map(|(_, call)| call.as_str());
         self.desk.taken_back(&mut mine, &mut gone.collect());
-        Ok(if mine.is_empty() { (vec![Message::user(&self.goal)], None) } else { (mine, route) })
+        let mine = if mine.is_empty() { goal() } else { mine };
+        Ok(SoFar { before, mine, wrote })
     }
 
     /// The first steps of the agent that talks with the user, if they were put away before the app was closed.
@@ -118,7 +133,7 @@ impl Crew {
         let desk = &self.desk;
         let settings = desk.settings.get();
         let words = desk.words();
-        let (raw, wrote) = self.so_far()?;
+        let SoFar { before: earlier, mine: raw, wrote } = self.so_far()?;
         let goes_on = settings.agents.keep_going && left_open(&raw).is_some();
         if raw.last().is_some_and(is_answer) && !goes_on || settled(&raw).is_some() {
             // The app was closed between the last word and the note that it was the last.
@@ -141,8 +156,7 @@ impl Crew {
 
         let mut scope = self.scope(None, self.control.cancel.clone());
         // Files of earlier questions go along in short, so they can be read on in as well.
-        let all = self.conversation_id.as_ref().map(|id| desk.chats.messages(id, None, 2_000)).transpose();
-        let all: Vec<Message> = all.map_err(own)?.into_iter().flatten().map(|m| m.message).collect();
+        let all: Vec<Message> = earlier.iter().map(|m| &m.message).chain(&raw).cloned().collect();
         scope.helpers.extend(Attachments::of(desk, &all, OLD_FILE));
         let mut offers = if options.no_tools { vec![] } else { desk.toolbox.offers(&scope) };
         let conversation = self.conversation_id.as_ref().map(|id| desk.chats.get(id)).transpose().map_err(own)?;
