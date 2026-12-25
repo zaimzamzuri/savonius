@@ -87,10 +87,15 @@ async fn old_turns_keep_their_words_and_a_long_conversation_is_summed_up() {
     let past = lab.past(&get(), "now", 50_000).unwrap();
     let texts: Vec<String> = past.messages.iter().map(Message::text).collect();
     assert_eq!(texts.len(), 2 + 2 + 4);
-    assert!(texts[1] == "answer r1" && texts[3] == "answer r2" && texts[6].contains("only a part") && !past.left_out);
+    assert!(
+        texts[1] == "answer r1"
+            && texts[3] == "answer r2"
+            && texts[6].contains("only a part")
+            && past.left_out.is_none()
+    );
     assert!(texts.iter().all(|t| !t.contains("the new question")));
     let small = lab.past(&get(), "now", 900).unwrap();
-    assert!(small.left_out && small.messages.len() == 4);
+    assert!(small.left_out.is_some() && small.messages.len() == 4);
 
     assert!(!lab.summarize(&c.id, &Job::default(), false).await.unwrap(), "short enough as it is");
     lab.mock("open").will("alpha", [Reply::Text("They talked about r1.".into())]);

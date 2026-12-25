@@ -344,7 +344,6 @@ pub fn middle_cut(text: &str, max: usize) -> String {
     )
 }
 
-/// On one line, and not longer than this.
 /// On one line, and no longer than this many letters.
 pub fn short(text: &str, most: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");

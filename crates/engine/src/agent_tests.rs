@@ -23,7 +23,7 @@ fn brief(lab: &Lab, scope: Scope, text: &str) -> Brief {
     Brief {
         system: "You help.".into(),
         before: vec![],
-        whole: false,
+        whole: None,
         turn: vec![Message::user(text)],
         offers: lab.toolbox.offers(&scope),
         scope,
@@ -684,4 +684,33 @@ async fn an_answer_stays_when_the_rest_of_the_plan_cannot_be_done() {
     let (lab, scope) = planned([plan("x.."), first()].into_iter().chain(broken)).await;
     let report = work(&lab, brief(&lab, scope, "Write three files")).await.report.unwrap();
     assert!(report.text == "a.txt is there." && report.cut.is_some(), "{report:?}");
+}
+
+#[test]
+fn a_call_that_was_written_as_text() {
+    let tools = ["read_file", "remember"].map(String::from);
+    for call in [
+        "<tool_call>\n<function=read_file>\n<parameter=path>",
+        r#"<tool_call>\n{"name": "read_file", "arguments": {}}"#,
+        r#"[{"tool_name":"read_file", "parameters": {}}]"#,
+        r#"<|tools_prefix|>[{"read_file": {}}]"#,
+        "<tool_call>read_file<arg_key>path</arg_key>",
+        "<|tool_call>call:read_file{path:<|",
+        "[TOOL_CALLS]read_file[ARGS]{}",
+        r#"<invoke name="read_file">"#,
+        "<|tool_call_start|>[read_file(path='a.txt')]<|tool_call_end|>",
+        "to=functions.read_file<|channel|>commentary json",
+        "<｜tool▁call▁begin｜>read_file<｜tool▁sep｜>",
+    ] {
+        assert!(calls_in_words(&format!("I look into it.\n{call}"), &tools), "{call}");
+    }
+    for note in [
+        "Tools that were used: read_file, search_in_files.",
+        "`read_file` said that a.txt is not there, and \"read_file\" does not read folders.",
+        "main.rs:12 calls read_files().\nremember: the price is in tea.md",
+        "colour=remembered",
+        "",
+    ] {
+        assert!(!calls_in_words(note, &tools), "{note}");
+    }
 }

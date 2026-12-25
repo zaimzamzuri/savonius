@@ -5,15 +5,15 @@
 
 use crate::agent::Pick;
 use crate::brain::Note;
+use crate::card;
 use crate::chats::Stored;
 use crate::context::{OLD_FILE, as_line, mend};
 use crate::crew::Crew;
-use crate::priors::rewrites;
 use crate::registry::Which;
 use crate::router::Job;
 use crate::texts::Texts;
 use crate::toolbox::Offer;
-use domain::chat::{ChatRequest, Message, Part, ToolSpec};
+use domain::chat::{ChatRequest, Message, Part, Role, ToolSpec};
 use std::collections::HashSet;
 use std::sync::Mutex;
 use store::Result;
@@ -28,6 +28,11 @@ pub struct Read {
     /// The question it was read for.
     pub run_id: String,
     pub route_id: String,
+    /// Its chat format leaves finished steps as they are when the next question comes.
+    pub keeps: bool,
+    /// It does not, so everything after the last question has to be read once more: what `before` says from this place on, and
+    /// the same as it is stored.
+    pub again: Option<(usize, Vec<Stored>)>,
     pub at: i64,
     pub system: String,
     /// The instructions without what is different for every question: the notes, and what is in the folder.
@@ -44,8 +49,8 @@ pub struct Read {
     pub undone: HashSet<(String, String)>,
     /// The conversation before the question.
     pub before: Vec<Message>,
-    /// There was no room for some of it.
-    pub left_out: bool,
+    /// There was no room for what was said up to this message.
+    pub left_out: Option<i64>,
     /// So many messages are stored before the question, and this is the last of them.
     pub count: usize,
     pub upto: Option<String>,
@@ -152,13 +157,14 @@ impl Crew {
         }
         let mut runs: HashSet<&str> = old.iter().filter_map(|m| m.run_id.as_deref()).collect();
         let last = read.run_id.clone();
+        read.again = None;
         if last != self.run_id {
-            if rewrites(&view.route.family) {
-                return Ok(None);
-            }
             match later.iter().position(|m| Some(&m.id) == read.newest.as_ref()) {
                 Some(at) if later.iter().all(|m| m.run_id.as_ref() == Some(&last)) => {
                     let rest = mend(later[at + 1..].iter().map(|m| m.message.clone()).collect());
+                    let place = read.before.len() + card::question(&read.turn);
+                    let work = later.iter().skip_while(|m| m.message.role == Role::User);
+                    read.again = (!read.keeps).then(|| (place, work.cloned().collect()));
                     read.before.append(&mut read.turn);
                     read.before.extend(desk.unpack(rest, usize::MAX, OLD_FILE));
                     runs.insert(&last);

@@ -12,6 +12,8 @@ use crate::desk::Desk;
 use crate::gateway::{Answer, Order, Sink};
 use crate::halfway::{is_answer, left_open, settled, with_questions};
 use crate::kits::MORE;
+use crate::priors::rewrites;
+use crate::registry::Which;
 use crate::router::{Handover, Job};
 use crate::toolbox::{Done, Offer, Scope};
 use domain::chat::{ChatRequest, Finish, Message, Part, Role, ToolCall, ToolChoice};
@@ -155,8 +157,8 @@ pub struct Brief {
     pub system: String,
     /// The conversation before the question.
     pub before: Vec<Message>,
-    /// It is there in full, because a model has read it like that. Somebody else gets the usual short version.
-    pub whole: bool,
+    /// It is there in full, because a model has read it like that.
+    pub whole: Option<Whole>,
     /// The question, and everything that happened since.
     pub turn: Vec<Message>,
     pub scope: Scope,
@@ -186,10 +188,29 @@ pub trait Diary: Send + Sync {
     fn fold(&self, folded: &Folded) -> store::Result<()>;
     /// This route has read the conversation before the question and, as `turn`, the work since, exactly like this.
     fn read(&self, _b: &Brief, _offers: &[Offer], _turn: Vec<Message>, _route: &ModelRoute) {}
-    /// The conversation before the question in the usual short version. None: there is no other than the one it has.
-    fn past(&self, _room: u32) -> store::Result<Option<Vec<Message>>> {
+    /// The usual short version of a conversation that is there in full. `room`: for the instructions and what was said before
+    /// the question. `summary`: what stands in from now on for everything up to this message.
+    fn anew(&self, _room: u32, _summary: Option<(&str, i64)>) -> store::Result<Option<Anew>> {
         Ok(None)
     }
+}
+
+/// Who has read a conversation in full. Everybody else gets the usual short version.
+#[derive(Debug, Clone)]
+pub struct Whole {
+    pub by: String,
+    /// So many parts of the question tell what is new since.
+    pub parts: usize,
+}
+
+/// A conversation as somebody gets it who has read nothing of it yet.
+pub struct Anew {
+    pub system: String,
+    pub before: Vec<Message>,
+    /// What the app writes under the question.
+    pub asked: Vec<Part>,
+    /// There was no room for what was said up to this message.
+    pub left_out: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -280,8 +301,31 @@ fn left_for(room: u32, fixed: u32, fill: f64) -> u32 {
 /// again, so the next time should be far away.
 const AFTER_A_CUT: f64 = 0.6;
 
-/// How long it may take to have a model write down what the first steps found out.
+/// How long it may take to have a model write something down before the next step.
 const NOTES_IN: Duration = Duration::from_secs(90);
+
+/// Small models sometimes write a call down as text when no tool may be used. Every format has other marks for that, but
+/// the name of the tool always follows one directly, which it does not do in a sentence.
+fn calls_in_words(text: &str, tools: &[String]) -> bool {
+    let called = |at: usize, name: &str| {
+        let ends = !text[at + name.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        ends && match text[..at].strip_suffix(['"', '\'']) {
+            Some(before) => before.trim_end().ends_with([':', '=', '{']),
+            None => text[..at].ends_with(['=', ':', '>', ']', '[', '.']),
+        }
+    };
+    tools.iter().any(|name| text.match_indices(name.as_str()).any(|(at, _)| called(at, name)))
+}
+
+/// The model on one of the user's own computers that does the next step.
+#[derive(Clone, Copy)]
+struct Home<'a> {
+    id: &'a str,
+    /// Instructions and tools. Every request begins with them.
+    begins: &'a ChatRequest,
+    /// What it was sent for the last step. All of that it still has in front of it.
+    last: Option<&'a ChatRequest>,
+}
 
 pub struct Agent<'a> {
     pub desk: &'a Arc<Desk>,
@@ -303,6 +347,8 @@ impl Agent<'_> {
         let failed = |t: &Mutex<Trouble>| t.lock().unwrap_or_else(|e| e.into_inner()).failed.clone();
         let mut seen = 0;
         let mut wrote = b.job.stay.clone();
+        // Who answered last, and what it was sent for that.
+        let mut sent: Option<(String, ChatRequest)> = None;
         for m in &b.turn {
             guard.ids.extend(m.tool_calls.iter().map(|c| c.id.clone()));
         }
@@ -390,14 +436,21 @@ impl Agent<'_> {
             }
             let known = tight.as_ref().filter(|t| wrote.as_ref() == Some(&t.0)).map(|t| t.1);
             let most_now = b.room.min(most.or(known).unwrap_or(u32::MAX));
-            self.fit(&mut b, most_now, its.is_some()).await.map_err(own)?;
+            let home = home.as_ref().filter(|_| its.is_some()).map(|id| Home {
+                id,
+                begins: &request,
+                last: sent.as_ref().filter(|s| s.0 == *id).map(|s| &s.1),
+            });
+            self.fit(&mut b, most_now, home).await.map_err(own)?;
             let ask = |open: &[Step]| {
                 let steps: Vec<String> = open.iter().map(|s| format!("- {}", s.text)).collect();
                 desk.words().texts.fill("keep_going", &[("steps", &steps.join("\n"))])
             };
             let turn = with_questions(&b.turn, with_card(&b.turn, &b.folded), ask);
+            request.messages = vec![Message::system(&b.system)];
             request.messages.extend(b.before.iter().chain(&turn).cloned());
-            let size = estimate_request(&request) - fixed;
+            let size = estimate_request(&request).saturating_sub(fixed);
+            let this = request.clone();
             if last.is_some() && report.model_calls > 0 {
                 request.messages.push(Message::user(desk.words().texts.fill("last_step", &[])));
                 request.tool_choice = ToolChoice::None;
@@ -445,6 +498,10 @@ impl Agent<'_> {
             *trouble.lock().unwrap_or_else(|e| e.into_inner()) = Trouble::default();
             self.diary.read(&b, &offers, turn, &answer.route);
             let route = answer.route.id.clone();
+            sent = Some((route.clone(), this));
+            if let Some(whole) = &mut b.whole {
+                whole.by.clone_from(&route);
+            }
             tight = most.take().map(|m| (route.clone(), m)).or(tight.filter(|t| t.0 == route));
             wrote = Some(route);
             let message = &mut answer.response.message;
@@ -523,23 +580,30 @@ impl Agent<'_> {
     /// Makes the work fit into `room` tokens. First what the tools said gets shorter, then the conversation before it goes,
     /// and then the first steps, for which a card stands in. The newest step always stays.
     ///
-    /// `remembers`: the next step is done by a model on one of the user's own computers. Reading is slow there, but what such
-    /// a model has read it keeps, as long as nothing in front of it changes. So nothing does while there is room.
-    async fn fit(&self, b: &mut Brief, room: u32, remembers: bool) -> store::Result<()> {
+    /// `home`: the next step is done by a model on one of the user's own computers. Reading is slow there, but what such a
+    /// model has read it keeps, as long as nothing in front of it changes. So nothing does while there is room.
+    async fn fit(&self, b: &mut Brief, room: u32, home: Option<Home<'_>>) -> store::Result<()> {
         let asked = question(&b.turn);
         let first = b.folded.upto.max(asked);
-        let head = weight(&b.turn[..asked]);
-        let left = room.saturating_sub(head + estimate_text(&b.folded.text));
         let size = |b: &Brief| weight(&b.before) + weight(&b.turn[first..]);
-        if remembers && size(b) <= left {
+        let left = |b: &Brief| room.saturating_sub(weight(&b.turn[..asked]) + estimate_text(&b.folded.text));
+        let goal = |b: &Brief| if home.is_some() { (f64::from(left(b)) * AFTER_A_CUT) as u32 } else { left(b) };
+        let most = self.desk.settings.get().context.summarize_above;
+        let knows = |w: &Whole| home.filter(|h| h.id == w.by);
+        let stays = b.whole.as_ref().is_none_or(|w| knows(w).is_some() && weight(&b.before) <= most);
+        if home.is_some() && size(b) <= left(b) && stays {
             return Ok(());
         }
-        let goal = if remembers { (f64::from(left) * AFTER_A_CUT) as u32 } else { left };
-        if std::mem::take(&mut b.whole) {
-            let room = if remembers { goal / 2 } else { left.saturating_sub(weight(&b.turn[first..])) };
-            b.before = self.diary.past(room)?.unwrap_or_default();
+        if let Some(whole) = b.whole.take() {
+            let home = knows(&whole);
+            let room = match home {
+                Some(_) => goal(b).min(most) / 2,
+                None => goal(b).saturating_sub(weight(&b.turn[first..])),
+            };
+            self.begin_anew(b, whole.parts, room, home).await?;
         }
-        if remembers {
+        let (left, goal) = (left(b), goal(b));
+        if home.is_some() {
             cut(&mut b.before, &mut b.turn[first..], goal);
         } else {
             tighten(&mut b.before, &mut b.turn[first..], left);
@@ -548,9 +612,10 @@ impl Agent<'_> {
             return Ok(());
         }
         // More goes than has to, or it would all begin again with the next step.
+        let head = weight(&b.turn[..asked]);
         let upto = fold_at(&b.turn, first, (room / 2).saturating_sub(head));
         if upto > first {
-            let found = self.put_away(b, first, upto).await;
+            let found = self.put_away(b, first, upto, home).await?;
             let (run, task) = (b.scope.run_id.as_deref(), b.scope.task_id.as_deref());
             let text = self.desk.card(&b.turn[..upto], run, task, &found, room / 6)?;
             b.folded = Folded { upto, text, found };
@@ -561,10 +626,83 @@ impl Agent<'_> {
         Ok(())
     }
 
+    /// Tells a conversation anew that was there in full, in so many tokens. A model that has all of it in front of it sums
+    /// up first what goes.
+    async fn begin_anew(&self, b: &mut Brief, parts: usize, room: u32, home: Option<Home<'_>>) -> store::Result<()> {
+        let room = room + estimate_text(&b.system);
+        let mut anew = self.diary.anew(room, None)?;
+        if let (Some(home), Some(upto)) = (home, anew.as_ref().and_then(|a| a.left_out)) {
+            let all = match home.last {
+                Some(last) if self.keeps(home.id)? => last.clone(),
+                // Its steps for this question would be written differently, and they have nothing to do with it.
+                _ => {
+                    let mut all = home.begins.clone();
+                    all.messages.extend(b.before.iter().cloned());
+                    all
+                }
+            };
+            let note = |reason: &str| self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
+            note("Summing up the conversation so far, to make room for what comes.");
+            let text = self.by_heart(b, home.id, all, 1_500, "summarize_here").await;
+            note("");
+            if let Some(text) = text.ok().filter(|t| !t.is_empty()) {
+                anew = self.diary.anew(room, Some((&text, upto)))?;
+            }
+        }
+        let Some(anew) = anew else { return Ok(()) };
+        (b.system, b.before) = (anew.system, anew.before);
+        if let Some(question) = b.turn.first_mut() {
+            question.parts.truncate(question.parts.len().saturating_sub(parts));
+            question.parts.extend(anew.asked);
+        }
+        Ok(())
+    }
+
+    /// Whether the chat format of this model leaves finished steps as they are when something is asked after them.
+    fn keeps(&self, id: &str) -> store::Result<bool> {
+        let view = self.desk.registry.routes(Which::One(id))?.pop();
+        Ok(view.is_some_and(|v| !rewrites(&v.route.family)))
+    }
+
     /// Has a model write down what the steps found out that are about to go. The card is right without it, so nothing is
     /// lost when it does not work out.
-    async fn put_away(&self, b: &Brief, from: usize, upto: usize) -> String {
-        let (desk, before) = (self.desk, b.folded.found.clone());
+    async fn put_away(&self, b: &Brief, from: usize, upto: usize, home: Option<Home<'_>>) -> store::Result<String> {
+        let note = |reason: &str| self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
+        note("Putting the first steps away, to make room for the next ones.");
+        let mut found = match home.and_then(|h| Some((h.id, h.last?))) {
+            Some((id, last)) if self.keeps(id)? => self.by_heart(b, id, last.clone(), 900, "put_away_here").await,
+            _ => Ok(String::new()),
+        };
+        if found.as_ref().map_or_else(|e| *e != ErrorKind::Cancelled, String::is_empty) {
+            found = self.ask_somebody_else(b, from, upto).await;
+        }
+        note("");
+        Ok(found.ok().filter(|t| !t.is_empty()).unwrap_or_else(|| b.folded.found.clone()))
+    }
+
+    /// Asks the model that has `all` in front of it to write something down about that. It only has to read this one line.
+    async fn by_heart(
+        &self,
+        b: &Brief,
+        id: &str,
+        mut all: ChatRequest,
+        most: u32,
+        what: &str,
+    ) -> Result<String, ErrorKind> {
+        all.messages.push(Message::user(self.desk.words().texts.fill(what, &[])));
+        all.tool_choice = ToolChoice::None;
+        all.max_output_tokens = Some(most);
+        // With the same effort as its steps, because some formats begin with that. It only gets less time for it.
+        all.max_thinking = Some(most / 8);
+        let tools: Vec<String> = all.tools.iter().map(|t| t.name.clone()).collect();
+        // In another form it would have to be read from the start, so there is no second try.
+        let text = self.write_down(b, all, Job { only: vec![id.into()], ..b.job.clone() }, Some(1)).await?;
+        Ok(if calls_in_words(&text, &tools) { String::new() } else { text })
+    }
+
+    /// The same by a small model that knows nothing of it. It gets the steps in short.
+    async fn ask_somebody_else(&self, b: &Brief, from: usize, upto: usize) -> Result<String, ErrorKind> {
+        let (desk, before) = (self.desk, &b.folded.found);
         let mut text = if before.is_empty() { String::new() } else { format!("Notes from before:\n{before}\n\n") };
         for m in &b.turn[from..upto] {
             let words = m.text();
@@ -582,7 +720,7 @@ impl Agent<'_> {
             }
         }
         let job = b.job.small();
-        let Ok(Some(room)) = desk.router.room(&job, false, false) else { return before };
+        let Ok(Some(room)) = desk.router.room(&job, false, false) else { return Ok(String::new()) };
         let request = ChatRequest {
             messages: vec![
                 Message::system(desk.words().texts.fill("put_away", &[])),
@@ -591,7 +729,19 @@ impl Agent<'_> {
             max_output_tokens: Some(900),
             ..Default::default()
         };
+        self.write_down(b, request, job, None).await
+    }
+
+    /// One quiet request beside the work. When its time is over, what is there by then counts.
+    async fn write_down(
+        &self,
+        b: &Brief,
+        request: ChatRequest,
+        job: Job,
+        tries: Option<u32>,
+    ) -> Result<String, ErrorKind> {
         let mut order = Order::new(request, job, "summary");
+        order.tries = tries;
         order.run_id.clone_from(&b.scope.run_id);
         order.task_id.clone_from(&b.scope.task_id);
         order.conversation_id.clone_from(&b.scope.conversation_id);
@@ -599,28 +749,23 @@ impl Agent<'_> {
         // It ends by itself, so that what it holds of the allowances is given back in order.
         order.cancel = b.scope.cancel.child_token();
         let (cancel, over) = (order.cancel.clone(), CancellationToken::new());
-        let bell = over.clone().drop_guard();
+        let _bell = over.clone().drop_guard();
         tokio::spawn(async move {
             tokio::select! {
                 _ = over.cancelled() => {}
                 _ = tokio::time::sleep(NOTES_IN) => cancel.cancel(),
             }
         });
-        let note = |reason: &str| self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
-        note("Putting the first steps away, to make room for the next ones.");
-        let answer = desk.gateway.ask(order, &|_| {}).await;
-        drop(bell);
-        note("");
-        match answer {
+        match self.desk.gateway.ask(order, &|_| {}).await {
             Ok(answer) => {
                 let usage = answer.response.usage;
                 let tokens = usage.input_tokens.unwrap_or(0) + usage.output_tokens.unwrap_or(0);
                 self.control.used(answer.attempts, tokens);
-                answer.response.message.text().trim().to_string()
+                Ok(answer.response.message.text().trim().to_string())
             }
             Err(e) => {
-                tracing::info!("the first steps were put away without notes: {:?}", e.kind);
-                before
+                tracing::info!("nothing was written down: {:?}", e.kind);
+                Err(e.kind)
             }
         }
     }

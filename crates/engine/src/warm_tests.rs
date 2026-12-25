@@ -22,9 +22,13 @@ struct Talk {
 
 impl Talk {
     async fn with(model: &str) -> Self {
+        Self::holding(model, 65_536).await
+    }
+    /// The model has room for so many tokens.
+    async fn holding(model: &str, context: u32) -> Self {
         let clock = ManualClock::at_time("2026-12-25T10:00:00Z");
         let mut lab = Lab::at(clock.clone());
-        lab.add_home("home", vec![listed(model, 65_536, "tools"), listed("beta", 65_536, "tools")]).await;
+        lab.add_home("home", vec![listed(model, context, "tools"), listed("beta", 65_536, "tools")]).await;
         lab.add("cloud", DAILY, "", vec![listed("big", 128_000, "tools")]).await;
         for id in ["home", "cloud"] {
             lab.mock(id).thinks(|_| Some(Reply::Text("Here you are.".into())));
@@ -116,6 +120,15 @@ fn question(body: &Value) -> String {
     assert_eq!(last["role"], "user", "{last}");
     last["content"].as_str().map_or_else(|| last["content"].to_string(), str::to_string)
 }
+async fn until(what: &str, done: impl Fn() -> bool) {
+    for _ in 0..1_000 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("it never came to this: {what}");
+}
 /// Whether a model that has read `old` only has to read what comes after it.
 fn goes_on(new: &Value, old: &Value) -> bool {
     new["tools"] == old["tools"] && messages(new).starts_with(messages(old))
@@ -175,10 +188,9 @@ async fn it_begins_anew_when_something_the_model_has_read_no_longer_holds() {
         "a cloud model was asked the first question again",
         "a cloud model was asked the last question again",
         "it is switched off",
-        "a model that rewrites its steps",
     ];
     for case in cases {
-        let mut t = Talk::with(if case.contains("rewrites") { "qwen3.5-9b" } else { "alpha" }).await;
+        let mut t = Talk::with("alpha").await;
         let note = t.note("The shop is in Ipoh.", false);
         let model = t.model.clone();
         let awake = |on: bool| Home { awake: on.then(|| model.clone()).into_iter().collect(), ..Default::default() };
@@ -197,7 +209,8 @@ async fn it_begins_anew_when_something_the_model_has_read_no_longer_holds() {
         let cloud = Options { route_id: Some(t.lab.route_id("cloud", "big")), ..Default::default() };
         let of_note = |input| t.lab.brain.change(&note.id, &input).unwrap();
         match case {
-            "nothing" | "a model that rewrites its steps" => {}
+            // The app hears again and again that it is still there.
+            "nothing" => t.lab.registry.set_home("home", awake(true)),
             "the instructions are different" => {
                 let input =
                     crate::projects::ProjectInput { instructions: Some("Be brief.".into()), ..Default::default() };
@@ -254,6 +267,31 @@ async fn it_begins_anew_when_something_the_model_has_read_no_longer_holds() {
             assert!(all.contains("Later the user took this back."), "{case}: {all}");
         }
     }
+}
+
+#[tokio::test]
+async fn finished_steps_that_have_to_be_read_again_are_told_in_short() {
+    let mut t = Talk::with("qwen3.5-9b").await;
+    let look = || vec![use_tool("read_file", json!({ "path": "long.txt" })), Reply::Text("It is about tea.".into())];
+    let steps = |body: &Value| -> Vec<usize> {
+        messages(body).iter().filter(|m| m["role"] == "tool").map(|m| m.to_string().len()).collect()
+    };
+    t.write("long.txt", &"A line about tea.\n".repeat(400));
+    t.will(look());
+    let first = t.ask("What is in the file long.txt?").await.pop().unwrap();
+    t.write("later.txt", "x");
+    let second = t.ask("Thanks.").await.pop().unwrap();
+    assert!(steps(&first)[0] > 7_000 && steps(&second)[0] < 2_500, "{second:#}");
+    assert!(system(&second) == system(&first) && question(&second).contains("+ later.txt"), "{second:#}");
+    // Everything before the steps stays as it is, however much of it there is by now.
+    t.will(look());
+    let third = t.ask("Look again.").await.pop().unwrap();
+    let fourth = t.ask("Thanks.").await.pop().unwrap();
+    assert!(goes_on(&third, &second), "{third:#}");
+    let (old, sizes) = (messages(&second).len(), steps(&fourth));
+    assert_eq!(messages(&fourth)[..old], messages(&second)[..]);
+    assert!(sizes.len() == 2 && sizes.iter().all(|n| *n < 2_500), "{fourth:#}");
+    assert_eq!(fourth.to_string().matches("+ later.txt").count(), 1, "what it was told stays: {fourth:#}");
 }
 
 #[tokio::test]
@@ -395,28 +433,31 @@ async fn a_conversation_stays_with_the_model_that_has_read_it() {
 
 #[tokio::test]
 async fn work_taken_up_again_after_another_question_tells_everything_once() {
-    let mut t = Talk::with("alpha").await;
-    t.lab.settings.change(|s| s.agents.model_calls = 2).unwrap();
-    let write = |i: usize| use_tool("write_file", json!({ "path": format!("new{i}.txt"), "content": "x" }));
-    t.will(vec![write(0), Reply::Text("One is written.".into())]);
-    let run = t.runs.ask(&Ask {
-        project_id: t.project.clone(),
-        text: "Write two files.".into(),
-        options: t.this(),
-        ..Default::default()
-    });
-    let run = t.end(run.unwrap(), RunStatus::PartiallyCompleted).await;
-    t.lab.settings.change(|s| s.agents.model_calls = 9).unwrap();
-    t.ask("What is the time?").await;
-    t.will(vec![write(1), Reply::Text("Both are written.".into())]);
-    let run = t.runs.resume(&run.id).unwrap();
-    t.end(run, RunStatus::Completed).await;
-    let resumed = t.sent().pop().unwrap();
-    let last = t.ask("Thanks.").await.pop().unwrap();
-    for (body, all) in [(&resumed, 4), (&last, 5)] {
-        let said = ["Write two files.", "One is written.", "What is the time?", "Go on.", "Both are written."];
-        for text in &said[..all] {
-            assert_eq!(body["messages"].to_string().matches(text).count(), 1, "{text}: {body:#}");
+    for other in [("home", "alpha"), ("cloud", "big")] {
+        let mut t = Talk::with("alpha").await;
+        t.lab.settings.change(|s| s.agents.model_calls = 2).unwrap();
+        let write = |i: usize| use_tool("write_file", json!({ "path": format!("new{i}.txt"), "content": "x" }));
+        t.will(vec![write(0), Reply::Text("One is written.".into())]);
+        let run = t.runs.ask(&Ask {
+            project_id: t.project.clone(),
+            text: "Write two files.".into(),
+            options: t.this(),
+            ..Default::default()
+        });
+        let run = t.end(run.unwrap(), RunStatus::PartiallyCompleted).await;
+        t.lab.settings.change(|s| s.agents.model_calls = 9).unwrap();
+        let other = Options { route_id: Some(t.lab.route_id(other.0, other.1)), ..Default::default() };
+        t.ask_with("What is the time?", other).await;
+        t.will(vec![write(1), Reply::Text("Both are written.".into())]);
+        let run = t.runs.resume(&run.id).unwrap();
+        t.end(run, RunStatus::Completed).await;
+        let resumed = t.sent().pop().unwrap();
+        let last = t.ask("Thanks.").await.pop().unwrap();
+        for (body, all) in [(&resumed, 4), (&last, 5)] {
+            let said = ["Write two files.", "One is written.", "What is the time?", "Go on.", "Both are written."];
+            for text in &said[..all] {
+                assert_eq!(body["messages"].to_string().matches(text).count(), 1, "{text}: {body:#}");
+            }
         }
     }
 }
@@ -444,12 +485,18 @@ async fn somebody_else_who_takes_over_gets_the_short_version() {
     t.will(vec![crashed(), crashed()]);
     let look = || use_tool("list_directory", json!({ "path": "." }));
     t.lab.mock("cloud").will("big", [look(), Reply::Text("Two files.".into())]);
+    t.write("later.txt", "x");
     // The first of two tries: after such an error it is asked once more in a simpler form.
     let second = t.ask_with("How many files are there?", Options::default()).await.remove(0);
-    assert!(goes_on(&second, &first), "{second:#}");
+    assert!(goes_on(&second, &first) && question(&second).contains("+ later.txt"), "{second:#}");
     let cloud = t.lab.mock("cloud").seen().pop().unwrap().body;
     let result = |body: &Value| messages(body).iter().find(|m| m["role"] == "tool").unwrap().to_string().len();
     assert!(result(&second) > 7_000 && result(&cloud) < 2_500, "{} {}", result(&second), result(&cloud));
+    // It is told what is in the folder now, and not what has changed there for somebody else.
+    assert!(
+        system(&cloud).contains("later.txt") && !cloud["messages"].to_string().contains("+ later.txt"),
+        "{cloud:#}"
+    );
     assert!(t.lab.warm.of(t.chat()).is_some_and(|r| r.route_id == t.lab.route_id("home", "alpha")));
 }
 
@@ -518,19 +565,235 @@ fn to_read(all: &[Value]) -> usize {
 
 #[tokio::test]
 async fn a_long_job_is_read_once() {
-    let anew = to_read(&long_job("alpha", 65_536, false).await);
-    let once = to_read(&long_job("alpha", 65_536, true).await);
-    assert!(once * 4 < anew * 3, "{once} letters instead of {anew}");
-
     // Now and then something has to go. That happens rarely, and every time enough of it goes.
-    for (context, least) in [(65_536, 38), (32_768, 30), (16_384, 24)] {
+    for (context, least) in [(65_536, 38), (32_768, 34), (16_384, 34)] {
         let all = long_job("alpha", context, true).await;
-        let work: Vec<&Value> = all.iter().filter(|b| !b["tools"].is_null()).collect();
-        let on = work.windows(2).filter(|pair| goes_on(pair[1], pair[0])).count();
-        assert!(on >= least, "{context}: only {on} of {} go on", work.len());
+        if context != 32_768 {
+            let (once, anew) = (to_read(&all), to_read(&long_job("alpha", context, false).await));
+            assert!(once * 4 < anew * 3, "{context}: {once} letters instead of {anew}");
+        }
+        let on = all.windows(2).filter(|pair| goes_on(&pair[1], &pair[0])).count();
+        assert!(on >= least, "{context}: only {on} of {} go on", all.len());
         let most = context as usize * 4;
-        assert!(work.iter().all(|b| b["messages"].to_string().len() < most), "{context}: more than there is room for");
+        assert!(all.iter().all(|b| b["messages"].to_string().len() < most), "{context}: more than there is room for");
     }
+}
+
+/// Requests that have a model write something down about what it has in front of it.
+fn by_heart(body: &Value) -> bool {
+    body["tool_choice"] == "none" && question(body).contains("There is not much room left")
+}
+
+#[tokio::test]
+async fn notes_about_the_first_steps_are_written_by_the_model_that_did_them() {
+    let all = long_job("alpha", 16_384, true).await;
+    let notes: Vec<usize> = (0..all.len()).filter(|i| by_heart(&all[*i])).collect();
+    assert!(notes.len() > 2, "{notes:?}");
+    for i in notes {
+        assert!(goes_on(&all[i], &all[i - 1]), "it has all of that in front of it: {:#}", all[i]);
+        assert!(all[i + 1]["messages"].to_string().contains("total_17 is a price times a count"), "{:#}", all[i + 1]);
+    }
+    assert!(all.iter().all(|b| !b["tools"].is_null()), "nobody else is asked for them");
+    // Places in the project that fit a question stay under it, also when the conversation before it is told anew.
+    let asked = |b: &Value| {
+        let mut mine = messages(b).iter().filter(|m| m["role"] == "user").map(|m| m["content"].to_string());
+        mine.rfind(|text| ASKED.iter().any(|a| text.contains(a))).unwrap()
+    };
+    assert!(all.iter().all(|b| asked(b).contains("Parts of the project that may matter here")));
+    // Where steps are written differently as soon as something is asked after them, it would have to read them all again.
+    let all = long_job("qwen3.5-9b", 16_384, true).await;
+    let about_steps = |b: &Value| by_heart(b) && question(b).contains("the first steps");
+    assert!(all.iter().any(|b| b["tools"].is_null()) && !all.iter().any(about_steps));
+}
+
+#[tokio::test]
+async fn when_it_writes_nothing_down_somebody_gets_the_steps_in_short() {
+    let other = || Reply::Text("Written by somebody else.".into());
+    let call = "I have to look first.\n<tool_call>\n<function=read_file>\n<parameter=path>\nnew0.rs\n</parameter>";
+    for wrong in
+        [Reply::Text(String::new()), Reply::error(400, "This request makes no sense."), Reply::Text(call.into())]
+    {
+        let mut lab = Lab::empty();
+        lab.add_home("home", vec![listed("alpha", 16_384, "tools")]).await;
+        lab.add("cloud", DAILY, "", vec![listed("big", 128_000, "")]).await;
+        lab.settings.change(|s| s.routing.own_computers = "first".into()).unwrap();
+        lab.mock("cloud").thinks(move |_| Some(other()));
+        let count = AtomicUsize::new(0);
+        let all = the_job(&lab, move |body| match body["tools"].is_null() {
+            true => other(),
+            false if count.fetch_add(1, Ordering::Relaxed) == 0 => wrong.clone(),
+            false => notes(),
+        });
+        let all = all.await;
+        let knows = |body: &Value| body["messages"].to_string().contains("Written by somebody else.");
+        assert!(all.iter().any(knows), "the work goes on with what somebody else has written");
+        assert!(!all.iter().any(|b| b["messages"].to_string().contains("I have to look first.")));
+    }
+}
+
+/// Lets every answer be a story of so many sentences.
+fn stories(t: &Talk, sentences: usize, by_heart_says: impl Fn() -> Reply + Send + Sync + 'static) {
+    let count = AtomicUsize::new(0);
+    t.lab.mock("home").thinks(move |body| {
+        if body["tools"].is_null() {
+            return Some(Reply::Text("A summary by somebody else.".into()));
+        }
+        if by_heart(body) {
+            return Some(by_heart_says());
+        }
+        let n = count.fetch_add(1, Ordering::Relaxed);
+        Some(Reply::Text(format!("Answer {n}. {}", "It is a long story. ".repeat(sentences))))
+    });
+}
+
+/// Asks these questions, each of them about something new.
+async fn questions(t: &mut Talk, which: std::ops::Range<usize>) {
+    for i in which {
+        t.write(&format!("file{i}.txt"), "x");
+        t.ask(&format!("Question {i}?")).await;
+    }
+}
+
+/// Somebody was asked who does not have the conversation in front of them.
+fn somebody_else(t: &Talk) -> bool {
+    t.sent().iter().any(|b| b["tools"].is_null())
+}
+
+#[tokio::test]
+async fn a_long_chat_is_summed_up_by_the_model_that_has_read_it() {
+    for (model, context, above) in [("alpha", 16_384, 60_000), ("alpha", 65_536, 8_000), ("qwen3.5-9b", 16_384, 60_000)]
+    {
+        let mut t = Talk::holding(model, context).await;
+        t.lab.settings.change(|s| s.context.summarize_above = above).unwrap();
+        stories(&t, 100, || Reply::Text("The user has asked many questions.".into()));
+        questions(&mut t, 0..40).await;
+        let all = t.sent();
+        let sums: Vec<usize> = (0..all.len()).filter(|i| by_heart(&all[*i])).collect();
+        assert!((1..6).contains(&sums.len()) && all.len() == 40 + sums.len(), "{context}: {sums:?} of {}", all.len());
+        for (i, pair) in all.windows(2).enumerate() {
+            let begins_anew = sums.contains(&i);
+            assert_eq!(goes_on(&pair[1], &pair[0]), !begins_anew, "{context}: request {}", i + 1);
+        }
+        for i in sums {
+            let (last, new) = (&all[i - 1], &all[i + 1]);
+            assert!(messages(new).len() < messages(last).len() && messages(new).len() > 3, "{context}: {new:#}");
+            assert!(system(new).contains("The user has asked many questions."), "{}", system(new));
+            // What was told under the questions is said by the instructions now.
+            let asked = question(new);
+            let file = asked.replace("Question ", "file").replace('?', ".txt");
+            assert!(asked.len() < 13 && system(new).contains(&file), "{asked}: {}", system(new));
+        }
+        assert!(all.last().unwrap()["messages"].to_string().contains("Question 38?"));
+    }
+}
+
+#[tokio::test]
+async fn a_long_chat_is_summed_up_after_the_answer_when_it_does_not_work_out_before() {
+    let mut t = Talk::holding("alpha", 16_384).await;
+    stories(&t, 100, || Reply::error(400, "This request makes no sense."));
+    for i in 0..40 {
+        questions(&mut t, i..i + 1).await;
+        if t.sent().iter().any(by_heart) {
+            break;
+        }
+    }
+    until("a summary by somebody else before anything else is asked", || somebody_else(&t)).await;
+
+    // The same when there is no room for the last answer, which a model with this format has to read once more.
+    let mut t = Talk::holding("qwen3.5-9b", 16_384).await;
+    stories(&t, 100, || Reply::Text("By heart.".into()));
+    questions(&mut t, 0..2).await;
+    t.will(vec![Reply::Text("It is a long story. ".repeat(1_500))]);
+    t.ask("Tell me a very long one.").await;
+    t.ask(&"Is this a long question? ".repeat(400)).await;
+    until("a summary with the answer that did not fit", || somebody_else(&t)).await;
+
+    // Whoever goes on from what was read does it before the next question, and nobody else has to.
+    let mut t = Talk::with("alpha").await;
+    t.lab.settings.change(|s| s.context.summarize_above = 4_000).unwrap();
+    stories(&t, 280, || Reply::Text("The user has asked three questions.".into()));
+    questions(&mut t, 0..4).await;
+    assert!(by_heart(&t.sent()[3]) && !somebody_else(&t), "{:#?}", t.sent());
+    // A model in the cloud does not go on like that, so there it is done after the answer.
+    let mut t = Talk::with("alpha").await;
+    t.lab.settings.change(|s| s.context.summarize_above = 4_000).unwrap();
+    t.lab.mock("cloud").thinks(|_| Some(Reply::Text("It is a long story. ".repeat(280))));
+    let cloud = Options { route_id: Some(t.lab.route_id("cloud", "big")), ..Default::default() };
+    for i in 0..3 {
+        t.ask_with(&format!("Question {i}?"), cloud.clone()).await;
+    }
+    let asked = || t.lab.mock("cloud").seen().iter().any(|s| s.body["tools"].is_null());
+    until("a summary after the third answer", asked).await;
+}
+
+#[tokio::test]
+async fn work_that_is_taken_up_again_can_run_out_of_room_as_well() {
+    for (model, keeps) in [("alpha", true), ("qwen3.5-9b", false)] {
+        let mut t = Talk::holding(model, 16_384).await;
+        stories(&t, 100, || Reply::Text("The user has asked many questions.".into()));
+        questions(&mut t, 0..8).await;
+        (0..4).for_each(|i| t.write(&format!("part{i}.rs"), &code(i, 110)));
+        let read = |i: usize| use_tool("read_file", json!({ "path": format!("part{i}.rs") }));
+        t.lab.settings.change(|s| s.agents.model_calls = 2).unwrap();
+        t.will(vec![read(0), Reply::Text("One is read.".into())]);
+        t.clock.advance(MINUTE);
+        let ask = Ask {
+            conversation_id: t.chat.clone(),
+            text: "What do the parts do?".into(),
+            options: t.this(),
+            ..Default::default()
+        };
+        let run = t.runs.ask(&ask).unwrap();
+        let run = t.end(run, RunStatus::PartiallyCompleted).await;
+        t.lab.settings.change(|s| s.agents.model_calls = 9).unwrap();
+        t.will(vec![read(1), read(2), read(3), Reply::Text("They work out the bill.".into())]);
+        let run = t.runs.resume(&run.id).unwrap();
+        t.end(run, RunStatus::Completed).await;
+        // Asked after its steps, the second one would have to read them all again. For this they do not matter.
+        let all = t.sent();
+        let sums: Vec<&Value> = all.iter().filter(|b| by_heart(b)).collect();
+        let steps = |b: &Value| messages(b).iter().any(|m| m["role"] == "tool");
+        assert!(!sums.is_empty() && sums.iter().all(|b| steps(b) == keeps), "{model}: {sums:#?}");
+    }
+}
+
+#[tokio::test]
+async fn somebody_else_at_home_has_not_read_it_either() {
+    let result = |body: &Value| messages(body).iter().find(|m| m["role"] == "tool").unwrap().to_string().len();
+    let mut t = Talk::with("alpha").await;
+    t.write("long.txt", &"A line about tea.\n".repeat(400));
+    let look = || use_tool("list_directory", json!({ "path": "." }));
+    t.will(vec![use_tool("read_file", json!({ "path": "long.txt" })), Reply::Text("It is about tea.".into())]);
+    t.ask("What is in the file long.txt?").await;
+    // The user picks another one in the middle of the work.
+    let slow = std::time::Duration::from_millis(400);
+    t.will(vec![Reply::Late(slow, Box::new(look()))]);
+    t.clock.advance(MINUTE);
+    let ask = Ask {
+        conversation_id: t.chat.clone(),
+        text: "How many files are there?".into(),
+        options: t.this(),
+        ..Default::default()
+    };
+    let run = t.runs.ask(&ask).unwrap();
+    until("the first step", || t.sent().len() == 3).await;
+    t.runs.change_model(&run.id, Some(&t.lab.route_id("home", "beta"))).unwrap();
+    t.end(run, RunStatus::Completed).await;
+    let last = t.sent().pop().unwrap();
+    assert!(last["model"] == "beta" && result(&last) < 2_500, "{last:#}");
+
+    // But whoever had to do the first step has read all of it by then.
+    let mut t = Talk::with("alpha").await;
+    t.write("long.txt", &"A line about tea.\n".repeat(400));
+    t.will(vec![use_tool("read_file", json!({ "path": "long.txt" })), Reply::Text("It is about tea.".into())]);
+    t.ask("What is in the file long.txt?").await;
+    let crashed = || Reply::error(500, "This model has crashed.");
+    t.will(vec![crashed(), crashed()]);
+    t.lab.mock("home").will("beta", [look(), Reply::Text("Three files.".into())]);
+    t.lab.settings.change(|s| s.routing.own_computers = "first".into()).unwrap();
+    let all = t.ask_with("How many files are there?", Options::default()).await;
+    let beta: Vec<&Value> = all.iter().filter(|b| b["model"] == "beta").collect();
+    assert!(beta.len() == 2 && result(beta[0]) > 7_000 && goes_on(beta[1], beta[0]), "{all:#?}");
 }
 
 #[tokio::test]
@@ -539,7 +802,7 @@ async fn long_work_stays_at_home_although_somebody_else_has_more_room() {
     lab.add_home("home", vec![listed("alpha", 16_384, "tools")]).await;
     lab.add("cloud", DAILY, "", vec![listed("big", 128_000, "tools")]).await;
     lab.settings.change(|s| s.routing.own_computers = "first".into()).unwrap();
-    assert!(the_job(&lab).await.len() > 38);
+    assert!(the_job(&lab, |_| notes()).await.len() > 38);
     assert_eq!(lab.mock("cloud").calls_to("big"), 0);
 }
 
@@ -609,10 +872,15 @@ async fn long_job(model: &str, context: u32, read_once: bool) -> Vec<Value> {
     let mut lab = Lab::empty();
     lab.settings.change(|s| s.context.read_once = read_once).unwrap();
     lab.add_home("home", vec![listed(model, context, "tools")]).await;
-    the_job(&lab).await
+    the_job(&lab, |_| notes()).await
 }
 
-async fn the_job(lab: &Lab) -> Vec<Value> {
+/// What the models write down in the long job.
+fn notes() -> Reply {
+    Reply::Text("part3.rs works out the bill of basket 3; total_17 is a price times a count (line 40).\n".repeat(12))
+}
+
+async fn the_job(lab: &Lab, notes: impl Fn(&Value) -> Reply + Send + Sync + 'static) -> Vec<Value> {
     let parts: Vec<(String, String)> = (0..12).map(|i| (format!("part{i}.rs"), code(i, 110))).collect();
     let parts: Vec<(&str, &str)> = parts.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
     let place = lab.project(&parts, "WORKSPACE_WRITE");
@@ -620,8 +888,7 @@ async fn the_job(lab: &Lab) -> Vec<Value> {
     let count = AtomicUsize::new(0);
     lab.mock("home").thinks(move |body| {
         if body["tools"].is_null() || body["tool_choice"] == "none" {
-            let notes = "part3.rs works out the bill of basket 3; total_17 is a price times a count (line 40).\n";
-            return Some(Reply::Text(notes.repeat(12)));
+            return Some(notes(body));
         }
         Some(step(count.fetch_add(1, Ordering::Relaxed)).unwrap_or_else(|| {
             Reply::Text("The new parts are written, and nothing that is left over points at the old ones.".into())
@@ -644,7 +911,8 @@ async fn the_job(lab: &Lab) -> Vec<Value> {
 }
 
 /// Writes the requests of the job down, to ask a real llama.cpp how much of them it has to read again. "once" is for a model
-/// that leaves finished turns as they are, "rewrites" for one that does not, "anew" with the setting switched off.
+/// that leaves finished turns as they are, "rewrites" for one that does not, "anew" with the setting switched off. "chat" and
+/// "chat-anew" are the same for a long chat without tools.
 ///
 ///     REQUESTS_TO=folder cargo test -p engine warm::tests::for_a_real -- --ignored
 #[tokio::test]
@@ -654,6 +922,18 @@ async fn for_a_real_llama() {
     for context in [16_384, 32_768, 65_536] {
         for (name, model, on) in [("once", "alpha", true), ("rewrites", "qwen3.5-9b", true), ("anew", "alpha", false)] {
             let lines: Vec<String> = long_job(model, context, on).await.iter().map(Value::to_string).collect();
+            std::fs::write(format!("{folder}/{name}-{context}.jsonl"), lines.join("\n")).unwrap();
+            println!("{name}, {context}: {} requests", lines.len());
+        }
+    }
+    for context in [16_384, 32_768] {
+        for (name, on) in [("chat", true), ("chat-anew", false)] {
+            let mut t = Talk::holding("alpha", context).await;
+            t.lab.settings.change(|s| s.context.read_once = on).unwrap();
+            let summary = "The user asks one question after the other, and every answer is a long story.\n".repeat(12);
+            stories(&t, 100, move || Reply::Text(summary.clone()));
+            questions(&mut t, 0..60).await;
+            let lines: Vec<String> = t.sent().iter().map(Value::to_string).collect();
             std::fs::write(format!("{folder}/{name}-{context}.jsonl"), lines.join("\n")).unwrap();
             println!("{name}, {context}: {} requests", lines.len());
         }

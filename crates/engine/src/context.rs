@@ -48,8 +48,8 @@ pub struct Frame<'a> {
 #[derive(Debug, Default)]
 pub struct Past {
     pub messages: Vec<Message>,
-    /// There was no room for some, and no summary stands in for them.
-    pub left_out: bool,
+    /// There was no room for what was said up to this message, and no summary stands in for it.
+    pub left_out: Option<i64>,
 }
 
 /// Pictures are sent again for so many questions. After that the model has its own words about them.
@@ -114,17 +114,25 @@ impl Desk {
         parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n")
     }
 
-    /// Earlier turns, newest first until the room is full. Of old ones only the words stay: what the tools said then
-    /// can be asked for again.
+    /// What was said before the question of this run.
     pub fn past(&self, conversation: &Conversation, run_id: &str, room: u32) -> Result<Past> {
         let all = self.chats.messages(&conversation.id, None, 2_000)?;
         let earlier =
             all.into_iter().filter(|m| m.n > conversation.summary_upto && m.run_id.as_deref() != Some(run_id));
-        let turns = turns(earlier.collect());
-        let undone = self.toolbox.undone(&conversation.id)?;
+        self.told(earlier.collect(), room)
+    }
+
+    /// Earlier turns, newest first until the room is full. Of old ones only the words stay: what the tools said then
+    /// can be asked for again.
+    pub fn told(&self, earlier: Vec<Stored>, room: u32) -> Result<Past> {
+        let undone = match earlier.first() {
+            Some(m) => self.toolbox.undone(&m.conversation_id)?,
+            None => HashSet::new(),
+        };
+        let turns = turns(earlier);
         let mut left = room;
         let mut kept: Vec<Vec<Message>> = Vec::new();
-        let count = turns.len();
+        let last: Vec<Option<i64>> = turns.iter().map(|t| t.last().map(|m| m.n)).collect();
         for (age, turn) in turns.into_iter().rev().enumerate() {
             let run = turn.iter().find_map(|m| m.run_id.clone());
             let gone = undone.iter().filter(|(r, _)| Some(r) == run.as_ref()).map(|(_, call)| call.as_str());
@@ -153,7 +161,7 @@ impl Desk {
             left -= cost;
             kept.push(messages);
         }
-        let left_out = kept.len() < count;
+        let left_out = last[..last.len() - kept.len()].last().copied().flatten();
         Ok(Past { messages: kept.into_iter().rev().flatten().collect(), left_out })
     }
 

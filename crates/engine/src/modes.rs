@@ -1,6 +1,6 @@
 //! The ways to answer: one agent, a planned team, or several independent opinions.
 
-use crate::agent::{Brief, Diary, Limits, Pick, stopped};
+use crate::agent::{Anew, Brief, Diary, Limits, Pick, Whole, stopped};
 use crate::approvals::Question;
 use crate::brain::Note;
 use crate::card::Folded;
@@ -12,6 +12,7 @@ use crate::halfway::{is_answer, left_open, settled};
 use crate::helpers::{problems, report, review_form};
 use crate::library::overview;
 use crate::merge::Merge;
+use crate::priors::rewrites;
 use crate::router::Job;
 use crate::runs::Options;
 use crate::tasks::{NewTask, Plan, Step, Task, TaskOutput, TaskSpec};
@@ -47,7 +48,9 @@ pub struct Ending {
 struct ChatDiary<'a> {
     crew: &'a Crew,
     /// What a model with a good memory is about to read. None: nobody goes on from there.
-    read: Option<Read>,
+    read: Mutex<Option<Read>>,
+    /// What the instructions say when the conversation has to be told anew.
+    begins: Begins,
     /// The newest message of the conversation as it is stored.
     newest: Mutex<Option<String>>,
     /// There was no room for some of the earlier messages.
@@ -56,8 +59,19 @@ struct ChatDiary<'a> {
 
 impl<'a> ChatDiary<'a> {
     fn new(crew: &'a Crew) -> Self {
-        Self { crew, read: None, newest: Mutex::default(), left_out: AtomicBool::new(false) }
+        let (read, newest) = (Mutex::default(), Mutex::default());
+        Self { crew, read, begins: Begins::default(), newest, left_out: AtomicBool::new(false) }
     }
+}
+
+/// What the instructions of a conversation say besides what is the same for every question.
+#[derive(Default)]
+struct Begins {
+    tools: bool,
+    notes: Vec<Note>,
+    folder: String,
+    /// Places in the project that fit the question. They stand under it.
+    hint: String,
 }
 
 impl Diary for ChatDiary<'_> {
@@ -84,25 +98,33 @@ impl Diary for ChatDiary<'_> {
         self.crew.tasks.checkpoint(&self.crew.run_id, "", &json!({ "folded": folded }))
     }
     fn read(&self, b: &Brief, offers: &[Offer], turn: Vec<Message>, route: &ModelRoute) {
-        let Some(read) = self.read.as_ref().filter(|_| route.class == CostClass::OwnComputer) else { return };
+        let read = self.read.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(read) = read.as_ref().filter(|_| route.class == CostClass::OwnComputer) else { return };
         self.crew.desk.warm.keep(Read {
             route_id: route.id.clone(),
+            keeps: !rewrites(&route.family),
             at: self.crew.desk.clock.now(),
             tools: offers.iter().map(Offer::spec).collect(),
             pick: b.pick.clone().unwrap_or_default(),
             before: b.before.clone(),
             turn,
             newest: self.newest.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            left_out: self.left_out.load(Ordering::Relaxed),
             ..read.clone()
         });
     }
-    fn past(&self, room: u32) -> store::Result<Option<Vec<Message>>> {
-        let (chats, Some(id)) = (&self.crew.desk.chats, &self.crew.conversation_id) else { return Ok(None) };
-        let room = room.min(self.crew.desk.settings.get().context.summarize_above);
-        let past = self.crew.desk.past(&chats.get(id)?, &self.crew.run_id, room)?;
-        self.left_out.fetch_or(past.left_out, Ordering::Relaxed);
-        Ok(Some(past.messages))
+    fn anew(&self, room: u32, summary: Option<(&str, i64)>) -> store::Result<Option<Anew>> {
+        if let (Some((text, upto)), Some(id)) = (summary, &self.crew.conversation_id) {
+            self.crew.desk.chats.set_summary(id, text, upto)?;
+        }
+        let new = self.crew.tell_from_the_start(&self.begins, room)?;
+        self.left_out.store(new.left_out.is_some(), Ordering::Relaxed);
+        let Read { system, before, asked, left_out, .. } = new.clone();
+        if let Some(read) = self.read.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            let old = std::mem::take(read);
+            let (run_id, conversation_id) = (old.run_id, old.conversation_id);
+            *read = Read { run_id, conversation_id, count: old.count, upto: old.upto, ..new };
+        }
+        Ok(Some(Anew { system, before, asked, left_out }))
     }
 }
 
@@ -209,8 +231,7 @@ impl Crew {
         let opened = self.groups_in_use(&[]).map_err(own)?;
         let mut pick = Pick { text: text.clone(), mode: self.mode, opened };
         let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
-        let frame = |tools: bool| Frame { summary, ..self.frame(tools, "") };
-        let bare = |tools: bool| desk.system(&Frame { overview: Some(""), ..frame(tools) });
+        let bare = |tools: bool| self.instructions(summary, &Begins { tools, ..Default::default() });
         let earlier = self.earlier(&all).filter(|_| settings.context.read_once);
         let known = |offers: &[Offer], pick: &mut Pick| match earlier {
             Some(e) => self.read_before(e, &raw, &bare(!offers.is_empty()), offers, pick, &job).map_err(own),
@@ -244,39 +265,31 @@ impl Crew {
             _ => vec![],
         };
         let mut turn = desk.unpack(raw, usize::MAX, FILE);
-        let hint = desk.hints(&hits, tools);
-        let budget = self.fill(room);
         let folder = self.workspace.as_ref().map(overview).unwrap_or_default();
+        let begins = Begins { tools, notes, folder, hint: desk.hints(&hits, tools) };
+        let budget = self.fill(room);
         if let Some(read) = &before {
             job.stay.get_or_insert_with(|| read.route_id.clone());
         }
-        let whole = before.is_some();
-        let mut read = match before {
+        let left = budget.saturating_sub(weight(&turn) + estimate_text(&begins.hint));
+        let (mut read, goes_on) = match before {
             // This very question, before the work on it was interrupted.
-            Some(read) if read.run_id == self.run_id => read,
-            Some(read) => read.go_on(&notes, &folder, hint, &words.texts),
-            None => Read {
-                system: desk.system(&Frame { notes: &notes, overview: Some(&folder), ..frame(tools) }),
-                bare: bare(tools),
-                overview: folder,
-                notes,
-                asked: if hint.is_empty() { vec![] } else { vec![Part::Text { text: hint }] },
-                undone: conversation
-                    .as_ref()
-                    .map(|c| desk.toolbox.undone(&c.id))
-                    .transpose()
-                    .map_err(own)?
-                    .unwrap_or_default(),
-                ..Default::default()
-            },
+            Some(read) if read.run_id == self.run_id => (read, true),
+            Some(mut read) => {
+                if let Some((from, last)) = read.again.take() {
+                    // It reads these steps once more in any case, and in short they are less.
+                    let last = desk.told(last, left).map_err(own)?;
+                    read.before.truncate(from);
+                    read.before.extend(last.messages);
+                    read.left_out = read.left_out.max(last.left_out);
+                }
+                (read.go_on(&begins.notes, &begins.folder, begins.hint.clone(), &words.texts), true)
+            }
+            None => (self.tell_from_the_start(&begins, left).map_err(own)?, false),
         };
+        let whole = goes_on.then(|| Whole { by: read.route_id.clone(), parts: read.asked.len() });
         if let Some(first) = turn.first_mut() {
             first.parts.extend(read.asked.iter().cloned());
-        }
-        if let Some(c) = conversation.as_ref().filter(|_| !whole) {
-            let left = budget.saturating_sub(estimate_text(&read.system) + weight(&turn));
-            let past = desk.past(c, &self.run_id, left.min(settings.context.summarize_above)).map_err(own)?;
-            (read.before, read.left_out) = (past.messages, past.left_out);
         }
         let usual = self.limits();
         let limits = match self.mode {
@@ -297,11 +310,12 @@ impl Crew {
         read.count = earlier.map_or(0, <[_]>::len);
         read.upto = earlier.and_then(|e| e.last()).map(|m| m.id.clone());
         let diary = ChatDiary {
+            crew: self,
+            begins,
             newest: Mutex::new(all.last().map(|m| m.id.clone())),
-            left_out: AtomicBool::new(read.left_out),
+            left_out: AtomicBool::new(read.left_out.is_some()),
             // What another program asks comes with a conversation of its own every time.
-            read: Some(read).filter(|_| earlier.is_some() && !self.alone),
-            ..ChatDiary::new(self)
+            read: Mutex::new((earlier.is_some() && !self.alone).then_some(read)),
         };
         let brief = Brief {
             system,
@@ -325,8 +339,11 @@ impl Crew {
         if done.cut.as_ref().is_some_and(|e| e.kind == ErrorKind::Cancelled) {
             return Err(stopped());
         }
-        if let Some(id) = self.conversation_id.clone() {
-            let (desk, left_out) = (desk.clone(), diary.left_out.into_inner());
+        let left_out = diary.left_out.into_inner();
+        // A model that goes on from what it has read sums it up itself, as soon as there is no more room.
+        let itself = |id: &String| desk.warm.of(id).is_some_and(|r| r.run_id == self.run_id);
+        if let Some(id) = self.conversation_id.clone().filter(|id| left_out || !itself(id)) {
+            let desk = desk.clone();
             tokio::spawn(async move {
                 if let Err(e) = desk.summarize(&id, &job, left_out).await {
                     tracing::warn!("a conversation could not be summed up: {e}");
@@ -339,6 +356,34 @@ impl Crew {
         let changed: Vec<Value> = files.iter().map(|f| json!({ "path": f })).collect();
         let note = done.limited.map(|why| format!("It stopped at {why}.")).or(done.cut.map(|e| e.message));
         Ok(Ending { status, result: self.sums(json!({ "changed": changed, "note": note })) })
+    }
+
+    fn instructions(&self, summary: &str, b: &Begins) -> String {
+        let (notes, overview) = (b.notes.as_slice(), Some(b.folder.as_str()));
+        self.desk.system(&Frame { notes, summary, overview, ..self.frame(b.tools, "") })
+    }
+
+    /// The conversation as somebody gets it who has read nothing of it yet. `room`: for the instructions and what was said
+    /// before the question.
+    fn tell_from_the_start(&self, b: &Begins, room: u32) -> store::Result<Read> {
+        let desk = &self.desk;
+        let conversation = self.conversation_id.as_ref().map(|id| desk.chats.get(id)).transpose()?;
+        let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
+        let mut read = Read {
+            system: self.instructions(summary, b),
+            bare: self.instructions(summary, &Begins { tools: b.tools, ..Default::default() }),
+            overview: b.folder.clone(),
+            notes: b.notes.clone(),
+            asked: Some(b.hint.clone()).filter(|h| !h.is_empty()).map(|text| Part::Text { text }).into_iter().collect(),
+            ..Default::default()
+        };
+        if let Some(c) = &conversation {
+            let left = room.saturating_sub(estimate_text(&read.system));
+            let past = desk.past(c, &self.run_id, left.min(desk.settings.get().context.summarize_above))?;
+            (read.before, read.left_out) = (past.messages, past.left_out);
+            read.undone = desk.toolbox.undone(&c.id)?;
+        }
+        Ok(read)
     }
 
     /// Groups of tools the last answers used, so that "yes, do it" still finds them, and those the user wants to be there in
@@ -499,7 +544,7 @@ impl Crew {
         let role = desk.words().texts.fill("voice", &[]);
         let brief = Brief {
             system: desk.system(&Frame { notes, ..self.frame(!offers.is_empty(), &role) }),
-            whole: false,
+            whole: None,
             before,
             turn,
             scope,
@@ -544,7 +589,7 @@ impl Crew {
         let brief = Brief {
             system: desk.system(&Frame { workspace: None, notes, ..self.frame(false, "") }),
             before,
-            whole: false,
+            whole: None,
             turn,
             scope: self.scope(None, self.control.cancel.clone()),
             job,

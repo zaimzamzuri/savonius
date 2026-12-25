@@ -6,8 +6,8 @@
 # that starts like that. The first line that fits counts, and what a line leaves out comes from its "all".
 
 # Families whose chat format writes the steps of a finished turn differently as soon as the next question comes. A model
-# on your own computer then has to read them again in any case, so it gets them in short. Found by trying the formats of
-# 76 models on 2026-12-25.
+# on your own computer then has to read them again, so it gets them in short when that is less to read. Found by trying
+# the formats of 76 models on 2026-12-25.
 rewrites = ["qwen3.5*", "step-3.5*", "mistral-small-3.2*", "mistral-nemo*"]
 
 [[family]]
