@@ -23,6 +23,7 @@ npm test                                          the logic of the window
 - **Speaking and listening** is tried with models that are none: a recording has its words written inside, and the stand-in reads them. In the window the sound is made of numbers, so a test knows to the piece where somebody speaks, pauses, coughs or interrupts.
 - **Bots** talk to stand-ins that answer as the documentation of Telegram and Discord says. They keep messages, refuse what is too long or has a wrong form, ask for a pause and cut the line.
 - **Other devices** come in through a stand-in for the command of Tailscale. It says what the real one would say, and leads to the door for as long as it runs. The device is a client that sends exactly what a browser would send, or what somebody would try who should not come in.
+- **The user's other PCs** are several engines in one test, each with a door of its own at 127.0.0.1. Their models are the same stand-ins as above. They come and go, change their address, fall silent in mid-answer, and strangers knock with a wrong key or a line that was recorded. Nobody in the real network is asked.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -43,6 +44,7 @@ npm test                                          the logic of the window
 | Speaking and listening | `local/voice.rs`, `engine/local_models/voice.rs`, `api/tests/doors.rs`, and in the window `src/lib/ear.test.ts`, `src/lib/spoken.test.ts`, `src/lib/aloud.test.ts` and `src/lib/voice.test.tsx` |
 | Chats through a messenger | `bots/src`, next to each part, `engine/away_tests.rs`, `engine/away/words.rs` |
 | Other devices | `api/devices.rs`, `api/tailnet.rs`, `api/tests/away/mod.rs`, `src/lib/away.test.tsx` of the window |
+| The user's other PCs | `link/src/tests.rs`, `engine/pcs/tests.rs`, `engine/router_tests.rs`, `api/tests/pcs/mod.rs`, `src/lib/pcs.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -99,6 +101,15 @@ Two more tests are here, and both need a Windows on which the app is not install
 4. Close the app, and look with `tailscale serve status`: nothing of it may be left.
 5. Try the address from another account's device in the same network, and from outside of it.
 
+**Several PCs** need at least two with the app:
+
+1. Switch on *Help another PC* on the second one. When Windows asks about the network, say no. Look for it from the main PC with *Add a PC*: it must not be found. Then press *Let my network through* there, say yes to Windows, and look again.
+2. Pair the two, first with a wrong code. Bring a model to the helper from the main PC, optimize it, and give it a kind of work. Ask something of that kind: the usage page has to name the helper.
+3. Ask for something long, and switch the helper off in the middle. Another model has to go on. Switch it on again: it has to be back without a click, also after its router gave it a new address.
+4. Let the helper alone for longer than it takes until it falls asleep, with the main PC connected. It has to stay awake. Close the main PC: now it has to fall asleep.
+5. Let two agents work at the same time, one on each PC, and read an answer aloud with the voice of the helper.
+6. Try it through Tailscale, with the helper in another network.
+
 **Windows' question for administrator rights** can only be answered by a person, so this is tried by hand, in the installed app:
 
 1. Switch the rights on with the shield above a chat. The box of Windows has to come to the front. Say no: the app says so, and the rights are off.
@@ -108,4 +119,4 @@ Two more tests are here, and both need a Windows on which the app is not install
 
 ## On every change
 
-GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler ([ci.yml](../.github/workflows/ci.yml)), builds the installer, and puts it through `try-install.ps1`. For a release, the installed app also has to update itself with the new installer. It goes out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards the app is installed from the website in one line, like a user would do it.
+GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler ([ci.yml](../.github/workflows/ci.yml)). Two that need administrator rights run only there: one makes the rule for Windows' firewall and takes it away again, the other one asks `powercfg` who keeps the PC awake. Then GitHub builds the installer, and puts it through `try-install.ps1`. For a release, the installed app also has to update itself with the new installer. It goes out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards the app is installed from the website in one line, like a user would do it.

@@ -33,6 +33,19 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
 - **Your own files too.** Put model files (GGUF) into the folder, and they are there. The folder can be on any drive.
 
+## Your PCs together
+
+- **Three PCs, one assistant.** Work at one PC and let the others run models for it, all at the same time.
+- **Paired with a code.** The app finds your other PC in the network by itself. Type the code it shows, and that was it. No account, no cloud.
+- **Who does what.** Give coding to one PC, reviews to another one and summaries to the third, or to one exact model there. Or let the app decide.
+- **Agents side by side.** When several agents work at once, they spread over your PCs.
+- **All looked after from one chair.** Download models to any of your PCs, optimize them there and change their settings, without getting up.
+- **It can listen and read aloud too.** Give your voice to the PC with the strongest graphics card.
+- **If one is off, work goes on.** Another PC or a free model in the cloud takes over. When the helper is on again, it is back by itself, also with a new address.
+- **Your things stay on your main PC.** A helper gets what a question needs and gives back the answer. It cannot open your files, run commands or see your keys.
+- **Encrypted from PC to PC.** Each knows the other by its key, and nobody else is let in.
+- **Nobody has to sit there.** A helper starts with Windows, works without its window and stays awake for your main PC.
+
 ## Never a cent
 
 - **Strict free mode from the start.** A model runs only when its price is proven to be zero, or the free part is known to stop by itself.
@@ -97,10 +110,10 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Talk instead of typing.** Click on the microphone, and your words appear in the message while you speak. Enter sends them.
 - **Hear the answer.** It is read aloud while it is being written, sentence by sentence.
 - **Interrupt it.** Start talking, and the voice stops. It knows its own words from yours.
-- **Your voice stays on your PC.** Two small open models do the work here. Only the text goes to the model that you use.
+- **Your voice stays with you.** Two small open models do the work on your own PC. Only the text goes to the model that you use.
 - **30 languages.** The app finds out by itself which one you speak, or you set it.
 - **Voices to choose from.** 16 natural ones for English run on any PC. Four others speak 30 languages and need a graphics card.
-- **With every model.** Whatever answers, in the cloud or on your PC, you can talk with it.
+- **With every model.** Whatever answers, in the cloud or on your PCs, you can talk with it.
 - **Speak and type together.** Correct a word with the keyboard while you go on talking.
 - **It reads like a person.** Code and signs are left out. Of a long address you hear only the site, and of a long path only the name of the file.
 - **One click to set up.** The app brings everything it needs, and says how much that is.
@@ -129,6 +142,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Or take the whole app along.** Open it in the browser of your phone or another computer, wherever you are. Tailscale connects your devices privately.
 - **Nothing is open to the internet.** Your PC fetches the messages itself, and only your own devices can reach the app.
 - **Each device signs in once.** Read a picture on the PC with the camera of your phone. You see all devices in a list, and shutting one out works at once.
+- **Your PC stays awake for you,** if you like. One switch, and Windows does not put it to sleep while you are away.
 - **Made for a thumb.** On a phone every page fits, the menu is at the bottom, and a waiting question is one tap away.
 
 ## Deep Work: a team for big jobs
@@ -156,7 +170,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Rules for this project.** Write down the style, the libraries to use and what must never be touched.
 - **Notes that last.** Models can keep notes about a project, and you can read, change and delete them.
 - **Finds the right file.** An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.
-- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it, or models on your own PC, get its text. Even the words of a web search stay with your own search server.
+- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it, or models on your own PCs, get its text. Even the words of a web search stay with your own search server.
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
@@ -222,7 +236,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 ## For your other programs
 
-- **One address for everything.** Editors, chat programs and scripts that know OpenAI's or Anthropic's interface can use all your models through one address on your computer, those on this PC too.
+- **One address for everything.** Editors, chat programs and scripts that know OpenAI's or Anthropic's interface can use all your models through one address on your computer, those on your own PCs too.
 - **Many APIs at once.** Make one for each program: with its own name, key and format, and with its own model if you like. They all work at the same time.
 - **You say who answers.** One model for good, a free one that the app picks for each request, or whatever the program asks for.
 - **Pick by name.** Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.
@@ -284,6 +298,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **No administrator rights.** Installs for your user in one step.
 - **Small.** It uses the web part that is already in Windows instead of bringing a whole browser.
 - **Works in the background.** Close the window during a job, and the app offers to go on beside the clock until it is done.
+- **Awake while it works.** Windows does not put the PC to sleep in the middle of an answer, a download or a test. The screen may still go dark, and you can switch it off.
 - **Starts with Windows,** if you want it to.
 - **Updates with one click.** The app tells you about a new version and what changed. One click installs it and opens the app again, never in the middle of a job. Your chats, keys and settings stay.
 - **Signed updates.** A new version counts only if it carries the signature this app knows, and only if the file is exactly the one that was signed.

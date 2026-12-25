@@ -2,6 +2,17 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.6.0, not released yet
+
+Your PCs work together. One is the main one, and the others run models for it, all at the same time.
+
+- **Let your other PCs help.** Install the app there too, switch on *Help another PC*, and type the code that it shows at your main PC. The app finds the other PC in your network by itself. No account and no cloud, and the line between them is encrypted.
+- **Who does what.** One PC writes the code, another one reviews it, the third one makes summaries, listens and reads aloud. Give a kind of work to a PC or to one model there, or let the app decide. Agents that work at the same time spread over your PCs.
+- **All of them on one page.** What was called *This PC* is now *My PCs*. It shows the graphics card, the free memory and the models of each one. Bring models to any of them, optimize them there and change their settings, without getting up.
+- **Your things stay on your main PC.** A helper gets what a question needs and gives back the answer. It cannot open your files, run commands or see your keys, and it keeps nothing of what it was asked.
+- **If a PC is off, work goes on.** Another PC or a model in the cloud takes over. When the helper is on again, it is back by itself, also with a new address.
+- **Awake while it works.** Windows no longer puts the PC to sleep in the middle of an answer, a download or a test. A helper stays awake as long as your main PC is connected. You can switch off both. And *On the go* has a switch that keeps your PC awake while you are away.
+
 ## 0.5.0, not released yet
 
 Your assistant to go: write to it from your phone, or open the whole app there. The new page *On the go* sets up both. Your PC has to be on for it, with the app open.

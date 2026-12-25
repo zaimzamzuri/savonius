@@ -1,6 +1,6 @@
 # Savonius
 
-A Windows-first desktop workbench that gets as much work as possible done with free cloud model allowances and with models on the user's own PC. Rust core, SQLite, a local web interface in a Tauri window. How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Where it stands: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+A Windows-first desktop workbench that gets as much work as possible done with free cloud model allowances and with models on the user's own PCs. Rust core, SQLite, a local web interface in a Tauri window. How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Where it stands: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 **Version 0.1.0 is the first release.** No provider was tried with a real key yet.
 
@@ -32,7 +32,7 @@ npm run pack                        the installer
 
 Where Windows' Controlled folder access is on, new programs cannot write under Documents. Then the build folder has to be elsewhere (`CARGO_TARGET_DIR`). Never switch that protection off.
 
-Tests never download a model, never start llama.cpp and never put anything on the graphics card: `local::pretend` stands in for it. The two in `local_models/real.rs` do, and only by hand ([docs/TESTING.md](docs/TESTING.md)).
+Tests never download a model, never start llama.cpp and never put anything on the graphics card: `local::pretend` stands in for it. The two in `local_models/real.rs` do, and only by hand ([docs/TESTING.md](docs/TESTING.md)). Tests also call nobody in the network around them: several PCs are played on this one (`StandIn::pcs`).
 
 **A release:** raise the version in `Cargo.toml` and `apps/desktop/package.json`, give its section in `CHANGELOG.md` a date, and push a tag such as `v0.2.1`. GitHub then runs all checks, builds the installer, tries it on a fresh Windows, lets the app update itself with it, publishes it with a signed note, and installs it once more from the website in one line.
 

@@ -4,7 +4,7 @@ The app holds keys, reads files and lets models act on your computer. This page 
 
 ## What to keep in mind
 
-- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only [models on this PC](#models-on-this-pc) keep it here. For text that must not leave, set the *Sensitivity* of the project, pick such a model, or do not use it here.
+- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only models on [this PC](#models-on-this-pc) and on [your other PCs](#your-other-pcs) keep it with you. For text that must not leave, set the *Sensitivity* of the project, pick such a model, or do not use it here.
 - **A program that you allow to run can do whatever you can do**, and with [administrator rights](#administrator-rights) even more. The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
 - **A yes that you let the app remember is about the command, not about the files it reads.** If you allowed `npm test` for good, it still runs after the tests were changed. The same goes for programs that Git starts at a commit.
 - **Models can be wrong or misled.** That is why nothing dangerous happens without your yes.
@@ -23,6 +23,7 @@ The app never buys anything, never signs up anywhere and never switches a paid s
 - Logs, error messages, tool results and everything a model reads are cleaned: keys in use are hidden whatever they look like, and so is anything that has the usual shape of a key.
 - Keys the app gives to your other programs are stored as a hash only. You see such a key once.
 - The token of a bot at Telegram or Discord is kept like a key, and goes only to its own service.
+- The key by which your PCs know each other is there as well. Its secret half never leaves the PC.
 - Backups contain no keys.
 
 ## Tools
@@ -74,10 +75,10 @@ The page beside the chat runs in a hidden browser of its own. The window of the 
 
 ## Your voice
 
-Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-listening.md)).
+Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-listening.md)), or on another PC of yours, if you gave it that work.
 
 - **The microphone is off until you click on it.** It listens until you click again, go to another page of the app, or close the window. A ring around the button shows that it is on. If no words arrive because something is broken, it switches itself off and says so.
-- **The sound goes nowhere else.** The window hands it to llama.cpp on this computer and forgets it as soon as the words are there. No recording is kept, no log mentions what was said, and the sound of what is read aloud is not kept either.
+- **The sound goes nowhere else.** The window hands it to llama.cpp on this computer and forgets it as soon as the words are there. No recording is kept, no log mentions what was said, and the sound of what is read aloud is not kept either. If you let [another PC of yours](#your-other-pcs) listen or read aloud, the sound travels between the two, encrypted, and is forgotten there in the same way.
 - **Only the text goes out**, to the model that you use, and only after you have sent the message.
 - **A voice cannot say yes.** What is heard becomes text in the message box and nothing more. It does not press a button, and it does not answer a question of the app. Still, look at the message before you send it: the microphone hears everybody in the room.
 - **Only the app's own window** may use the microphone. Pages that agents or you open in the app never can.
@@ -108,6 +109,22 @@ The app can open a door for your phone and your other computers ([why](decisions
 - **It closes with the app.** Nothing stays behind in Tailscale, not even after a crash.
 
 **What you should know:** whoever holds a device that is signed in can do what you can do at your PC: read your files and run commands. So lock your phone, and shut it out if it is lost. The certificate for the address is listed in public, as all certificates are, and so is the name of your PC in it.
+
+## Your other PCs
+
+Another PC of yours can run models for this one ([why](decisions/0028-the-users-other-pcs.md)). It has a door for that, which is closed until you switch on *Help another PC* there.
+
+- **Two PCs get to know each other with a code** that the helper shows. It has 12 letters, holds for ten minutes and five tries, and works once. From then on each of them accepts only the key of the other.
+- **The line is encrypted** from one PC to the other, also inside your own network. There is no account, and nobody is in between.
+- **A helper gives its models and nothing else.** Your main PC can ask them, listen and read aloud with them, and look after them: downloading, deleting, Optimize, settings. Behind this door there are no files, commands, keys or chats of that PC. Options for llama-server in your own words could name files, so they can only be typed at the helper itself.
+- **What a helper is asked,** it answers and forgets. It is in neither its database nor its log. It gets what a question needs, such as the parts of a file that the model has to read, pictures, and your voice if it listens. It cannot ask your main PC for more.
+- **Only addresses at home are answered,** and only those are called: your own network, and private tunnels such as Tailscale.
+- **Whoever is in your network** can ask who helps, and learns what the PC is called, its port, a mark by which it is known again, and whether it shows a code. That is all.
+- **You can end it at any time:** *Stop helping it* on the helper, or *Remove* on the main PC. What is under way is cut off.
+
+**Windows' firewall** asks you once whether the app may be called from the network. If you said no, *Let my network through* changes that later, with one question of Windows for administrator rights. The rule is for this program only and lets in only addresses at home, and the rights end as soon as it is made.
+
+**What you should know:** whoever sits at your main PC can use your helpers' models. And whoever controls a helper can read what it is asked, and answer whatever they like. So pair only PCs that are yours. As with every model, an answer is information and never an order.
 
 ## Administrator rights
 
@@ -148,12 +165,12 @@ A backup is a whole state of the app: besides your chats it says what is allowed
 - A provider description that would send a known provider's key to another address is left out. Providers that do not come with the app are switched off, and you see their address before you enter a key.
 - Projects wait until you have chosen their folder on this computer, because models may read everything in it. After that they ask before they change files.
 - Remembered yeses, the projects' own commands, keys for other programs and the yes for every tool server are gone. A "no" stays.
-- Bots and the devices that were signed in are left out, and no project is open to a bot. The door for other devices stays as it is here.
+- Bots, the devices that were signed in and your other PCs are left out, and no project is open to a bot. The doors for other devices and for a main PC stay as they are here.
 - Costs, sites that may be opened, the browser of agents, the address for other programs, the folder for models and the settings for backups stay as they are here.
 - Jobs that were not finished are ended, and nothing can be "taken back" with files that lie on this computer.
 - A file with parts that the app never makes is refused.
 
-A backup that was made here brings back everything except who may come in from elsewhere: a bot, a device or an open project that you have taken away since stays away.
+A backup that was made here brings back everything except who may come in from elsewhere: a bot, a device, a PC or an open project that you have taken away since stays away.
 
 What it cannot check is what the texts say. Instructions for models come along, so take only a file from somebody you trust.
 
@@ -165,7 +182,7 @@ Pictures from the internet in an answer are shown as a link and never loaded by 
 
 ## The window and the local addresses
 
-- The window talks to the engine on this computer only, on a port that changes at every start, and with a secret that changes too. Requests with another host name or from another web page are refused. Your [other devices](#your-other-devices) have a door of their own.
+- The window talks to the engine on this computer only, on a port that changes at every start, and with a secret that changes too. Requests with another host name or from another web page are refused. Your [other devices](#your-other-devices) have a door of their own, and so has your [main PC](#your-other-pcs) on a helper.
 - The page runs only scripts that come with the app. It cannot be put into a frame.
 - The address for other programs is **off** until you open it. It then needs a key, allows a set number of requests a minute, and listens only on this computer unless you allow your network. If a key may work in a project, the rules of that project hold, and whatever would have to ask you is refused. A key without a project gets answers and none of the app's tools.
 
@@ -182,7 +199,8 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 - The words a model searches for, to Tavily or to your own search server, if you set one up.
 - What you write to a bot of yours, and what it answers, through Telegram or Discord, if you have connected one.
 - What the app shows on your other devices, encrypted, through Tailscale, if you have opened that door.
-- What you look for on the page *This PC*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
+- What another PC of yours needs for a task, encrypted and only to that PC, if you have paired one.
+- What you look for on the page *My PCs*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
 - Once a day the question whether there is a new version, to GitHub.
 
 Nothing else. There is no tracking, no crash report and no account with us.

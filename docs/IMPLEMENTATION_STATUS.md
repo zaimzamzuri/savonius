@@ -1,8 +1,8 @@
 # Status
 
-Updated on 25 December 2026, for the versions 0.2.0 to 0.5.0, which are not released yet.
+Updated on 25 December 2026, for the versions 0.2.0 to 0.6.0, which are not released yet.
 
-**In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
+**In short:** models on your own PC work with the real llama.cpp. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
 ## Finished
 
@@ -29,6 +29,7 @@ Updated on 25 December 2026, for the versions 0.2.0 to 0.5.0, which are not rele
 | 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
 | 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
 | 20 The whole app on other devices | A third door, reached through Tailscale, a code for each new device, shutting one out at once, and pages that fit a phone. **Tried with a stand-in for Tailscale, and with Chrome showing a phone** |
+| 21 Several PCs together | The user's other PCs run models for the main one: paired with a code, an encrypted line, all models looked after from one page, kinds of work given to a PC, others that take over when one is off, and no PC that falls asleep at work. **Played by four copies of the app on one computer so far**, not yet by real PCs |
 
 ## Packaging and release
 
@@ -88,6 +89,19 @@ On 25 December 2026, on the same Mac:
 
 **Still to be tried:** a real bot at both services, a real Tailscale, and a real phone, above all an iPhone. Speaking from a phone belongs to that too.
 
+## Several PCs together: what was really checked
+
+On 25 December 2026, on the same Mac. Up to four copies of the app ran at once, each of them a PC of its own, with stand-ins for their models:
+
+| | |
+|---|---|
+| Finding each other, a wrong code, pairing, the page about another PC, giving it work, an answer from there | Works, in the tests and in Chrome |
+| A PC that goes away in the middle of an answer, falls silent, comes back, or has a new address | Works. Another model goes on, and the PC is back by itself |
+| Strangers with a wrong key, a wrong code or a recorded line, and other programs on the main PC | Refused. 22 safeguards were taken out one by one. Each time a test failed, except for one that a second safeguard covers |
+| Windows' firewall, and staying awake | Written after Microsoft's documentation. A real Windows has not run either of them yet. GitHub will do that before the release |
+
+**Still to be tried:** two real PCs in a real network, the question of Windows' firewall, a helper that nobody touches for an hour, and Tailscale between two PCs. How quick answers are over a network was not measured.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -113,7 +127,8 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 ## Remaining
 
 1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date. The same for a bot at Telegram and at Discord, and for Tailscale with a phone.
-2. The checks of the window in the repository.
+2. Several real PCs in one network.
+3. The checks of the window in the repository.
 
 What comes after that is in the [roadmap](ROADMAP.md).
 
@@ -133,22 +148,24 @@ No fault is known that is not fixed. These limits are:
 - Whoever repeats exactly what is being read aloud is taken for its echo.
 - A voice message to a bot goes on to the model as a sound. Only a model that takes sounds can answer it.
 - A bot takes files up to 20 MB, and sends at most ten pictures back with an answer. The rest is in the app.
+- A helper has to be on. The app cannot wake it, and a closed lid or *Sleep* in the start menu counts more than its wish to stay awake. New versions are installed at the helper itself.
+- One model runs on one PC and is not spread over several.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 
 ## Blockers
 
-Real checks need keys from people who have an account at a provider, a bot, or a network at Tailscale. Nothing else in the code waits for them.
+Real checks need keys from people who have an account at a provider, a bot, or a network at Tailscale, and for several PCs a second one. Nothing else in the code waits for them.
 
 ## Tests last executed
 
-Version 0.5.0, with everything from 0.2.0 to 0.4.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.6.0, with everything from 0.2.0 to 0.5.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 668 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 704 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 111 passed |
+| `npm run check`, `npm test` | types are right, 121 passed |
 | The two tests with the real llama.cpp | passed |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
@@ -157,4 +174,4 @@ Most tests that Cargo calls "ignored" are not skipped checks: they are small ser
 
 ## Next recommended action
 
-Run everything on Windows, with a model that is larger than the graphics card and with a real microphone, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.
+Run everything on Windows, with a model that is larger than the graphics card, a real microphone and a second PC, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.

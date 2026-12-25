@@ -116,6 +116,8 @@ Nobody but you can know what such a service costs, so the form asks for it:
 | **It is free** | The app takes your word for it. A price above zero in the service's own list counts more |
 | **It costs money, or I do not know** | The models are listed, and strict free mode never uses them |
 
+**If this app runs on the other computer too,** [pair the two](GUIDE.md#several-pcs-together) instead. Then the line is encrypted, no port of a model stands open, and you look after the models there from here.
+
 **A program on your own computer can pass your questions on to a paid service**, with a key of its own. The app cannot see that. In that case choose the third answer.
 
 Services seldom say how long a conversation may be or whether a model can use tools. Where they do not, the app takes 32,768 tokens and models that can. *More* in the form changes both, and it takes the names of the models where there is no list of them.

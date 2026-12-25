@@ -31,3 +31,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [25](0025-speaking-and-listening.md) | Speaking and listening | 2026-12-25 |
 | [26](0026-chats-from-elsewhere.md) | Chats through Telegram and Discord | 2026-12-25 |
 | [27](0027-the-app-on-other-devices.md) | The whole app on the user's other devices | 2026-12-25 |
+| [28](0028-the-users-other-pcs.md) | The user's other PCs help | 2026-12-25 |

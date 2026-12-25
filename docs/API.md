@@ -95,7 +95,7 @@ curl http://127.0.0.1:8080/v1/messages \
 | `tools`, `tool_choice` | Tools with an `input_schema`. Tools that only exist at Anthropic, such as its web search, are refused by name |
 | `output_config` | `effort`, and `format` with a `json_schema` |
 | `temperature`, `top_p`, `max_tokens`, `stop_sequences` | Left out for a model that refuses them |
-| `thinking` | `disabled` is respected as far as a model can, and `budget_tokens` by the models on this PC, up to half of the answer. Blocks from earlier answers are left out, because only the model that wrote them can read them |
+| `thinking` | `disabled` is respected as far as a model can, and `budget_tokens` by the models on your own PCs, up to half of the answer. Blocks from earlier answers are left out, because only the model that wrote them can read them |
 
 `count_tokens` is the app's own careful guess. No model is asked for it. Where a provider does not say how many tokens were used, `usage` holds such a guess too, because this format cannot leave it out. For the work of a team it counts the question and the answer and not what happened in between. Not used here: `cache_control`, `top_k`, `metadata`. Refused: `mcp_servers`.
 

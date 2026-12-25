@@ -3,26 +3,26 @@
 One engine in Rust, one local database, and a web page as the window. The engine knows nothing about the window.
 
 ```
- window (React)     command line      your phone     editors and scripts
-       | /api, a secret   |               | /api, a key     | /v1, a key
-       | for each start   |               | for each        | for each
-       +--------+---------+               |                 |
-                |                         |                 |
-  +-------------v-------------------------v-----------------v---------------+
-  |  api        the three doors, events, log                                |
-  +-------------------------------------------------------------------------+
-  |  engine                                                                 |
-  |     runs --> modes ----------> agents -----> toolbox                    |
-  |      ^                            |              |                      |
-  |      |                         gateway      permissions                 |
-  |      |                            |              |                      |
-  |      |          router  quotas  registry         |                      |
-  +------+--------------+-------------+----------+-------------+------------+
-         |              |             |          |             |
-        bots        providers       local      store       tools, mcp
-         |              |             |          |             |
-     Telegram,     the internet   llama.cpp    SQLite    this computer
-      Discord
+ window (React)   command line    your phone    your main PC    editors, scripts
+       | /api, a secret |             | /api, a key   | a key        | /v1, a key
+       | for each start |             | for each      | for each     | for each
+       +--------+-------+             |               |              |
+                |                     |               |              |
+  +-------------v---------------------v---------------v--------------v-------------+
+  |  api        the four doors, events, log                                        |
+  +--------------------------------------------------------------------------------+
+  |  engine                                                                        |
+  |     runs --> modes ----------> agents -----> toolbox                           |
+  |      ^                            |              |                             |
+  |      |                         gateway      permissions                        |
+  |      |                            |              |                             |
+  |      |          router  quotas  registry         |                             |
+  +------+--------------+-------------+--------+-----+----------+-----------+------+
+         |              |             |        |                |           |
+        bots        providers       local     link         tools, mcp     store
+         |              |             |        |                |           |
+     Telegram,     the internet   llama.cpp   your        this computer   SQLite
+      Discord                              other PCs
 ```
 
 ## The parts
@@ -36,6 +36,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | A client for tool servers | `tools` |
 | `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings | `tools` |
+| `link` | The encrypted line between the user's PCs: their keys, the code for the first time, finding each other | `domain` |
 | `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
 | `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
 | `api` | Starts the engine and opens its doors over HTTP | `engine` |
@@ -71,13 +72,24 @@ To the router and the gateway it is a provider like any other, with the id `this
 
 llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
 
+## A model on another PC of the user
+
+The same app runs there, and what it needs for that is a fourth door ([why](decisions/0028-the-users-other-pcs.md)).
+
+1. **`link` makes the line.** A key proves who is at the other end, and everything is encrypted. What goes through it is HTTP, as at every other door.
+2. **`api/helping.rs` is the door on the helper.** It leads to the models there and to the page about them, and to nothing else.
+3. **`engine/pcs.rs` keeps a line to each helper** on the main PC, hears what is new there, and looks for the ones that are away.
+4. **To the router every helper is a provider,** with an id that begins with `pc_`, and its models are routes like those of `this-pc`. So choosing, ways out and usage work as for all others.
+5. **A request gets a turn first** (`engine/pcs/way.rs`): the helper loads the model and keeps it for as long as the main PC is on the line. Then the request goes to the `llama-server` there. If the PC disappears in the middle, the next route takes over.
+6. **The page about its models is the one for this PC.** What it asks is passed on, from `/api/pcs/ID/local` here to `/local` there.
+
 ## Speaking and listening
 
 The window records and plays, and models on this computer do the rest ([why](decisions/0025-speaking-and-listening.md)). Which ones there are stands in [config/voice.toml](../config/voice.toml).
 
 1. **`lib/ear.ts` finds out where somebody speaks.** While they do, it has the whole phrase written down again and again, because a word is often clear only from the next. After a pause the phrase is complete.
 2. **`engine/local_models/voice.rs` keeps the two models:** each in a `llama-server` of its own. They start when somebody wants to speak, stay beside the model that answers, and leave when nobody has needed them for a while or when a model that answers needs the room.
-3. **`local/voice.rs` speaks with them.** Sound goes in only in the one form that the window records.
+3. **`local/voice.rs` speaks with them.** Sound goes in only in the one form that the window records. If the user gave this work to another PC, the same happens there.
 4. **`lib/spoken.ts` cuts an answer into pieces** that can be read aloud, while it is still being written. `lib/aloud.ts` fetches each piece shortly before it is its turn, plays it, and stops when somebody else speaks.
 
 The words belong to the chat that was open when they were said. They stand in the message, and the user sends it.

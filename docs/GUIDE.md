@@ -39,15 +39,16 @@ Click on the microphone in the message box. The first time, the app brings two s
 - **Two voices for answers.** *Kokoro* speaks only English and runs on any PC. *VoxCPM2* speaks 30 languages, such as Malay, Arabic, Chinese and Spanish. It is 3.3 GB and needs a graphics card with 4 GB to spare.
 - **What is left out:** code and signs. Of a long address you hear only the site, and of a long path only the name of the file.
 - **With loudspeakers** the app may hear itself. It knows its own words and goes on. If it stops by mistake, use headphones.
+- **Has another PC of yours the stronger card?** Then let that one listen or read aloud: *My PCs > Who does what*. Your voice goes there, encrypted, and nowhere else.
 - **Everything else** is under Settings > Voice: the voice and its speed, the microphone, and whether answers are read always, only while the microphone is on, or never.
 
 The makers of VoxCPM2 forbid using it to pass for somebody else, for fraud and for false news, and ask you to say so when a recording was made by it.
 
 ## Models on your own PC
 
-*This PC* runs open models on your own computer. They need no account, they have no limit, and what you write stays here.
+*My PCs* runs open models on your own computer. They need no account, they have no limit, and what you write stays here.
 
-1. **Open *This PC*.** The app has looked at your graphics card, your RAM and your drives, and shows which models fit.
+1. **Open *My PCs*.** The app has looked at your graphics card, your RAM and your drives, and shows which models fit.
 2. **Press *Get it* beside "Best for this PC".** The first time, llama.cpp comes along. That is the free program that runs the models. All of this is several gigabytes. A download that was cut off goes on where it was, also after a restart.
 3. **Press *Optimize*.** The app gives the model real work and tries one setting after the other. What is clearly faster stays, and you see the numbers before and after. It takes ten minutes at most. Close games and videos first.
 4. **Ask.** The model is in the list of every chat. The first question loads it, and ten minutes after the last one it gives the memory back.
@@ -72,7 +73,32 @@ What the marks mean:
 
 **Everything by hand:** ⋯ > *Settings* beside a model has every value that Optimize works with, and more. A field that you leave empty is decided at each start, from what is free at that moment.
 
-**Ollama, LM Studio or another PC:** *Providers > Add your own* takes the address of any program that speaks OpenAI's or Anthropic's format, as many as you like. More in [Providers](PROVIDERS.md#add-a-service-of-your-own).
+**Ollama, LM Studio and others:** *Providers > Add your own* takes the address of any program that speaks OpenAI's or Anthropic's format, as many as you like, also on another PC. More in [Providers](PROVIDERS.md#add-a-service-of-your-own).
+
+## Several PCs together
+
+Do you have more than one PC? Work at one of them, and let the others run models for it, all at the same time. This needs no account, and nothing goes through a cloud.
+
+1. **Install the app on the other PC,** in the same way as here.
+2. **Let it help.** Open *My PCs* there, choose *Help another PC*, and switch it on. If Windows asks whether the app may be called from the network, say yes.
+3. **Press *Show a code*** there. The code holds for ten minutes.
+4. **Press *Add a PC*** on your main PC, also under *My PCs*. The app finds the other one by itself. Type the code, and from now on the two know each other.
+5. **Choose models for it.** Click on the other PC, and you see what you know from this one: which models fit, *Get it*, *Optimize* and the settings. The work happens there, and you stay where you are.
+
+**Who does what?** Left alone, your PCs do what one alone would do: they take over when the free models in the cloud are used up, and agents that work at the same time spread over them. Under *My PCs > Who does what* you give a kind of work to one PC, or to one model there. Then it goes there first. An example with three:
+
+| | |
+|---|---|
+| **Main PC** | Splits big jobs into parts and writes the code |
+| **Second PC** | Reviews it, with another model |
+| **Third PC** | Makes summaries, listens and reads aloud |
+
+- **If a PC is off,** another model does its work: on your other PCs or in the cloud. When it is on again, it is back by itself, also with a new address.
+- **What a helper gets:** a question with what belongs to it, such as the parts of a file that the model has to read. It cannot reach your files, commands, keys and chats by itself, and it keeps nothing of what it was asked.
+- **Nobody has to sit there.** On the helper the app starts together with Windows and goes on without its window. As long as your main PC is connected, the helper does not fall asleep. You can change all of that there.
+- **One main PC for each helper.** A code for another one takes the place of the old one.
+- **From another place** it works through [Tailscale](https://tailscale.com/download) on both PCs. Then type the address that Tailscale shows for the helper.
+- **One model runs on one PC.** Spread over several, a large model would send much more than text through the network for every single word, and that is slow.
 
 ## Projects
 
@@ -129,7 +155,7 @@ The marks on the *Models* page start as a careful guess. Under *Benchmarks* the 
 
 Use the app when you are not at your PC, in one of two ways: write to it through Telegram or Discord, or open the whole app on your phone. The page *On the go* sets up both.
 
-Your PC has to be on and awake, with the app open. When you close its window, the app can go on beside the clock: Settings > General.
+Your PC has to be on and awake, with the app open. When you close its window, the app can go on beside the clock: Settings > General. Windows puts a PC to sleep that nobody touches. *Keep this PC awake* on the page *On the go* prevents that.
 
 ### Telegram
 
@@ -232,13 +258,15 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | "There is not enough free memory" for a model on this PC | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
 | A model on this PC does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
 | A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
+| Your main PC does not find the other one | Is *Help another PC* switched on there, and are both in the same network? Then open *If it cannot be reached* there and press *Let my network through*. Networks for guests often keep devices apart: use the usual one, or a cable. |
+| A helper "is away" | It is off or asleep, or the app is not open there. It comes back by itself. A closed lid and *Sleep* in the start menu count more than its wish to stay awake. |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | "The microphone may not be used" | Windows Settings > Privacy & security > Microphone: "Let desktop apps access your microphone" has to be on. |
 | No words appear while you speak | Look at the ring around the microphone: it grows when it hears you. If it does not, choose another one under Settings > Voice. |
 | Words are written down in the wrong language | Set your language under Settings > Voice. *Qwen3-ASR 1.7B* there makes fewer mistakes than the small one, but needs twice the memory. |
 | "Nothing answers at localhost:3000" in the live view | The program behind the page is not running. Ask the agent to start it. The page comes by itself once it answers. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
-| The bot does not answer | Is your PC on and awake, with the app open? The page *On the go* shows whether the bot works, and what is wrong if it does not. |
+| The bot does not answer | Is your PC on, with the app open, and is *Keep this PC awake* switched on? The page *On the go* shows whether the bot works, and what is wrong if it does not. |
 | "Another program reads the messages of this bot" | The same bot is connected in the app on another PC. Close it there, or make a bot of its own for this PC. |
 | Your phone cannot open the address | Tailscale has to be switched on there too. The first time, the certificate can take a minute. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |

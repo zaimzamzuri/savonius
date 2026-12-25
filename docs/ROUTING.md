@@ -64,7 +64,11 @@ Then a few additions:
 | **Before all others** | The cloud is asked only if none of them can do it |
 | **Only when I pick one** | Never by themselves |
 
-Loading a model takes time. So if a free one in the cloud is back within a minute, the app waits for that one, unless a model of your own is in memory already. Titles and other small helper work never load a model. How fast a model is on your computer cannot be guessed from what it does elsewhere, so its speed starts from the same careful number for all of them and then follows what is measured here.
+**Who does what.** Under *My PCs > Who does what* you can give a kind of work to one of your PCs, or to one model there. That comes before the table above, before points and before favourites. All others wait behind it, for when it cannot do the work: the PC is away, the text is too long for its models, or the answer failed. Two things still count more: a model that you pick for one question, and your list of models to leave alone.
+
+**Several PCs at the same time.** A PC that is already writing an answer gets 0.15 points less, and 0.45 at most when it writes several. So agents that work at once spread over your PCs.
+
+Loading a model takes time. So if a free one in the cloud is back within a minute, the app waits for that one, unless a model of your own is in memory already. Titles and other small helper work never load a model, unless you gave that work to a PC. How fast a model is on your computer cannot be guessed from what it does elsewhere, so its speed starts from the same careful number for all of them and then follows what is measured here.
 
 ## 4. Marks: a guess, then measurements
 
