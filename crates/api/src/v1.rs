@@ -29,6 +29,7 @@ use domain::task::{Mode, RunStatus};
 use domain::tokens::estimate_request;
 use engine::chats::{ConversationInput, Origin};
 use engine::gateway::{Answer, Order};
+use engine::projects::Project;
 use engine::registry::Which;
 use engine::router::Job;
 use engine::runs::{Ask, Options};
@@ -483,23 +484,41 @@ async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body:
         block: 0,
         open: false,
     };
+    // Also when a program brings its own tools or names the model, its questions are about the project of its key.
+    let project = match key.scopes.project_id.as_deref().map(|p| app.desk.projects.get(p)).transpose() {
+        Ok(project) => project,
+        Err(e) => {
+            let why = format!("{e} Choose another one for this key in the app under Settings > Other programs.");
+            return format.fault(StatusCode::BAD_REQUEST, "invalid_request", why);
+        }
+    };
     match wanted {
         Wanted::Mode(mode @ (Mode::DeepWork | Mode::Consensus)) => run(app, key, request, mode, reply).await,
         // Work in a project needs the app's own tools. A program that brings tools of its own wants to use those.
         Wanted::Mode(mode) if key.scopes.project_id.is_some() && request.tools.is_empty() => {
             run(app, key, request, mode, reply).await
         }
-        Wanted::Mode(mode) => plain(app, request, mode, vec![], reply).await,
-        Wanted::Routes(only) => plain(app, request, Mode::Smart, only, reply).await,
+        Wanted::Mode(mode) => plain(app, project, request, mode, vec![], reply).await,
+        Wanted::Routes(only) => plain(app, project, request, Mode::Smart, only, reply).await,
     }
 }
 
 /// One request to one model.
-async fn plain(app: Arc<App>, request: ChatRequest, mode: Mode, only: Vec<String>, mut reply: Reply) -> Response {
+async fn plain(
+    app: Arc<App>,
+    project: Option<Project>,
+    request: ChatRequest,
+    mode: Mode,
+    only: Vec<String>,
+    mut reply: Reply,
+) -> Response {
     let format = reply.format;
     let beginning = beginning(&request);
     let stay = held(&app.habits).get(&beginning).cloned();
-    let job = Job { only, stay, ..Job::of(&request, mode) };
+    let mut job = Job { only, stay, ..Job::of(&request, mode) };
+    if let Some(p) = project {
+        (job.sensitivity, job.prefer, job.avoid) = (p.sensitivity, p.settings.prefer, p.settings.avoid);
+    }
     let wait = app.desk.settings.get().routing.max_wait_seconds as i64 * SECOND;
     let order = Order { wait, ..Order::new(request, job, "api") };
     let remember = move |app: &App, a: &Answer| {

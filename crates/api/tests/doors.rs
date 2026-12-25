@@ -805,6 +805,45 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_key_keeps_to_the_privacy_of_its_project() {
+    let h = House::new().await;
+    let root = h.folder.join("work");
+    std::fs::create_dir_all(&root).unwrap();
+    let project = h.post("/projects", json!({ "root": root, "sensitivity": "no_training" })).await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    mock.thinks(|_| Some(Reply::Text("Blue.".into())));
+    let (address, key) = h.public(json!({ "project_id": project["id"] })).await;
+    let ask = async |more: Value| {
+        let mut body = json!({ "messages": [{ "role": "user", "content": "What does this code do?" }] });
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let r =
+            h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&body).send().await.unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    };
+    let tool = json!([{ "type": "function", "function": { "name": "look", "parameters": { "type": "object" } } }]);
+    // With tools of its own, or with a model it names, the program asks that model without the rest of the app.
+    let ways = [json!({ "tools": tool }), json!({ "model": "groq/gpt-oss-120b" })];
+    for more in &ways {
+        let (status, body) = ask(more.clone()).await;
+        assert!(status >= 400 && body["error"]["message"].as_str().unwrap().contains("Privacy"), "{more}: {body}");
+    }
+    assert_eq!(mock.seen().len(), 0, "nobody has said that this provider does not learn from it");
+
+    let id = project["id"].as_str().unwrap();
+    let (status, _) = h.call(Method::PATCH, &format!("/projects/{id}"), Some(json!({ "sensitivity": "normal" }))).await;
+    assert!(status.is_success());
+    for more in &ways {
+        assert_eq!(ask(more.clone()).await.0, 200, "{more}");
+    }
+
+    // What nobody knows any more is not allowed.
+    let (status, _) = h.call(Method::DELETE, &format!("/projects/{id}"), None).await;
+    assert!(status.is_success());
+    let (status, body) = ask(ways[0].clone()).await;
+    assert!(status == 400 && body["error"]["message"].as_str().unwrap().contains("Choose another one"), "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_key_without_a_project_gets_answers_and_no_tools() {
     let h = House::new().await;
     let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0")])).await;
