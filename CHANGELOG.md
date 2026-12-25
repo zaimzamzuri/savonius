@@ -29,6 +29,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 - When another model takes over in the middle of a job, it gets the earlier steps in the form that its family reads. Mistral, Llama, Kimi and gpt-oss each want them differently, and could refuse the whole conversation before.
 - Every model gets all instructions when a program sends them in several parts. gpt-oss and MiniMax left one out without a word, and Qwen 3.5 refused the request.
 - Two switches in the settings of a project that are pressed quickly one after the other both count. The second one could take back the first.
+- A project whose files should not be read into the search index is left alone. A model that searched there could still have it read, and switching it off did not delete what had been read before.
 - An API that belongs to a private project keeps to its privacy in every request. When a program brought its own tools or named a model, any free provider could get the text before.
 
 ## 0.1.0, 2026-12-24

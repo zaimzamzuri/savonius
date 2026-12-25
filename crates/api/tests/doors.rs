@@ -493,6 +493,30 @@ async fn a_switch_of_a_project_does_not_take_back_another_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_project_is_read_only_while_the_user_wants_it() {
+    let h = House::new().await;
+    let root = h.folder.join("shop");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("tea.md"), "# Tea\n").unwrap();
+    let project = h.post("/projects", json!({ "root": root })).await;
+    let at = format!("/projects/{}", project["id"].as_str().unwrap());
+    let holds = async |files: i64| {
+        for _ in 0..500 {
+            if h.get(&at).await["indexed"] == files {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the search index never came to {files} files");
+    };
+    holds(1).await;
+    for (off, files) in [(true, 0), (false, 1)] {
+        assert_eq!(h.call(Method::PATCH, &at, Some(json!({ "settings": { "no_index": off } }))).await.0, 200);
+        holds(files).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_team_works_in_a_project_and_asks_before_it_changes_files() {
     let h = House::new().await;
     let root = h.folder.join("site");

@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
-use store::{Db, Error, Result, params};
+use store::{Connection, Db, Error, Result, params};
 use tokio_util::sync::CancellationToken;
 use tools::path::may_hold_secrets;
 use tools::{Access, Category, Failure, Output, Plan, SideEffect, Workspace, document_text, hash, walk};
@@ -219,6 +219,12 @@ fn note(r: &store::rusqlite::Row) -> store::rusqlite::Result<Note> {
     })
 }
 
+fn wanted(c: &Connection, project_id: &str) -> Result<bool> {
+    let sql = "SELECT json_extract(settings_json, '$.no_index') FROM projects WHERE id = ?1";
+    let off: Option<Option<bool>> = store::optional(c.prepare_cached(sql)?.query_row([project_id], |r| r.get(0)))?;
+    Ok(off.is_some_and(|off| off != Some(true)))
+}
+
 impl Library {
     pub fn new(db: Arc<Db>, clock: SharedClock) -> Self {
         Self { db, clock, busy: Mutex::default() }
@@ -242,7 +248,24 @@ impl Library {
         result.map(Some)
     }
 
+    /// Whether the user wants the files of this project to be read. Asked anew every time, because a job goes on with what
+    /// it knew at its beginning.
+    pub fn may_read(&self, project_id: &str) -> Result<bool> {
+        self.db.read(|c| wanted(c, project_id))
+    }
+
+    /// Forgets the files of projects where the user does not want them to be read. Earlier versions read some anyway.
+    pub fn forget_unwanted(&self) -> Result<usize> {
+        self.db.write(|tx| {
+            let unwanted = "SELECT id FROM projects WHERE json_extract(settings_json, '$.no_index')";
+            Ok(tx.execute(&format!("DELETE FROM documents WHERE project_id IN ({unwanted})"), [])?)
+        })
+    }
+
     fn read_folder(&self, project_id: &str, w: &Workspace, cancel: &CancellationToken) -> Result<IndexReport> {
+        if !self.may_read(project_id)? {
+            return Ok(IndexReport::default());
+        }
         let mut known: HashMap<String, (String, i64, i64, String)> = self.db.read(|c| {
             let mut s =
                 c.prepare("SELECT path, id, size, modified_at, content_hash FROM documents WHERE project_id = ?1")?;
@@ -290,7 +313,10 @@ impl Library {
             }
             let pieces = text.map(|t| pieces(&shown, &t)).unwrap_or_default();
             let id = new_id("doc");
-            self.db.write(|tx| {
+            let goes_on = self.db.write(|tx| {
+                if !wanted(tx, project_id)? {
+                    return Ok(false);
+                }
                 tx.prepare_cached("DELETE FROM documents WHERE project_id = ?1 AND path = ?2")?.execute(params![project_id, shown])?;
                 tx.prepare_cached("INSERT INTO documents(id, project_id, path, mime, size, modified_at, content_hash, indexed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")?
                     .execute(params![id, project_id, shown, ext, f.size as i64, modified, content, self.clock.now()])?;
@@ -298,8 +324,12 @@ impl Library {
                 for p in &pieces {
                     s.execute(params![id, project_id, p.first as i64, p.last as i64, p.title, p.text])?;
                 }
-                Ok(())
+                Ok(true)
             })?;
+            // The user switched it off in the meantime. What was read until then is deleted by whoever did that.
+            if !goes_on {
+                return Ok(report);
+            }
         }
         if !cancel.is_cancelled() {
             // What is left was not seen in the folder any more.
@@ -471,6 +501,8 @@ pub fn overview(w: &Workspace) -> String {
     if lines.is_empty() { "(empty)".into() } else { lines.join("\n") }
 }
 
+const SEARCH: &str = "retrieve_relevant_context";
+
 /// The library as tools for a model.
 pub struct Shelves {
     pub library: Arc<Library>,
@@ -482,7 +514,7 @@ pub struct Shelves {
 pub fn offers() -> Vec<Offer> {
     let object = |required: &[&str], properties: Value| json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false });
     let base = Offer {
-            name: "retrieve_relevant_context".into(),
+            name: SEARCH.into(),
             title: "Find relevant parts".into(),
             description: "Finds the parts of the project's files that fit a question best, by meaning-bearing words. Quicker than reading files one by one when you do not know where something is.".into(),
             category: Category::Documents,
@@ -519,7 +551,8 @@ pub fn offers() -> Vec<Offer> {
 
 impl Helper for Shelves {
     fn offers(&self, _: &Scope) -> Vec<Offer> {
-        offers()
+        let searches = !self.project.settings.no_index;
+        offers().into_iter().filter(|o| searches || o.name != SEARCH).collect()
     }
 
     fn plan(&self, name: &str, args: &Value, _: &Scope) -> tools::Result<Plan> {
@@ -552,6 +585,11 @@ impl Helper for Shelves {
             let most = args["max_results"].as_u64().unwrap_or(6) as usize;
             let (library, id, cancel) = (self.library.clone(), self.project.id.clone(), scope.cancel.clone());
             let w = scope.workspace.clone().ok_or_else(|| Failure::refused("There is no project folder."))?;
+            if !library.may_read(&id).map_err(own)? {
+                return Err(Failure::refused(
+                    "The user has switched off the search index of this project. Look for files by their names and by the text in them instead.",
+                ));
+            }
             let copy = self.changed;
             let hits = tokio::task::spawn_blocking(move || {
                 if !copy {
@@ -576,6 +614,7 @@ impl Helper for Shelves {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::projects::ProjectInput;
     use crate::testkit::Lab;
 
     fn read(lab: &Lab, project: &str, w: &Workspace) -> IndexReport {
@@ -617,6 +656,58 @@ mod tests {
         assert!(lab.library.search(&id, "coffee password", 5).unwrap().is_empty());
         assert_eq!(lab.library.size(&id).unwrap(), (1, 1));
         assert!(overview(&w).contains("docs/tea.md"));
+    }
+
+    fn switch(lab: &Lab, project: &Project, off: bool) -> Project {
+        let settings = json!({ "no_index": off }).as_object().cloned();
+        lab.projects.change(&project.id, &ProjectInput { settings, ..Default::default() }).unwrap()
+    }
+
+    #[tokio::test]
+    async fn nothing_is_read_where_the_user_does_not_want_it() {
+        let lab = Lab::empty();
+        let files = [("a.png", "tea"), ("tea.md", "# Tea\n\nGreen tea needs 80 degrees.\n")];
+        let scope = lab.project(&files, "ASK_BEFORE_WRITE");
+        let (project, w) = (scope.project.clone().unwrap(), scope.workspace.clone().unwrap());
+        let shelves =
+            |project: Project| Shelves { library: lab.library.clone(), project: Arc::new(project), changed: false };
+        let names = |s: &Shelves| s.offers(&scope).into_iter().map(|o| o.name).collect::<Vec<_>>();
+        // A job that began before the switch was thrown still has the tool.
+        let early = shelves(switch(&lab, &project, false));
+        assert_eq!(names(&early), [SEARCH, "remember"]);
+        assert_eq!(names(&shelves(switch(&lab, &project, true))), ["remember"]);
+        let args = json!({ "query": "How hot for green tea?" });
+        let plan = early.plan(SEARCH, &args, &scope).unwrap();
+        let said = early.run(SEARCH, &args, &plan, &scope).await.unwrap_err();
+        assert!(said.message.contains("switched off the search index"), "{said:?}");
+        assert_eq!(read(&lab, &project.id, &w), IndexReport::default(), "no file is even looked at");
+        assert_eq!(lab.library.size(&project.id).unwrap(), (0, 0));
+        switch(&lab, &project, false);
+        assert_eq!(read(&lab, &project.id, &w).files, 1);
+        // What an earlier version has read in such a project goes as well.
+        assert_eq!(lab.library.forget_unwanted().unwrap(), 0);
+        switch(&lab, &project, true);
+        assert_eq!(lab.library.forget_unwanted().unwrap(), 1);
+        assert_eq!(lab.library.size(&project.id).unwrap(), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn reading_stops_when_the_user_switches_it_off() {
+        let lab = Lab::empty();
+        let files: Vec<(String, String)> = (0..400).map(|i| (format!("{i}.md"), format!("# Tea {i}\n"))).collect();
+        let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (name.as_str(), text.as_str())).collect();
+        let scope = lab.project(&files, "ASK_BEFORE_WRITE");
+        let (project, w) = (scope.project.clone().unwrap(), scope.workspace.clone().unwrap());
+        let (library, id) = (lab.library.clone(), project.id.clone());
+        let reader = std::thread::spawn(move || library.refresh(&id, &w, &CancellationToken::new()).unwrap().unwrap());
+        while lab.library.size(&project.id).unwrap().0 == 0 {
+            std::thread::yield_now();
+        }
+        switch(&lab, &project, true);
+        lab.library.clear(&project.id).unwrap();
+        let report = reader.join().unwrap();
+        assert!(report.files < 400, "it went on to the end");
+        assert_eq!(lab.library.size(&project.id).unwrap(), (0, 0));
     }
 
     #[test]

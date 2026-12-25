@@ -641,6 +641,7 @@ async fn keep_house(app: Arc<App>) {
                     Err(e) => tracing::warn!("old conversations: {e}"),
                 }
                 quietly("copies of projects", runs.sweep_copies());
+                quietly("files that nobody wants in the search index", desk.library.forget_unwanted());
                 quietly("files that were never sent", desk.forget_unsent_files());
                 quietly("files of runs that are gone", desk.shelf.sweep());
                 log::sweep(&desk.data.join("logs"), days.keep_log_days);

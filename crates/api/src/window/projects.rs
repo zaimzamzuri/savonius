@@ -59,8 +59,12 @@ async fn open(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
 }
 
 async fn change(State(app): Here, Path(id): Path<String>, Input(input): Input<ProjectInput>) -> Answer<Json<Value>> {
+    let before = app.desk.projects.get(&id)?;
     let changed = app.desk.projects.change(&id, &input)?;
     app.desk.hub.changed("projects");
+    if changed.settings.no_index != before.settings.no_index {
+        read_files(&app, &id, false);
+    }
     Ok(Json(json!(changed)))
 }
 
