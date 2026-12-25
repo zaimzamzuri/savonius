@@ -10,7 +10,7 @@ import { Badge, Button, Card, CopyButton, Empty, Fold, IconButton, Input, Link, 
 import { Browse } from "../ui/folder";
 import { Rotor } from "../ui/rotor";
 import { Versions } from "../update";
-import { Apis } from "./apis";
+import { Apis, baseOf } from "./apis";
 import { Backups } from "./backups";
 import { WebSearch } from "./web-search";
 
@@ -376,7 +376,7 @@ const Bench = () => (
 
 function Api() {
   const { state, words } = useContext(Here);
-  const base = `${state.api.address ?? `http://127.0.0.1:${state.settings.api.port}`}/v1`;
+  const base = `${baseOf(state)}/v1`;
   return (
     <>
       {state.desktop && (

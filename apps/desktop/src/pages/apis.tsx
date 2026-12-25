@@ -16,6 +16,9 @@ type Format = ApiKey["scopes"]["format"];
 /** Names that stand for a way of the app to choose, not for a model. */
 const VIRTUAL = "orchestrator/";
 const FORMATS: [Format, string][] = [["openai", "OpenAI's"], ["anthropic", "Anthropic's"]];
+/** Where the app is for other programs. The engine says it with "/v1", and libraries for Anthropic's format add that themselves. */
+export const baseOf = ({ api, settings }: Pick<State, "api" | "settings">) => (api.address ?? `http://127.0.0.1:${settings.api.port}`).replace(/\/v1$/, "");
+
 /** The name a model has for other programs. */
 export const outside = (m: Pick<Model, "provider_id" | "upstream_id">) => `${m.provider_id}/${m.upstream_id}`;
 
@@ -224,7 +227,7 @@ export function Apis({ state }: { state: State }) {
   const projects = useProjects().data ?? [];
   const [editing, setEditing] = useState<ApiKey | "new" | null>(null);
   const [shown, setShown] = useState<{ k: ApiKey; secret?: string } | null>(null);
-  const base = state.api.address ?? `http://127.0.0.1:${state.settings.api.port}`;
+  const base = baseOf(state);
   const forget = async (k: ApiKey) => {
     const yes = await ask({ title: `Delete “${k.name}”?`, text: "The program that uses its key can no longer connect.", yes: "Delete", bad: true });
     if (yes === null) return;

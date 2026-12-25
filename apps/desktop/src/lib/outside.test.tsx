@@ -2,7 +2,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { answers, lines } from "../pages/apis";
+import { answers, baseOf, lines } from "../pages/apis";
 import { Account } from "../pages/web-search";
 import { Told } from "../update";
 import type { State, UpdateView, WebSearch } from "./types";
@@ -34,6 +34,15 @@ test("an API for another program says who answers there", () => {
   expect(answers("orchestrator/deep-work", models)).toBe("The app chooses (Deep Work)");
   expect(answers("practice/tea/small", models)).toBe("Tea Small at Practice");
   expect(answers("gone/model", models)).toBe("gone/model");
+});
+
+test("the address for other programs has its /v1 once", () => {
+  // As the engine says it, see "follow" in crates/api/src/door.rs.
+  const state = (address: string | null) => ({ api: { address, problem: null }, settings: { api: { port: 8080 } } }) as State;
+  const base = baseOf(state("http://127.0.0.1:4141/v1"));
+  expect(lines(base, "openai", null).address).toBe("http://127.0.0.1:4141/v1");
+  expect(lines(base, "anthropic", null).address).toBe("http://127.0.0.1:4141");
+  expect(baseOf(state(null)), "it is not open yet").toBe("http://127.0.0.1:8080");
 });
 
 test("the lines to copy fit the format of the program", () => {
