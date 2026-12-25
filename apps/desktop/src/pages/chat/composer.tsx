@@ -1,10 +1,12 @@
 import { ArrowUp, Crosshair, FileText, Paperclip, Square, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call, fileUrl, remove } from "../../lib/api";
 import { drafts } from "../../lib/drafts";
+import { join } from "../../lib/ear";
 import { size } from "../../lib/format";
 import { POINTED } from "../../lib/pane";
 import type { Artifact, Settings } from "../../lib/types";
+import { finish, heard, hold, mic, taken } from "../../lib/voice";
 import { IconButton, TextArea, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 
@@ -35,12 +37,19 @@ interface Props {
   busy: boolean;
   look: Settings["look"];
   hint: string;
-  onSend: (text: string, files: string[]) => Promise<boolean>;
+  /** Gives the chat that it went to. Null: it did not. */
+  onSend: (text: string, files: string[]) => Promise<string | null>;
   onStop: () => void;
+  /** Stands beside the button that sends. */
+  beside?: ReactNode;
   children: ReactNode;
 }
-export function Composer({ place, busy, look, hint, onSend, onStop, children }: Props) {
+export function Composer({ place, busy, look, hint, onSend, onStop, beside, children }: Props) {
   const { text, files, came } = drafts.use(place);
+  // Words from the microphone stand in the box at once, although they may still change.
+  const coming = heard.use();
+  const listens = mic.use() === "on";
+  const shown = join(text, coming);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(0);
   const [over, setOver] = useState(false);
@@ -49,6 +58,17 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
   useEffect(() => {
     area.current?.focus();
   }, [place, came]);
+  /** Where the user is writing, if that is not the end. New words at the end must not take them away from there. */
+  const caret = useRef<[number, number] | null>(null);
+  const remember = (a: HTMLTextAreaElement) => {
+    caret.current = a.selectionEnd < a.value.length ? [a.selectionStart, a.selectionEnd] : null;
+  };
+  useLayoutEffect(() => {
+    const a = area.current;
+    if (!a) return;
+    if (!caret.current) a.scrollTop = a.scrollHeight;
+    else if (a === document.activeElement) a.setSelectionRange(...caret.current);
+  }, [coming]);
 
   const add = async (list: Iterable<File>) => {
     for (const file of list) {
@@ -63,11 +83,14 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
     }
   };
   const submit = async () => {
-    if (busy || sending || loading || (!text.trim() && !files.length)) return;
+    if (busy || sending || loading || (!shown.trim() && !files.length)) return;
     setSending(true);
-    const sent = await onSend(text, files.map((f) => f.id));
+    // The last words may still have to be written down.
+    await finish();
+    const now = drafts.of(place);
+    const to = now.text.trim() || now.files.length ? await onSend(now.text, now.files.map((f) => f.id)) : null;
     setSending(false);
-    if (sent) drafts.sent(place);
+    if (to) drafts.sent(place, now, to);
   };
   const withCtrl = look.send_with === "ctrl_enter";
   return (
@@ -126,10 +149,25 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
         rows={1}
         most={320}
         aria-label="Message"
-        placeholder={hint}
+        placeholder={listens ? "Speak, and your words appear here" : hint}
         spellCheck
-        value={text}
-        onChange={(e) => drafts.write(place, e.target.value)}
+        value={shown}
+        onChange={(e) => {
+          const now = e.target.value;
+          remember(e.target);
+          // Whoever changes the words that were heard last makes them their own.
+          const same = now.endsWith(coming);
+          if (!same) taken(place);
+          drafts.write(place, same ? now.slice(0, now.length - coming.length) : now);
+        }}
+        onSelect={(e) => remember(e.currentTarget)}
+        // While somebody puts a sign together with several keys, nothing else may change in the box.
+        onCompositionStart={() => {
+          if (coming) drafts.write(place, shown);
+          taken(place);
+          hold(true);
+        }}
+        onCompositionEnd={() => hold(false)}
         onPaste={(e) => {
           if (!e.clipboardData.files.length) return;
           e.preventDefault();
@@ -156,7 +194,8 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
           }}
         />
         {children}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1.5">
+          {beside}
           {busy ? (
             <button type="button" onClick={onStop} aria-label="Stop" data-tip="Stop" className="grid size-8 place-items-center rounded-full bg-text text-bg hover:opacity-85">
               <Square size={13} fill="currentColor" aria-hidden />
@@ -165,7 +204,7 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
             <button
               type="button"
               onClick={submit}
-              disabled={sending || loading > 0 || (!text.trim() && !files.length)}
+              disabled={sending || loading > 0 || (!shown.trim() && !files.length)}
               aria-label="Send"
               data-tip={withCtrl ? "Send (Ctrl+Enter)" : "Send (Enter). Shift+Enter starts a new line."}
               className="grid size-8 place-items-center rounded-full bg-accent text-on hover:brightness-110 disabled:bg-sunken disabled:text-faint"

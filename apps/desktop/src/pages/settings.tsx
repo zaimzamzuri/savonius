@@ -6,12 +6,14 @@ import { CodeBlock, Outside } from "../lib/markdown";
 import { go, usePlace } from "../lib/route";
 import { MODES, change, useModels, useTools } from "../lib/state";
 import type { Mode, State } from "../lib/types";
+import { languages, useVoice } from "../lib/voice";
 import { Badge, Button, Card, CopyButton, Empty, Fold, IconButton, Input, Link, Loading, Notice, Page, Search, Segments, Select, Switch, Tabs, TextArea, Trouble, ask, attempt, cx, toast } from "../ui";
 import { Browse } from "../ui/folder";
 import { Rotor } from "../ui/rotor";
 import { Versions } from "../update";
 import { Apis, baseOf } from "./apis";
 import { Backups } from "./backups";
+import { Microphones, Speakers, VoiceModels } from "./voice";
 import { WebSearch } from "./web-search";
 
 const Here = createContext<{ state: State; words: string[] }>(null!);
@@ -628,12 +630,34 @@ const ThisPc = () => (
   </>
 );
 
+function VoicePart() {
+  const { state, words } = useContext(Here);
+  const { data: v, error, reload } = useVoice();
+  if (!v) return words.length ? null : error ? <Trouble error={error} retry={reload} /> : <Loading />;
+  const model = (id: string) => v.models.find((m) => m.id === id);
+  return (
+    <>
+      {!words.length && <VoiceModels v={v} />}
+      <Pick path="voice.language" label="You speak" note="Short words are understood better when this is set." options={[["", "Several languages, it finds out by itself"], ...languages(model(v.listens)?.languages ?? [])]} />
+      <Row<string> path="voice.microphone" label="Microphone">
+        {(value, save) => <Microphones value={value} desktop={state.desktop} onPick={save} />}
+      </Row>
+      <Pick path="voice.aloud" label="Read answers aloud" note="At any other time the loudspeaker below an answer reads it." options={[["speaking", "While the microphone is on"], ["always", "Always"], ["never", "Never"]]} />
+      <Row<string> path="voice.speaker" label="Voice">
+        {(value, save) => <Speakers v={v} value={value} onPick={save} />}
+      </Row>
+      {model(v.reads)?.speed && <Number path="voice.speed" label="Speed of the voice" unit="times" note="From 0.5 to 2. At 1 it speaks as it was made." />}
+    </>
+  );
+}
+
 const SECTIONS: [string, string, () => ReactNode, string][] = [
   ["general", "General", General, ""],
   ["look", "Look", LookPart, ""],
   ["costs", "Costs", Costs, "The app never uses anything that is not proven to be free. Here you say what that means for you."],
   ["choosing", "Choosing models", Choosing, "How the app picks a model when you do not pick one yourself."],
   ["this-pc", "This PC", ThisPc, "For models that run on this computer."],
+  ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on this PC: your voice never leaves it, and only the text goes to the model that you use."],
   ["agents", "Agents", Agents, "Limits for Deep Work, Coding and Consensus, so that a job cannot run away with your allowance."],
   ["memory", "Long chats", Memory, "What a model gets to read with every question."],
   ["tools", "Tools", ToolPart, ""],

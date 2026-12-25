@@ -1,19 +1,20 @@
 // Models that run on this computer: what it can do, llama.cpp, the models that are here, and where to get more.
 
-import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Pause, Play, Plug, RefreshCw, X } from "lucide-react";
+import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { post, remove } from "../../lib/api";
+import { post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
-import { known, onItsWay } from "../../lib/local";
+import { known } from "../../lib/local";
 import { go } from "../../lib/route";
 import { change } from "../../lib/state";
-import type { LocalDownload, LocalView, State } from "../../lib/types";
-import { Bar, Button, Card, Empty, IconButton, Loading, Notice, Page, Trouble, ask, attempt, toast } from "../../ui";
+import type { LocalView, State } from "../../lib/types";
+import { Button, Card, Empty, Loading, Notice, Page, Trouble, attempt, toast } from "../../ui";
 import { Browse } from "../../ui/folder";
+import { Download } from "./download";
 import { EngineCard } from "./engine";
 import { type Bring, Find, Recommended } from "./find";
-import { ModelCard } from "./model";
+import { ModelCard, SpeechCard } from "./model";
 import { Optimizing } from "./optimize";
 
 const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
@@ -52,37 +53,6 @@ function Computer({ v }: { v: LocalView }) {
         </Card>
       ))}
     </dl>
-  );
-}
-
-function Download({ d }: { d: LocalDownload }) {
-  const at = `/local/downloads/${d.id}`;
-  const giveUp = async () => {
-    const yes = await ask({ title: `Give up ${d.name}?`, text: "What has arrived of it is deleted.", yes: "Give it up", bad: true });
-    if (yes !== null) await attempt(() => remove(at));
-  };
-  const rests = d.state === "stopped" || d.state === "failed";
-  return (
-    <li className="flex flex-col gap-2 border-b border-line px-4 py-3 last:border-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-64 flex-1">
-          <div className="text-sm font-medium">{d.name}</div>
-          <div className="text-[0.8125rem] text-faint tabular-nums">{onItsWay(d)}</div>
-        </div>
-        {rests ? (
-          <Button small kind="main" icon={Play} onClick={() => attempt(() => post(`${at}/resume`))}>
-            {d.state === "failed" ? "Try again" : "Go on"}
-          </Button>
-        ) : (
-          <Button small icon={Pause} tip="It goes on where it was" onClick={() => attempt(() => post(`${at}/stop`))}>
-            Pause
-          </Button>
-        )}
-        <IconButton small icon={X} label={`Give up ${d.name}`} onClick={giveUp} />
-      </div>
-      {d.state === "loading" && <Bar done={d.done ?? 0} all={d.size} label={`${d.name}: how much has arrived`} />}
-      {d.problem && <Notice tone="bad">{d.problem}</Notice>}
-    </li>
   );
 }
 
@@ -165,7 +135,9 @@ export default function ThisPc({ state }: { state: State }) {
           <Card>
             <ul>
               {v.downloads.map((d) => (
-                <Download key={d.id} d={d} />
+                <li key={d.id} className="border-b border-line px-4 py-3 last:border-0">
+                  <Download d={d} />
+                </li>
               ))}
             </ul>
           </Card>
@@ -177,9 +149,9 @@ export default function ThisPc({ state }: { state: State }) {
             <h2 className="text-base">Your models</h2>
             {v.models.length > 0 && <p className="text-sm text-soft">A question loads a model by itself. Several stay in memory together as long as they fit.</p>}
           </div>
-          {v.models.map((m) => (
-            <ModelCard key={m.id} m={m} v={v} idle={local.idle_minutes} minutes={local.optimize_minutes} />
-          ))}
+          {v.models.map((m) =>
+            m.facts.part === "listener" || m.facts.part === "reader" ? <SpeechCard key={m.id} m={m} all={v.models} /> : <ModelCard key={m.id} m={m} v={v} idle={local.idle_minutes} minutes={local.optimize_minutes} />,
+          )}
           {!v.models.length && (
             <Card>
               <Empty icon={Cpu} title="No model yet">

@@ -7,7 +7,7 @@ import { brief, percent, size, when } from "../../lib/format";
 import { FIT, gain, lies, speeds } from "../../lib/local";
 import { go } from "../../lib/route";
 import type { Facts, LocalModel, LocalView } from "../../lib/types";
-import { Badge, Button, Card, Dialog, Dot, IconButton, Menu, Notice, Pop, type Tone, ask, attempt } from "../../ui";
+import { Badge, Button, Card, Dialog, Dot, IconButton, Link, Menu, Notice, Pop, type Tone, ask, attempt } from "../../ui";
 import { Wrong } from "./engine";
 import { FoundDialog, OptimizeDialog } from "./optimize";
 import { TuningDialog } from "./tuning";
@@ -30,6 +30,33 @@ const STATES: Record<LocalModel["state"], [Tone, string]> = {
   leaving: ["plain", "is leaving the memory"],
 };
 
+/** With the files that help it, except for those that another model needs as well. All of these leave the drive together. */
+const whole = (m: LocalModel, all: LocalModel[]) => {
+  const others = new Set(all.flatMap((o) => (o.id === m.id ? [] : [...o.eyes, ...o.helpers].map((f) => f.path))));
+  return [...m.eyes, ...m.helpers].reduce((n, f) => (others.has(f.path) ? n : n + f.size), m.size);
+};
+/** `what`: how it is called. */
+export async function forget(id: string, what: string, bytes: number, more = "") {
+  const yes = await ask({ title: `Delete ${what}?`, text: `Its files are deleted from the drive, ${size(bytes)}.${more}`, yes: "Delete", bad: true });
+  if (yes !== null) await attempt(() => post("/local/models/delete", { id }), "Deleted.");
+}
+
+/** One for speaking and listening. It starts by itself, so there is nothing to load or to set here. */
+export function SpeechCard({ m, all }: { m: LocalModel; all: LocalModel[] }) {
+  const bytes = whole(m, all);
+  return (
+    <Card className="flex flex-wrap items-center gap-3 p-4">
+      <div className="min-w-64 flex-1">
+        <h3 className="text-[0.95rem]">{m.title}</h3>
+        <p className="mt-0.5 text-[0.8375rem] text-soft">
+          {m.coming ? "Its files are still on their way" : m.facts.part === "listener" ? "Writes down what you say" : "Reads answers aloud"} · {size(bytes)} · set up in <Link to="/settings/voice">Settings, Voice</Link>
+        </p>
+      </div>
+      {!m.coming && <IconButton small icon={Trash2} label={`Delete ${m.title}`} onClick={() => forget(m.id, m.title, bytes)} />}
+    </Card>
+  );
+}
+
 type Open = "settings" | "optimize" | "found" | null;
 export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView; idle: number; minutes: number }) {
   const [open, setOpen] = useState<Open>(null);
@@ -41,10 +68,6 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const able = v.engine.state === "ready" && !v.optimizing && !m.coming;
   const load = (anyway = false) => attempt(() => post("/local/models/start", { id: m.id, anyway }));
   const leave = () => attempt(() => post("/local/models/stop", { id: m.id }));
-  const forget = async () => {
-    const yes = await ask({ title: `Delete ${m.title}?`, text: `Its files are deleted from the drive, ${size(m.size)}. The chats with it stay.`, yes: "Delete", bad: true });
-    if (yes !== null) await attempt(() => post("/local/models/delete", { id: m.id }), "Deleted.");
-  };
   // The numbers of Optimize belong to the settings it found. With others they say nothing.
   const o = m.outcome;
   const measured = o && JSON.stringify(o.after.tuning) === JSON.stringify(m.tuning) ? o : null;
@@ -97,7 +120,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
                   o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
                   !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
                   here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`/local/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
-                  { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget() },
+                  { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget(m.id, m.title, whole(m, v.models), " The chats with it stay.") },
                 ]}
               />
             )}

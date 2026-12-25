@@ -15,6 +15,7 @@ import { AskHost, Button, Dialog, Empty, Link, Loading, TipHost, ToastHost, Trou
 import { Rotor } from "./ui/rotor";
 import { Safe } from "./ui/safe";
 import { Chat } from "./pages/chat";
+import { SetUp } from "./pages/chat/voice";
 
 const Projects = lazy(() => import("./pages/projects"));
 const Runs = lazy(() => import("./pages/runs"));
@@ -242,6 +243,7 @@ export function App() {
       <Approvals state={state} />
       <Palette />
       <Leaving />
+      <SetUp state={state} />
       <WelcomeBack state={state} />
       <AskHost />
       <ToastHost />

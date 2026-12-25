@@ -3,9 +3,11 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { patch, post } from "../../lib/api";
 import { load, useData } from "../../lib/data";
 import { drafts } from "../../lib/drafts";
+import { behind } from "../../lib/live";
 import { go, usePlace } from "../../lib/route";
 import { rememberUi, useProjects } from "../../lib/state";
 import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/types";
+import { enter, quiet, quit, readAlong, readsAloud, useVoice, wakeReader } from "../../lib/voice";
 import { isActive } from "../../lib/words";
 import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
@@ -16,6 +18,7 @@ import { ConversationList, conversationItems } from "./list";
 import { LiveView, memoryOf } from "./live";
 import { ModePicker, ModelPicker, ProjectPicker } from "./pickers";
 import { Turn, turnsOf } from "./turn";
+import { Microphone } from "./voice";
 
 const IDEAS: { icon: typeof Users; title: string; text: string; mode: Mode }[] = [
   { icon: FlaskConical, title: "Understand something", text: "Explain how a wind turbine turns moving air into electricity, step by step.", mode: "smart" },
@@ -94,6 +97,19 @@ export function Chat({ state }: { state: State }) {
   const [route, setRoute] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
   const box = id ?? "new";
+  const voice = useVoice().data;
+  // What is said belongs to the chat that is open, and only its answers are read aloud.
+  useLayoutEffect(() => enter(box), [box]);
+  const closed = behind.use();
+  useEffect(() => {
+    const silence = () => {
+      quit();
+      quiet();
+    };
+    // The window was closed, and the app goes on beside the clock.
+    if (closed) silence();
+    return silence;
+  }, [closed]);
   const [inspected, setInspected] = useState<string | null>(null);
   const conversation = open?.conversation;
   useEffect(() => {
@@ -124,21 +140,36 @@ export function Chat({ state }: { state: State }) {
     if (id) void attempt(() => patch(`/conversations/${id}`, { mode: m }));
   };
 
+  /** Asks, and reads the answer aloud if that is wanted. */
+  const ask = async (path: string, question: object) => {
+    quiet();
+    const reads = readsAloud(state.settings.voice, voice) ? voice : null;
+    if (reads) wakeReader(reads);
+    const made = await attempt(() => post<Run>(path, question));
+    if (reads && made?.conversation_id) readAlong(made.id, made.conversation_id, reads);
+    return made?.conversation_id ?? null;
+  };
   const send = async (text: string, files: string[]) => {
-    const made = await attempt(() => post<Run>("/ask", { conversation_id: id, project_id: project ?? "", text, files, mode, options: { route_id: route } }));
-    if (!made?.conversation_id) return false;
+    const to = await ask("/ask", { conversation_id: id, project_id: project ?? "", text, files, mode, options: { route_id: route } });
+    if (!to) return null;
     stick.current = true;
     setInspected(null);
-    await load(`/conversations/${made.conversation_id}`);
-    if (!id) go(`/chat/${made.conversation_id}`);
-    return true;
+    await load(`/conversations/${to}`);
+    if (!id) {
+      enter(to, box);
+      go(`/chat/${to}`);
+    }
+    return to;
   };
+  // A turn is drawn again only when it changes, so what it gets must not be new each time.
+  const asking = useRef(ask);
+  asking.current = ask;
   const again = useCallback(
     async (n: number, text = "", options: RunOptions = {}) => {
       if (!id) return;
       stick.current = true;
       setInspected(null);
-      await attempt(() => post(`/conversations/${id}/again`, { n, text, mode, options }));
+      await asking.current(`/conversations/${id}/again`, { n, text, mode, options });
       await reload();
     },
     [id, mode, reload],
@@ -309,7 +340,19 @@ export function Chat({ state }: { state: State }) {
             <PracticeNote state={state} />
             {id && <RightsNote state={state} id={id} />}
           </div>
-          <Composer key={box} place={box} busy={busy} look={look} hint={hint} onSend={send} onStop={() => run && attempt(() => post(`/runs/${run.id}/cancel`))}>
+          <Composer
+            key={box}
+            place={box}
+            busy={busy}
+            look={look}
+            hint={hint}
+            onSend={send}
+            onStop={() => {
+              quiet();
+              if (run) void attempt(() => post(`/runs/${run.id}/cancel`));
+            }}
+            beside={<Microphone state={state} place={box} />}
+          >
             <ModePicker mode={mode} onPick={pickMode} />
             {mode === "consensus" ? (
               <span className="px-2 text-[0.8125rem] text-faint" data-tip="Consensus always asks different models." tabIndex={0}>

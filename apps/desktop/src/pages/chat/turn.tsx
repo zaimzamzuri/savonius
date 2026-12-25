@@ -14,6 +14,7 @@ import { Rotor } from "../../ui/rotor";
 import { Picture, PointedAt } from "./composer";
 import { StepLine } from "./steps";
 import { Team } from "./team";
+import { ReadAloud } from "./voice";
 
 export interface TurnData {
   key: string;
@@ -285,6 +286,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
             )}
             <span className="ml-auto flex items-center">
               {answer && <CopyButton text={textOf(answer.parts)} label="Copy the answer" />}
+              {answer && <ReadAloud run={run?.id ?? answer.id} place={conversation.id} text={textOf(answer.parts)} />}
               <Pop role="menu" align="end" side="top" label="Again" trigger={(p) => <IconButton small icon={RotateCcw} label="Answer again" {...p} />}>
                 {(close) => (
                   <Menu

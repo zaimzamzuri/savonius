@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { EngineCard, Wrong } from "../pages/local/engine";
 import { Recommended } from "../pages/local/find";
-import { ModelCard } from "../pages/local/model";
+import { ModelCard, SpeechCard } from "../pages/local/model";
 import { gain, known, lies, onItsWay, repoOf, smallest } from "./local";
 import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
 
@@ -28,7 +28,7 @@ const tuning: Tuning = {
   ...{ batch: null, micro_batch: null, ahead: [], ahead_most: null, helper: null, eyes: null, eyes_in_ram: false, exact: null },
   ...{ at_once: null, remember: null, load: null, idle_minutes: null, extra: "" },
 };
-const facts = { name: "Tea 9B", architecture: "tea", licence: "apache-2.0", context: 262_144, layers: 32, weights: 5 * GB, experts: 0, tools: true, thinks: false, predicts: false };
+const facts = { name: "Tea 9B", architecture: "tea", licence: "apache-2.0", context: 262_144, layers: 32, weights: 5 * GB, experts: 0, tools: true, thinks: false, predicts: false, part: "model" as const };
 const need = { all: 7 * GB, core: 7 * GB, experts: false };
 const model: LocalModel = {
   ...{ id: "tea", route_id: "this-pc:tea", title: "Tea 9B Q4", name: "Tea 9B", label: "Q4", place: "maker/tea/tea-q4.gguf", size: 5 * GB, facts, eyes: [], helpers: [] },
@@ -105,6 +105,23 @@ test("llama.cpp says what to do next", () => {
   const work = show({ state: "missing", there: null, work: { name: "For NVIDIA cards", size: 600 * 1024 ** 2, done: 150 * 1024 ** 2, waits: null } });
   expect(work).toContain("150 MB of 600 MB");
   expect(work).not.toContain("Install it");
+});
+
+test("a model for speech is no broken model that answers", () => {
+  const problem = "This one writes down what you say.";
+  const half = { label: "", path: "maker/tea/sound.gguf", size: GB / 2 };
+  const show = (part: "listener" | "reader", more: Partial<LocalModel> = {}) => renderToStaticMarkup(<SpeechCard m={{ ...model, title: "Ear", problem, ...more, facts: { ...facts, part } }} all={[{ ...model, id: "other", eyes: [half] }]} />);
+  expect(show("listener")).toContain("Writes down what you say");
+  expect(show("reader")).toContain("Reads answers aloud");
+  for (const html of [show("listener"), show("reader")]) {
+    expect(html).toContain('href="/settings/voice"');
+    expect(html).toContain("Delete Ear");
+    expect(html).not.toMatch(/Optimize|Load it|text-bad/);
+  }
+  expect(show("reader", { coming: true })).not.toContain("Delete");
+  // With its second file, unless another model needs that one as well.
+  expect(show("listener", { eyes: [{ ...half, path: "maker/ear/sound.gguf" }] })).toContain("5.5 GB");
+  expect(show("listener", { eyes: [half] })).toContain("5 GB");
 });
 
 test("a card that llama.cpp does not find is not passed over in silence", () => {

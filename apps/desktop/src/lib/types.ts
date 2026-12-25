@@ -545,6 +545,7 @@ export interface Settings {
   tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
+  voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
   look: {
     theme: "system" | "light" | "dark"; accent: string; text_size: number; density: "comfortable" | "compact";
@@ -681,6 +682,7 @@ export interface Facts {
   tools: boolean;
   thinks: boolean;
   predicts: boolean;
+  part: "model" | "eyes" | "helper" | "embedding" | "listener" | "reader" | "other";
 }
 export interface Need {
   all: number;
@@ -797,6 +799,37 @@ export interface LocalView {
   machine: Machine;
   drives: Drive[];
 }
+/** What writes down what somebody says, or reads answers aloud. */
+export interface VoiceModel {
+  id: string;
+  does: "listen" | "read";
+  name: string;
+  about: string;
+  licence: string;
+  size: number;
+  page: string;
+  /** As short codes, like "ms" for Malay. */
+  languages: string[];
+  speakers: { id: string; name: string }[];
+  /** It can read faster or slower. */
+  speed: boolean;
+  /** It works on the graphics card. */
+  card: boolean;
+  /** This computer has what it needs. */
+  fits: boolean;
+  here: boolean;
+  /** Its name in the list of models that are here. */
+  file: string | null;
+  coming: LocalDownload | null;
+}
+export interface VoiceView {
+  models: VoiceModel[];
+  /** The two that are used, or would be if they were here. */
+  listens: string;
+  reads: string;
+  engine: { state: "ready" } | LocalEngine;
+}
+
 /** One line of a search on Hugging Face. */
 export interface FoundRepo {
   repo: string;

@@ -12,6 +12,8 @@ export const connection = store<Connection>("opening");
 export const leaving = store(false);
 /** A backup is brought back: the app closes itself and starts again. */
 export const returning = store(false);
+/** Counts how often the desktop window was closed while the app goes on. The page lives on then, where nobody sees it. */
+export const behind = store(0);
 
 export interface LiveRoute {
   id: string;
@@ -169,17 +171,34 @@ const WORDS = new Set(["text_delta", "thinking", "tool_argument_delta", "tool_ca
 function handle(e: LiveEvent) {
   if (e.type === "changed") {
     if (e.what === "leaving") leaving.set(true);
+    else if (e.what === "away") behind.set((n) => n + 1);
     else touch(e.what);
     return;
   }
   if (!e.run_id) return;
-  runs.set(e.run_id, apply(runs.get(e.run_id) ?? fresh(e.run_id), e));
+  const run = apply(runs.get(e.run_id) ?? fresh(e.run_id), e);
+  runs.set(e.run_id, run);
+  if (!e.task_id) followers.get(e.run_id)?.forEach((f) => f(run, e.type));
   tell(e.run_id);
   if (!WORDS.has(e.type)) touch(`run:${e.run_id}`);
   if (e.type === "approval_requested" || e.type === "approval_resolved") touch("approvals");
   if (e.type === "run_completed" || e.type === "run_cancelled" || e.type === "run_changed" || e.type === "run_started") touch("runs");
   if (e.type === "usage_reported" || e.type === "route_failed") touch("usage");
   if (runs.size > 60) for (const [id, r] of runs) if (r.done && !watchers.get(id)?.size) runs.delete(id);
+}
+
+type Follower = (run: LiveRun, event: string | null) => void;
+const followers = new Map<string, Set<Follower>>();
+/** For somebody who must not miss anything that is written, and not only see how it stands now and then. */
+export function follow(id: string, tell: Follower): () => void {
+  const all = followers.get(id) ?? new Set();
+  followers.set(id, all.add(tell));
+  const now = runs.get(id);
+  if (now) tell(now, null);
+  return () => {
+    all.delete(tell);
+    if (!all.size && followers.get(id) === all) followers.delete(id);
+  };
 }
 
 export function useRun(id: string | null | undefined): LiveRun | undefined {
@@ -205,10 +224,19 @@ addEventListener("pagehide", () => {
   line.abort();
 });
 addEventListener("pageshow", () => (away = false));
-document.addEventListener("visibilitychange", () => {
+/** Reasons to stay on the line although nobody sees the window: somebody speaks, or an answer is read aloud. */
+const reasons = new Set<string>();
+const rest = () => {
   clearTimeout(resting);
-  if (document.hidden) resting = window.setTimeout(() => line.abort(), 60_000);
-});
+  if (document.hidden && !reasons.size) resting = window.setTimeout(() => line.abort(), 60_000);
+};
+document.addEventListener("visibilitychange", rest);
+export function stay(reason: string, on: boolean) {
+  if (reasons.has(reason) === on) return;
+  if (on) reasons.add(reason);
+  else reasons.delete(reason);
+  rest();
+}
 const seen = () =>
   new Promise<void>((go) => {
     const look = () => {
@@ -239,6 +267,7 @@ export async function listen() {
           const hello = data as { last: number; reset: boolean };
           if (hello.reset || connection.get() === "lost") touch("*");
           if (hello.reset) {
+            followers.forEach((all, id) => all.forEach((f) => f({ ...fresh(id), done: true }, null)));
             runs.clear();
             watchers.forEach((w) => w.forEach((f) => f()));
           }

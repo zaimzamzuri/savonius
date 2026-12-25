@@ -130,6 +130,11 @@
   animation: blink 1s steps(2) infinite;
 }
 .pulse { animation: blink 1.4s ease-in-out infinite; }
+/* The ring around the microphone grows with the voice, so that one sees that it hears something. */
+.listens {
+  box-shadow: 0 0 0 calc(1px + var(--level) * 4px) color-mix(in oklab, var(--accent) 40%, transparent);
+  transition: box-shadow 90ms linear;
+}
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
