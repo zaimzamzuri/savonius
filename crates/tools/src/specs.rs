@@ -47,6 +47,12 @@ pub enum Access {
     Commit,
 }
 
+impl Access {
+    pub fn changes(self) -> bool {
+        matches!(self, Self::Write | Self::Delete | Self::Run | Self::Commit)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Spec {
     pub name: &'static str,

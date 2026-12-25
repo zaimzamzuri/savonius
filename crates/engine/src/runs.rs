@@ -8,6 +8,7 @@ use crate::crew::{Crew, Watch, own, waits};
 use crate::desk::Desk;
 use crate::errands::{Brought, close_chats, settle, take};
 use crate::modes::{Ending, copy_of, remove_copy};
+use crate::planned::By;
 use crate::router::Job;
 use crate::tasks::{Permits, Tasks};
 use crate::toolbox::back::Back;
@@ -48,6 +49,9 @@ pub struct Options {
     pub resume_at: Option<i64>,
     /// How often the finished run was started again.
     pub tries: u32,
+    /// It started by itself, as the user has planned it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned: Option<By>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -81,6 +85,9 @@ pub struct Ask {
     pub options: Options,
     /// Only when a question is asked again: first the files become what they were before it.
     pub put_back: bool,
+    /// What the app itself adds to the question.
+    #[serde(skip)]
+    pub told: Option<String>,
 }
 
 /// How far to go back.
@@ -108,6 +115,8 @@ pub struct RunFilter {
     pub project_id: Option<String>,
     /// Only runs that are at work or can go on.
     pub open: bool,
+    /// Only those of this planned job.
+    pub planned: Option<String>,
     pub before: Option<i64>,
     pub limit: Option<usize>,
 }
@@ -184,10 +193,11 @@ impl Runs {
             let mut s = c.prepare_cached(
                 "SELECT * FROM runs WHERE (?1 IS NULL OR conversation_id = ?1) AND (?2 IS NULL OR project_id = ?2) AND (?3 IS NULL OR created_at < ?3)
                    AND (NOT ?4 OR status IN ('CREATED', 'PLANNING', 'RUNNING', 'PAUSED', 'WAITING_FOR_APPROVAL', 'WAITING_FOR_QUOTA', 'WAITING_FOR_ANSWER', 'INTERRUPTED'))
+                   AND (?6 IS NULL OR json_extract(budget_json, '$.planned.job') = ?6)
                  ORDER BY created_at DESC, rowid DESC LIMIT ?5",
             )?;
             let limit = f.limit.unwrap_or(50).min(500) as i64;
-            let rows = s.query_map(params![f.conversation_id, f.project_id, f.before, f.open, limit], read)?;
+            let rows = s.query_map(params![f.conversation_id, f.project_id, f.before, f.open, limit, f.planned], read)?;
             Ok(rows.collect::<std::result::Result<_, _>>()?)
         })
     }
@@ -238,6 +248,7 @@ impl Runs {
                 _ => Part::File { name: a.name, mime, data },
             });
         }
+        parts.extend(ask.told.iter().map(|text| Part::Text { text: text.clone() }));
         if let Some(id) = &ask.conversation_id {
             self.may_leave_home(id, &ask.options)?;
         }
@@ -333,8 +344,13 @@ impl Runs {
         let at = at.ok_or_else(|| Error::other("There is no question to ask again."))?;
         let mut files = change.files;
         let mut text = change.text;
+        let mut said =
+            at.message.parts.iter().filter_map(|p| if let Part::Text { text } = p { Some(text) } else { None });
+        let first = said.next();
+        // What the app has told beside it, such as the files that had changed, does not become the user's own words.
+        let told = said.next().cloned();
         if text.trim().is_empty() {
-            text = at.message.text();
+            text = first.cloned().unwrap_or_default();
         }
         if files.is_empty() {
             let kept = |p: &Part| match p {
@@ -351,7 +367,7 @@ impl Runs {
         }
         self.is_quiet(conversation_id)?;
         self.may_leave_home(conversation_id, &options)?;
-        let ask = Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change };
+        let ask = Ask { conversation_id: Some(conversation_id.into()), text, told, files, options, ..change };
         self.may_go_by_hand(&ask)?;
         if ask.put_back {
             let back = self.way_back(conversation_id, &all, at.n)?;
@@ -516,6 +532,8 @@ impl Runs {
             away: !run.options.through.is_empty(),
             at_home: Arc::new(AtomicBool::new(conversation.is_some_and(|c| c.at_home))),
             answers_only: run.options.no_tools,
+            planned: run.options.planned.is_some(),
+            look_only: run.options.planned.as_ref().is_some_and(|by| by.look_only),
             wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
             watch: Some(self.watch(&run.id)),
             files,
@@ -575,6 +593,10 @@ impl Runs {
         {
             // The user pressed Stop while the last words of the text were written. Nothing waits for them any more.
             *e = crate::agent::stopped();
+        }
+        if self.get(id).is_ok_and(|r| r.options.planned.is_some()) {
+            // Nobody sits there who would see its programs or stop them, and its next run would start them once more.
+            self.desk.toolbox.processes.stop_all_of(id);
         }
         if result.as_ref().is_err_and(waits) {
             // It goes on later, and so may its tasks in the background.
@@ -647,7 +669,7 @@ impl Runs {
         })
     }
 
-    fn keep_options(&self, id: &str, options: &Options) -> Result<()> {
+    pub(crate) fn keep_options(&self, id: &str, options: &Options) -> Result<()> {
         self.desk.db.write(|tx| {
             tx.execute("UPDATE runs SET budget_json = ?2 WHERE id = ?1", params![id, serde_json::to_string(options)?])?;
             Ok(())

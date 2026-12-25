@@ -217,7 +217,10 @@ impl Crew {
         let asked = ChatRequest { messages: raw.iter().take(1).cloned().collect(), ..Default::default() };
         let guess = Job::of(&asked, self.mode);
         // Whoever did the last step before the app was closed goes on, if it can.
-        let mut job = Job { pinned: options.route_id.clone(), stay: wrote, ..self.job(guess.kind, guess.complexity) };
+        // A model the user picks may cost what they allow. That holds for what they ask themselves, and not for what starts
+        // by itself: there the model they picked is used only as long as it is free.
+        let pinned = options.route_id.clone().filter(|_| !self.planned);
+        let mut job = Job { pinned, stay: wrote, ..self.job(guess.kind, guess.complexity) };
         if options.harder {
             job.complexity = Complexity::High;
             job.exclude.extend(options.not_again.iter().cloned());
@@ -635,7 +638,8 @@ impl Crew {
         }
         let tasks = self.tasks.of_run(&self.run_id).map_err(own)?;
         let writes = tasks.iter().any(|t| real(t) && t.spec.writes);
-        let read_only = self.project.as_ref().is_some_and(|p| p.permission_mode == PermissionMode::ReadOnly);
+        let project_is = |mode| self.project.as_ref().is_some_and(|p| p.permission_mode == mode);
+        let read_only = self.look_only || project_is(PermissionMode::ReadOnly);
         let (crew, snapshot) = if writes && !read_only { self.in_a_copy().await? } else { (self.clone(), None) };
 
         crew.schedule().await?;
@@ -894,6 +898,8 @@ impl Crew {
             away: self.away,
             at_home: self.at_home.clone(),
             answers_only: self.answers_only,
+            planned: self.planned,
+            look_only: self.look_only,
             wait: self.wait,
             watch: self.watch.clone(),
             files: self.files.clone(),

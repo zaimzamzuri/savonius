@@ -34,12 +34,16 @@ use tools::admin::NAME as AS_ADMIN;
 use tools::browser::site::Site;
 use tools::browser::{self, Browsers};
 use tools::mirror::Mirror;
-use tools::permission::{Decision, PermissionMode, decide};
+use tools::permission::{Decision, PermissionMode, READ_ONLY, decide};
 use tools::process::Processes;
 use tools::web::{Searcher, listed};
 use tools::{
     Access, Category, Change, Ctx, Failure, FailureKind, Output, Plan, SideEffect, Spec, Workspace, middle_cut,
 };
+
+/// Why a planned job that may only look changes nothing, in whatever project.
+const LOOKS: &str =
+    "This job may only look, as it was planned, so nothing is changed. Say in the answer what you would change.";
 
 /// A tool as it is offered to models and shown to the user.
 #[derive(Debug, Clone, Serialize)]
@@ -122,6 +126,10 @@ pub struct Scope {
     pub at_home: bool,
     /// Nothing but what the agents need among themselves: tasks, their results, and the files that came with the question.
     pub answers_only: bool,
+    /// It started by itself, as the user has planned it.
+    pub planned: bool,
+    /// Whatever the rights of the project are, this run changes nothing.
+    pub look_only: bool,
     /// How many agents are above this one.
     pub depth: u32,
     /// Which agent is working on which file, so that two of them never write to the same one.
@@ -148,11 +156,19 @@ impl Claims {
 
 impl Scope {
     fn mode(&self) -> PermissionMode {
+        if self.look_only {
+            return PermissionMode::ReadOnly;
+        }
         match self.project.as_ref().map_or(PermissionMode::AskBeforeWrite, |p| p.permission_mode) {
             // Changes in a copy touch nothing of the user's.
             PermissionMode::AskBeforeWrite if self.copy => PermissionMode::WorkspaceWrite,
             mode => mode,
         }
+    }
+    /// Why nothing may be changed here. None: it may.
+    pub fn only_looks(&self) -> Option<&'static str> {
+        let why = if self.look_only { LOOKS } else { READ_ONLY };
+        (self.mode() == PermissionMode::ReadOnly).then_some(why)
     }
     fn project_id(&self) -> Option<&str> {
         self.project.as_ref().map(|p| p.id.as_str())
@@ -162,9 +178,9 @@ impl Scope {
         Some(Site::new(self.workspace.clone()?, &self.project.as_ref()?.name))
     }
     /// The conversation, if it is its own agent that works, with the user in front of it. No team, no helper of that agent,
-    /// no messenger and no other program ever gets administrator rights.
+    /// no messenger, no other program and nothing that starts by itself ever gets administrator rights.
     fn in_person(&self) -> Option<&str> {
-        let own = !(self.alone || self.away || self.copy || self.answers_only || self.depth > 0);
+        let own = !(self.alone || self.away || self.planned || self.copy || self.answers_only || self.depth > 0);
         self.conversation_id.as_deref().filter(|_| own)
     }
     pub fn owner(&self) -> Owner {
@@ -317,12 +333,16 @@ impl Toolbox {
     }
 
     /// Whether nobody but the files themselves can say what such a call does to them.
-    fn is_watched(&self, offer: &Offer, args: &Value, scope: &Scope) -> bool {
+    fn is_silent(offer: &Offer, scope: &Scope) -> bool {
         let says_nothing = offer.access == Access::Run || offer.category == Category::Git || offer.source != "built in";
         let own = says_nothing && offer.changes_something() && offer.category != Category::Browser;
-        // What goes on in the background has only just begun when the call ends. A copy is compared as a whole.
-        let ends = args["background"] != true;
-        own && ends && !scope.copy && scope.workspace.is_some() && self.settings.get().tools.watch_files
+        // A copy is compared as a whole.
+        own && !scope.copy && scope.workspace.is_some()
+    }
+
+    fn is_watched(&self, offer: &Offer, args: &Value, scope: &Scope) -> bool {
+        // What goes on in the background has only just begun when the call ends.
+        Self::is_silent(offer, scope) && args["background"] != true && self.settings.get().tools.watch_files
     }
 
     /// Looks at the files of the project before a program runs there. None: they cannot be watched.
@@ -395,19 +415,21 @@ impl Toolbox {
     /// Everything a scope could use, in an order that never changes, so that providers can reuse what they have read before.
     pub fn offers(&self, scope: &Scope) -> Vec<Offer> {
         let settings = self.settings.get();
-        let read_only = scope.mode() == PermissionMode::ReadOnly;
+        let read_only = scope.only_looks().is_some();
         let git = scope.workspace.as_ref().is_some_and(|w| w.root().join(".git").exists());
         let has_browser = browser::find(&settings.tools.browser).is_some();
         let allowed = |o: &Offer| {
             let off = settings.tools.off.contains(&o.name)
                 || scope.project.as_ref().is_some_and(|p| p.settings.off.contains(&o.name));
-            let changes = matches!(o.access, Access::Write | Access::Delete | Access::Run | Access::Commit);
+            let changes = o.access.changes();
             let among_agents = o.category == Category::Agents || o.name == "read_attachment";
             !(off
                 || (scope.answers_only && !among_agents)
                 || scope.only.as_ref().is_some_and(|only| !only.contains(&o.name))
                 || (o.needs_project && scope.workspace.is_none())
                 || (read_only && changes)
+                // The notebook of the user and programs that run already are not the project, and stay as they are, too.
+                || (scope.look_only && matches!(o.side_effect, SideEffect::ChangesFiles | SideEffect::RunsPrograms))
                 || (o.category == Category::Git && !git)
                 // The copy belongs to the engine, which merges it itself.
                 || (scope.copy && o.category == Category::Git && changes)
@@ -562,15 +584,13 @@ impl Toolbox {
             let names: Vec<&str> = offers.iter().map(|o| o.name.as_str()).collect();
             let failure =
                 Failure::invalid(format!("The tool \"{}\" {why}. You have: {}.", call.name, names.join(", ")));
-            self.quietly(self.open(id, call, "none", &unread(call), scope));
+            self.quietly(self.open(id, call, None, &unread(call), scope));
             return Err(before(failure));
         };
-        let side = serde_json::to_value(offer.side_effect).ok().and_then(|v| v.as_str().map(str::to_string));
-        let side = side.unwrap_or_default();
         let args = match tools::parse(&offer.input, &call.arguments) {
             Ok(args) => args,
             Err(f) => {
-                self.quietly(self.open(id, call, &side, &unread(call), scope));
+                self.quietly(self.open(id, call, Some(offer), &unread(call), scope));
                 return Err(before(f));
             }
         };
@@ -588,7 +608,7 @@ impl Toolbox {
             Err(_) => vec![],
         };
         // Nothing runs that is not in the ledger first.
-        self.open(id, call, &side, &leave_out(&args, &hide), scope).map_err(own)?;
+        self.open(id, call, Some(offer), &leave_out(&args, &hide), scope).map_err(own)?;
         let plan = plan.map_err(before)?;
         let summary = self.redactor.clean(&plan.summary);
         let fail = |f: Failure| (summary.clone(), f);
@@ -669,6 +689,9 @@ impl Toolbox {
             self.set(id, ExecutionStatus::Approved).map(|()| note).map_err(|e| Failure::failed(e.to_string()))
         };
         let own = |e: Error| Failure::failed(e.to_string());
+        if let Some(why) = scope.only_looks().filter(|_| plan.access.changes()) {
+            return Err(Failure::refused(why));
+        }
         let rules = self.approvals.rules(scope.project_id(), scope.conversation_id.as_deref()).map_err(own)?;
         let hosts = &self.settings.get().tools.hosts;
         let on_list = offer.name == "web_search"
@@ -748,15 +771,18 @@ impl Toolbox {
 
     // The ledger ---------------------------------------------------------------------------------
 
-    fn open(&self, id: &str, call: &ToolCall, side: &str, args: &Value, scope: &Scope) -> Result<()> {
+    /// `offer`: None when there is no such tool.
+    fn open(&self, id: &str, call: &ToolCall, offer: Option<&Offer>, args: &Value, scope: &Scope) -> Result<()> {
+        let side = serde_json::to_value(offer.map_or(SideEffect::None, |o| o.side_effect))?;
+        let silent = offer.is_some_and(|o| Self::is_silent(o, scope));
         let text = args.to_string();
         let kept = middle_cut(&self.redactor.clean_json(args).to_string(), KEPT_ARGUMENTS);
         self.db.write(|tx| {
             tx.prepare_cached(
-                "INSERT INTO tool_executions(id, run_id, task_id, conversation_id, project_id, call_id, tool, side_effect, arguments_json, arguments_hash, status, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'REQUESTED', ?11)",
+                "INSERT INTO tool_executions(id, run_id, task_id, conversation_id, project_id, call_id, tool, side_effect, arguments_json, arguments_hash, status, created_at, silent)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'REQUESTED', ?11, ?12)",
             )?
-            .execute(params![id, scope.run_id, scope.task_id, scope.conversation_id, scope.project_id(), call.id, call.name, side, kept, tools::hash(text.as_bytes()), self.clock.now()])?;
+            .execute(params![id, scope.run_id, scope.task_id, scope.conversation_id, scope.project_id(), call.id, call.name, side.as_str(), kept, tools::hash(text.as_bytes()), self.clock.now(), silent])?;
             Ok(())
         })
     }

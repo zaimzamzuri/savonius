@@ -18,7 +18,6 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 use store::{Db, Error, Result, SecretStore, params};
-use tools::permission::PermissionMode;
 use tools::process::{Launch, find_program, runnable};
 use tools::{Access, Category, Failure, FailureKind, Output, Plan, SideEffect};
 
@@ -1037,8 +1036,8 @@ impl Helper for Servers {
     fn plan(&self, name: &str, args: &Value, scope: &Scope) -> tools::Result<Plan> {
         let project = scope.project.as_deref();
         let (server, tool) = self.find(name, project.map(|p| p.id.as_str()))?;
-        if project.is_some_and(|p| p.permission_mode == PermissionMode::ReadOnly) && !server.reads(&tool) {
-            return Err(Failure::refused("This project is set to read only."));
+        if let Some(why) = scope.only_looks().filter(|_| !server.reads(&tool)) {
+            return Err(Failure::refused(why));
         }
         let ask = server.config.ask.get(&tool.name).copied().unwrap_or_default();
         let access = if server.reads(&tool) || ask == Ask::Never { Access::Read } else { Access::Commit };

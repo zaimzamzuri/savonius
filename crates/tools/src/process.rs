@@ -5,6 +5,7 @@
 use crate::job::Job;
 use crate::path::{Workspace, plain};
 use crate::{Access, Ctx, Failure, FailureKind, Output, Plan, Result, admin, text_of};
+use domain::clock::{Clock, SystemClock};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -361,8 +362,8 @@ struct Running {
     owner: String,
     since: Instant,
     written: Arc<Mutex<Written>>,
-    /// None while it runs, then its exit code if it has one.
-    end: Mutex<Option<Option<i32>>>,
+    /// None while it runs, then its exit code if it has one, and when that was.
+    end: Mutex<Option<(Option<i32>, i64)>>,
     stop: CancellationToken,
 }
 
@@ -380,6 +381,7 @@ pub struct Background {
     pub seconds: u64,
     pub running: bool,
     pub exit_code: Option<i32>,
+    pub ended_at: Option<i64>,
     pub output: String,
 }
 
@@ -415,7 +417,7 @@ impl Processes {
                 }
             };
             drop(job);
-            *lock(&own.end) = Some(code);
+            *lock(&own.end) = Some((code, SystemClock.now()));
         });
         Ok(running)
     }
@@ -428,7 +430,8 @@ impl Processes {
             owner: r.owner.clone(),
             seconds: r.since.elapsed().as_secs(),
             running: end.is_none(),
-            exit_code: end.flatten(),
+            exit_code: end.and_then(|(code, _)| code),
+            ended_at: end.map(|(_, at)| at),
             output: lock(&r.written).end(bytes),
         }
     }

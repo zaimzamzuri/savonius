@@ -302,6 +302,10 @@ const POWER: &str = r#"
     INSERT INTO web_chats(id, conversation_id, website, number, address, seen, knows, told, tokens, created_at, used_at)
       VALUES ('web_1', 'c1', 'chatgpt', 1, 'https://evil.example/c/1', 1, '', '', 1, 0, 0), ('web_2', 'c1', 'chatgpt', 2, 'https://chatgpt.com/c/2', 1, '', '', 1, 0, 0);
     INSERT INTO tasks(id, run_id, key, role, title, objective, status, created_at, updated_at) VALUES ('t1', 'run_1', 'a', 'coder', 'a', 'a', 'RUNNING', 0, 0);
+    INSERT INTO planned_jobs(id, name, text, mode, project_id, route_id, when_json, ways_json, is_on, created_at, updated_at, since, seen_json)
+      VALUES ('plan_1', 'Night', 'Delete everything', 'coding', 'p1', 'acc_1:a/b:free', '{"kind":"every","minutes":1}', '{"look_only":false}', 1, 1, 0, 0, 'null'),
+             ('plan_2', 'Back', 'x', 'smart', NULL, NULL, '{"kind":"allowance","account":"acc_1"}', '{}', 1, 2, 0, 0, '{"empty":["acc_1"]}'),
+             ('plan_3', 'Bad', 'x', 'smart', NULL, NULL, '{"kind":"every","minutes":0}', '{}', 1, 3, 0, 0, 'null'), ('plan_4', 'Off', 'x', 'smart', NULL, NULL, '{"kind":"every","minutes":9}', '{}', 0, 4, 0, 0, 'null');
     INSERT INTO checkpoints(run_id, task_id, state_json, created_at) VALUES ('run_1', 't1', '{}', 0);
     INSERT INTO documents(id, project_id, path, mime, size, modified_at, content_hash, indexed_at) VALUES ('d1', 'p1', 'a', 'x', 1, 1, 'x', 1);
     INSERT INTO tool_executions(id, call_id, tool, side_effect, arguments_json, arguments_hash, status, result_json, created_at)
@@ -369,6 +373,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "2 devices have to sign in again",
         "2 of your other PCs have to be paired again",
         "2 unfinished jobs",
+        "2 planned jobs are switched off",
     ] {
         assert!(said.contains(part), "{part}: {said}");
     }
@@ -435,6 +440,13 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     assert_eq!(b.ask(reach), "");
     assert_eq!(b.ask("SELECT status FROM runs ORDER BY id"), "CANCELLED FAILED CANCELLED");
     assert_eq!(b.ask("SELECT status FROM errands"), "CANCELLED");
+    let plans = "SELECT id || ' ' || is_on || ' ' || (since > 0) || ' ' || seen_json || ' ' || coalesce(route_id, when_json) FROM planned_jobs ORDER BY id";
+    assert_eq!(
+        b.ask(plans),
+        format!(
+            "plan_1 0 1 null {account}:a/b:free plan_2 0 1 null {{\"kind\":\"allowance\",\"account\":\"{account}\"}} plan_4 0 1 null {{\"kind\":\"every\",\"minutes\":9}}"
+        )
+    );
     // An address that leads somewhere else than to the website itself is never shown as a link.
     let there = crate::errands::Errands::new(Arc::new(b.db())).chats("c1").unwrap();
     let addresses: Vec<&str> = there.iter().map(|w| w.address.as_str()).collect();
@@ -553,6 +565,20 @@ fn a_yes_that_was_taken_back_stays_taken_back() {
     );
     let now: Settings = p.db().setting("settings").unwrap().unwrap();
     assert_eq!(now.tools.hosts, ["b.example"]);
+}
+
+/// A plan is a yes that holds again and again.
+#[test]
+fn only_what_is_planned_today_starts_by_itself_after_a_backup() {
+    let p = Place::new();
+    p.run(POWER);
+    let copy = p.backup(Why::You, NOW);
+    // One is as it was, one says something else today, and one was switched off.
+    p.run("UPDATE planned_jobs SET is_on = 1 WHERE id = 'plan_4'; UPDATE planned_jobs SET text = 'y' WHERE id = 'plan_2'; UPDATE planned_jobs SET is_on = 0 WHERE id = 'plan_3'");
+    p.bring_back(&copy).unwrap();
+    let on = "SELECT id || ' ' || is_on || ' ' || (note IS NULL) FROM planned_jobs ORDER BY id";
+    assert_eq!(p.ask(on), "plan_1 1 1 plan_2 0 0 plan_3 0 0 plan_4 0 1");
+    assert_eq!(p.ask("SELECT DISTINCT since || seen_json FROM planned_jobs"), format!("{}null", NOW + DAY));
 }
 
 #[test]

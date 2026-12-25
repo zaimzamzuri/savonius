@@ -38,6 +38,9 @@ pub struct Frame<'a> {
     /// What is in the folder, if it is not to be looked up.
     pub overview: Option<&'a str>,
     pub copy: bool,
+    /// It started by itself, and it may only look.
+    pub planned: bool,
+    pub look_only: bool,
     pub tools: bool,
     pub notes: &'a [Note],
     pub summary: &'a str,
@@ -91,9 +94,15 @@ impl Desk {
             parts.push(texts.fill("project", &values));
             if f.copy {
                 parts.push(texts.fill("copy", &[]));
-            } else if p.permission_mode == PermissionMode::ReadOnly {
+            } else if p.permission_mode == PermissionMode::ReadOnly && !f.look_only {
                 parts.push(texts.fill("read_only", &[]));
             }
+        }
+        if f.planned {
+            parts.push(texts.fill("planned", &[]));
+        }
+        if f.look_only {
+            parts.push(texts.fill("look_only", &[]));
         }
         let own = self.settings.get().data.instructions.trim().to_string();
         if !own.is_empty() {

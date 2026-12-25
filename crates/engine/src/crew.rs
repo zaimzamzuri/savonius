@@ -56,6 +56,10 @@ pub struct Crew {
     pub at_home: Arc<AtomicBool>,
     /// The user, or a program from outside, wants answers and nothing else. No agent of the run gets a tool.
     pub answers_only: bool,
+    /// It started by itself. The user may read it much later.
+    pub planned: bool,
+    /// Whatever the rights of the project are, this run changes nothing.
+    pub look_only: bool,
     /// Milliseconds a request may wait for an allowance.
     pub wait: i64,
     pub watch: Option<Watch>,
@@ -283,6 +287,8 @@ impl Crew {
             away: self.away,
             at_home: self.stays_home(),
             answers_only: self.answers_only,
+            planned: self.planned,
+            look_only: self.look_only,
             depth,
             claims: Some(self.claims.clone()),
             watch,
@@ -304,6 +310,8 @@ impl Crew {
             project: self.project.as_deref(),
             workspace: self.workspace.as_ref(),
             copy: self.copy,
+            planned: self.planned,
+            look_only: self.look_only,
             tools,
             role,
             ..Default::default()

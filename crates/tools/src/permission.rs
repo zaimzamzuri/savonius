@@ -117,6 +117,9 @@ pub enum Decision {
     },
 }
 
+/// Why nothing may be changed in such a project.
+pub const READ_ONLY: &str = "This project is set to read only.";
+
 /// `hosts`: the web addresses the user listed in Settings.
 pub fn decide(mode: PermissionMode, tool: &str, plan: &Plan, rules: &[Rule], host_is_listed: bool) -> Decision {
     let fits = |r: &&Rule| r.tool == tool && r.covers(plan);
@@ -124,9 +127,8 @@ pub fn decide(mode: PermissionMode, tool: &str, plan: &Plan, rules: &[Rule], hos
     if said(Say::Deny) {
         return Decision::Deny { why: "You do not allow this here.".into() };
     }
-    let changes = matches!(plan.access, Access::Write | Access::Delete | Access::Run | Access::Commit);
-    if mode == PermissionMode::ReadOnly && changes {
-        return Decision::Deny { why: "This project is set to read only.".into() };
+    if mode == PermissionMode::ReadOnly && plan.access.changes() {
+        return Decision::Deny { why: READ_ONLY.into() };
     }
     // Dangerous things are asked every time, whatever was allowed before.
     if let Some(risk) = &plan.risk {

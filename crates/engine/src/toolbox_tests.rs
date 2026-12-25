@@ -399,17 +399,18 @@ async fn after_a_crash_nothing_with_an_effect_runs_twice() {
     let scope = lab.project(&[], "WORKSPACE_WRITE");
     let done = call("write_file", json!({ "path": "a.txt", "content": "x" }));
     lab.toolbox.call(&done, &scope).await;
-    let row = |c: &ToolCall, side: &str, status: &str| {
-        lab.toolbox.open(&c.id, c, side, &json!({}), &scope).unwrap();
+    let offers = lab.toolbox.offers(&scope);
+    let row = |c: &ToolCall, status: &str| {
+        lab.toolbox.open(&c.id, c, offers.iter().find(|o| o.name == c.name), &json!({}), &scope).unwrap();
         lab.db
             .write(|tx| Ok(tx.execute("UPDATE tool_executions SET status = ?2 WHERE id = ?1", [&c.id, status])?))
             .unwrap();
     };
     let (halfway, reading, never) =
         (call("run_command", json!({})), call("read_file", json!({})), call("write_file", json!({})));
-    row(&halfway, "runs_programs", "RUNNING");
-    row(&reading, "read_only", "RUNNING");
-    row(&never, "changes_files", "APPROVAL_PENDING");
+    row(&halfway, "RUNNING");
+    row(&reading, "RUNNING");
+    row(&never, "APPROVAL_PENDING");
     assert_eq!(lab.toolbox.recover().unwrap(), 2);
     assert!(lab.toolbox.recall(&done, &scope).unwrap().unwrap().text.contains("a.txt"));
     assert!(lab.toolbox.recall(&halfway, &scope).unwrap().unwrap().text.contains("nobody can say how far"));

@@ -13,6 +13,10 @@ use tokio_util::sync::CancellationToken;
 const SKIP: [&str; 10] =
     [".git", "node_modules", "__pycache__", ".venv", ".next", ".turbo", ".gradle", ".svn", ".hg", ".DS_Store"];
 const MAX_FILE: u64 = 4 * 1024 * 1024;
+/// Files that are there only while a program works on another one: the mark of Office or LibreOffice for a document that is
+/// open, what an editor has not saved yet, and downloads that are not through.
+const MARKS: [&str; 2] = ["~$", ".~lock."];
+const UNFINISHED: [&str; 5] = [".tmp", ".swp", ".swo", ".crdownload", ".part"];
 
 pub struct Found {
     pub path: PathBuf,
@@ -48,6 +52,37 @@ pub fn walk(start: &Path, depth: Option<usize>, cancel: &CancellationToken) -> i
             let size = about.map_or(0, |m| m.len());
             Found { is_dir: kind.is_some_and(|k| k.is_dir()), is_link, size, written, created, path: e.into_path() }
         })
+}
+
+/// Size and time of files, by their path in the project.
+pub type Files = std::collections::BTreeMap<String, (u64, i64)>;
+
+fn passes_by(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    MARKS.iter().any(|m| name.starts_with(m)) || UNFINISHED.iter().any(|u| name.ends_with(u))
+}
+
+/// How the files that fit a pattern are now. An empty pattern fits all of them. None: there are more than `most`. Files that
+/// only pass by are left out.
+pub fn state(w: &Workspace, pattern: &str, most: usize, cancel: &CancellationToken) -> Result<Option<Files>> {
+    let glob = if pattern.trim().is_empty() { None } else { Some(matcher(pattern)?) };
+    let mut out = Files::new();
+    for f in walk(w.root(), None, cancel).filter(|f| !f.is_dir && !f.is_link && !passes_by(&f.path)) {
+        let shown = w.show(&f.path);
+        if glob.as_ref().is_none_or(|g| g.is_match(&shown)) {
+            if out.len() == most {
+                return Ok(None);
+            }
+            let at = f.written.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+            out.insert(shown, (f.size, at.map_or(0, |t| t.as_millis() as i64)));
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Whether a pattern can be read at all.
+pub fn check(pattern: &str) -> Result<()> {
+    if pattern.trim().is_empty() { Ok(()) } else { matcher(pattern).map(|_| ()) }
 }
 
 pub fn size(bytes: u64) -> String {

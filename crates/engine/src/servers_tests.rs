@@ -1,7 +1,7 @@
 use super::servers::*;
 use crate::kits::Kits;
 use crate::testkit::{Lab, asked, ended, has_tool, listed, question, results, use_tool, yes};
-use crate::toolbox::Scope;
+use crate::toolbox::{Helper, Scope};
 use domain::chat::ToolCall;
 use domain::clock::ManualClock;
 use domain::task::{ExecutionStatus, Mode, RunStatus};
@@ -178,6 +178,11 @@ async fn its_tools_go_through_the_same_gate_as_all_others() {
         "{}",
         done.text
     );
+    // A planned job that may only look has the tools that only read, in whatever project.
+    let looks = Scope { planned: true, look_only: true, ..here.clone() };
+    assert!(lab.toolbox.call(&read, &looks).await.ok() && !lab.toolbox.call(&write, &looks).await.ok());
+    let no = lab.servers.plan(&write.name, &json!({ "text": "x" }), &looks).expect_err("it may only look");
+    assert!(no.message.contains("may only look"), "{}", no.message);
     // What says of itself that it destroys something asks every time, and an error is an error.
     let wipe = call("note_pad__wipe", json!({}));
     let asks = async {

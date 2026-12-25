@@ -436,7 +436,7 @@ fn bring(data: &Path, from: &Path, now: i64) -> Result<Back> {
         let today = old.as_ref().and_then(|o| o.setting::<Settings>("settings").ok().flatten()).unwrap_or_default();
         left_out = crate::foreign::tame(&new, &part, &today, now)?;
     } else if old.is_some() {
-        learn(&new, &base)?;
+        learn(&new, &base, now)?;
     }
     new.close()?;
     // A step of an update made a copy of the copy.
@@ -516,8 +516,8 @@ fn place(data: &Path, part: &Path) -> Result<()> {
 /// the allowances, that a provider took money, that only free models may be used, what was forbidden since, and which yes
 /// was taken back. The models on this computer and the program that runs them are no part of a copy, so what is known about
 /// them stays too. So does who may reach the app from elsewhere, which PCs help each other, and what a bot has read and
-/// said already.
-fn learn(new: &Db, today: &Path) -> Result<()> {
+/// said already. Nothing is made up for that was planned between the copy and today.
+fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
     new.read(|c| Ok(c.execute("ATTACH DATABASE ?1 AS today", [today.to_string_lossy()])?))?;
     let done = new.write(|tx| {
         tx.execute_batch(
@@ -538,6 +538,7 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
         )?;
         tx.execute("DELETE FROM main.settings WHERE key = ?1", [LLAMA])?;
         tx.execute("INSERT INTO main.settings SELECT * FROM today.settings WHERE key = ?1", [LLAMA])?;
+        tx.execute("UPDATE main.planned_jobs SET since = ?1, seen_json = 'null'", [now])?;
         let of = |db: &str, key: &str| -> Option<Value> {
             let sql = format!("SELECT value_json FROM {db}.settings WHERE key = ?1");
             tx.query_row(&sql, [key], |r| r.get::<_, String>(0)).ok().and_then(|t| serde_json::from_str(&t).ok())
@@ -581,6 +582,12 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
             rank("t.permission_mode"),
             rank("p.permission_mode"),
         ))?;
+        tx.execute(
+            "UPDATE main.planned_jobs AS j SET is_on = 0, noted_at = ?1, note = 'Switched off, because it was not on like this when the backup came back.'
+               WHERE is_on AND NOT EXISTS (SELECT 1 FROM today.planned_jobs t WHERE t.id = j.id AND t.is_on AND t.text = j.text AND t.mode = j.mode
+                 AND t.project_id IS j.project_id AND t.route_id IS j.route_id AND t.when_json = j.when_json AND t.ways_json = j.ways_json)",
+            [now],
+        )?;
         let parse = |v: Option<Value>| v.and_then(|v| serde_json::from_value::<Settings>(v).ok()).unwrap_or_default();
         let (mut then, now) = (parse(of("main", "settings")), parse(of("today", "settings")));
         let before = then.clone();

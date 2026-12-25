@@ -138,6 +138,7 @@ async fn only_the_agent_of_a_chat_can_ask_for_them() {
     let without = [
         Scope { alone: true, ..scope.clone() },
         Scope { away: true, ..scope.clone() },
+        Scope { planned: true, ..scope.clone() },
         Scope { copy: true, ..scope.clone() },
         Scope { depth: 1, ..scope.clone() },
         Scope { conversation_id: None, ..scope.clone() },

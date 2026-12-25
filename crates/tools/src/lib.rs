@@ -18,7 +18,7 @@ pub mod path;
 pub mod permission;
 pub mod process;
 pub mod schema;
-mod search;
+pub mod search;
 mod specs;
 pub mod tavily;
 #[cfg(test)]

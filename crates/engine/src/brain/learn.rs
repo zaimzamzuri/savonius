@@ -18,6 +18,7 @@ use domain::route::Sensitivity;
 use domain::task::Mode;
 use domain::tokens::estimate_text;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use store::{Result, params};
 use tools::middle_cut;
 
@@ -140,7 +141,9 @@ impl Desk {
         let work = |t: &Vec<Stored>| t.iter().any(|m| !m.message.tool_calls.is_empty());
         let turns: Vec<Vec<Stored>> = turns(new).into_iter().filter(real).collect();
         let jobs = c.project_id.is_some() || matches!(c.mode, Mode::DeepWork | Mode::Coding) || turns.iter().any(work);
-        if turns.is_empty() || (settings.brain.learn == "jobs" && !jobs) {
+        let by_itself = self.started_by_itself(id)?;
+        let by_user = |t: &Vec<Stored>| !t.iter().any(|m| m.run_id.as_ref().is_some_and(|r| by_itself.contains(r)));
+        if !turns.iter().any(by_user) || (settings.brain.learn == "jobs" && !jobs) {
             return Ok(End::Done(0, last));
         }
         let said: usize = turns
@@ -319,6 +322,17 @@ impl Desk {
         self.db.read(|c| {
             let sql = "SELECT EXISTS (SELECT 1 FROM runs WHERE conversation_id = ?1 AND json_extract(budget_json, '$.alone'))";
             Ok(c.prepare_cached(sql)?.query_row([conversation_id], |r| r.get(0))?)
+        })
+    }
+
+    /// The runs here that a plan has started. The same job again and again says nothing new about the user, and looking
+    /// into each of its answers would cost an allowance every time.
+    fn started_by_itself(&self, conversation_id: &str) -> Result<HashSet<String>> {
+        self.db.read(|c| {
+            let sql =
+                "SELECT id FROM runs WHERE conversation_id = ?1 AND json_extract(budget_json, '$.planned') IS NOT NULL";
+            let mut s = c.prepare_cached(sql)?;
+            Ok(s.query_map([conversation_id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?)
         })
     }
 

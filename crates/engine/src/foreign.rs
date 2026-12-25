@@ -4,6 +4,7 @@
 //! and a file can be prepared so that all of this turns against the user. So chats, notes, projects and texts come in as
 //! they are. What gives power over this computer or over an account has to be allowed here once more.
 
+use crate::planned::Ways;
 use crate::projects::ProjectSettings;
 use crate::registry::{PRACTICE, THIS_PC};
 use crate::servers::Config;
@@ -11,6 +12,7 @@ use crate::settings::{Agents, Away, Data, Settings, Tools};
 use domain::cost::AccountFacts;
 use domain::ids::{is_plain, new_id};
 use domain::task::{RunStatus, TaskStatus};
+use domain::when::When;
 use providers::Profile;
 use providers::profile::{built_in, is_own_pc};
 use serde_json::{Value, json};
@@ -41,6 +43,7 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         tx.pragma_update(None, "defer_foreign_keys", true)?;
         names(tx)?;
         settings(tx, today, at)?;
+        let jobs = planned(tx, at)?;
         let mut say = |n: usize, one: &str, more: &str| match n {
             0 => {}
             1 => out.push(one.to_string()),
@@ -61,6 +64,11 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
             projects(tx)?,
             "One project waits until you choose its folder. It asks before it changes files, and its own commands and variables are gone.",
             "{n} projects wait until you choose their folders. They ask before they change files, and their own commands and variables are gone.",
+        );
+        say(
+            jobs,
+            "One planned job is switched off until you have looked at it.",
+            "{n} planned jobs are switched off until you have looked at them.",
         );
         say(servers(tx)?, "One tool server waits for your yes.", "{n} tool servers wait for your yes.");
         let rules = tx.execute("DELETE FROM permissions WHERE decision NOT IN ('ask', 'deny')", [])?;
@@ -182,7 +190,7 @@ fn accounts(tx: &Transaction, strangers: &[Profile], at: i64) -> Result<usize> {
         tx.execute("INSERT INTO moved(old, new) VALUES (?1, ?2)", [old, &new])?;
     }
     // A route is called "<account>:<model>". Chats keep the model that was chosen for them.
-    for table in ["conversations", "messages", "model_requests", "benchmark_results"] {
+    for table in ["conversations", "messages", "model_requests", "benchmark_results", "planned_jobs"] {
         tx.execute(
             &format!(
                 "UPDATE {table} SET route_id = (SELECT new FROM moved WHERE old = substr({table}.route_id, 1, instr({table}.route_id, ':') - 1)) || substr(route_id, instr(route_id, ':'))
@@ -193,6 +201,11 @@ fn accounts(tx: &Transaction, strangers: &[Profile], at: i64) -> Result<usize> {
     }
     tx.execute(
         "UPDATE model_requests SET account_id = (SELECT new FROM moved WHERE old = model_requests.account_id) WHERE account_id IN (SELECT old FROM moved)",
+        [],
+    )?;
+    tx.execute(
+        "UPDATE planned_jobs SET when_json = json_set(when_json, '$.account', (SELECT new FROM moved WHERE old = json_extract(planned_jobs.when_json, '$.account')))
+         WHERE json_extract(when_json, '$.account') IN (SELECT old FROM moved)",
         [],
     )?;
     tx.execute_batch("DROP TABLE moved")?;
@@ -230,6 +243,22 @@ fn projects(tx: &Transaction) -> Result<usize> {
         )?;
     }
     Ok(all.len())
+}
+
+/// Nothing of the file starts here by itself. What a job saw elsewhere says nothing about the files and allowances here.
+fn planned(tx: &Transaction, at: i64) -> Result<usize> {
+    let all: Vec<[String; 3]> = {
+        let mut s = tx.prepare("SELECT id, when_json, ways_json FROM planned_jobs")?;
+        s.query_map([], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]))?.collect::<std::result::Result<_, _>>()?
+    };
+    for [id, when, ways] in all {
+        let good = serde_json::from_str::<When>(&when).is_ok_and(|w| w.check().is_ok());
+        if !good || serde_json::from_str::<Ways>(&ways).is_err() {
+            tx.execute("DELETE FROM planned_jobs WHERE id = ?1", [id])?;
+        }
+    }
+    tx.execute("UPDATE planned_jobs SET since = ?1, seen_json = 'null'", [at])?;
+    Ok(tx.execute("UPDATE planned_jobs SET is_on = 0 WHERE is_on", [])?)
 }
 
 /// They get new names as well, for the same reason as accounts: secret values are kept by name.

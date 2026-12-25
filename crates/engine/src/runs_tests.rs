@@ -215,6 +215,25 @@ async fn asking_again_takes_away_the_old_answer() {
 }
 
 #[tokio::test]
+async fn what_the_app_has_told_does_not_become_the_words_of_the_user() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    lab.mock("open").thinks(|b| Some(Reply::Text(asked(b))));
+    let first = Ask { told: Some("- a.txt".into()), ..say("Look at what is new") };
+    let c = ended(&runs, &runs.ask(&first).unwrap().id).await.conversation_id.unwrap();
+    let question = || lab.chats.messages(&c, None, 9).unwrap().remove(0);
+    let texts = || {
+        let text = |p: &Part| if let Part::Text { text } = p { Some(text.clone()) } else { None };
+        question().message.parts.iter().filter_map(text).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(), ["Look at what is new", "- a.txt"]);
+    ended(&runs, &runs.ask_again(&c, question().n, Ask::default()).unwrap().id).await;
+    assert_eq!(texts(), ["Look at what is new", "- a.txt"]);
+    ended(&runs, &runs.ask_again(&c, question().n, say("What is it?")).unwrap().id).await;
+    assert_eq!(texts(), ["What is it?", "- a.txt"]);
+}
+
+#[tokio::test]
 async fn a_failed_run_says_why_and_can_be_tried_again() {
     let lab = Lab::with(&[("open", "alpha")]).await;
     let runs = lab.runs();

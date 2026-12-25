@@ -131,7 +131,6 @@ fn begin(app: &App, key: &Key, work: &Work) -> Read<Run> {
     }
     let run = app.runs.ask(&Ask {
         conversation_id: Some(id),
-        project_id: None,
         text,
         files,
         mode: Some(work.mode),
@@ -143,7 +142,7 @@ fn begin(app: &App, key: &Key, work: &Work) -> Read<Run> {
             effort: work.request.reasoning_effort.clone(),
             ..Default::default()
         },
-        put_back: false,
+        ..Default::default()
     })?;
     Ok(run)
 }
