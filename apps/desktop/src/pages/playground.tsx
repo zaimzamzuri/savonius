@@ -4,6 +4,7 @@ import { type Problem, asProblem, lines, post, send } from "../lib/api";
 import { brief, plural, took } from "../lib/format";
 import { CodeBlock, Markdown } from "../lib/markdown";
 import { usePlace } from "../lib/route";
+import { byTouch } from "../lib/screen";
 import { useModels, useTools } from "../lib/state";
 import type { Model, State, ToolCall, Usage } from "../lib/types";
 import { Badge, Button, Card, CopyButton, Dialog, Empty, Field, Fold, IconButton, Input, Link, Notice, Page, Segments, Select, Switch, TextArea, Trouble, cx } from "../ui";
@@ -324,14 +325,14 @@ export default function Playground(_: { state: State }) {
           <Card className="flex flex-col gap-3 p-4">
             {s.said.map((m, i) => (
               <div key={i} className="flex items-start gap-2">
-                <button type="button" onClick={() => set({ said: s.said.with(i, { ...m, role: m.role === "user" ? "assistant" : "user" }) })} data-tip="Change who says it" className={cx("mt-1.5 w-14 shrink-0 text-left text-[0.8125rem] font-medium", m.role === "user" ? "text-text" : "text-accent")}>
+                <button type="button" onClick={() => set({ said: s.said.with(i, { ...m, role: m.role === "user" ? "assistant" : "user" }) })} data-tip="Change who says it" className={cx("mt-1.5 w-14 shrink-0 text-left text-[0.8125rem] font-medium touch:mt-0 touch:py-2", m.role === "user" ? "text-text" : "text-accent")}>
                   {m.role === "user" ? "You" : "Model"}
                 </button>
                 <TextArea
                   aria-label={m.role === "user" ? "Your message" : "The model's message"}
-                  autoFocus={i === s.said.length - 1}
+                  autoFocus={!byTouch() && i === s.said.length - 1}
                   value={m.text}
-                  placeholder={i ? "" : "Your message. Ctrl+Enter sends it."}
+                  placeholder={i ? "" : byTouch() ? "Your message" : "Your message. Ctrl+Enter sends it."}
                   style={{ minHeight: "4.2em" }}
                   onChange={(e) => set({ said: s.said.with(i, { ...m, text: e.target.value }) })}
                   onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready && !busy && run()}

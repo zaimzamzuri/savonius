@@ -214,7 +214,7 @@ function Results({ board, lines, onAgain }: { board: Board; lines: Lines; onAgai
               </th>
               {[["", "All"], ...KINDS].map(([kind, name]) => (
                 <th key={kind} className="w-20 text-center" aria-sort={sort === kind ? "descending" : undefined}>
-                  <button type="button" onClick={() => setSort(kind)} data-tip={`Best first: ${name.toLowerCase()}`} className={cx("leading-tight font-medium hover:text-text", sort === kind && "text-text underline decoration-accent decoration-2 underline-offset-4")}>
+                  <button type="button" onClick={() => setSort(kind)} data-tip={`Best first: ${name.toLowerCase()}`} className={cx("leading-tight font-medium hover:text-text touch:px-1.5 touch:py-2", sort === kind && "text-text underline decoration-accent decoration-2 underline-offset-4")}>
                     {name}
                   </button>
                 </th>

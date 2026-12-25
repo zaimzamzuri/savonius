@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Download, FolderOpen, RotateCcw, X } from "lucide-react";
 import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { asProblem, get, post, put, save } from "../lib/api";
+import { asProblem, far, get, post, put, save } from "../lib/api";
 import { useData } from "../lib/data";
 import { CodeBlock, Outside } from "../lib/markdown";
 import { go, usePlace } from "../lib/route";
@@ -89,7 +89,7 @@ function Typed({ value, unit, label, onDone, number, className, placeholder }: {
     busy.current = false;
   };
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <Input
         className={className ?? (number ? "w-24! text-right tabular-nums" : "w-72!")}
         inputMode={number ? "decimal" : undefined}
@@ -186,7 +186,7 @@ const General = () => (
 function LookPart() {
   return (
     <>
-      <Pick path="look.theme" label="Theme" options={[["system", "Like Windows"], ["light", "Light"], ["dark", "Dark"]]} />
+      <Pick path="look.theme" label="Theme" options={[["system", far ? "Like the device" : "Like Windows"], ["light", "Light"], ["dark", "Dark"]]} />
       <Row<string> path="look.accent" label="Colour" note="For buttons, links and marks. Light and dark each get a shade that can be read well.">
         {(value, save) => (
           <span className="flex items-center gap-1.5">
@@ -199,7 +199,7 @@ function LookPart() {
       </Row>
       <Number path="look.text_size" label="Text size" unit="pixels" note="From 11 to 24. Everything in the window grows with it." />
       <Pick path="look.density" label="Space" options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} />
-      <Toggle path="look.reduce_motion" label="Less movement" note="Follows Windows by itself. Switch it on to have less here anyway." />
+      <Toggle path="look.reduce_motion" label="Less movement" note={`Follows ${far ? "the device" : "Windows"} by itself. Switch it on to have less here anyway.`} />
     </>
   );
 }
@@ -497,9 +497,11 @@ function Data() {
             <code className="text-[0.8rem] break-all text-faint select-all">{state.data}</code>
             <div className="max-w-xl text-[0.8125rem] text-faint">To keep it somewhere else, start the app with “--data” and a folder.</div>
           </div>
-          <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "data" }))}>
-            Open the folder
-          </Button>
+          {!far && (
+            <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "data" }))}>
+              Open the folder
+            </Button>
+          )}
         </div>
       )}
       {!words.length && <Backups state={state} />}
@@ -507,8 +509,8 @@ function Data() {
       <Number path="data.keep_backups" label="Keep the newest" unit="backups" note="Of those the app makes by itself. The ones you make stay until you delete them." />
       <Row<string> path="data.backup_folder" label="Where backups go" note="Another drive, or a folder that is copied to the cloud, still has them when this drive breaks.">
         {(value, save) => (
-          <span className="flex items-center gap-2">
-            <Typed key={value} value={value} label="Where backups go" placeholder="In the app's own folder" onDone={save} className="w-64! font-mono text-[0.8rem]" />
+          <span className="flex max-w-full items-center gap-2">
+            <Typed key={value} value={value} label="Where backups go" placeholder="In the app's own folder" onDone={save} className="w-64! min-w-0 font-mono text-[0.8rem]" />
             <Browse small start={value} onPick={save} />
           </span>
         )}
@@ -593,9 +595,11 @@ function About() {
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
               <CopyButton text={log.join("\n")} label="Copy the log" />
-              <Button small kind="quiet" icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "logs" }))}>
-                Open the folder
-              </Button>
+              {!far && (
+                <Button small kind="quiet" icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "logs" }))}>
+                  Open the folder
+                </Button>
+              )}
             </div>
             <pre className="max-h-96 overflow-auto rounded-xl bg-sunken p-3 text-[0.75rem] leading-relaxed">{log.join("\n")}</pre>
           </div>

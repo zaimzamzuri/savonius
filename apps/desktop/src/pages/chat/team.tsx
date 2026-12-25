@@ -68,7 +68,7 @@ export function Team({ run, live }: { run: Run; live: LiveRun | undefined }) {
           {done} of {real.length || "?"} {consensus ? "are in" : "tasks done"}
         </span>
         {data.has_copy && <Badge tip="The agents work in a copy of your project. Your files change only when you say yes at the end.">in a copy</Badge>}
-        <Link to={`/runs/${run.id}`} className="ml-auto text-[0.8125rem] no-underline hover:underline">
+        <Link to={`/runs/${run.id}`} className="ml-auto text-[0.8125rem] no-underline hover:underline touch:py-2">
           Everything about this run
         </Link>
       </header>

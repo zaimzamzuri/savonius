@@ -1,7 +1,7 @@
 import { Bot, CircleStop, Download, FolderOpen, MessageSquare, Pause, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { ApprovalCard } from "../approvals";
-import { get, post, remove, save } from "../lib/api";
+import { far, get, post, remove, save } from "../lib/api";
 import { useData } from "../lib/data";
 import { brief, plural, size, time, took, until, when } from "../lib/format";
 import { type LiveRun, useRun } from "../lib/live";
@@ -361,7 +361,7 @@ function Detail({ id }: { id: string }) {
       </Card>
     );
   return (
-    <div className="flex flex-col gap-5 px-6 pt-5 pb-14">
+    <div className="flex flex-col gap-5 px-4 pt-5 pb-14 sm:px-6">
       <header>
         <div className="flex flex-wrap items-start gap-3">
           <h1 className="min-w-0 flex-1 text-lg wrap-anywhere whitespace-pre-wrap">{run.objective.length > 400 ? `${run.objective.slice(0, 400)}…` : run.objective}</h1>
@@ -443,7 +443,7 @@ function Detail({ id }: { id: string }) {
               </li>
             ))}
           </ul>
-          {data.has_copy && (
+          {data.has_copy && !far && (
             <Button small className="mt-3" icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "copy", id }))}>
               Open the agents' copy
             </Button>

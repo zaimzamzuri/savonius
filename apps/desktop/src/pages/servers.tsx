@@ -541,11 +541,11 @@ export function Servers({ state }: { state: State }) {
   const old = data.find((s) => s.id === editing);
   return (
     <>
-      <div className="flex items-start gap-4">
-        <p className="max-w-2xl flex-1 text-sm text-soft">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <p className="max-w-2xl flex-1 basis-72 text-sm text-soft">
           They bring tools from outside: a calendar, a database, a design program. They speak the Model Context Protocol (MCP), which many programs offer. None is started before you have seen what it is and said yes.
         </p>
-        <Button kind="main" icon={Plus} className="ml-auto" onClick={() => setAdding(true)}>
+        <Button kind="main" icon={Plus} className="sm:ml-auto" onClick={() => setAdding(true)}>
           Add a server
         </Button>
       </div>

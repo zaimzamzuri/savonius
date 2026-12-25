@@ -2,7 +2,7 @@
 
 import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { post } from "../../lib/api";
+import { far, post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
 import { known } from "../../lib/local";
@@ -68,9 +68,11 @@ function Folder({ v, brand }: { v: LocalView; brand: string }) {
             <code className="block text-[0.82rem] break-all select-all">{path}</code>
             <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) that you put there yourself show up here too. If you choose another folder, the files that are here stay where they are.</p>
           </div>
-          <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "models" }))}>
-            Open it
-          </Button>
+          {!far && (
+            <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "models" }))}>
+              Open it
+            </Button>
+          )}
           <Browse small start={path} onPick={move} />
           {!usual && (
             <Button small kind="quiet" onClick={() => move(null)}>

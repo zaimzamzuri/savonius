@@ -1,6 +1,6 @@
 import { ChevronRight, File as FileIcon, Folder, FolderOpen, FolderPlus, MessageSquare, Pencil, Pin, PinOff, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { type Problem, asProblem, get, patch, post, query, remove } from "../lib/api";
+import { type Problem, asProblem, far, get, patch, post, query, remove } from "../lib/api";
 import { useData } from "../lib/data";
 import { plural, size, when } from "../lib/format";
 import { Code } from "../lib/highlight";
@@ -144,7 +144,7 @@ function Overview({ open }: { open: Open }) {
         <Card className="p-4 text-sm">
           <h2 className="mb-1.5 text-[0.95rem]">{permissionName(p.permission_mode)}</h2>
           <p className="text-[0.8375rem] text-soft">{PERMISSIONS.find((x) => x[0] === p.permission_mode)?.[2]}</p>
-          <Link to={`/projects/${p.id}/settings`} className="mt-2 inline-block text-[0.8375rem]">
+          <Link to={`/projects/${p.id}/settings`} className="mt-2 inline-block text-[0.8375rem] touch:py-2">
             Change
           </Link>
         </Card>
@@ -548,9 +548,11 @@ function One({ id, tab }: { id: string; tab: Tab }) {
       about={<code className="text-[0.82rem]">{p.root}</code>}
       actions={
         <>
-          <Button icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "project", id }))}>
-            Open the folder
-          </Button>
+          {!far && (
+            <Button icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "project", id }))}>
+              Open the folder
+            </Button>
+          )}
           <Button kind="main" icon={MessageSquare} onClick={() => go(`/chat?project=${id}`)}>
             New chat
           </Button>
@@ -602,7 +604,7 @@ export default function Projects() {
       )}
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((p) => (
-          <li key={p.id}>
+          <li key={p.id} className="min-w-0">
             <Link to={`/projects/${p.id}`} className="block text-text no-underline">
               <Card className="h-full p-4 transition-colors hover:border-strong">
                 <h2 className="flex items-center gap-2 text-[0.95rem]">

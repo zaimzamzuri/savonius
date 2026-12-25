@@ -142,11 +142,11 @@ function Rules() {
   const title = (name: string) => tools.find((t) => t.name === name)?.title ?? name;
   return (
     <>
-      <div className="flex items-start gap-4">
-        <p className="max-w-2xl flex-1 text-sm text-soft">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <p className="max-w-2xl flex-1 basis-72 text-sm text-soft">
           Your standing answers. A “never” always wins. Some things ask every time, whatever stands here: changes outside a project, or what cannot be taken back.
         </p>
-        <Button icon={Plus} className="ml-auto" onClick={() => setAdding(true)}>
+        <Button icon={Plus} className="sm:ml-auto" onClick={() => setAdding(true)}>
           Add a rule
         </Button>
       </div>

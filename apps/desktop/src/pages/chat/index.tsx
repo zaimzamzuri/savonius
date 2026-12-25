@@ -5,6 +5,7 @@ import { load, useData } from "../../lib/data";
 import { drafts } from "../../lib/drafts";
 import { behind } from "../../lib/live";
 import { go, usePlace } from "../../lib/route";
+import { useSmall } from "../../lib/screen";
 import { rememberUi, useProjects } from "../../lib/state";
 import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/types";
 import { enter, quiet, quit, readAlong, readsAloud, useVoice, wakeReader } from "../../lib/voice";
@@ -29,13 +30,13 @@ const IDEAS: { icon: typeof Users; title: string; text: string; mode: Mode }[] =
 
 function Welcome({ state, onPick }: { state: State; onPick: (text: string, mode: Mode) => void }) {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-6 pt-[14vh] pb-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-4 pt-[7vh] pb-6 sm:px-6 sm:pt-[14vh]">
       <Rotor size={52} />
       <div className="text-center">
         <h1 className="text-2xl">What would you like to do?</h1>
         <p className="mt-1.5 text-sm text-soft">{state.ready > 0 ? `${state.ready} free models are ready.` : state.brand.tagline}</p>
       </div>
-      <div className="grid w-full grid-cols-2 gap-2.5">
+      <div className="grid w-full gap-2.5 sm:grid-cols-2">
         {IDEAS.map((i) => (
           <button key={i.title} type="button" onClick={() => onPick(i.text, i.mode)} className="flex items-start gap-3 rounded-xl border border-line bg-panel p-3.5 text-left shadow-card transition-colors hover:border-accent">
             <i.icon size={18} strokeWidth={1.7} aria-hidden className="mt-0.5 shrink-0 text-accent" />
@@ -81,8 +82,17 @@ export function Chat({ state }: { state: State }) {
   const at = Number(place.query.get("at")) || null;
   const look = state.settings.look;
   const ui = state.ui as { list?: boolean; inspector?: boolean; project?: string };
-  const [showList, setShowList] = useState(ui.list ?? true);
-  const [beside, setBeside] = useState<Beside>(memoryOf(state).open ? "live" : ui.inspector ? "made" : null);
+  // On a small screen each of these covers the chat, so it begins without them. What is open there says nothing about the PC.
+  const small = useSmall();
+  const usual = (): [boolean, Beside] => (small ? [false, null] : [ui.list ?? true, memoryOf(state).open ? "live" : ui.inspector ? "made" : null]);
+  const [showList, setShowList] = useState(() => usual()[0]);
+  const [beside, setBeside] = useState<Beside>(() => usual()[1]);
+  useEffect(() => {
+    // A phone that is turned has more room, or less.
+    const [l, b] = usual();
+    setShowList(l);
+    setBeside(b);
+  }, [small]);
   const [filter, setFilter] = useState(ui.project ?? "all");
   const projects = useProjects().data;
 
@@ -200,7 +210,8 @@ export function Chat({ state }: { state: State }) {
   };
   useLayoutEffect(() => {
     stick.current = !at;
-    if (!at) toEnd();
+    if (!id) scroller.current?.scrollTo(0, 0);
+    else if (!at) toEnd();
   }, [id, !!open]);
   useEffect(() => {
     const s = scroller.current;
@@ -225,11 +236,11 @@ export function Chat({ state }: { state: State }) {
   const hint = busy ? "You can already write the next question" : mode === "deep-work" ? "Describe the job for the team" : mode === "coding" && !project ? "Choose a project below, then say what to do" : "Ask anything";
   const list = (on: boolean) => {
     setShowList(on);
-    void rememberUi({ list: on });
+    if (!small) void rememberUi({ list: on });
   };
   const put = (what: Beside) => {
     setBeside(what);
-    void rememberUi({ inspector: what === "made", live: { open: what === "live" } });
+    if (!small) void rememberUi({ inspector: what === "made", live: { open: what === "live" } });
   };
   const live = beside === "live";
   // An agent of this chat has a page open.
@@ -237,8 +248,8 @@ export function Chat({ state }: { state: State }) {
   return (
     <div className="relative flex min-w-0 flex-1">
       {showList && (
-        // In a small window there is no room for three.
-        <div className={cx("contents", live && "max-lg:hidden")}>
+        // In a small window there is no room for three. On a phone it closes when a chat was chosen.
+        <div className={cx("contents", live && "max-lg:hidden")} onClick={(e) => small && (e.target as Element).closest("a") && setShowList(false)}>
           <ConversationList
             id={id}
             project={filter}
@@ -250,7 +261,7 @@ export function Chat({ state }: { state: State }) {
           />
         </div>
       )}
-      <main className={cx("relative flex flex-1 flex-col", live ? "min-w-88" : "min-w-0")}>
+      <main className={cx("relative flex flex-1 flex-col", live ? "min-w-0 sm:min-w-88" : "min-w-0")}>
         <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
           {(!showList || live) && (
             <IconButton
@@ -266,7 +277,7 @@ export function Chat({ state }: { state: State }) {
           )}
           <h1 className="min-w-0 truncate px-1.5 text-[0.95rem]">{conversation?.title ?? "New conversation"}</h1>
           {now && (
-            <Link to={`/projects/${now.id}`} className="flex max-w-2/5 shrink-0 items-center gap-1.5 rounded-md bg-sunken px-2 py-0.5 text-[0.8rem] text-soft no-underline hover:text-text">
+            <Link to={`/projects/${now.id}`} className="flex max-w-2/5 shrink-0 items-center gap-1.5 rounded-md bg-sunken px-2 py-0.5 text-[0.8rem] text-soft no-underline hover:text-text max-sm:hidden">
               <FolderOpen size={13} aria-hidden className="shrink-0" /> <span className="truncate">{now.name}</span>
             </Link>
           )}
@@ -301,7 +312,7 @@ export function Chat({ state }: { state: State }) {
               }}
             />
           ) : (
-            <div ref={inner} className="mx-auto flex max-w-3xl flex-col gap-8 px-6 pt-6 pb-8 in-data-[density=compact]:gap-5">
+            <div ref={inner} className="mx-auto flex max-w-3xl flex-col gap-8 px-4 pt-6 pb-8 in-data-[density=compact]:gap-5 sm:px-6">
               {error && <Trouble error={error} retry={reload} />}
               {!open && !error && <Loading />}
               {turns.map((t, i) => (
@@ -322,7 +333,7 @@ export function Chat({ state }: { state: State }) {
             </div>
           )}
         </div>
-        <div className="relative mx-auto w-full max-w-3xl px-6 pb-4">
+        <div className="relative mx-auto w-full max-w-3xl px-6 pb-4 max-sm:px-2.5 max-sm:pb-2">
           {away && id && (
             <Button
               small
@@ -372,7 +383,10 @@ export function Chat({ state }: { state: State }) {
           ready={!id || !!conversation}
           conversation={id}
           project={id ? (conversation?.project_id ?? null) : project}
-          onPoint={(what) => drafts.point(box, what)}
+          onPoint={(what) => {
+            drafts.point(box, what);
+            if (small) setBeside(null);
+          }}
           onHide={() => put(null)}
         />
       )}

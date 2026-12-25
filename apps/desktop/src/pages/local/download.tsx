@@ -20,16 +20,18 @@ export function Download({ d, name = d.name }: { d: LocalDownload; name?: string
           <div className="text-sm font-medium">{name}</div>
           <div className="text-[0.8125rem] text-faint tabular-nums">{onItsWay(d)}</div>
         </div>
-        {rests ? (
-          <Button small kind="main" icon={Play} onClick={() => attempt(() => post(`${at}/resume`))}>
-            {d.state === "failed" ? "Try again" : "Go on"}
-          </Button>
-        ) : (
-          <Button small icon={Pause} tip="It goes on where it was" onClick={() => attempt(() => post(`${at}/stop`))}>
-            Pause
-          </Button>
-        )}
-        <IconButton small icon={X} label={`Give up ${name}`} onClick={giveUp} />
+        <span className="flex items-center gap-3">
+          {rests ? (
+            <Button small kind="main" icon={Play} onClick={() => attempt(() => post(`${at}/resume`))}>
+              {d.state === "failed" ? "Try again" : "Go on"}
+            </Button>
+          ) : (
+            <Button small icon={Pause} tip="It goes on where it was" onClick={() => attempt(() => post(`${at}/stop`))}>
+              Pause
+            </Button>
+          )}
+          <IconButton small icon={X} label={`Give up ${name}`} onClick={giveUp} />
+        </span>
       </div>
       {d.state === "loading" && <Bar done={d.done ?? 0} all={d.size} label={`${name}: how much has arrived`} />}
       {d.problem && <Notice tone="bad">{d.problem}</Notice>}

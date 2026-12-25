@@ -212,7 +212,7 @@ export function ModelDialog({ m, state, onClose }: { m: Model; state: State; onC
                 </Button>
               </div>
             )}
-            <button type="button" className="mt-2 text-[0.8125rem] text-faint hover:underline" onClick={() => act({ caps: null }, "Back to what the provider says.")}>
+            <button type="button" className="mt-2 text-[0.8125rem] text-faint hover:underline touch:py-2" onClick={() => act({ caps: null }, "Back to what the provider says.")}>
               Back to what the provider says
             </button>
           </Block>
@@ -276,7 +276,7 @@ function Rating({ name, mark, mine, onChange }: { name: string; mark: Mark | und
   return (
     <label className="grid grid-cols-[9.5rem_1fr_1.8rem_auto] items-center gap-2 text-[0.8375rem]">
       <span className="truncate">{name}</span>
-      <input type="range" min={0} max={100} className="min-w-0 accent-accent" value={value} onChange={(e) => setHeld(Number(e.target.value))} onPointerUp={done} onKeyUp={done} onBlur={done} />
+      <input type="range" min={0} max={100} className="min-w-0 accent-accent touch:h-8" value={value} onChange={(e) => setHeld(Number(e.target.value))} onPointerUp={done} onKeyUp={done} onBlur={done} />
       <span className="text-right tabular-nums">{value}</span>
       {mine !== undefined ? (
         <button type="button" className="w-14 text-left text-[0.75rem] text-accent hover:underline" onClick={() => onChange(null)} data-tip="Back to the app's own mark">
@@ -424,7 +424,7 @@ export default function Models({ state }: { state: State }) {
 function Head({ children, on, right, onClick, className, tip }: { children: ReactNode; on: boolean; right?: boolean; onClick: () => void; className?: string; tip?: string }) {
   return (
     <th className={cx(right && "text-right", className)} aria-sort={on ? "descending" : undefined}>
-      <button type="button" onClick={onClick} data-tip={tip} className={cx("inline-flex items-center gap-1 font-medium hover:text-text", on && "text-text")}>
+      <button type="button" onClick={onClick} data-tip={tip} className={cx("inline-flex items-center gap-1 font-medium hover:text-text touch:py-2", on && "text-text")}>
         {children}
         {on && <ArrowDownUp size={11} aria-hidden />}
       </button>

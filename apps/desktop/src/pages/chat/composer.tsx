@@ -5,6 +5,7 @@ import { drafts } from "../../lib/drafts";
 import { join } from "../../lib/ear";
 import { size } from "../../lib/format";
 import { POINTED } from "../../lib/pane";
+import { byTouch } from "../../lib/screen";
 import type { Artifact, Settings } from "../../lib/types";
 import { finish, heard, hold, mic, taken } from "../../lib/voice";
 import { IconButton, TextArea, attempt, cx, toast } from "../../ui";
@@ -56,7 +57,7 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    area.current?.focus();
+    if (!byTouch()) area.current?.focus();
   }, [place, came]);
   /** Where the user is writing, if that is not the end. New words at the end must not take them away from there. */
   const caret = useRef<[number, number] | null>(null);
@@ -175,7 +176,8 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
         }}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing || e.shiftKey) return;
-          if (withCtrl !== (e.ctrlKey || e.metaKey)) return;
+          // The keys on a screen have no Shift+Enter, so Enter begins a new line there and the button sends.
+          if ((withCtrl || byTouch()) !== (e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
           void submit();
         }}

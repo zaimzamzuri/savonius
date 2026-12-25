@@ -160,8 +160,8 @@ function Look({ data, names, order }: { data: Overview; names: Map<string, strin
         </Card>
       )}
       <Card>
-        <div className="flex items-center gap-3 border-b border-line px-3 py-2.5">
-          <h2 className="flex-1 text-[0.95rem]">What was used for what</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3 py-2.5">
+          <h2 className="grow text-[0.95rem]">What was used for what</h2>
           <Segments label="Group by" value={by} onPick={setBy} options={[["models", "Models"], ["providers", "Providers"], ["purposes", "Purpose"]]} />
         </div>
         {rows.length ? (
@@ -371,7 +371,7 @@ function Requests({ route, names }: { route: string | null; names: Map<string, s
             {all.map((r) => (
               <tr key={r.id} className="lazy border-b border-line align-top last:border-0 [&>td]:px-3 [&>td]:py-1.5">
                 <td className="whitespace-nowrap text-soft">{when(r.created_at)}</td>
-                <td>
+                <td className="min-w-40">
                   {r.model} <span className="text-faint">{names.get(r.provider_id) ?? r.provider_id}</span>
                 </td>
                 <td className="whitespace-nowrap">{r.run_id ? <Link to={`/runs/${r.run_id}`}>{purposeWord[r.purpose] ?? r.purpose}</Link> : (purposeWord[r.purpose] ?? r.purpose)}</td>

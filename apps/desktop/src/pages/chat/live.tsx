@@ -231,7 +231,7 @@ function Edge({ onWidth, onDone }: { onWidth: (n: number | null) => void; onDone
       aria-orientation="vertical"
       aria-label="Width of the live view"
       tabIndex={0}
-      className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none transition-colors hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none active:bg-accent/40"
+      className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none transition-colors hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none active:bg-accent/40 max-sm:hidden"
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -565,7 +565,7 @@ export function LiveView({ state, ready, conversation, project, onPoint, onHide 
     return { left: r.left + list!.x * scale, top: r.top + list!.y * scale, bottom: r.top + (list!.y + list!.height) * scale, width: list!.width * scale };
   };
   return (
-    <aside aria-label="Live view" style={{ flexBasis: width ?? "50%" }} className="relative flex min-w-72 flex-col border-l border-line bg-bg">
+    <aside aria-label="Live view" style={{ flexBasis: width ?? "50%" }} className="relative flex min-w-72 flex-col border-l border-line bg-bg max-sm:absolute max-sm:inset-0 max-sm:z-20 max-sm:border-l-0">
       <Edge
         onWidth={setWidth}
         onDone={(n) => {

@@ -1,7 +1,7 @@
 // Administrator rights for one chat: the shield in its header, and the line that says that they are on.
 
 import { Shield, ShieldAlert } from "lucide-react";
-import { call, post } from "../../lib/api";
+import { call, far, post } from "../../lib/api";
 import { time } from "../../lib/format";
 import type { Project, State } from "../../lib/types";
 import { Button, IconButton, Notice, Pop, attempt } from "../../ui";
@@ -34,6 +34,7 @@ export function About({ state, id, done }: { state: State; id: string; done: () 
           : "Windows allows some things only with these rights, such as services, the firewall, or installing something for everybody. Switch them on, and Windows asks you once. After that an agent in this chat can ask you to run a command with them: you see the whole command first and say yes or no, every time."}
       </p>
       <p className="mt-2 text-sm text-soft">They end when you switch them off{end} and when the app closes. Other chats, teams and other programs never have them.</p>
+      {!on && far && <p className="mt-2 text-sm font-medium">Windows asks on the PC itself, so somebody has to be there to say yes.</p>}
       <div className="mt-3 flex justify-end">
         {on ? (
           <Button data-first small onClick={() => void off(id).then(done)}>

@@ -2,7 +2,7 @@
 
 import { FileInput, FolderOpen, HardDriveDownload, RotateCcw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { post, put, query, remove } from "../lib/api";
+import { far, post, put, query, remove } from "../lib/api";
 import { useData } from "../lib/data";
 import { moment, plural, size } from "../lib/format";
 import { returning } from "../lib/live";
@@ -79,9 +79,11 @@ export function Backups({ state }: { state: State }) {
         <Button small icon={FileInput} busy={busy === "file"} onClick={() => file.current?.click()}>
           Use a backup file
         </Button>
-        <Button small kind="quiet" icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "backups" }))} disabled={!data?.items.length}>
-          Open the folder
-        </Button>
+        {!far && (
+          <Button small kind="quiet" icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "backups" }))} disabled={!data?.items.length}>
+            Open the folder
+          </Button>
+        )}
         <input
           ref={file}
           type="file"

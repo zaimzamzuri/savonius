@@ -52,7 +52,7 @@ export function Result({ text }: { text: string }) {
   return (
     <div className="group/result relative">
       <Code text={text} lang={looksLikeDiff(text) ? "diff" : ""} className="max-h-80 overflow-y-auto rounded-lg bg-sunken px-3.5 py-2 text-[0.8rem] whitespace-pre-wrap wrap-anywhere" />
-      <div className="absolute top-1 right-1 opacity-0 group-focus-within/result:opacity-100 group-hover/result:opacity-100">
+      <div className="absolute top-1 right-1 opacity-0 group-focus-within/result:opacity-100 group-hover/result:opacity-100 touch:opacity-100">
         <CopyButton text={text} />
       </div>
     </div>
@@ -87,7 +87,7 @@ export function StepLine(s: StepProps) {
         <span className="min-w-0 flex-1 truncate font-mono text-[0.78rem] text-faint">{about}</span>
         {s.undone && <span className="text-faint">taken back</span>}
         {word && <span className={cx(s.status === "FAILED" ? "text-bad" : "text-faint")}>{word}</span>}
-        {!!s.ms && s.ms >= 100 && <span className="text-[0.75rem] text-faint">{took(s.ms)}</span>}
+        {!!s.ms && s.ms >= 100 && <span className="shrink-0 text-[0.75rem] text-faint">{took(s.ms)}</span>}
         <ChevronRight size={13} aria-hidden className={cx("text-faint transition-transform", open && "rotate-90")} />
       </button>
       {open && <StepDetails {...s} />}

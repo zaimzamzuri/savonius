@@ -50,7 +50,7 @@ export function ConversationList({ id, project, onProject, onHide }: { id: strin
   }, [data]);
   const options: [string, string][] = [["all", "All conversations"], ["none", "Without a project"], ...projects.filter((p) => !p.archived).map((p) => [p.id, p.name] as [string, string])];
   return (
-    <aside aria-label="Conversations" className="flex w-68 shrink-0 flex-col border-r border-line">
+    <aside aria-label="Conversations" className="flex w-68 shrink-0 flex-col border-r border-line max-sm:absolute max-sm:inset-0 max-sm:z-20 max-sm:w-auto max-sm:border-r-0 max-sm:bg-bg">
       <div className="flex items-center gap-1 px-2.5 pt-2.5 pb-1.5">
         <Link to={project !== "all" && project !== "none" ? `/chat?project=${project}` : "/chat"} className="flex h-8 flex-1 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium text-on no-underline hover:brightness-110">
           <SquarePen size={15} aria-hidden />
@@ -78,7 +78,7 @@ export function ConversationList({ id, project, onProject, onHide }: { id: strin
                       {rights?.some((r) => r.conversation_id === c.id) && <ShieldAlert size={14} role="img" aria-label="Administrator rights are on" className="shrink-0 text-warn" />}
                       {word && <Dot tone={word[1]} pulse={isActive(c.run_status)} label={word[0]} />}
                     </Link>
-                    <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100">
+                    <div className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-aria-expanded:opacity-100 touch:opacity-100">
                       <Pop role="menu" align="end" label="Conversation" trigger={(p) => <IconButton small icon={MoreHorizontal} label={`More for ${c.title}`} className="hover:bg-raised" {...p} data-tip={undefined} />}>
                         {(close) => <Menu close={close} items={conversationItems(c, open)} />}
                       </Pop>

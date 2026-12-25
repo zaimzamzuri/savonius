@@ -76,7 +76,7 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
   };
   const name = (
     <span className="font-medium">
-      <Outside href={e.page} className="text-text no-underline hover:underline">
+      <Outside href={e.page} className="text-text no-underline hover:underline touch:py-1.5">
         llama.cpp
       </Outside>{" "}
       <span className="font-normal text-faint">{e.version}</span>

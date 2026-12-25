@@ -87,7 +87,7 @@ function Question({ m, busy, onAgain }: { m: Stored; busy: boolean; onAgain: (n:
     <div className="group flex flex-col items-end gap-1.5">
       <Files parts={m.parts} />
       {text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">{text}</div>}
-      <div className="-mt-0.5 flex h-6 items-center gap-0.5 text-[0.78rem] text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+      <div className="-mt-0.5 flex h-6 items-center gap-0.5 text-[0.78rem] text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
         <span className="mr-1">{when(m.created_at)}</span>
         {text && <CopyButton text={text} />}
         {!busy && <IconButton small icon={Pencil} label="Change the question" onClick={() => setEdit(text)} />}
@@ -271,17 +271,19 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
         ))}
         {run && last && <RunNote run={run} live={live} onAgain={() => again(pinned)} />}
         {!busy && replies.length > 0 && (
-          <footer className={cx("flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}>
+          <footer className={cx("flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
             {practice ? <Badge tone="warn" tip="A rule wrote this, not a language model.">practice</Badge> : null}
-            <button type="button" onClick={() => run && onInspect(run.id)} className="truncate rounded-md px-1 hover:text-text" data-tip="Why this model?">
+            <button type="button" onClick={() => run && onInspect(run.id)} className="truncate rounded-md px-1 hover:text-text touch:py-1.5" data-tip="Why this model?">
               {label ?? "Assistant"}
             </button>
             <span aria-hidden>·</span>
             <span className="whitespace-nowrap">{time(replies.at(-1)!.created_at)}</span>
             {used > 0 && (
               <>
-                <span aria-hidden>·</span>
-                <span className="whitespace-nowrap">{brief(used)} tokens</span>
+                <span aria-hidden className="max-sm:hidden">
+                  ·
+                </span>
+                <span className="whitespace-nowrap max-sm:hidden">{brief(used)} tokens</span>
               </>
             )}
             <span className="ml-auto flex items-center">

@@ -119,7 +119,7 @@ export function Inspector({ run: id, onHide }: { run: string | null; onHide: () 
   const status = live && !live.done ? live.status : data?.run.status;
   const failed = data?.requests.filter((r) => r.status === "failed") ?? [];
   return (
-    <aside aria-label="How this answer was made" className="flex w-80 shrink-0 flex-col border-l border-line bg-bg max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-10 max-xl:shadow-pop">
+    <aside aria-label="How this answer was made" className="flex w-80 shrink-0 flex-col border-l border-line bg-bg max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-xl:z-10 max-xl:shadow-pop max-sm:z-20 max-sm:w-full max-sm:border-l-0">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4">
         <h2 className="flex-1 text-sm">How it was made</h2>
         <IconButton small icon={PanelRightClose} label="Hide" onClick={onHide} />
@@ -181,7 +181,7 @@ export function Inspector({ run: id, onHide }: { run: string | null; onHide: () 
                   </>
                 )}
               </dl>
-              <Link to={`/runs/${data.run.id}`} className="mt-2 inline-block text-[0.8125rem] no-underline hover:underline">
+              <Link to={`/runs/${data.run.id}`} className="mt-2 inline-block text-[0.8125rem] no-underline hover:underline touch:py-2">
                 Everything about this run
               </Link>
             </Section>

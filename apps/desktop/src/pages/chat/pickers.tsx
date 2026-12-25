@@ -16,7 +16,7 @@ export function ModePicker({ mode, onPick }: { mode: Mode; onPick: (m: Mode) => 
       trigger={(p) => (
         <Button kind="quiet" small className={trigger} data-tip="How the answer is made" {...p}>
           {modeName(mode)}
-          <ChevronDown size={13} aria-hidden />
+          <ChevronDown size={13} aria-hidden className="max-sm:hidden" />
         </Button>
       )}
     >
@@ -48,7 +48,7 @@ export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen
     return Object.entries(Object.groupBy(found, (m) => m.provider)) as [string, Model[]][];
   }, [data, text, filter]);
   return (
-    <div className="flex w-92 flex-col p-1.5" onKeyDown={arrows}>
+    <div className="flex w-92 max-w-[94vw] flex-col p-1.5" onKeyDown={arrows}>
       <div className="px-1 pb-1.5">
         <input data-first type="search" spellCheck={false} className="field h-8" placeholder="Search models" aria-label="Search models" value={text} onChange={(e) => setText(e.target.value)} />
       </div>
@@ -108,8 +108,8 @@ export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wi
       trigger={(p) => (
         <Button kind={wide ? "plain" : "quiet"} small={!wide} className={wide ? "w-full justify-between" : trigger} data-tip={wide ? undefined : "Which model answers"} {...p}>
           {!wide && (route ? <Boxes size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />)}
-          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56")}>{route ? (m ? `${m.name} · ${m.provider}` : "A model that is gone") : none}</span>
-          <ChevronDown size={13} aria-hidden />
+          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56 max-sm:max-w-26")}>{route ? (m ? `${m.name} · ${m.provider}` : "A model that is gone") : none}</span>
+          <ChevronDown size={13} aria-hidden className={wide ? "" : "max-sm:hidden"} />
         </Button>
       )}
     >
@@ -140,8 +140,8 @@ export function ProjectPicker({ project, onPick, empty = "No project" }: { proje
       trigger={(p) => (
         <Button kind="quiet" small className={trigger} data-tip={now ? now.root : "Give it the files of a folder"} {...p}>
           <FolderOpen size={14} aria-hidden />
-          <span className="max-w-40 truncate">{now?.name ?? empty}</span>
-          <ChevronDown size={13} aria-hidden />
+          <span className={cx("max-w-40 truncate", now ? "max-sm:max-w-20" : "max-sm:sr-only")}>{now?.name ?? empty}</span>
+          <ChevronDown size={13} aria-hidden className="max-sm:hidden" />
         </Button>
       )}
     >
