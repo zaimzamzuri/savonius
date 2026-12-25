@@ -1,13 +1,11 @@
 import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call, fileUrl, remove } from "../../lib/api";
+import { drafts } from "../../lib/drafts";
 import { size } from "../../lib/format";
 import type { Artifact, Settings } from "../../lib/types";
 import { IconButton, TextArea, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
-
-/** What was typed and not sent yet, for each conversation, as long as the window is open. */
-const drafts = new Map<string, { text: string; files: Artifact[] }>();
 
 export function Picture({ id, alt, className }: { id: string; alt: string; className?: string }) {
   const [url, setUrl] = useState("");
@@ -20,35 +18,25 @@ export function Picture({ id, alt, className }: { id: string; alt: string; class
 }
 
 interface Props {
+  /** The chat it belongs to, or "new". */
   place: string;
   busy: boolean;
   look: Settings["look"];
   hint: string;
-  fill: { text: string; id: number } | null;
   onSend: (text: string, files: string[]) => Promise<boolean>;
   onStop: () => void;
   children: ReactNode;
 }
-export function Composer({ place, busy, look, hint, fill, onSend, onStop, children }: Props) {
-  const [text, setText] = useState(drafts.get(place)?.text ?? "");
-  const [files, setFiles] = useState<Artifact[]>(drafts.get(place)?.files ?? []);
+export function Composer({ place, busy, look, hint, onSend, onStop, children }: Props) {
+  const { text, files, came } = drafts.use(place);
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(0);
   const [over, setOver] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (text || files.length) drafts.set(place, { text, files });
-    else drafts.delete(place);
-  }, [place, text, files]);
-  useEffect(() => {
     area.current?.focus();
-  }, [place]);
-  useEffect(() => {
-    if (!fill) return;
-    setText(fill.text);
-    area.current?.focus();
-  }, [fill]);
+  }, [place, came]);
 
   const add = async (list: Iterable<File>) => {
     for (const file of list) {
@@ -59,7 +47,7 @@ export function Composer({ place, busy, look, hint, fill, onSend, onStop, childr
       setLoading((n) => n + 1);
       const kept = await attempt(() => call<Artifact>("POST", `/files?name=${encodeURIComponent(file.name || "picture.png")}`, file));
       setLoading((n) => n - 1);
-      if (kept) setFiles((all) => [...all, kept]);
+      if (kept) drafts.add(place, kept);
     }
   };
   const submit = async () => {
@@ -67,10 +55,7 @@ export function Composer({ place, busy, look, hint, fill, onSend, onStop, childr
     setSending(true);
     const sent = await onSend(text, files.map((f) => f.id));
     setSending(false);
-    if (!sent) return;
-    drafts.delete(place);
-    setText("");
-    setFiles([]);
+    if (sent) drafts.sent(place);
   };
   const withCtrl = look.send_with === "ctrl_enter";
   return (
@@ -100,7 +85,7 @@ export function Composer({ place, busy, look, hint, fill, onSend, onStop, childr
                 icon={X}
                 label={`Take ${f.name} off`}
                 onClick={() => {
-                  setFiles((all) => all.filter((x) => x.id !== f.id));
+                  drafts.drop(place, f.id);
                   remove(`/files/${f.id}`).catch(() => {});
                 }}
               />
@@ -121,7 +106,7 @@ export function Composer({ place, busy, look, hint, fill, onSend, onStop, childr
         placeholder={hint}
         spellCheck
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => drafts.write(place, e.target.value)}
         onPaste={(e) => {
           if (!e.clipboardData.files.length) return;
           e.preventDefault();

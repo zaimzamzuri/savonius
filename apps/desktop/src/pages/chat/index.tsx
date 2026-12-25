@@ -2,6 +2,7 @@ import { ArrowDown, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, Pan
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { patch, post } from "../../lib/api";
 import { load, useData } from "../../lib/data";
+import { drafts } from "../../lib/drafts";
 import { go, usePlace } from "../../lib/route";
 import { rememberUi, useProjects } from "../../lib/state";
 import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/types";
@@ -87,7 +88,7 @@ export function Chat({ state }: { state: State }) {
   const [mode, setMode] = useState<Mode>(look.start_mode);
   const [route, setRoute] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
-  const [fill, setFill] = useState<{ text: string; id: number } | null>(null);
+  const box = id ?? "new";
   const [inspected, setInspected] = useState<string | null>(null);
   const conversation = open?.conversation;
   useEffect(() => {
@@ -137,12 +138,10 @@ export function Chat({ state }: { state: State }) {
     },
     [id, mode, reload],
   );
+  const inspecting = useRef<string | null>(null);
   const inspect = useCallback((r: string) => {
-    setInspected((old) => {
-      const same = old === r;
-      setShowInspector((shown) => !(shown && same));
-      return r;
-    });
+    setInspected(r);
+    setShowInspector(inspecting.current !== r);
   }, []);
 
   // The page follows the answer while it is written, unless the reader has scrolled up to read something.
@@ -183,6 +182,7 @@ export function Chat({ state }: { state: State }) {
   }, [at, !!open]);
 
   const lastRun = turns.at(-1)?.run?.id ?? null;
+  inspecting.current = showInspector ? (inspected ?? lastRun) : null;
   const busy = !!run;
   const waiting = state.approvals.filter((a) => a.conversation_id === id && id);
   const now = projects?.find((p) => p.id === project);
@@ -239,7 +239,7 @@ export function Chat({ state }: { state: State }) {
               state={state}
               onPick={(text, m) => {
                 setMode(m);
-                setFill({ text, id: Date.now() });
+                drafts.begin(box, text);
               }}
             />
           ) : (
@@ -256,7 +256,7 @@ export function Chat({ state }: { state: State }) {
                   last={i === turns.length - 1}
                   marked={!!at && (t.user?.n ?? 0) <= at && (turns[i + 1]?.user?.n ?? Infinity) > at}
                   showThinking={look.show_thinking}
-                  inspected={showInspector && (inspected ?? lastRun) === t.run?.id}
+                  inspected={!!t.run && inspecting.current === t.run.id}
                   onInspect={inspect}
                   onAgain={again}
                 />
@@ -281,7 +281,7 @@ export function Chat({ state }: { state: State }) {
           <div className={cx("mb-2 empty:hidden")}>
             <PracticeNote state={state} />
           </div>
-          <Composer key={id ?? "new"} place={id ?? "new"} busy={busy} look={look} hint={hint} fill={fill} onSend={send} onStop={() => run && attempt(() => post(`/runs/${run.id}/cancel`))}>
+          <Composer key={box} place={box} busy={busy} look={look} hint={hint} onSend={send} onStop={() => run && attempt(() => post(`/runs/${run.id}/cancel`))}>
             <ModePicker mode={mode} onPick={pickMode} />
             {mode === "consensus" ? (
               <span className="px-2 text-[0.8125rem] text-faint" data-tip="Consensus always asks different models." tabIndex={0}>

@@ -274,11 +274,11 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
               {label ?? "Assistant"}
             </button>
             <span aria-hidden>·</span>
-            <span>{time(replies.at(-1)!.created_at)}</span>
+            <span className="whitespace-nowrap">{time(replies.at(-1)!.created_at)}</span>
             {used > 0 && (
               <>
                 <span aria-hidden>·</span>
-                <span>{brief(used)} tokens</span>
+                <span className="whitespace-nowrap">{brief(used)} tokens</span>
               </>
             )}
             <span className="ml-auto flex items-center">

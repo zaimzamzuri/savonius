@@ -90,7 +90,8 @@ export function useData<T>(path: string | null, ...topics: string[]): Data<T> {
     },
     [path],
   );
-  const now = useSyncExternalStore(watch, () => (path === null ? NOTHING : entry(path).now));
+  const read = () => (path === null ? NOTHING : entry(path).now);
+  const now = useSyncExternalStore(watch, read, read);
   useEffect(() => {
     if (path === null) return;
     const e = entry(path);
@@ -109,14 +110,15 @@ export function store<T>(initial: T) {
     watchers.add(w);
     return () => watchers.delete(w);
   };
+  const get = () => value;
   return {
-    get: () => value,
+    get,
     set(next: T | ((old: T) => T)) {
       const v = typeof next === "function" ? (next as (old: T) => T)(value) : next;
       if (Object.is(v, value)) return;
       value = v;
       watchers.forEach((w) => w());
     },
-    use: () => useSyncExternalStore(watch, () => value),
+    use: () => useSyncExternalStore(watch, get, get),
   };
 }
