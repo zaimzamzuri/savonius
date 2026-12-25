@@ -22,6 +22,7 @@ use engine::desk::{Desk, Outfit};
 use engine::gateway::{Answer, Order};
 use engine::live::Live;
 use engine::local_models::StandIn;
+use engine::planned::Planner;
 use engine::registry::{Account, AccountInput, PRACTICE, RefreshReport, THIS_PC, Which};
 use engine::runs::{RunFilter, Runs};
 use engine::settings::Settings;
@@ -119,6 +120,8 @@ impl From<store::Error> for StartError {
 pub struct App {
     pub desk: Arc<Desk>,
     pub runs: Arc<Runs>,
+    /// What starts by itself.
+    pub planned: Arc<Planner>,
     pub bench: Arc<Bench>,
     pub live: Live,
     /// The user's bots at Telegram and Discord.
@@ -246,6 +249,7 @@ impl App {
             _lock: lock,
             live: Live::new(desk.clone()),
             desk,
+            planned: Arc::new(Planner::new(runs.clone())),
             runs,
             bench,
             updates,
@@ -575,6 +579,11 @@ impl App {
         self.away.is_on() || self.tailnet.is_on() || (self.helping.port().is_some() && self.desk.pcs.main().is_some())
     }
 
+    /// Whether something ends with the app that the user counts on.
+    pub fn is_needed(&self) -> bool {
+        self.unfinished() > 0 || self.is_reached() || self.planned.on() > 0
+    }
+
     /// Whether the computer must not fall asleep now. It would do that in the middle of an answer or a test, because Windows
     /// does not notice what the processor does.
     pub fn has_to_stay_awake(&self) -> bool {
@@ -721,6 +730,9 @@ async fn keep_house(app: Arc<App>) {
         }
         Updates::look_if_due(&app);
         quietly("runs that go on", app.runs.tick());
+        // Beside the rest, because a look into a large folder can take its time.
+        let planned = app.planned.clone();
+        tokio::task::spawn_blocking(move || quietly("planned jobs that started", planned.tick()));
         quietly("answers in the background that ended", v1::settle_all(&app));
         quietly("tests that start by themselves", app.bench.tick());
         let servers = app.desk.servers.clone();

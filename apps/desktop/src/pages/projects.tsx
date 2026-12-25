@@ -444,7 +444,7 @@ function Change({ open }: { open: Open }) {
           kind="bad"
           icon={Trash2}
           onClick={async () => {
-            const yes = await ask({ title: `Remove ${p.name}?`, text: "Its chats, notes and jobs are deleted from the app. The folder on your computer is not touched.", yes: "Remove", bad: true });
+            const yes = await ask({ title: `Remove ${p.name}?`, text: "Its chats, notes and jobs are deleted from the app, and so are the jobs planned for it. The folder on your computer is not touched.", yes: "Remove", bad: true });
             if (yes !== null && (await attempt(() => remove(`/projects/${p.id}`).then(() => true)))) go("/projects", true);
           }}
         >

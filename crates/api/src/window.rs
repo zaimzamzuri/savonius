@@ -11,6 +11,7 @@ mod live;
 pub mod local;
 mod pcs;
 mod place;
+mod planned;
 mod projects;
 mod runs;
 mod servers;
@@ -50,6 +51,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(projects::routes())
         .merge(brain::routes())
         .merge(runs::routes())
+        .merge(planned::routes())
         .merge(tools::routes())
         .merge(servers::routes())
         .merge(bench::routes())

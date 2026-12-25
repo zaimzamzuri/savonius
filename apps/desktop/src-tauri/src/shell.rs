@@ -327,11 +327,11 @@ impl Desktop {
         }
     }
 
-    /// Something is at work, waits for its allowance or can be asked from elsewhere, and the user has not been asked just
-    /// now. Closing the window once more always closes it, even if the page cannot ask.
+    /// Something is at work, is planned, waits for its allowance or can be asked from elsewhere, and the user has not been
+    /// asked just now. Closing the window once more always closes it, even if the page cannot ask.
     fn has_to_ask(&self) -> bool {
         let Some(engine) = self.engine() else { return false };
-        if engine.unfinished() == 0 && !engine.is_reached() {
+        if !engine.is_needed() {
             return false;
         }
         let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());

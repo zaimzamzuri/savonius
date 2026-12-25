@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, ClipboardPaste, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
+import { ArrowUpFromLine, CalendarClock, ChevronRight, ClipboardPaste, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { ApprovalCard } from "../../approvals";
 import { get, post, query, save } from "../../lib/api";
@@ -7,10 +7,11 @@ import { brief, time, until, when } from "../../lib/format";
 import { unstored, useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
 import { POINTED } from "../../lib/pane";
+import { whyText } from "../../lib/planned";
 import { go } from "../../lib/route";
-import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
+import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, PlannedBy, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
 import { canResume, isActive, parseArgs } from "../../lib/words";
-import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
+import { Badge, Button, CopyButton, IconButton, Link, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 import { GoBack, WentBack } from "./back";
 import { Picture, PointedAt } from "./composer";
@@ -96,12 +97,24 @@ export function Files({ parts }: { parts: Part[] }) {
   );
 }
 
-function Question({ m, busy, onAgain, onBack }: { m: Stored; busy: boolean; onAgain: (n: number, text: string, options: RunOptions, putBack: boolean) => Promise<unknown>; onBack: () => void }) {
+/** What the app has told together with a question, such as which files had changed. The user has not written that. */
+export const toldWith = (parts: Part[]) => parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).slice(1).join("\n").trim();
+
+interface Asked {
+  m: Stored;
+  /** The planned job that has asked it. */
+  by?: PlannedBy;
+  busy: boolean;
+  onAgain: (n: number, text: string, options: RunOptions, putBack: boolean) => Promise<unknown>;
+  onBack: () => void;
+}
+export function Question({ m, by, busy, onAgain, onBack }: Asked) {
   const [edit, setEdit] = useState<string | null>(null);
   // Files that were changed after this question. Asked again, the work would be done twice on top of them.
   const [files, setFiles] = useState(0);
   const [putBack, setPutBack] = useState(true);
-  const text = textOf(m.parts);
+  const told = toldWith(m.parts);
+  const text = told ? textOf(m.parts.filter((p) => p.type === "text").slice(0, 1)) : textOf(m.parts);
   const editing = edit !== null;
   useEffect(() => {
     if (!editing) return;
@@ -126,8 +139,27 @@ function Question({ m, busy, onAgain, onBack }: { m: Stored; busy: boolean; onAg
     );
   return (
     <div className="group flex flex-col items-end gap-1.5">
+      {by && (
+        <Link to="/runs/planned" className="flex max-w-[85%] items-center gap-1.5 text-[0.8rem] text-faint no-underline hover:underline touch:py-1.5">
+          <CalendarClock size={13} aria-hidden className="shrink-0" />
+          Planned, and {whyText(by)}
+        </Link>
+      )}
       <Files parts={m.parts} />
-      {text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 wrap-anywhere whitespace-pre-wrap">{text}</div>}
+      {text && (
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-sunken px-4 py-2.5 wrap-anywhere">
+          <div className="whitespace-pre-wrap">{text}</div>
+          {told && (
+            <details className="group/told mt-1.5 text-[0.8125rem] text-soft">
+              <summary className="-ml-0.5 flex items-center gap-1 rounded-md hover:text-text touch:py-1.5">
+                <ChevronRight size={13} aria-hidden className="shrink-0 transition-transform group-open/told:rotate-90" />
+                What the app added
+              </summary>
+              <div className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap">{told}</div>
+            </details>
+          )}
+        </div>
+      )}
       <div className="-mt-0.5 flex h-6 items-center gap-0.5 text-[0.78rem] text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">
         <span className="mr-1">{when(m.created_at)}</span>
         {text && <CopyButton text={text} />}
@@ -275,7 +307,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, e
       {before.map((s) => (
         <WentBack key={s.id} s={s} />
       ))}
-      {user && <Question m={user} busy={busy} onAgain={onAgain} onBack={() => setGoBack({ n: user.n, what: "question" })} />}
+      {user && <Question m={user} by={run?.options.planned} busy={busy} onAgain={onAgain} onBack={() => setGoBack({ n: user.n, what: "question" })} />}
       <div className="group flex flex-col gap-3">
         {team && <Team run={run} live={live} />}
         {replies.map((r, i) => {

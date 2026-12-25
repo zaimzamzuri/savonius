@@ -4,6 +4,7 @@ mod away;
 mod brain;
 mod by_hand;
 mod pcs;
+mod planned;
 mod programs;
 
 use api::app::Plain;

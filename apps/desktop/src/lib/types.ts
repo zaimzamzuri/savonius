@@ -69,6 +69,55 @@ export interface RunOptions {
   no_tools?: boolean;
   requests?: number;
   resume_at?: number | null;
+  /** The planned job that has started it. */
+  planned?: PlannedBy;
+}
+/** When a planned job starts. Times are those on the clock of the PC. */
+export type When =
+  | { kind: "once"; at: string }
+  /** 1 is Monday. None: every day. */
+  | { kind: "week"; days: number[]; times: string[] }
+  | { kind: "month"; day: number; times: string[] }
+  | { kind: "every"; minutes: number }
+  /** `calm`: so many seconds nothing more must have changed. */
+  | { kind: "files"; pattern: string; calm: number }
+  /** Null: that of any service. */
+  | { kind: "allowance"; account: string | null };
+export interface PlannedBy {
+  job: string;
+  name: string;
+  why: "time" | "missed" | "files" | "allowance" | "hand";
+  look_only: boolean;
+  again: boolean;
+}
+export interface PlannedJob {
+  id: string;
+  name: string;
+  text: string;
+  mode: Mode;
+  project_id: string | null;
+  route_id: string | null;
+  when: When;
+  look_only: boolean;
+  /** What was missed is made up for, once. */
+  make_up: boolean;
+  same_chat: boolean;
+  /** 0: as in the settings. */
+  requests: number;
+  is_on: boolean;
+  /** Why it did not start the last time. */
+  note: string | null;
+  noted_at: number | null;
+  conversation_id: string | null;
+  created_at: number;
+  updated_at: number;
+  next: number[];
+  last: Run | null;
+}
+export interface PlannedList {
+  /** The time zone of the PC. */
+  zone: string | null;
+  jobs: PlannedJob[];
 }
 export interface Run {
   id: string;
@@ -1211,6 +1260,8 @@ export interface State {
   at_work: number;
   /** What would stop if the app was closed now, and what waits to go on by itself. */
   unfinished: number;
+  /** So many jobs start by themselves, as long as the app is there. */
+  planned: number;
   /** The chats in which an agent has a page open. */
   live: string[];
   problems: string[];

@@ -1,6 +1,6 @@
 // Ctrl+K: to every page, conversation and project, and through everything that was ever written.
 
-import { MessageSquare, Search as Glass } from "lucide-react";
+import { CalendarClock, MessageSquare, Search as Glass } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PAGES } from "./app";
 import { useData } from "./lib/data";
@@ -24,6 +24,9 @@ interface Row {
   note: string;
   to: string;
 }
+
+/** Every page, and what has a name of its own on one of them. */
+const places = () => [...PAGES.map((p) => ({ ...p, to: `/${p.id}` })), { id: "planned", name: "Planned jobs", icon: CalendarClock, to: "/runs/planned" }];
 
 /** The engine marks the words it found with « and ». */
 export function Found({ text }: { text: string }) {
@@ -75,7 +78,7 @@ function Box({ onClose }: { onClose: () => void }) {
   const hits = useData<Hit[]>(asked ? `/search?q=${encodeURIComponent(asked)}` : null).data ?? [];
   const w = text.trim().toLowerCase();
   const rows: Row[] = [
-    ...PAGES.filter((p) => w && p.name.toLowerCase().includes(w)).map((p) => ({ key: p.id, icon: p.icon, title: p.name, note: "Page", to: `/${p.id}` })),
+    ...places().filter((p) => w && p.name.toLowerCase().includes(w)).map((p) => ({ key: p.id, icon: p.icon, title: p.name, note: "Page", to: p.to })),
     ...projects.filter((p) => w && p.name.toLowerCase().includes(w)).map((p) => ({ key: p.id, icon: PAGES[1].icon, title: p.name, note: p.root, to: `/projects/${p.id}` })),
     ...(asked
       ? hits.map((h) => ({ key: h.id, icon: MessageSquare, title: h.title, note: h.piece || when(h.updated_at), to: `/chat/${h.id}${h.n ? `?at=${h.n}` : ""}` }))

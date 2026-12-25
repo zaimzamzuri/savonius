@@ -6,21 +6,23 @@ import { useData } from "../lib/data";
 import { brief, plural, size, time, took, until, when } from "../lib/format";
 import { type LiveRun, useRun } from "../lib/live";
 import { Markdown } from "../lib/markdown";
-import { go, usePlace } from "../lib/route";
+import { go, tabOf, usePlace } from "../lib/route";
 import { MODES, modeName, useAppState, useProjects } from "../lib/state";
 import type { LiveEvent, Mode, OpenConversation, Run, RunDetail, RunRequest, Task } from "../lib/types";
 import { canResume, isActive, isFinal, purposeWord, runWord, taskActive, taskWord } from "../lib/words";
-import { Badge, Button, Card, Dialog, Dot, Empty, Field, Fold, IconButton, Input, Link, Loading, Notice, Page, Segments, TextArea, Trouble, ask, attempt, cx } from "../ui";
+import { Badge, Button, Card, Dialog, Dot, Empty, Field, Fold, IconButton, Input, Link, Loading, Notice, Page, Segments, Tabs, TextArea, Trouble, ask, attempt, cx } from "../ui";
 import { Reason } from "./chat/inspector";
 import { ProjectPicker } from "./chat/pickers";
 import { StepLine, useToolTitles } from "./chat/steps";
 import { taskTitle } from "./chat/team";
+import { Plans } from "./planned";
 
 // The list ---------------------------------------------------------------------------------------
 
 const PAGE = 60;
-export function RunList({ project = null, open = false, chosen }: { project?: string | null; open?: boolean; chosen?: string }) {
-  const base = `/runs?limit=${PAGE}${project ? `&project_id=${project}` : ""}${open ? "&open=true" : ""}`;
+/** `planned`: only what this planned job has started. */
+export function RunList({ project = null, planned = null, open = false, chosen }: { project?: string | null; planned?: string | null; open?: boolean; chosen?: string }) {
+  const base = `/runs?limit=${PAGE}${project ? `&project_id=${project}` : ""}${planned ? `&planned=${encodeURIComponent(planned)}` : ""}${open ? "&open=true" : ""}`;
   const { data, error, reload } = useData<Run[]>(base, "runs");
   const projects = useProjects().data ?? [];
   const [older, setOlder] = useState<Run[]>([]);
@@ -45,6 +47,7 @@ export function RunList({ project = null, open = false, chosen }: { project?: st
                 <span className="block truncate text-[0.8rem] text-faint">
                   {modeName(r.mode)} · {word} · {when(r.created_at)}
                   {!project && r.project_id && ` · ${projects.find((p) => p.id === r.project_id)?.name ?? ""}`}
+                  {!planned && r.options.planned && " · planned"}
                 </span>
               </span>
             </Link>
@@ -402,6 +405,7 @@ function Detail({ id }: { id: string }) {
           <Badge tone={tone}>{word}</Badge>
           <span>{modeName(run.mode)}</span>
           {project && <Link to={`/projects/${project.id}`}>{project.name}</Link>}
+          {run.options.planned && <Link to="/runs/planned">Planned: {run.options.planned.name}</Link>}
           <span>{when(run.created_at)}</span>
           {run.started_at && run.completed_at && <span>took {took(run.completed_at - run.started_at)}</span>}
           <span>
@@ -548,29 +552,52 @@ function NewJob({ onClose }: { onClose: () => void }) {
   );
 }
 
+const TABS: [string, string][] = [["", "Runs"], ["planned", "Planned"]];
+const ABOUT: Record<string, string> = {
+  "": "Everything the app has worked on: what was planned, which models did it, and what came out. Bigger jobs are done by a team of agents.",
+  planned: "Jobs that start by themselves: at a set time, when files of a project change, or when a free allowance is back.",
+};
+
+function All({ planned, making }: { planned: string | null; making: boolean }) {
+  const [open, setOpen] = useState<"all" | "open">("all");
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <Segments label="Show" value={open} onPick={setOpen} options={[["all", "All"], ["open", "Open"]]} />
+        {planned && (
+          <span className="flex items-center gap-2 text-sm text-soft">
+            Only what one planned job has done.
+            <Button small kind="quiet" onClick={() => go("/runs")}>
+              Show all
+            </Button>
+          </span>
+        )}
+      </div>
+      <Card>
+        <RunList key={`${open} ${planned}`} open={open === "open"} planned={planned} />
+      </Card>
+      {making && <NewJob onClose={() => go("/runs", true)} />}
+    </>
+  );
+}
+
 export default function Runs() {
   const place = usePlace();
   const id = place.parts[1];
-  const making = place.query.has("new");
-  const [open, setOpen] = useState<"all" | "open">("all");
-  if (!id)
+  const tab = tabOf(id, TABS);
+  if (!id || tab)
     return (
       <Page
         title="Agent runs"
-        about="Everything the app has worked on: what was planned, which models did it, and what came out. Bigger jobs are done by a team of agents."
+        about={ABOUT[tab]}
         actions={
-          <>
-            <Segments label="Show" value={open} onPick={setOpen} options={[["all", "All"], ["open", "Open"]]} />
-            <Button kind="main" icon={Plus} onClick={() => go("/runs?new")}>
-              New job
-            </Button>
-          </>
+          <Button kind="main" icon={Plus} onClick={() => go(tab ? "/runs/planned?new" : "/runs?new")}>
+            {tab ? "Plan a job" : "New job"}
+          </Button>
         }
       >
-        <Card>
-          <RunList key={open} open={open === "open"} />
-        </Card>
-        {making && <NewJob onClose={() => go("/runs", true)} />}
+        <Tabs value={tab} options={TABS} onPick={(to) => go(to ? `/runs/${to}` : "/runs")} />
+        {tab ? <Plans /> : <All planned={place.query.get("planned")} making={place.query.has("new")} />}
       </Page>
     );
   return (
