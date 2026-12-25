@@ -562,6 +562,19 @@ impl Away {
         Ok(out)
     }
 
+    /// Why what is said in this chat may not go through a messenger, which can read it. None: it may.
+    fn closed(&self, service: Service, project: Option<&str>, conversation: Option<&str>) -> Option<String> {
+        if !self.is_open(project) {
+            return Some(talk::closed(service));
+        }
+        // One that cannot be looked at is not told either.
+        let home = conversation.is_some_and(|c| self.desk.chats.get(c).map_or(true, |c| c.at_home));
+        home.then(|| {
+            "This chat has used private notes, so it stays on your PCs. Go on with it in the app. /new starts another one."
+                .into()
+        })
+    }
+
     /// Whether what is said in this project may go through a messenger, which can read it.
     fn is_open(&self, project: Option<&str>) -> bool {
         let Some(id) = project else { return true };

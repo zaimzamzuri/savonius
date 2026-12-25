@@ -1,6 +1,5 @@
 //! How an answer gets back: a preview while it is written, the questions in between, and the whole of it at the end.
 
-use super::talk::closed;
 use super::{Away, Bot, Line, words};
 use crate::hub::Item;
 use crate::runs::Run;
@@ -390,7 +389,10 @@ impl Follower {
         let mut blocks;
         let mut buttons = vec![];
         let mut pictures = vec![];
-        if self.all.is_open(run.project_id.as_deref()) {
+        let closed = self.all.closed(self.bot.service, run.project_id.as_deref(), run.conversation_id.as_deref());
+        if let Some(why) = closed {
+            blocks = words::say(why);
+        } else {
             blocks = read(&desk.redactor.clean(&text));
             let (why, button) = self.ending(&run);
             blocks.extend(why.iter().flat_map(|w| words::say(desk.redactor.clean(w))));
@@ -410,8 +412,6 @@ impl Follower {
             } else if let Some(model) = model.filter(|_| desk.settings.get().away.show_model) {
                 blocks.push(Block::Foot(model));
             }
-        } else {
-            blocks = words::say(closed(self.bot.service));
         }
         let parts = self.bot.line.parts(blocks);
         let all = parts.len() + pictures.len();

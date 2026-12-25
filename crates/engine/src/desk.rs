@@ -2,6 +2,7 @@
 
 use crate::admin::Admin;
 use crate::approvals::Approvals;
+use crate::brain::Brain;
 use crate::chats::Chats;
 use crate::gateway::Gateway;
 use crate::hub::Hub;
@@ -11,7 +12,7 @@ use crate::local_models::{LocalModels, StandIn};
 use crate::pcs::Pcs;
 use crate::projects::Projects;
 use crate::quota::Quotas;
-use crate::registry::Registry;
+use crate::registry::{Registry, Which};
 use crate::router::Router;
 use crate::search::Searches;
 use crate::servers::Servers;
@@ -22,6 +23,7 @@ use crate::texts::Texts;
 use crate::toolbox::Toolbox;
 use domain::brand::brand;
 use domain::clock::SharedClock;
+use domain::cost::CostClass;
 use domain::redact::Redactor;
 use providers::{Client, Timeouts};
 use std::path::PathBuf;
@@ -71,6 +73,7 @@ pub struct Desk {
     pub projects: Arc<Projects>,
     pub chats: Arc<Chats>,
     pub library: Arc<Library>,
+    pub brain: Arc<Brain>,
     pub shelf: Shelf,
     pub toolbox: Arc<Toolbox>,
     pub servers: Arc<Servers>,
@@ -79,6 +82,12 @@ pub struct Desk {
 }
 
 impl Desk {
+    /// Whether this model runs on one of the user's own computers.
+    pub fn is_own(&self, route_id: &str) -> Result<bool> {
+        let found = self.registry.routes(Which::One(route_id))?;
+        Ok(found.iter().any(|v| v.route.class == CostClass::OwnComputer))
+    }
+
     pub fn new(o: Outfit) -> Result<Self> {
         let Outfit { db, clock, secrets, data, user_agent, timeouts, stand_in } = o;
         let settings = Shared::load(db.clone())?;
@@ -177,6 +186,7 @@ impl Desk {
             projects: Arc::new(Projects::new(db.clone(), clock.clone())),
             chats: Arc::new(Chats::new(db.clone(), clock.clone())),
             library: Arc::new(Library::new(db.clone(), clock.clone())),
+            brain: Arc::new(Brain::new(db.clone(), clock.clone(), redactor.clone())),
             words: RwLock::default(),
             db,
             clock,

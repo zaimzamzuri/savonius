@@ -10,6 +10,7 @@ pub mod away;
 mod away_tests;
 pub mod backup;
 pub mod bench;
+pub mod brain;
 pub mod card;
 pub mod chats;
 pub mod classify;

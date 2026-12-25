@@ -70,9 +70,9 @@ words = ["calculate", "calculator", "sum", "percent", "date", "time", "days", "w
 
 [[kit]]
 id = "notes"
-about = "keep notes about the project"
-tools = ["remember"]
-words = ["remember", "note", "notes", "ingat", "catat", "nota", "recuerda", "merke", "notiz"]
+about = "keep notes for later conversations and look into the ones from before"
+tools = ["remember", "search_notes"]
+words = ["remember", "remembered", "recall", "note", "notes", "memory", "last time", "earlier chat", "ingat", "catat", "nota", "kali lepas", "recuerda", "recuerdas", "merke", "erinnere", "notiz", "letztes mal", "souviens", "rappelle"]
 
 [[kit]]
 id = "plan"

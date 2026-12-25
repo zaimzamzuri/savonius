@@ -1,6 +1,7 @@
 //! Runs: every question the user asks is one. Started, watched, stopped, paused, and carried on after a crash.
 
 use crate::agent::Control;
+use crate::brain::read_outside;
 use crate::chats::{ConversationInput, KEPT, Origin, Stored};
 use crate::context::Attachments;
 use crate::crew::{Crew, Watch, own, waits};
@@ -18,6 +19,7 @@ use domain::task::{Mode, RunStatus, TaskStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use store::{Error, Result, Row, params};
 use tools::{Workspace, middle_cut};
@@ -217,6 +219,9 @@ impl Runs {
                 _ => Part::File { name: a.name, mime, data },
             });
         }
+        if let Some(id) = &ask.conversation_id {
+            self.may_leave_home(id, &ask.options)?;
+        }
         let conversation = match &ask.conversation_id {
             Some(id) => {
                 let old =
@@ -244,6 +249,15 @@ impl Runs {
                 ..Default::default()
             })?,
         };
+        let outside = match () {
+            _ if ask.options.alone => Some("Another program asked for it."),
+            _ if !ask.options.through.is_empty() => Some("It was said through a messenger."),
+            _ if !ask.files.is_empty() => Some("It comes from a chat with attached files."),
+            _ => None,
+        };
+        if let Some(why) = outside {
+            read_outside(&desk.db, &conversation.id, why)?;
+        }
         let id = new_id("run");
         let now = desk.clock.now();
         desk.db.write(|tx| {
@@ -259,6 +273,23 @@ impl Runs {
         let run = self.get(&id)?;
         self.launch(run.clone());
         Ok(run)
+    }
+
+    /// A conversation that has used private notes goes on where only the user reads along.
+    fn may_leave_home(&self, conversation_id: &str, options: &Options) -> Result<()> {
+        if !self.desk.chats.get(conversation_id)?.at_home {
+            return Ok(());
+        }
+        if !options.through.is_empty() {
+            let why = "This chat has used private notes, so it stays on your PCs. Go on with it in the app.";
+            return Err(Error::other(why));
+        }
+        match &options.route_id {
+            Some(route) if !self.desk.is_own(route)? => Err(Error::other(
+                "This chat has used private notes, so only models on your own PCs may read it. Pick one of them, or say in the chat that it may go elsewhere.",
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Asks a question again, as it was or in other words. What came after it is taken away.
@@ -286,6 +317,7 @@ impl Runs {
             options.not_again.extend(all.iter().filter(|m| m.n > at.n).filter_map(|m| m.route_id.clone()));
         }
         self.is_quiet(conversation_id)?;
+        self.may_leave_home(conversation_id, &options)?;
         if change.put_back {
             let back = self.way_back(conversation_id, &all, at.n)?;
             if !back.files.is_empty() {
@@ -415,6 +447,7 @@ impl Runs {
             only: run.options.route_id.iter().filter(|_| run.mode != Mode::Consensus).cloned().collect(),
             ..Default::default()
         };
+        let conversation = run.conversation_id.as_ref().map(|c| desk.chats.get(c)).transpose().map_err(own)?;
         let files = match (&run.conversation_id, run.mode) {
             (Some(c), Mode::DeepWork | Mode::Consensus) => {
                 let mine = desk.chats.messages(c, None, 2_000).map_err(own)?;
@@ -443,6 +476,7 @@ impl Runs {
             effort: run.options.effort.clone(),
             alone: run.options.alone,
             away: !run.options.through.is_empty(),
+            at_home: Arc::new(AtomicBool::new(conversation.is_some_and(|c| c.at_home))),
             answers_only: run.options.no_tools,
             wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
             watch: Some(self.watch(&run.id)),
@@ -680,7 +714,11 @@ impl Runs {
         if let Some(route) = route_id {
             let needs = control.as_ref().and_then(|c| c.needs());
             // Before the first request nobody knows yet, so it is only looked at whether it can be asked at all.
-            if let Some(why) = self.desk.router.cannot_take_over(route, needs.unwrap_or_default())? {
+            let around = match &run.conversation_id {
+                Some(c) => self.desk.job_around(&self.desk.chats.get(c)?)?.sensitivity,
+                None => Default::default(),
+            };
+            if let Some(why) = self.desk.router.cannot_take_over(route, around, needs.unwrap_or_default())? {
                 return Err(Error::other(why));
             }
         }

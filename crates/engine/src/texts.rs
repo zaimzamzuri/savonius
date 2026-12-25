@@ -103,6 +103,8 @@ mod tests {
             "put_away",
             "last_step",
             "go_on",
+            "learn",
+            "find_notes",
             "summarize",
             "summarize_document",
             "plan",

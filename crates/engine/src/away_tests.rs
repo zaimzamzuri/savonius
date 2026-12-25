@@ -310,6 +310,32 @@ async fn a_project_whose_text_is_private_never_goes_there() {
 }
 
 #[tokio::test]
+async fn a_chat_that_has_used_private_notes_goes_on_in_the_app_only() {
+    let far = Far::at_telegram().await;
+    let slow = Reply::Late(Duration::from_millis(1_500), Box::new(Reply::Text("The shop makes 3,000 a month.".into())));
+    far.lab.mock("open").will("alpha", [slow]);
+    far.telegram.says("How is the shop doing?");
+    far.until("it is asked", |f| f.lab.mock("open").calls_to("alpha") == 1).await;
+    let (chat, _) = far.conversations().remove(0);
+    let at_home = |yes: bool| {
+        let input = crate::chats::ConversationInput { at_home: Some(yes), ..Default::default() };
+        far.lab.chats.change(&chat, &input).unwrap();
+    };
+    at_home(true);
+    // The answer that was under way stays in the app, and nothing more is asked from there.
+    let said = far.said(1, 1).await;
+    has(&said[0], &["stays on your PCs", "Go on with it in the app", "/new"]);
+    assert!(!html(&said[0]).contains("3,000"), "{}", html(&said[0]));
+    far.telegram.says("And last month?");
+    has(&far.said(2, 1).await[0], &["stays on your PCs"]);
+    assert_eq!(far.lab.mock("open").calls_to("alpha"), 1);
+    // The user lets it go again.
+    at_home(false);
+    far.telegram.says("And last month?");
+    has(&far.said(3, 1).await[0], &["You said: And last month?"]);
+}
+
+#[tokio::test]
 async fn a_second_question_waits_and_stop_stops() {
     let far = Far::at_telegram().await;
     let late = |text: &str| Reply::Late(Duration::from_millis(1_500), Box::new(Reply::Text(text.into())));

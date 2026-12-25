@@ -165,6 +165,27 @@ impl Default for Context {
     }
 }
 
+/// What the app keeps for later conversations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Brain {
+    /// What the app learns from by itself: "all" conversations, "jobs" (only work with tools and in projects), or "off".
+    pub learn: String,
+    /// What waits for a yes: "outside" (whatever comes from chats with web pages, attached files, tool servers or a
+    /// messenger), or "all".
+    pub ask: String,
+    /// The most tokens of notes that go along with a question.
+    pub tokens: u32,
+    /// Notes are also found by what they mean, as soon as the small model for it is here.
+    pub meaning: bool,
+}
+
+impl Default for Brain {
+    fn default() -> Self {
+        Self { learn: "all".into(), ask: "outside".into(), tokens: 800, meaning: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tools {
@@ -333,6 +354,8 @@ impl Pcs {
     pub const SMALL: &str = "small";
     pub const LISTEN: &str = "listen";
     pub const READ: &str = "read";
+    /// Turning texts into numbers, so that they are found by their meaning.
+    pub const FIND: &str = "find";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -354,8 +377,6 @@ impl Default for Api {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
-    /// Turning texts into numbers, so that they are found by their meaning.
-    pub const FIND: &str = "find";
     /// "system", "light" or "dark".
     pub theme: String,
     pub accent: String,
@@ -456,6 +477,7 @@ pub struct Settings {
     pub network: Network,
     pub agents: Agents,
     pub context: Context,
+    pub brain: Brain,
     pub tools: Tools,
     pub bench: Bench,
     pub local: Local,
@@ -515,6 +537,13 @@ impl Settings {
         within("Requests for one run", self.agents.run_requests as f64, 0.0, 10_000.0)?;
         within("The part of the window", self.context.fill, 0.1, 0.95)?;
         within("Tokens for the answer", self.context.answer_tokens as f64, 256.0, 1_000_000.0)?;
+        if !matches!(self.brain.learn.as_str(), "all" | "jobs" | "off") {
+            return Err("The app learns from \"all\" conversations, only from \"jobs\", or it is \"off\".".into());
+        }
+        if !matches!(self.brain.ask.as_str(), "outside" | "all") {
+            return Err("What waits for your yes is what comes from \"outside\", or \"all\".".into());
+        }
+        within("Tokens for notes", self.brain.tokens as f64, 0.0, 20_000.0)?;
         within("Seconds for one command", self.tools.command_seconds as f64, 1.0, 3600.0)?;
         within("Kilobytes of tool output", self.tools.output_kb as f64, 4.0, 1024.0)?;
         within("Minutes until administrator rights end", self.tools.admin_minutes as f64, 0.0, 1440.0)?;

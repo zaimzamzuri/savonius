@@ -1,7 +1,10 @@
 //! The agents of one run: how one of them does a task, and how a result is taken over in an exact form.
 
 use crate::agent::{Agent, Brief, Control, Diary, Limits, Report, stopped};
+use crate::brain::notebook::Notebook;
+use crate::brain::{Note, Want};
 use crate::card::Folded;
+use crate::chats::ConversationInput;
 use crate::context::Frame;
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, bare_json};
@@ -16,6 +19,7 @@ use domain::chat::{ChatRequest, Message, ResponseFormat};
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_id;
+use domain::route::Sensitivity;
 use domain::task::{Complexity, Mode, TaskKind, TaskStatus};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -47,6 +51,8 @@ pub struct Crew {
     pub alone: bool,
     /// The user asked through a messenger, so the app itself is not in front of them.
     pub away: bool,
+    /// Private notes went along, now or earlier in the conversation. Only the user's own computers read what is said here.
+    pub at_home: Arc<AtomicBool>,
     /// The user, or a program from outside, wants answers and nothing else. No agent of the run gets a tool.
     pub answers_only: bool,
     /// Milliseconds a request may wait for an allowance.
@@ -162,6 +168,7 @@ pub struct Exact {
     pub purpose: &'static str,
     /// What the agent is told about its part.
     pub role: String,
+    pub notes: Vec<Note>,
     pub before: Vec<Message>,
     pub question: String,
     /// Groups of tools to look around with.
@@ -174,7 +181,52 @@ pub struct Exact {
 impl Crew {
     pub fn job(&self, kind: TaskKind, complexity: Complexity) -> Job {
         let only = self.control.chosen().map_or_else(|| self.base.only.clone(), |r| r.into_iter().collect());
-        Job { kind, complexity, mode: self.mode, pinned: None, only, ..self.base.clone() }
+        let sensitivity = if self.stays_home() { Sensitivity::Home } else { self.base.sensitivity };
+        Job { kind, complexity, mode: self.mode, pinned: None, only, sensitivity, ..self.base.clone() }
+    }
+
+    pub fn stays_home(&self) -> bool {
+        self.at_home.load(Ordering::Relaxed)
+    }
+
+    /// Private notes may go along when the user has picked a model on one of their own computers, and nobody else listens.
+    fn may_stay_home(&self) -> store::Result<bool> {
+        if self.alone || self.away {
+            return Ok(false);
+        }
+        if self.stays_home() {
+            return Ok(true);
+        }
+        let only = self.job(TaskKind::Chat, Complexity::Low).only;
+        for route in &only {
+            if !self.desk.is_own(route)? {
+                return Ok(false);
+            }
+        }
+        Ok(!only.is_empty())
+    }
+
+    /// What the Brain knows that fits these words. `fill`: and what else it knows about the project, as far as there is
+    /// room. As soon as a private note goes along, the whole conversation stays on the user's own computers.
+    pub async fn notes(&self, text: &str, fill: bool) -> Result<Vec<Note>, ProviderError> {
+        let want = Want {
+            project_id: self.project.as_ref().map(|p| p.id.as_str()),
+            text,
+            tokens: self.desk.settings.get().brain.tokens,
+            at_home: self.may_stay_home().map_err(own)?,
+            fill,
+            project_only: self.alone,
+        };
+        let notes = self.desk.notes_that_fit(&want).await.map_err(own)?;
+        if notes.iter().any(|n| n.private) && !self.stays_home() {
+            if let Some(id) = &self.conversation_id {
+                let stays = ConversationInput { at_home: Some(true), ..Default::default() };
+                self.desk.chats.change(id, &stays).map_err(own)?;
+                self.desk.hub.changed("conversations");
+            }
+            self.at_home.store(true, Ordering::Relaxed);
+        }
+        Ok(notes)
     }
 
     pub fn tell(&self, task_id: Option<&str>, event: RunEvent) {
@@ -195,6 +247,10 @@ impl Crew {
                 project: project.clone(),
                 changed: self.copy,
             }));
+        }
+        // What another program asks has nothing to do with the user's notebook.
+        if !self.alone {
+            helpers.push(Arc::new(Notebook(self.desk.clone())));
         }
         helpers.push(Arc::new(House(self.clone())));
         helpers.extend(self.files.clone());
@@ -228,6 +284,7 @@ impl Crew {
             copy: self.copy,
             alone: self.alone,
             away: self.away,
+            at_home: self.stays_home(),
             answers_only: self.answers_only,
             depth,
             claims: Some(self.claims.clone()),
@@ -303,6 +360,7 @@ impl Crew {
             permit = self.permits.enter(&place, task.depth, agents.workers, agents.per_project) => permit,
         };
         self.tasks.set(&task.id, TaskStatus::Running, None).map_err(own)?;
+        let notes = self.notes(&task.objective, false).await?;
         let job = self.job(role.kind, role.hard);
         let mut scope = self.scope(Some(task), cancel);
         let mut names = words.kits.tools(&role.kits);
@@ -323,7 +381,7 @@ impl Crew {
             room = desk.router.room(&job, false, false).map_err(own)?;
         }
         let part = words.texts.fill("worker", &[("role", &role.title), ("duty", &role.duty), ("goal", &self.goal)]);
-        let system = desk.system(&self.frame(!offers.is_empty(), &part));
+        let system = desk.system(&Frame { notes: &notes, ..self.frame(!offers.is_empty(), &part) });
         let start = || Message::user(self.task_text(task).unwrap_or_else(|_| task.objective.clone()));
         let kept = self.tasks.last_checkpoint(&self.run_id, &task.id).map_err(own)?;
         let folded = kept.as_ref().and_then(|k| serde_json::from_value(k["folded"].clone()).ok()).unwrap_or_default();
@@ -444,7 +502,7 @@ impl Crew {
             let offers = desk.toolbox.offers(&scope);
             let role = format!("{}\nWhen you are ready, hand it over with the tool {}.", e.role, e.form.tool);
             let brief = Brief {
-                system: desk.system(&self.frame(true, &role)),
+                system: desk.system(&Frame { notes: &e.notes, ..self.frame(true, &role) }),
                 before: e.before.clone(),
                 turn: vec![Message::user(&e.question)],
                 scope,
@@ -472,7 +530,7 @@ impl Crew {
             }
         }
         let mut request = ChatRequest {
-            messages: vec![Message::system(desk.system(&self.frame(false, &e.role)))],
+            messages: vec![Message::system(desk.system(&Frame { notes: &e.notes, ..self.frame(false, &e.role) }))],
             response_format: Some(ResponseFormat::Schema { name: e.form.tool.into(), schema: e.form.schema.clone() }),
             reasoning_effort: self.effort.clone(),
             ..Default::default()

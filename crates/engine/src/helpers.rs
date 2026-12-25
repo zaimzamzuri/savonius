@@ -164,6 +164,7 @@ pub fn known(kits: &Kits) -> Vec<Offer> {
     let mut all = team(kits);
     all.extend(house());
     all.extend(crate::library::offers());
+    all.extend(crate::brain::notebook::offers());
     all.push(crate::context::attachment_offer(&[]));
     all
 }
@@ -315,6 +316,7 @@ impl Helper for Team {
                             task_id: task.id.clone(),
                             purpose: "review",
                             role: duty,
+                            notes: vec![],
                             before: vec![],
                             question: text,
                             kits: vec!["look".into(), "check".into()],

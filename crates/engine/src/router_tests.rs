@@ -468,7 +468,10 @@ async fn work_in_progress_goes_to_whoever_has_room_for_it() {
     assert_eq!(room(&[]), whole);
 
     let no = |route: &str, tools: bool, pictures: bool, least: u32| {
-        lab.router.cannot_take_over(route, Needs { tools, pictures, least }).unwrap().unwrap_or_default()
+        lab.router
+            .cannot_take_over(route, Sensitivity::Normal, Needs { tools, pictures, least })
+            .unwrap()
+            .unwrap_or_default()
     };
     assert_eq!((no(&big, true, false, 60_000), no(&tiny, true, false, 2_000)), (String::new(), String::new()));
     let long = no(&tiny, true, false, 7_000);

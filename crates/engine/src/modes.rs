@@ -2,6 +2,7 @@
 
 use crate::agent::{Brief, Diary, Limits, Pick, stopped};
 use crate::approvals::Question;
+use crate::brain::Note;
 use crate::card::Folded;
 use crate::chats::{Origin, Stored};
 use crate::context::{Attachments, Frame, OLD_FILE, weight};
@@ -123,6 +124,8 @@ impl Crew {
         }
         let questions: Vec<&Message> = raw.iter().filter(|m| m.role == Role::User).collect();
         let text = questions.iter().map(|m| m.text()).collect::<Vec<_>>().join("\n");
+        // First of all, because a private note decides who may read any of this.
+        let notes = self.notes(&text, true).await?;
         let has = |test: fn(&Part) -> bool| questions.iter().flat_map(|m| &m.parts).any(test);
         let pictures = has(|p| matches!(p, Part::Image { .. }));
         let asked = ChatRequest { messages: raw.iter().take(1).cloned().collect(), ..Default::default() };
@@ -165,7 +168,6 @@ impl Crew {
         }
         let tools = !offers.is_empty();
         let project = self.project.as_deref();
-        let notes = desk.library.notes_for(project.map(|p| p.id.as_str()), &text, 800).map_err(own)?;
         let hits = match (project, &self.workspace) {
             (Some(p), Some(w)) if self.mode != Mode::Instant => desk.look_up(p, w, &text, &self.control.cancel).await,
             _ => vec![],
@@ -263,6 +265,7 @@ impl Crew {
             None => vec![],
         };
         let request = ChatRequest { messages: question.clone(), ..Default::default() };
+        let notes = self.notes(&question.first().map(Message::text).unwrap_or_default(), true).await?;
         let kind = Job::of(&request, self.mode).kind;
         let job = self.job(if kind == TaskKind::Chat { TaskKind::Reasoning } else { kind }, Complexity::High);
         let mut voices: Vec<Task> =
@@ -312,8 +315,8 @@ impl Crew {
                 ..job.clone()
             };
             let (crew, id) = (self.clone(), t.id.clone());
-            let (before, question) = (before.clone(), question.clone());
-            set.spawn(async move { crew.voice(&id, job, before, question).await });
+            let (notes, before, question) = (notes.clone(), before.clone(), question.clone());
+            set.spawn(async move { crew.voice(&id, job, &notes, before, question).await });
         }
         let mut last = None;
         while let Some(result) = set.join_next().await {
@@ -357,7 +360,7 @@ impl Crew {
             let stored = desk.chats.add(&id, &Message::assistant(&first.report), &origin).map_err(own)?;
             self.tell(None, RunEvent::MessageCompleted { message_id: stored.id, finish: domain::chat::Finish::Stop });
         } else {
-            self.speak(turn, before, TaskKind::Reasoning).await?;
+            self.speak(turn, &notes, before, TaskKind::Reasoning).await?;
         }
         let routes: Vec<&String> = done.iter().map(|o| &o.route).collect();
         let status =
@@ -369,6 +372,7 @@ impl Crew {
         self: Arc<Self>,
         id: &str,
         job: Job,
+        notes: &[Note],
         before: Vec<Message>,
         turn: Vec<Message>,
     ) -> Result<(), ProviderError> {
@@ -387,7 +391,7 @@ impl Crew {
         }
         let role = desk.words().texts.fill("voice", &[]);
         let brief = Brief {
-            system: desk.system(&self.frame(!offers.is_empty(), &role)),
+            system: desk.system(&Frame { notes, ..self.frame(!offers.is_empty(), &role) }),
             before,
             turn,
             scope,
@@ -421,6 +425,7 @@ impl Crew {
     async fn speak(
         self: &Arc<Self>,
         turn: Vec<Message>,
+        notes: &[Note],
         before: Vec<Message>,
         kind: TaskKind,
     ) -> Result<(), ProviderError> {
@@ -429,7 +434,7 @@ impl Crew {
         let room = desk.router.room(&job, false, false).map_err(own)?;
         let diary = ChatDiary(self);
         let brief = Brief {
-            system: desk.system(&Frame { workspace: None, ..self.frame(false, "") }),
+            system: desk.system(&Frame { workspace: None, notes, ..self.frame(false, "") }),
             before,
             turn,
             scope: self.scope(None, self.control.cancel.clone()),
@@ -461,9 +466,10 @@ impl Crew {
             Some(c) => desk.past(c, &self.run_id, 8_000).map_err(own)?.messages,
             None => vec![],
         };
+        let notes = self.notes(&self.goal, true).await?;
         let real = |t: &Task| !t.key.starts_with('~');
         if !self.tasks.of_run(&self.run_id).map_err(own)?.iter().any(real) {
-            let plan = self.plan(&before).await?;
+            let plan = self.plan(&notes, &before).await?;
             if !self.agreed(&plan).await? {
                 let text = "You did not want this plan, so nothing was started. Tell me what should be different.";
                 return self.say(text, RunStatus::Completed);
@@ -521,7 +527,7 @@ impl Crew {
         // After a crash the answer may be there already. After another try it has to be a new one.
         let answers = self.messages()?.iter().filter(|m| m.role == Role::Assistant).count();
         if answers <= self.tries as usize {
-            self.speak(vec![Message::user(text)], before, TaskKind::Writing).await?;
+            self.speak(vec![Message::user(text)], &notes, before, TaskKind::Writing).await?;
         }
         let whole = |t: &Task| t.status == TaskStatus::Completed;
         // A clean check after a repair counts more than what went wrong before it.
@@ -542,7 +548,7 @@ impl Crew {
         Ok(Ending { status, result: self.sums(json!({})) })
     }
 
-    async fn plan(self: &Arc<Self>, before: &[Message]) -> Result<Plan, ProviderError> {
+    async fn plan(self: &Arc<Self>, notes: &[Note], before: &[Message]) -> Result<Plan, ProviderError> {
         let desk = &self.desk;
         let words = desk.words();
         let most = desk.settings.get().agents.children;
@@ -585,6 +591,7 @@ impl Crew {
                 task_id: id.clone(),
                 purpose: "plan",
                 role: words.texts.fill("plan", &[("most", &most.to_string()), ("roles", &roles.join("\n"))]),
+                notes: notes.to_vec(),
                 before: before.to_vec(),
                 question: text,
                 kits: vec!["look".into()],
@@ -728,6 +735,7 @@ impl Crew {
             effort: self.effort.clone(),
             alone: self.alone,
             away: self.away,
+            at_home: self.at_home.clone(),
             answers_only: self.answers_only,
             wait: self.wait,
             watch: self.watch.clone(),
@@ -926,6 +934,7 @@ impl Crew {
                 task_id: task.id.clone(),
                 purpose: "review",
                 role: words.kits.role("reviewer").map(|r| r.duty.clone()).unwrap_or_default(),
+                notes: vec![],
                 before: vec![],
                 question: words.texts.fill("review", &values),
                 kits: vec!["look".into()],

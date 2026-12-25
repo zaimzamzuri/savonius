@@ -21,6 +21,13 @@ pub struct Conversation {
     pub archived: bool,
     pub created_at: i64,
     pub updated_at: i64,
+    /// It has used private notes, so only models on the user's own computers read it.
+    pub at_home: bool,
+    #[serde(skip)]
+    pub learned_upto: i64,
+    /// Why notes from here wait for a yes: something that others wrote was read.
+    #[serde(skip)]
+    pub outside: Option<String>,
     #[serde(skip)]
     pub summary: String,
     #[serde(skip)]
@@ -66,6 +73,7 @@ pub struct ConversationInput {
     pub project_id: Option<String>,
     pub pinned: Option<bool>,
     pub archived: Option<bool>,
+    pub at_home: Option<bool>,
 }
 
 pub struct Chats {
@@ -88,6 +96,9 @@ fn conversation(r: &store::rusqlite::Row) -> store::rusqlite::Result<Conversatio
         archived: r.get("archived")?,
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
+        at_home: r.get("at_home")?,
+        learned_upto: r.get("learned_upto")?,
+        outside: r.get("outside")?,
         summary: r.get("summary")?,
         summary_upto: r.get("summary_upto")?,
     })
@@ -159,13 +170,14 @@ impl Chats {
         let now = self.clock.now();
         self.db.write(|tx| {
             tx.execute(
-                "INSERT INTO conversations(id, project_id, title, mode, route_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                "INSERT INTO conversations(id, project_id, title, mode, route_id, at_home, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
                 params![
                     id,
                     input.project_id.as_deref().filter(|p| !p.is_empty()),
                     input.title.as_deref().unwrap_or(UNTITLED),
                     input.mode.unwrap_or_default().as_str(),
                     input.route_id.as_deref().filter(|r| !r.is_empty()),
+                    input.at_home.unwrap_or_default(),
                     now
                 ],
             )?;
@@ -197,11 +209,12 @@ impl Chats {
         c.project_id = given(&input.project_id, c.project_id);
         c.pinned = input.pinned.unwrap_or(c.pinned);
         c.archived = input.archived.unwrap_or(c.archived);
+        c.at_home = input.at_home.unwrap_or(c.at_home);
         // Tidying up does not move a conversation to the top of the list.
         self.db.write(|tx| {
             tx.execute(
-                "UPDATE conversations SET title = ?2, mode = ?3, route_id = ?4, project_id = ?5, pinned = ?6, archived = ?7 WHERE id = ?1",
-                params![id, c.title, c.mode.as_str(), c.route_id, c.project_id, c.pinned, c.archived],
+                "UPDATE conversations SET title = ?2, mode = ?3, route_id = ?4, project_id = ?5, pinned = ?6, archived = ?7, at_home = ?8 WHERE id = ?1",
+                params![id, c.title, c.mode.as_str(), c.route_id, c.project_id, c.pinned, c.archived, c.at_home],
             )?;
             Ok(())
         })?;
@@ -271,6 +284,11 @@ impl Chats {
                 "UPDATE conversations SET summary = '', summary_upto = 0 WHERE id = ?1 AND summary_upto >= ?2",
                 params![conversation_id, n],
             )?;
+            // The numbers are given out again.
+            tx.execute(
+                "UPDATE conversations SET learned_upto = min(learned_upto, ?2 - 1) WHERE id = ?1",
+                params![conversation_id, n],
+            )?;
             Ok(tx.execute("DELETE FROM messages WHERE conversation_id = ?1 AND n >= ?2", params![conversation_id, n])?)
         })
     }
@@ -298,9 +316,26 @@ impl Chats {
                 };
                 put(tx, &new.id, &m.message, &origin, m.created_at)?;
             }
+            // What is private stays private, and what was said before is learned from the first one.
+            tx.execute(
+                "UPDATE conversations SET at_home = ?2, outside = ?3,
+                   learned_upto = coalesce((SELECT max(n) FROM messages WHERE conversation_id = ?1), 0) WHERE id = ?1",
+                params![new.id, old.at_home, old.outside],
+            )?;
             Ok(())
         })?;
-        Ok(new)
+        self.get(&new.id)
+    }
+
+    /// Everything up to this message was looked at for something worth keeping.
+    pub fn set_learned(&self, id: &str, upto: i64) -> Result<()> {
+        self.db.write(|tx| {
+            tx.execute(
+                "UPDATE conversations SET learned_upto = min(?2, coalesce((SELECT max(n) FROM messages WHERE conversation_id = ?1), 0)) WHERE id = ?1",
+                params![id, upto],
+            )?;
+            Ok(())
+        })
     }
 
     pub fn set_summary(&self, id: &str, summary: &str, upto: i64) -> Result<()> {

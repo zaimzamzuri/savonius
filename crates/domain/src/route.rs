@@ -63,10 +63,20 @@ pub enum Sensitivity {
     NoTraining,
     /// Only providers that say they neither train on it nor keep it.
     Private,
+    /// Only the user's own computers.
+    Home,
 }
 
 impl Sensitivity {
-    pub fn refuses(self, privacy: &Privacy) -> Option<&'static str> {
+    pub fn refuses(self, route: &ModelRoute) -> Option<&'static str> {
+        self.judge(&route.privacy, route.class == CostClass::OwnComputer)
+    }
+
+    fn judge(self, privacy: &Privacy, own: bool) -> Option<&'static str> {
+        if own {
+            // It does not leave the house, so there is nobody to promise anything.
+            return None;
+        }
         let no_training = privacy.trains_on_data == Some(false);
         let not_kept = privacy.keeps_data == Some(false);
         match self {
@@ -77,6 +87,7 @@ impl Sensitivity {
             Self::Private => {
                 Some("this project's text may only go to providers that say they neither train on it nor keep it")
             }
+            Self::Home => Some("only models on your own PCs may read this chat"),
         }
     }
 }
@@ -141,10 +152,14 @@ mod tests {
         let silent = Privacy::default();
         let promises = Privacy { trains_on_data: Some(false), ..Default::default() };
         let keeps_nothing = Privacy { trains_on_data: Some(false), keeps_data: Some(false), ..Default::default() };
-        assert!(Sensitivity::Normal.refuses(&silent).is_none());
-        assert!(Sensitivity::NoTraining.refuses(&silent).is_some());
-        assert!(Sensitivity::NoTraining.refuses(&promises).is_none());
-        assert!(Sensitivity::Private.refuses(&promises).is_some());
-        assert!(Sensitivity::Private.refuses(&keeps_nothing).is_none());
+        assert!(Sensitivity::Normal.judge(&silent, false).is_none());
+        assert!(Sensitivity::NoTraining.judge(&silent, false).is_some());
+        assert!(Sensitivity::NoTraining.judge(&promises, false).is_none());
+        assert!(Sensitivity::Private.judge(&promises, false).is_some());
+        assert!(Sensitivity::Private.judge(&keeps_nothing, false).is_none());
+        assert!(Sensitivity::Home.judge(&keeps_nothing, false).is_some(), "a promise is not enough");
+        assert!(
+            Sensitivity::Home.judge(&silent, true).is_none() && Sensitivity::Private.judge(&silent, true).is_none()
+        );
     }
 }

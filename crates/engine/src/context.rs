@@ -1,11 +1,12 @@
 //! Decides what a model gets to read: what the task needs, as little as possible, and never more than fits.
 //! Free allowances are counted in tokens, so everything that is left out here is work that can still be done today.
 
+use crate::brain::Note;
 use crate::card::{Card, Folded, question};
 use crate::chats::{Conversation, KEPT, Stored};
 use crate::desk::Desk;
 use crate::gateway::Order;
-use crate::library::{Hit, Note, overview};
+use crate::library::{Hit, overview};
 use crate::live::{POINTED, in_words};
 use crate::projects::Project;
 use crate::router::Job;
@@ -333,7 +334,7 @@ impl Desk {
 }
 
 /// Everything from one question to the next.
-fn turns(messages: Vec<Stored>) -> Vec<Vec<Stored>> {
+pub(crate) fn turns(messages: Vec<Stored>) -> Vec<Vec<Stored>> {
     let mut out: Vec<Vec<Stored>> = Vec::new();
     for m in messages {
         if m.message.role == Role::User || out.is_empty() {

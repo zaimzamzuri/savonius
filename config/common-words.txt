@@ -1,0 +1,57 @@
+# Words that stand in every other sentence, so they say nothing about what a note is about.
+# Notes are found by the words that are left. Words with fewer than three letters never count.
+
+# English
+about after all also and any anything are because been before being but can cannot could did does doing done don for
+from get give goes going got had has have having help her here hers him his how into its just know let like made make
+many may maybe might more most much must need new not now off one only other our out over own please put said same say
+see shall she should show some such sure take tell than thank thanks that the their them then there these they thing
+things think this those through too two under until use used using very want wants was way well were what when where
+which while who whom whose why will with without would yes yet you your
+
+# Malay and Indonesian
+ada adalah agar akan aku anda antara apa apakah atau awak bagaimana bagi bahawa bahwa banyak beberapa belum bila bisa
+boleh buat dah dalam dan dapat dari daripada dengan dia dulu guna hanya hendak ialah ini itu iaitu jadi jangan jika
+juga kalau kami kamu karena kena kenapa kepada kerana ketika kita kok lagi lah lain macam mahu mana masih mau mereka
+minta nak nya oleh pada paling perlu pernah pula pun saja sahaja sama sampai sangat satu saya seperti sebab sebagai
+semua sekarang serta siapa sini sudah supaya tak tanpa tapi telah tentang terima kasih tetapi tidak tolong untuk yang
+
+# Spanish
+algo ante antes aquí así aunque bien cada como cómo con cuál cual cuando cuándo del desde donde dónde dos ella ellos
+entre era eres esa ese eso esta está están estas este esto estos estoy gracias hace hacer hacia hasta hay las les los
+más mis mucho muy nada nos nosotros otra otro para pero poco por porque pues puede puedes puedo que qué quien quién
+quiero sea según ser siempre sin sino sobre sólo solo son soy sus también tan tanto tener tengo tiene tienes toda todo
+todos una uno unos usted vez voy
+
+# German
+aber alle allem allen alles als auch auf aus bei beim bereits bin bis bist bitte damit danke dann das dass dazu dein
+deine dem den denn der des dich die dies diese diesem diesen dieser dieses dir doch dort durch ein eine einem einen
+einer eines etwas euch euer für ganz geht gibt habe haben habt hast hat hatte hier hin ich ihm ihn ihnen ihr ihre
+immer ist jede jeder jetzt kann kannst kein keine können könnte machen macht man mehr mein meine mich mir mit möchte
+möchten muss müssen nach nicht nichts noch nun nur oder ohne schon sehr sein seine selbst sich sie sind soll sollen
+sollte sondern über und uns unser unter viel vom von vor war waren warum weil welche welcher wenn wer werden wie
+wieder wir wird wirst wollen würde zum zur zwei
+
+# French
+alors après aucun aussi autre autres avant avec avez avoir ces cet cette ceux chez comme comment dans déjà depuis deux
+dit donc dont elle elles encore est êtes être fait faire faut ici ils jamais leur leurs lors mais merci mes mieux moi
+moins mon même non notre nous ont par parce pas peu peut peux plus pour pourquoi puis quand quel quelle quelles quels
+qui quoi sans sera ses seulement soit sont sous suis sur tes toi ton tous tout toute toutes très trop une vers voici
+voilà vont vos votre vous veux
+
+# Portuguese
+ainda aos após aqui assim até bem com contra dela dele depois deve ela elas ele eles essa esse estão estes favor faz
+fazer foi foram gostaria isso isto mas mesmo meu minha muito não nas nem nós num numa onde outra outro pela pelo pode
+podem posso qual quando quem quero sem seu sim sua são também tem tenho ter teu tua uma você vocês vou
+
+# Italian
+abbiamo alla allo anche ancora avere bene che chi ciò come cosa così cui dal dalla degli dei della delle dopo dove due
+ecco essere fare già gli grazie hai hanno lei loro lui mia mio molto nel nella noi nostro ogni oppure per perché più
+poi può quale quanto quella quello questa questo sarà sei senza sia siamo sono sopra sta sul sulla suo tra troppo tuo
+tutti tutto voglio voi vorrei
+
+# Dutch
+aan altijd andere ben bij daar dat deze doen door dus een eens elke ergens geen gewoon goed heb hebben heeft het hij
+hoe hun iemand iets jij jouw kan kunnen maar maken meer mij mijn moet moeten naar niet niets nog omdat onder ons ook
+toch toen tot uit van veel voor waar waarom wanneer wat weer wel welke werd wij wil willen worden wordt zal zeer zelf
+zich zij zijn zonder zou

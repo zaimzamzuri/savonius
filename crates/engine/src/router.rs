@@ -342,7 +342,7 @@ impl Router {
                 no.reasons.push("Not loaded into memory for such a small task.".into());
                 lasting = true;
             }
-            if let Some(why) = job.sensitivity.refuses(&route.privacy) {
+            if let Some(why) = job.sensitivity.refuses(route) {
                 no.reasons.push(format!("Privacy: {why}."));
                 lasting = true;
             }
@@ -477,7 +477,7 @@ impl Router {
     }
 
     /// Why this route could not take over a job with such needs, in words. None: it could. A short pause does not count.
-    pub fn cannot_take_over(&self, route_id: &str, needs: Needs) -> Result<Option<String>> {
+    pub fn cannot_take_over(&self, route_id: &str, sensitivity: Sensitivity, needs: Needs) -> Result<Option<String>> {
         // Some room on top, or it could not do a single step. A letter and a space are a token.
         let mut message = Message::user("a ".repeat(needs.least as usize + 1_000));
         if needs.pictures {
@@ -486,7 +486,8 @@ impl Router {
         let tool = ToolSpec { name: "-".into(), description: String::new(), parameters: Value::Null };
         let tools = if needs.tools { vec![tool] } else { vec![] };
         let request = ChatRequest { messages: vec![message], tools, ..Default::default() };
-        let decision = self.decide(&request, &Job { pinned: Some(route_id.into()), ..Default::default() })?;
+        let decision =
+            self.decide(&request, &Job { pinned: Some(route_id.into()), sensitivity, ..Default::default() })?;
         let soon = self.clock.now() + SOON;
         let no = decision.rejected.iter().find(|r| !(r.later && r.at.is_some_and(|at| at <= soon)));
         Ok(no
@@ -525,7 +526,7 @@ impl Router {
                         || own && !chosen && when_home == "never"
                         || on_list_of(&settings.routing.avoid, route).is_some()
                         || on_list_of(&job.avoid, route).is_some()))
-                || job.sensitivity.refuses(&route.privacy).is_some()
+                || job.sensitivity.refuses(route).is_some()
                 || (tools && route.caps.tools != Some(true))
                 || (pictures && !route.caps.input.contains(&Modality::Image));
             if out {

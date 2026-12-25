@@ -17,7 +17,7 @@ use domain::event::{Alert, ProviderEvent, RunEvent};
 use domain::ids::new_id;
 use domain::names::model_name;
 use domain::redact::Redactor;
-use domain::route::{ModelRoute, RouteStatus};
+use domain::route::{ModelRoute, RouteStatus, Sensitivity};
 use domain::task::{Complexity, Mode};
 use domain::tokens::{estimate_request, estimate_text};
 use providers::profile::{Auth, is_own_pc};
@@ -181,6 +181,9 @@ impl Gateway {
 
     pub async fn ask(&self, mut order: Order, sink: Sink<'_>) -> Result<Answer, ProviderError> {
         let own = |e: store::Error| ProviderError::not_sent(ErrorKind::UnknownProviderError, e.to_string());
+        if self.stays_home(&order).map_err(own)? {
+            order.job.sensitivity = Sensitivity::Home;
+        }
         let most = order.tries.unwrap_or_else(|| self.settings.get().routing.max_attempts);
         let give_up_at = self.clock.now() + order.wait;
         let mut attempts = 0;
@@ -296,6 +299,13 @@ impl Gateway {
                 }
             }
         }
+    }
+
+    /// A conversation that has used private notes never leaves the user's computers, whoever asks in its name.
+    fn stays_home(&self, order: &Order) -> store::Result<bool> {
+        let Some(id) = &order.conversation_id else { return Ok(false) };
+        let sql = "SELECT at_home FROM conversations WHERE id = ?1";
+        self.db.read(|c| Ok(store::optional(c.prepare_cached(sql)?.query_row([id], |r| r.get(0)))?.unwrap_or(false)))
     }
 
     /// Has the steps of a job written down in another way for a server that could not read them. False: that is not it.

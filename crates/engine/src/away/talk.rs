@@ -684,8 +684,8 @@ impl Away {
     fn go_on(self: &Arc<Self>, bot: &Arc<Bot>, id: &str) -> Result<()> {
         let place = self.place_of(bot, id)?.ok_or_else(|| Error::other("This is no longer there."))?;
         let run = self.runs.get(id)?;
-        if !self.is_open(run.project_id.as_deref()) {
-            return Err(Error::other(closed(bot.service)));
+        if let Some(why) = self.closed(bot.service, run.project_id.as_deref(), run.conversation_id.as_deref()) {
+            return Err(Error::other(why));
         }
         let next = self.desk.hub.watch(None).next;
         let sql = "UPDATE bot_answers SET open = ?2 WHERE run_id = ?1 AND open <> ?2";
@@ -753,8 +753,9 @@ impl Away {
                 files.extend(more);
             }
         }
-        if !self.is_open(desk.chats.get(conversation)?.project_id.as_deref()) {
-            return Err(Not::Ever(closed(bot.service)));
+        let project = desk.chats.get(conversation)?.project_id;
+        if let Some(why) = self.closed(bot.service, project.as_deref(), Some(conversation)) {
+            return Err(Not::Ever(why));
         }
         let mut kept = Vec::new();
         for file in files {

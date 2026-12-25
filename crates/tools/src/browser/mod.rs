@@ -1651,7 +1651,8 @@ async fn inspect(args: &Value, ctx: &Ctx) -> Result<Output> {
                 1 => "Read one message of the page".into(),
                 n => format!("Read {n} messages of the page"),
             };
-            return Ok(Output { untrusted: true, ..Output::new(summary, text) });
+            let data = json!({ "url": short(&state.url, ADDRESS) });
+            return Ok(Output { untrusted: true, data, ..Output::new(summary, text) });
         }
         _ => {}
     }

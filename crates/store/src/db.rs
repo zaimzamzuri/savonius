@@ -14,6 +14,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0002_local", include_str!("../../../migrations/0002_local.sql")),
     ("0003_away", include_str!("../../../migrations/0003_away.sql")),
     ("0004_pcs", include_str!("../../../migrations/0004_pcs.sql")),
+    ("0005_brain", include_str!("../../../migrations/0005_brain.sql")),
 ];
 
 pub struct Db {
@@ -273,11 +274,25 @@ mod tests {
             let path = folder.join(format!("{made_by}.db"));
             let old = Connection::open(&path).unwrap();
             MIGRATIONS[..made_by].iter().for_each(|(_, sql)| old.execute_batch(sql).unwrap());
-            old.execute("INSERT INTO settings VALUES ('kept', '7', 0)", []).unwrap();
+            old.execute_batch(
+                "INSERT INTO settings VALUES ('kept', '7', 0);
+                 INSERT INTO conversations(id, title, created_at, updated_at) VALUES ('old', '-', 0, 0);
+                 INSERT INTO messages(n, id, conversation_id, role, content_json, created_at) VALUES (7, 'm', 'old', 'user', '{}', 0);
+                 INSERT INTO memories(id, kind, text, created_at, updated_at) VALUES ('note', 'fact', 'Tea is green.', 0, 0);",
+            )
+            .unwrap();
             old.pragma_update(None, "user_version", made_by as i64).unwrap();
             drop(old);
             let db = Db::open(&path).unwrap();
             assert_eq!(db.setting::<i64>("kept").unwrap(), Some(7));
+            // Nothing is learned from what was said before the app could do that, and what comes after it waits for a yes.
+            let chat = |c: &Connection| {
+                let sql = "SELECT learned_upto, at_home, outside IS NOT NULL FROM conversations";
+                Ok(c.query_row(sql, [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?)))?)
+            };
+            assert_eq!(db.read(chat).unwrap(), (7, false, true), "from version {made_by}");
+            let note = |c: &Connection| Ok(c.query_row("SELECT state || private FROM memories", [], |r| r.get(0))?);
+            assert_eq!(db.read::<String>(note).unwrap(), "on0");
             assert!(db.has_only_our_parts().unwrap(), "from version {made_by}");
             let before = path.with_extension(format!("before-{}.db", Db::LATEST));
             assert!(before.exists(), "a copy of how it was before is kept");

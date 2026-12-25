@@ -1,4 +1,4 @@
-//! What is known about a project: its files in a search index, and notes that outlive a conversation.
+//! What is known about a project: its files in a search index.
 //! The search goes by words (BM25). Names in code are also indexed in their parts, so "user name" finds getUserName.
 
 use crate::chats::match_words;
@@ -6,8 +6,7 @@ use crate::projects::Project;
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use domain::clock::{SECOND, SharedClock};
 use domain::ids::new_id;
-use domain::tokens::estimate_text;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -38,27 +37,6 @@ pub struct Hit {
     pub first_line: i64,
     pub last_line: i64,
     pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Note {
-    pub id: String,
-    pub project_id: Option<String>,
-    pub kind: String,
-    pub text: String,
-    pub source: Option<String>,
-    pub pinned: bool,
-    pub updated_at: i64,
-}
-
-pub const NOTE_KINDS: [&str; 7] = ["decision", "requirement", "constraint", "convention", "file", "bug", "note"];
-
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
-pub struct NoteInput {
-    pub kind: Option<String>,
-    pub text: Option<String>,
-    pub pinned: Option<bool>,
 }
 
 pub struct Library {
@@ -205,18 +183,6 @@ fn pieces(path: &str, text: &str) -> Vec<Piece> {
     }
     finish(&mut now, first, n, &heading);
     out
-}
-
-fn note(r: &store::rusqlite::Row) -> store::rusqlite::Result<Note> {
-    Ok(Note {
-        id: r.get("id")?,
-        project_id: r.get("project_id")?,
-        kind: r.get("kind")?,
-        text: r.get("text")?,
-        source: r.get("source")?,
-        pinned: r.get("pinned")?,
-        updated_at: r.get("updated_at")?,
-    })
 }
 
 fn wanted(c: &Connection, project_id: &str) -> Result<bool> {
@@ -389,92 +355,6 @@ impl Library {
             Ok(())
         })
     }
-
-    // Notes --------------------------------------------------------------------------------------
-
-    /// None: notes that hold everywhere.
-    pub fn notes(&self, project_id: Option<&str>) -> Result<Vec<Note>> {
-        self.db.read(|c| {
-            let mut s = c.prepare_cached(
-                "SELECT * FROM memories WHERE project_id IS ?1 ORDER BY pinned DESC, updated_at DESC, n DESC",
-            )?;
-            Ok(s.query_map([project_id], note)?.collect::<std::result::Result<_, _>>()?)
-        })
-    }
-
-    pub fn add_note(&self, project_id: Option<&str>, input: &NoteInput, source: &str) -> Result<Note> {
-        let text = input.text.as_deref().unwrap_or("").trim();
-        if text.is_empty() {
-            return Err(Error::other("The note is empty."));
-        }
-        let kind = input.kind.as_deref().filter(|k| NOTE_KINDS.contains(k)).unwrap_or("note");
-        if let Some(same) = self.notes(project_id)?.into_iter().find(|n| n.text == text) {
-            return Ok(same);
-        }
-        let id = new_id("note");
-        let now = self.clock.now();
-        self.db.write(|tx| {
-            tx.execute(
-                "INSERT INTO memories(id, project_id, kind, text, source, pinned, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-                params![id, project_id, kind, text, source, input.pinned.unwrap_or(false), now],
-            )?;
-            Ok(())
-        })?;
-        self.note(&id)
-    }
-
-    fn note(&self, id: &str) -> Result<Note> {
-        let found =
-            self.db.read(|c| store::optional(c.query_row("SELECT * FROM memories WHERE id = ?1", [id], note)))?;
-        found.ok_or_else(|| Error::other("This note is no longer there."))
-    }
-
-    pub fn change_note(&self, id: &str, input: &NoteInput) -> Result<Note> {
-        let old = self.note(id)?;
-        let text = input.text.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&old.text);
-        let kind = input.kind.as_deref().filter(|k| NOTE_KINDS.contains(k)).unwrap_or(&old.kind);
-        self.db.write(|tx| {
-            tx.execute(
-                "UPDATE memories SET text = ?2, kind = ?3, pinned = ?4, updated_at = ?5 WHERE id = ?1",
-                params![id, text, kind, input.pinned.unwrap_or(old.pinned), self.clock.now()],
-            )?;
-            Ok(())
-        })?;
-        self.note(id)
-    }
-
-    pub fn remove_note(&self, id: &str) -> Result<()> {
-        self.db.write(|tx| {
-            tx.execute("DELETE FROM memories WHERE id = ?1", [id])?;
-            Ok(())
-        })
-    }
-
-    /// The notes that belong in a request: the pinned ones, then the others that fit the words, up to so many tokens.
-    pub fn notes_for(&self, project_id: Option<&str>, query: &str, tokens: u32) -> Result<Vec<Note>> {
-        let mut all = self.notes(None)?;
-        if project_id.is_some() {
-            all.extend(self.notes(project_id)?);
-        }
-        let cost = |n: &Note| estimate_text(&n.text) + 4;
-        if all.iter().map(cost).sum::<u32>() > tokens {
-            let asked: BTreeSet<String> =
-                words(query).map(str::to_lowercase).filter(|w| w.chars().count() > 2).collect();
-            let fit = |n: &Note| {
-                let hits = words(&n.text).filter(|w| asked.contains(&w.to_lowercase())).count();
-                (n.pinned, hits)
-            };
-            all.sort_by_key(|n| std::cmp::Reverse(fit(n)));
-        }
-        let mut left = tokens;
-        all.retain(|n| {
-            let c = cost(n);
-            let fits = c <= left;
-            left -= if fits { c } else { 0 };
-            fits
-        });
-        Ok(all)
-    }
 }
 
 fn modified_at(path: &Path) -> i64 {
@@ -531,56 +411,21 @@ pub fn offers() -> Vec<Offer> {
                         "max_results": { "type": "integer", "minimum": 1, "maximum": 20, "description": "How many pieces. Usually 6." } }),
             ),
         };
-    let remember = Offer {
-            name: "remember".into(),
-            title: "Keep a note".into(),
-            description: "Keeps a short note about this project for later conversations, such as a decision and its reason. Only for things that stay true.".into(),
-            access: Access::Commit,
-            side_effect: SideEffect::ChangesFiles,
-            timeout_ms: 5_000,
-            returns: "A confirmation.".into(),
-            input: object(
-                &["kind", "text"],
-                json!({ "kind": { "type": "string", "enum": NOTE_KINDS, "description": "What it is." },
-                        "text": { "type": "string", "maxLength": 1_000, "description": "The note in one or two sentences." } }),
-            ),
-            ..base.clone()
-        };
-    vec![base, remember]
+    vec![base]
 }
 
 impl Helper for Shelves {
     fn offers(&self, _: &Scope) -> Vec<Offer> {
-        let searches = !self.project.settings.no_index;
-        offers().into_iter().filter(|o| searches || o.name != SEARCH).collect()
+        if self.project.settings.no_index { vec![] } else { offers() }
     }
 
-    fn plan(&self, name: &str, args: &Value, _: &Scope) -> tools::Result<Plan> {
-        Ok(match name {
-            "remember" => {
-                let mut plan =
-                    Plan::new(Access::Commit, format!("Keep a note: {}", args["text"].as_str().unwrap_or("")));
-                plan.details = args.clone();
-                plan
-            }
-            _ => {
-                Plan::new(Access::Read, format!("Look for \"{}\" in the project", args["query"].as_str().unwrap_or("")))
-            }
-        })
+    fn plan(&self, _: &str, args: &Value, _: &Scope) -> tools::Result<Plan> {
+        Ok(Plan::new(Access::Read, format!("Look for \"{}\" in the project", args["query"].as_str().unwrap_or(""))))
     }
 
-    fn run<'a>(&'a self, name: &'a str, args: &'a Value, _: &'a Plan, scope: &'a Scope) -> Work<'a> {
+    fn run<'a>(&'a self, _: &'a str, args: &'a Value, _: &'a Plan, scope: &'a Scope) -> Work<'a> {
         Box::pin(async move {
             let own = |e: Error| Failure::failed(e.to_string());
-            if name == "remember" {
-                let input = NoteInput {
-                    kind: args["kind"].as_str().map(Into::into),
-                    text: args["text"].as_str().map(Into::into),
-                    pinned: None,
-                };
-                self.library.add_note(Some(&self.project.id), &input, "agent").map_err(own)?;
-                return Ok(Output::new("Kept a note", "The note is kept."));
-            }
             let query = args["query"].as_str().unwrap_or("").to_string();
             let most = args["max_results"].as_u64().unwrap_or(6) as usize;
             let (library, id, cancel) = (self.library.clone(), self.project.id.clone(), scope.cancel.clone());
@@ -674,8 +519,8 @@ mod tests {
         let names = |s: &Shelves| s.offers(&scope).into_iter().map(|o| o.name).collect::<Vec<_>>();
         // A job that began before the switch was thrown still has the tool.
         let early = shelves(switch(&lab, &project, false));
-        assert_eq!(names(&early), [SEARCH, "remember"]);
-        assert_eq!(names(&shelves(switch(&lab, &project, true))), ["remember"]);
+        assert_eq!(names(&early), [SEARCH]);
+        assert!(names(&shelves(switch(&lab, &project, true))).is_empty());
         let args = json!({ "query": "How hot for green tea?" });
         let plan = early.plan(SEARCH, &args, &scope).unwrap();
         let said = early.run(SEARCH, &args, &plan, &scope).await.unwrap_err();
@@ -724,34 +569,5 @@ mod tests {
                 && all.last().unwrap().last == 3_000
         );
         assert!(pieces("x.txt", "").is_empty());
-    }
-
-    #[test]
-    fn notes_that_fit_come_first_when_room_is_short() {
-        let lab = Lab::empty();
-        let p = lab.project(&[], "ASK_BEFORE_WRITE").project.unwrap();
-        let add = |text: &str, pinned: bool, project: Option<&str>| {
-            let input = NoteInput { text: Some(text.into()), pinned: Some(pinned), ..Default::default() };
-            lab.library.add_note(project, &input, "you").unwrap()
-        };
-        add("Payments go through Stripe only.", false, Some(&p.id));
-        add("The colour is blue.", false, Some(&p.id));
-        add("Always answer in British English.", true, None);
-        let same = add("The colour is blue.", false, Some(&p.id));
-        assert_eq!(lab.library.notes(Some(&p.id)).unwrap().len(), 2, "the same note is kept once");
-        let texts = |tokens| -> Vec<String> {
-            lab.library
-                .notes_for(Some(&p.id), "How do payments work?", tokens)
-                .unwrap()
-                .into_iter()
-                .map(|n| n.text)
-                .collect()
-        };
-        assert_eq!(texts(1_000).len(), 3);
-        assert_eq!(texts(24), ["Always answer in British English.", "Payments go through Stripe only."]);
-        lab.library.change_note(&same.id, &NoteInput { kind: Some("decision".into()), ..Default::default() }).unwrap();
-        lab.library.remove_note(&same.id).unwrap();
-        assert!(lab.library.change_note(&same.id, &NoteInput::default()).is_err());
-        assert!(lab.library.add_note(None, &NoteInput::default(), "you").is_err());
     }
 }

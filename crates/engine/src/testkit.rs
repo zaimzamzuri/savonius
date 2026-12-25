@@ -316,9 +316,18 @@ impl Lab {
 
     /// Starts a provider with these models and connects an account to it.
     pub async fn add(&mut self, id: &str, limits: &str, more: &str, models: Vec<Value>) -> String {
+        self.start(id, models, |url| profile_text(id, url, limits, more)).await
+    }
+
+    /// A server on a computer of the user, such as Ollama.
+    pub async fn add_home(&mut self, id: &str, models: Vec<Value>) -> String {
+        self.start(id, models, |url| profile_text(id, url, "", "").replace("RECURRING_FREE", "OWN_COMPUTER")).await
+    }
+
+    async fn start(&mut self, id: &str, models: Vec<Value>, profile: impl Fn(&str) -> String) -> String {
         let mock = Mock::start(Duration::ZERO).await.unwrap();
         mock.stage().models = Some(json!({ "data": models }));
-        self.registry.save_profile(&profile_text(id, &mock.base_url(), limits, more)).unwrap();
+        self.registry.save_profile(&profile(&mock.base_url())).unwrap();
         let input =
             AccountInput { key: Some(format!("key-of-{id}-123456")), funded: Some(false), ..Default::default() };
         let account = self.registry.connect(id, &input).unwrap().id;
