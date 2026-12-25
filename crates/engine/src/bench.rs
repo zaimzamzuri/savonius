@@ -494,9 +494,12 @@ impl Bench {
                     }
                     match e.kind {
                         _ if down.len() >= 3 => full = Some(e.message),
-                        ErrorKind::AuthenticationFailed | ErrorKind::AccountNotEligible => full = Some(e.message),
+                        ErrorKind::AuthenticationFailed | ErrorKind::AccountNotEligible if e.reached => {
+                            full = Some(e.message)
+                        }
                         // Another question would meet the same end, or the provider needs a rest.
                         ErrorKind::QuotaExhausted
+                        | ErrorKind::AccountNotEligible
                         | ErrorKind::PaymentRequired
                         | ErrorKind::PaidRouteBlocked
                         | ErrorKind::ModelNotFound => {

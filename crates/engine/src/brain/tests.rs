@@ -267,6 +267,16 @@ async fn learning_is_no_reason_to_use_up_an_allowance_or_to_load_a_model() {
     let tries = |b: &Bench| b.lab.brain.tries(&chat, b.chat(&chat).updated_at);
     assert_eq!((b.learn().await, tries(&b)), (0, (0, b.clock.now() + 30 * MINUTE)), "later, and without a failure");
     assert_eq!(b.chat(&chat).learned_upto, 0);
+
+    // Nor does it count when nobody may be asked for a while.
+    for id in ["cloud", "home"] {
+        b.lab.registry.set_provider_enabled(id, false).unwrap();
+    }
+    let chat = b.lab.conversation(None);
+    b.lab.chats.add(&chat, &Message::user(TALK), &Default::default()).unwrap();
+    b.lab.chats.add(&chat, &Message::assistant("Noted."), &Default::default()).unwrap();
+    let tries = |b: &Bench| b.lab.brain.tries(&chat, b.chat(&chat).updated_at);
+    assert_eq!((b.learn().await, tries(&b)), (0, (0, b.clock.now() + 30 * MINUTE)));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -505,6 +505,40 @@ async fn short_limits_are_waited_for_and_long_ones_are_not() {
     assert_eq!(lab.mock("one").seen().len(), 2);
 }
 
+/// A model may cost money by the time a request that waited has its turn, or the user may have switched its provider off.
+#[tokio::test]
+async fn whoever_waited_is_looked_at_again_before_anything_is_sent() {
+    for paid in [true, false] {
+        let mut lab = Lab::empty();
+        let limits = r#"{ metric = "requests", window = "2s", limit = 1, scope = "account", source = "published_provider_default" }"#;
+        lab.add("one", limits, "", vec![listed("gpt-oss-20b", 128_000, "")]).await;
+        assert!(ask(&lab, order(hello()), &Log::default()).await.is_ok());
+        let log = Log::default();
+        let waiting = ask(&lab, Order { wait: 10_000, ..order(hello()) }, &log);
+        let change = async {
+            for _ in 0..200 {
+                if log.all().iter().any(|e| matches!(e, RunEvent::Waiting { .. })) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            if paid {
+                lab.mock("one").stage().models = Some(json!({ "data": [listed("gpt-oss-20b", 128_000, "$")] }));
+                lab.registry.refresh(lab.account("one")).await.unwrap();
+            } else {
+                lab.registry.set_provider_enabled("one", false).unwrap();
+            }
+        };
+        let (answer, ()) = tokio::join!(waiting, change);
+        let error = answer.expect_err("it may not be asked any more");
+        assert_eq!((error.kind, error.reached), (ErrorKind::AccountNotEligible, false), "{}", error.message);
+        let why =
+            if paid { "None of your providers has a free model" } else { "cannot be asked now. Switched off by you." };
+        assert!(error.message.contains(why), "{}", error.message);
+        assert_eq!(lab.mock("one").seen().len(), 1);
+    }
+}
+
 #[tokio::test]
 async fn many_at_once_stay_inside_every_limit() {
     let mut lab = Lab::empty();

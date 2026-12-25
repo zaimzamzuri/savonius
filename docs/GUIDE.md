@@ -297,6 +297,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 |---|---|
 | Windows warns about the installer | It is not signed yet. Choose "More info", then "Run anyway". |
 | "No provider is connected yet" | Connect an account under *Providers*. |
+| "None of your providers has a free model right now" | Prices have changed there, or its free models are gone. *Models* says why for each of them. Connect another service. |
 | "Every free model that fits is busy or used up" | Wait until the time it names, or connect another service. |
 | A model is "paused" after a charge | The service reported a price. Look at your account there. The app does not use this model again until you allow it. |
 | "There is not enough free memory" for a model on this PC | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |

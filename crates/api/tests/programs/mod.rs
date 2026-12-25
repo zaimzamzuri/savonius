@@ -207,6 +207,11 @@ async fn an_error_says_whether_it_is_worth_asking_again() {
     mock.thinks(|_| Some(Reply::error(402, "Insufficient credits")));
     let got = d.chat(json!({})).await;
     assert_eq!((wrong(&got).0, wrong(&got).3), (503, false), "{:?} {}", got.1, got.2);
+
+    // The user has switched the provider off. Nothing is wrong with the request then.
+    assert_eq!(h.call(Method::PATCH, "/providers/groq", Some(json!({ "enabled": false }))).await.0, 204);
+    let got = d.chat(json!({})).await;
+    assert_eq!((wrong(&got).0, wrong(&got).1, wrong(&got).3), (503, "no_eligible_provider", false), "{}", got.2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -237,11 +242,6 @@ async fn a_program_that_wants_one_call_at_a_time_gets_one() {
     assert_eq!(body["content"].as_array().unwrap().len(), 1, "{body}");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn no_program_reaches_a_website() {
-    let h = House::new().await;
-    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
-    let d = h.programs(json!({})).await;
 /// Most programs send the whole conversation with every request. The app keeps nothing of it, and nothing gets mixed up.
 #[tokio::test(flavor = "multi_thread")]
 async fn programs_that_send_everything_each_time_hear_nothing_of_each_other() {
@@ -314,6 +314,11 @@ async fn a_new_conversation_brings_no_new_allowance() {
     assert_eq!((mock.seen().len(), second.seen().len()), (2, 1));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn no_program_reaches_a_website() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    let d = h.programs(json!({})).await;
     let names = |list: &Value| -> Vec<String> {
         let all = list["data"].as_array().unwrap().iter();
         all.filter_map(|m| m["id"].as_str().filter(|i| i.starts_with("web/")).map(str::to_string)).collect()

@@ -254,6 +254,7 @@ impl Desk {
                         e.kind,
                         ErrorKind::QuotaExhausted
                             | ErrorKind::RateLimited
+                            | ErrorKind::AccountNotEligible
                             | ErrorKind::UnsupportedCapability
                             | ErrorKind::ContextTooLong
                     ) =>

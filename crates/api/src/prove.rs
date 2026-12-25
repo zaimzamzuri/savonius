@@ -49,7 +49,10 @@ fn step(what: &str, tried: Tried, look: impl FnOnce(&Answer) -> (bool, String)) 
         Err(e) => {
             let nobody = matches!(
                 e.kind,
-                ErrorKind::QuotaExhausted | ErrorKind::UnsupportedCapability | ErrorKind::ContextTooLong
+                ErrorKind::QuotaExhausted
+                    | ErrorKind::AccountNotEligible
+                    | ErrorKind::UnsupportedCapability
+                    | ErrorKind::ContextTooLong
             );
             let not_asked = nobody && !e.reached;
             (if not_asked { None } else { Some(false) }, None, e.message, None)

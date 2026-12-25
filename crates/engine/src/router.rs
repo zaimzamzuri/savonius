@@ -5,7 +5,7 @@ use crate::agent::Needs;
 use crate::classify::classify;
 use crate::priors::prior;
 use crate::quota::{Level, Quotas, Refusal, amount};
-use crate::registry::{Registry, RouteView, Which};
+use crate::registry::{Account, PRACTICE, Registry, RouteView, Which};
 use crate::settings::{Pcs, Settings, Shared};
 use domain::caps::{Modality, Requirements};
 use domain::chat::{ChatRequest, Message, Part, ToolSpec};
@@ -142,7 +142,7 @@ pub struct Candidate {
     pub why: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Rejected {
     pub route_id: String,
     pub name: String,
@@ -152,6 +152,8 @@ pub struct Rejected {
     pub later: bool,
     /// It could take a shorter one.
     pub too_long: bool,
+    /// It would be asked if the request wanted something else. All others are out whatever is asked.
+    pub unable: bool,
     pub at: Option<i64>,
 }
 
@@ -164,6 +166,8 @@ pub struct Decision {
     pub rejected: Vec<Rejected>,
     /// No account is connected at all, not even the practice one.
     pub nothing_connected: bool,
+    /// Accounts are there, but none of them has a free model.
+    pub nothing_free: bool,
 }
 
 impl Decision {
@@ -179,6 +183,12 @@ impl Decision {
             return ProviderError::not_sent(
                 ErrorKind::AccountNotEligible,
                 "No provider is connected yet. Connect one on the Providers page; it takes a free API key.",
+            );
+        }
+        if self.nothing_free {
+            return ProviderError::not_sent(
+                ErrorKind::AccountNotEligible,
+                "None of your providers has a free model right now. The Models page says why. You can connect another one on the Providers page.",
             );
         }
         if let Some(at) = self.next_chance() {
@@ -202,17 +212,25 @@ impl Decision {
         let mut reasons: Vec<(usize, &str)> = count.into_iter().map(|(r, n)| (n, r)).collect();
         reasons.sort_by(|a, b| b.cmp(a));
         let list: Vec<String> = reasons.iter().take(3).map(|(n, r)| format!("{r} ({n}×)")).collect();
+        let unable = self.rejected.iter().any(|r| r.unable);
         let message = if let [only] = self.rejected.as_slice() {
-            format!("{} at {} cannot take this. {}", only.name, only.provider, only.reasons.join(" "))
+            let what = if long || unable { "take this" } else { "be asked now" };
+            format!("{} at {} cannot {what}. {}", only.name, only.provider, only.reasons.join(" "))
         } else if long {
             format!(
                 "This is too long for all of your free models that could take it. The usual reason: {}",
                 list.join("; ")
             )
-        } else {
+        } else if unable {
             format!("None of your free models can take this. The usual reason: {}", list.join("; "))
+        } else {
+            format!("None of your free models can be asked now. The usual reason: {}", list.join("; "))
         };
-        let kind = if long { ErrorKind::ContextTooLong } else { ErrorKind::UnsupportedCapability };
+        let kind = match () {
+            _ if long => ErrorKind::ContextTooLong,
+            _ if unable => ErrorKind::UnsupportedCapability,
+            _ => ErrorKind::AccountNotEligible,
+        };
         ProviderError::not_sent(kind, message)
     }
 
@@ -282,16 +300,19 @@ impl Router {
             None => self.registry.routes(Which::NotPaid)?,
         };
         if views.is_empty() {
-            out.nothing_connected = job.pinned.is_none();
-            if job.pinned.is_some() {
+            if job.pinned.is_none() {
+                let accounts = self.registry.accounts()?;
+                // The models on this computer are an account that stays when the last of them is deleted.
+                let is_there = |a: &Account| a.id != PRACTICE && self.registry.profile(&a.provider_id).is_ok();
+                out.nothing_free = accounts.iter().any(is_there);
+                out.nothing_connected = !out.nothing_free;
+            } else {
                 out.rejected.push(Rejected {
                     route_id: String::new(),
                     name: "The model you chose".into(),
                     provider: "this provider".into(),
                     reasons: vec!["It is no longer in the list. Choose another one or \"Automatic\".".into()],
-                    later: false,
-                    too_long: false,
-                    at: None,
+                    ..Default::default()
                 });
             }
             return Ok(out);
@@ -319,10 +340,7 @@ impl Router {
                 route_id: view.route.id.clone(),
                 name: view.route.name.clone(),
                 provider: view.route.provider_name.clone(),
-                reasons: vec![],
-                later: false,
-                too_long: false,
-                at: None,
+                ..Default::default()
             };
             let chooser = if job.pinned.is_some() { Chooser::Person } else { Chooser::Router };
             let verdict = self.registry.verdict(&view, chooser);
@@ -377,6 +395,7 @@ impl Router {
                 && Requirements { input_tokens: 0, min_output: 0, ..needs.clone() }.missing(&route.caps).is_empty();
             for missing in needs.missing(&route.caps) {
                 no.reasons.push(sentence(&missing));
+                no.unable |= !lasting;
                 lasting = true;
                 no.too_long = able;
             }
@@ -393,7 +412,7 @@ impl Router {
                 no.at = no.at.max(refusal.at());
                 lasting = matches!(refusal, Refusal::Never { .. });
                 // More tokens at once than the whole allowance has.
-                no.too_long = lasting;
+                (no.too_long, no.unable) = (lasting, lasting);
             }
             if !no.reasons.is_empty() {
                 no.later = !lasting;
@@ -458,9 +477,7 @@ impl Router {
                 name: c.view.route.name,
                 provider: c.view.route.provider_name,
                 reasons: vec![why.into()],
-                later: false,
-                too_long: false,
-                at: None,
+                ..Default::default()
             };
             list.into_iter().map(no).collect()
         };

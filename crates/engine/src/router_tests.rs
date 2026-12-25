@@ -109,6 +109,21 @@ async fn a_request_that_is_only_too_long_is_refused_for_its_length() {
     let small = Job { pinned: Some(lab.route_id("one", "gemma-4-12b")), ..Default::default() };
     let no = lab.router.decide(&r, &small).unwrap().refusal(0);
     assert_eq!(no.kind, ErrorKind::UnsupportedCapability, "{}", no.message);
+
+    // What is switched off is no fault of the request, whatever it asks for. One that could be asked otherwise decides.
+    lab.registry.set_route_enabled(&lab.route_id("one", "gemma-4-12b"), false).unwrap();
+    let no = lab.router.decide(&r, &small).unwrap().refusal(0);
+    assert_eq!(no.kind, ErrorKind::AccountNotEligible, "{}", no.message);
+    assert!(no.message.contains("cannot be asked now. Switched off by you."), "{}", no.message);
+    let tools = ChatRequest { messages: ask("Hi").messages, ..r };
+    let two =
+        |a: &str, b: &str| Job { only: vec![lab.route_id("one", a), lab.route_id("one", b)], ..Default::default() };
+    let no = lab.router.decide(&tools, &two("gemma-4-12b", "gemma-4-26b")).unwrap().refusal(0);
+    assert_eq!(no.kind, ErrorKind::UnsupportedCapability, "{}", no.message);
+    lab.registry.set_provider_enabled("one", false).unwrap();
+    let no = lab.router.decide(&tools, &two("gemma-4-12b", "gemma-4-26b")).unwrap().refusal(0);
+    assert_eq!(no.kind, ErrorKind::AccountNotEligible, "{}", no.message);
+    assert!(no.message.starts_with("None of your free models can be asked now."), "{}", no.message);
 }
 
 #[tokio::test]
@@ -262,6 +277,12 @@ async fn nothing_connected_says_what_to_do() {
     assert!(d.refusal(0).message.contains("Providers page"));
     let d = lab.router.decide(&ask("Hi"), &Job { pinned: Some("gone".into()), ..Default::default() }).unwrap();
     assert!(d.refusal(0).message.contains("no longer in the list"), "{}", d.refusal(0).message);
+
+    // An account whose models all cost money by now is connected.
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("gpt-oss-20b", 128_000, "$")]).await;
+    let no = lab.router.decide(&ask("Hi"), &Job::default()).unwrap().refusal(0);
+    assert!(no.message.starts_with("None of your providers has a free model right now."), "{}", no.message);
 }
 
 #[tokio::test]
