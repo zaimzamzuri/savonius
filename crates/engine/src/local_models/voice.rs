@@ -46,7 +46,8 @@ impl Drop for Helper {
 }
 
 impl LocalModels {
-    /// The one from the settings. If there is none: the first one that is here, or else the one that the app suggests.
+    /// The one from the settings, as soon as it is here. Until then, or without a choice: the first one that is here, or else
+    /// the one that the app suggests.
     fn voice_model(&self, does: Does) -> Option<&VoiceModel> {
         let settings = self.settings.get();
         let wish = match does {
@@ -55,7 +56,9 @@ impl LocalModels {
         };
         let here = self.state().voices.clone();
         let kind = || self.voices.iter().filter(|v| v.does == does);
-        kind().find(|v| v.id == *wish).or_else(|| kind().find(|v| here.contains(&v.id))).or_else(|| kind().next())
+        let chosen = kind().find(|v| v.id == *wish);
+        let first = || kind().find(|v| here.contains(&v.id)).or(chosen).or_else(|| kind().next());
+        chosen.filter(|v| here.contains(&v.id)).or_else(first)
     }
 
     /// Gives what listens or reads aloud, and starts it first if it has to be.
@@ -240,10 +243,13 @@ impl LocalModels {
         let s = self.state();
         let models = self.voices.iter().map(|v| {
             let coming = downloads.iter().find(|d| d.repo == v.repo).map(|d| download_view(d, s.active.as_ref()));
+            let [place, _] = v.places();
+            // Under this name the page can delete it.
+            let file = s.models.iter().find(|m| m.place() == place).map(|m| m.id.as_str());
             json!({
                 "id": v.id, "does": v.does, "name": v.name, "about": v.about, "licence": v.licence, "size": v.size(),
                 "page": format!("https://huggingface.co/{}", v.repo), "languages": v.languages, "speakers": v.speakers,
-                "speed": v.speed, "card": v.card, "fits": fits(v, &machine), "here": s.voices.contains(&v.id), "coming": coming,
+                "speed": v.speed, "card": v.card, "fits": fits(v, &machine), "here": s.voices.contains(&v.id), "file": file, "coming": coming,
             })
         });
         json!({
@@ -469,6 +475,22 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn the_one_that_is_chosen_takes_over_when_it_is_here() {
+        let lab = speaking(computer(|_| 16 * GIB)).await;
+        let reads = async || lab.local.voice_view().await["reads"].as_str().unwrap().to_string();
+        assert_eq!(reads().await, "reads");
+        lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
+        assert_eq!(reads().await, "large");
+        let [file, _] = lab.local.voices[2].places().map(|p| below(&lab.local.folder(), &p));
+        std::fs::rename(&file, file.with_extension("away")).unwrap();
+        lab.local.look().await;
+        assert_eq!(reads().await, "reads", "it is still on its way");
+        std::fs::rename(file.with_extension("away"), &file).unwrap();
+        lab.local.look().await;
+        assert_eq!(reads().await, "large");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn one_click_brings_what_is_missing() {
         let model = Sample::model("Listener").text("tokenizer.chat_template", "<asr_text>").bytes();
         let sound = Sample::empty("clip").tensor("a.blk.0.attn_q.weight", 64).bytes();
@@ -505,7 +527,15 @@ mod tests {
         let there = shown(&lab, &id).await;
         assert_eq!((there["state"].as_str(), there["facts"]["part"].as_str()), (Some("ready"), Some("listener")));
         assert!(there["problem"].as_str().unwrap().contains("microphone"), "{there}");
+        assert_eq!(lab.local.voice_view().await["models"][0]["file"], id.as_str());
+        let files = lab.local.voices[0].places().map(|p| below(&lab.local.folder(), &p));
+        assert!(files.iter().all(|f| f.exists()));
         lab.local.delete(&id).await.unwrap();
-        assert_eq!((in_memory(&lab), &lab.local.voice_view().await["models"][0]["here"]), (0, &json!(false)));
+        assert!(!files.iter().any(|f| f.exists()), "both files are gone");
+        let view = lab.local.voice_view().await;
+        assert_eq!(
+            (in_memory(&lab), &view["models"][0]["here"], &view["models"][0]["file"]),
+            (0, &json!(false), &json!(null))
+        );
     }
 }
