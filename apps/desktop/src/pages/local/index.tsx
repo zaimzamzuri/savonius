@@ -14,7 +14,7 @@ import { Browse } from "../../ui/folder";
 import { Download } from "./download";
 import { EngineCard } from "./engine";
 import { type Bring, Find, Recommended } from "./find";
-import { ModelCard, SpeechCard } from "./model";
+import { ModelCard, SMALL, SmallCard } from "./model";
 import { Optimizing } from "./optimize";
 
 const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
@@ -164,7 +164,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
             {v.models.length > 0 && <p className="text-sm text-soft">A question loads a model by itself. Several stay in memory together as long as they fit.</p>}
           </div>
           {v.models.map((m) =>
-            m.facts.part === "listener" || m.facts.part === "reader" ? <SpeechCard key={m.id} m={m} all={v.models} /> : <ModelCard key={m.id} m={m} v={v} idle={local.idle_minutes} minutes={local.optimize_minutes} />,
+            m.facts.part in SMALL ? <SmallCard key={m.id} m={m} all={v.models} /> : <ModelCard key={m.id} m={m} v={v} idle={local.idle_minutes} minutes={local.optimize_minutes} />,
           )}
           {!v.models.length && (
             <Card>

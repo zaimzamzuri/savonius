@@ -55,6 +55,8 @@ export interface Conversation {
   route_id: string | null;
   pinned: boolean;
   archived: boolean;
+  /** It has used private notes, so only models on the user's own computers read it. */
+  at_home: boolean;
   created_at: number;
   updated_at: number;
   run_status?: RunStatus | null;
@@ -96,6 +98,9 @@ export interface Step {
   duration_ms: number | null;
   changed_files: boolean;
   undone: boolean;
+  /** What was there when it was taken back is kept, so it can come back. */
+  redo: boolean;
+  created_at: number;
 }
 export interface OpenConversation {
   conversation: Conversation;
@@ -104,6 +109,8 @@ export interface OpenConversation {
   steps: Step[];
   /** What tools brought back, by run. */
   pictures: Artifact[];
+  /** What the app and its models have written down here. */
+  learned: Note[];
   more: boolean;
 }
 export interface Task {
@@ -448,6 +455,10 @@ export interface Project {
     avoid: string[];
     run_requests: number;
     no_index: boolean;
+    /** Nothing is learned from its chats and jobs. */
+    no_learning: boolean;
+    /** Places in its files are also found by what they mean. */
+    meaning: boolean;
   };
   archived: boolean;
   created_at: number;
@@ -544,7 +555,8 @@ export interface Settings {
   context: {
     fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number; read_once: boolean;
   };
-  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
+  brain: { learn: "all" | "jobs" | "off"; ask: "outside" | "all"; tokens: number; meaning: boolean };
+  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; watch_files: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
@@ -857,7 +869,7 @@ export interface FoundPc {
 /** What writes down what somebody says, or reads answers aloud. */
 export interface VoiceModel {
   id: string;
-  does: "listen" | "read";
+  does: "listen" | "read" | "find";
   name: string;
   about: string;
   licence: string;
@@ -888,6 +900,80 @@ export interface VoiceView {
   engine: { state: "ready" } | LocalEngine;
   /** The other PCs that do one of the two, because the user wants it so and they are there. */
   places: Partial<Record<VoiceModel["does"], { id: string; name: string; engine: { state: "ready" } | LocalEngine }>>;
+}
+
+/** Something the app keeps for later chats. */
+export interface Note {
+  id: string;
+  /** Null: it holds everywhere. */
+  project_id: string | null;
+  kind: string;
+  text: string;
+  source: "you" | "agent" | "learned" | (string & {});
+  pinned: boolean;
+  /** Only models on the user's own computers get it. */
+  private: boolean;
+  state: "on" | "waiting" | "off";
+  /** Why it waits. */
+  why: string | null;
+  /** The older note whose place it takes after a yes. */
+  instead_of: string | null;
+  conversation_id: string | null;
+  run_id: string | null;
+  created_at: number;
+  updated_at: number;
+}
+export interface NotesOf {
+  project_id: string | null;
+  notes: number;
+  waiting: number;
+  off: number;
+  private: number;
+  learned: number;
+}
+export interface BrainPage {
+  /** `talk`: what the chat is called that it comes from. */
+  notes: (Note & { talk: string | null })[];
+  more: boolean;
+  counts: NotesOf[];
+}
+/** The small model that finds by meaning. */
+export interface Finder extends Pick<VoiceView, "models" | "engine" | "places"> {
+  finds: string;
+  works: boolean;
+  notes: { all: number; ready: number };
+}
+interface Named {
+  id: string;
+  name: string;
+}
+export interface BrainFile {
+  made_at: string;
+  notes: number;
+  private: number;
+  waiting: number;
+  projects: (Named & { notes: number; here: Named | null })[];
+  sum: BroughtIn;
+}
+export interface BroughtIn {
+  added: number;
+  renewed: number;
+  same: number;
+  left_out: number;
+}
+
+/** What going back to the time before a message would do. */
+export interface WayBack {
+  messages: number;
+  files: {
+    path: string;
+    kind: "new" | "changed" | "gone";
+    /** Somebody else has changed it since. */
+    others: boolean;
+    /** Nobody has kept what was in it before. */
+    lost: boolean;
+  }[];
+  stays: { what: string; unseen: boolean }[];
 }
 
 /** One line of a search on Hugging Face. */
@@ -1018,6 +1104,8 @@ export interface State {
   accounts: number;
   ready: number;
   approvals: Approval[];
+  /** So many notes wait for a yes. */
+  notes_waiting: number;
   /** Administrator rights. "always": the app itself was started with them. "none": not on this system. */
   admin: { here: "ask" | "always" | "none"; on: { conversation_id: string; since: number }[]; asks: string | null };
   at_work: number;

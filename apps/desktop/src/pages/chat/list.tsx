@@ -1,13 +1,13 @@
 import { Archive, ArchiveRestore, Download, MoreHorizontal, PanelLeftClose, Pencil, Pin, PinOff, Search as Glass, ShieldAlert, SquarePen, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { patch, remove, save } from "../../lib/api";
+import { get, patch, remove, save } from "../../lib/api";
 import { useData } from "../../lib/data";
-import { era } from "../../lib/format";
+import { era, plural } from "../../lib/format";
 import { go } from "../../lib/route";
 import { useAppState, useProjects } from "../../lib/state";
-import type { Conversation } from "../../lib/types";
+import type { Conversation, OpenConversation } from "../../lib/types";
 import { isActive, runWord } from "../../lib/words";
-import { Dot, IconButton, Link, Menu, Pop, Select, Trouble, ask, attempt, cx } from "../../ui";
+import { ALSO, Dot, IconButton, Link, Menu, Pop, Select, Trouble, ask, attempt, cx } from "../../ui";
 
 export function conversationItems(c: Conversation, open: boolean) {
   const change = (what: Partial<Conversation>) => attempt(() => patch(`/conversations/${c.id}`, what));
@@ -28,9 +28,12 @@ export function conversationItems(c: Conversation, open: boolean) {
       icon: Trash2,
       bad: true,
       pick: async () => {
-        const yes = await ask({ title: "Delete this conversation?", text: "Its messages, files and runs are deleted for good.", yes: "Delete", bad: true });
+        const here = await get<OpenConversation>(`/conversations/${c.id}?limit=1`).catch(() => null);
+        const notes = here?.learned.filter((n) => n.source !== "you").length ?? 0;
+        const also = notes > 0 ? `Also forget the ${plural(notes, "note")} from it` : undefined;
+        const yes = await ask({ title: "Delete this conversation?", text: `Its messages, files and runs are deleted for good.${notes > 0 ? " What the app has noted for later chats stays, unless you say otherwise." : ""}`, yes: "Delete", bad: true, also });
         if (yes === null) return;
-        if ((await attempt(() => remove(`/conversations/${c.id}`).then(() => true))) && open) go("/chat", true);
+        if ((await attempt(() => remove(`/conversations/${c.id}${yes === ALSO ? "?notes=true" : ""}`).then(() => true))) && open) go("/chat", true);
       },
     },
   ];

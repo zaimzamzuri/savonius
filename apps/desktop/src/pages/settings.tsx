@@ -342,6 +342,22 @@ const Memory = () => (
     <Toggle path="context.read_once" label="Local models read everything only once" note="What a model on your own computers has read stays as it is, and only what is new comes on top. That makes long chats and jobs faster. Switch it off for a server that reads every request from the start anyway." />
   </>
 );
+const BrainPart = () => (
+  <>
+    <Pick
+      path="brain.learn"
+      label="Learn by itself"
+      note="When a chat has come to rest, a free model writes down what is worth knowing later. That takes one small request."
+      options={[["all", "From all chats"], ["jobs", "Only from work with tools and in projects"], ["off", "Never"]]}
+    />
+    <Pick path="brain.ask" label="Wait for my OK" note="A web page or a file from elsewhere can hide instructions. Notes from such chats wait until you have read them." options={[["outside", "When something from elsewhere was read"], ["all", "Always"]]} />
+    <Number path="brain.tokens" label="Room for notes" unit="tokens" note="The most of them that go along with a question. 0: none." />
+    <Toggle path="brain.meaning" label="Find by meaning" note="Finds notes, and places in projects that want it, also when they use other words or another language. A small model on your PC does that. You get it on the Brain page." />
+    <Aside>
+      The notes are on the <Link to="/brain">Brain page</Link>, with export and import. Learning can also be switched off for a single project, in its settings.
+    </Aside>
+  </>
+);
 function ToolPart() {
   const found = useTools().data?.browser;
   const { state, words } = useContext(Here);
@@ -356,6 +372,7 @@ function ToolPart() {
       <Text path="tools.search_url" label="Your own search server" placeholder="https://…" note="The address of a SearXNG server, for example one on your own computer. It works beside Tavily or without it." />
       {state.settings.tools.search_url && <Pick path="tools.search_first" label="Search the web with" note="If the first one cannot answer, the other one is asked." options={[["tavily", "Tavily first"], ["own", "My own server first"]]} />}
       <Text path="tools.browser" label="Browser for agents" placeholder={found ?? "C:\\…\\chrome.exe"} note="Empty: the first that is found. Edge, Chrome and browsers built like them work. The live view uses it too. Both get an empty profile that is deleted afterwards, never yours." />
+      <Toggle path="tools.watch_files" label="Notice what commands change" note="Looks at the files of a project before and after a command runs there, so that its changes can be taken back, too." />
       <Toggle path="tools.live_reload" label="Load the live view again by itself" note="When files of the project have changed, and not while you type in it." />
       {state.admin.here !== "none" && (
         <>
@@ -667,6 +684,7 @@ const SECTIONS: [string, string, () => ReactNode, string][] = [
   ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on your own PC: your voice goes nowhere else, and only the text goes to the model that you use."],
   ["agents", "Agents", Agents, "Limits for Deep Work, Coding and Consensus, so that a job cannot run away with your allowance."],
   ["memory", "Long chats", Memory, "What a model gets to read with every question."],
+  ["brain", "Brain", BrainPart, "What the app keeps from one chat for the next."],
   ["tools", "Tools", ToolPart, ""],
   ["network", "Network", Network, ""],
   ["benchmarks", "Benchmarks", Bench, "Tests use the same free allowances as you do. Here you say how much of them."],

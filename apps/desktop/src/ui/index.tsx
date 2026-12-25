@@ -373,8 +373,11 @@ interface Asking {
   /** Asks for a line of text as well, with this one to start from. */
   value?: string;
   field?: string;
+  /** Something that can happen as well. The answer is ALSO if it is wanted. */
+  also?: string;
   answer: (v: string | null) => void;
 }
+export const ALSO = "also";
 const asking = store<Asking | null>(null);
 /** Asks first. Null is no; without a field, any text is yes. */
 export const ask = (q: Omit<Asking, "answer">) => new Promise<string | null>((answer) => asking.set({ ...q, answer }));
@@ -385,6 +388,7 @@ export function AskHost() {
 }
 function AskBox({ q }: { q: Asking }) {
   const [value, setValue] = useState(q.value ?? "");
+  const [also, setAlso] = useState(false);
   const end = (v: string | null) => {
     if (asking.get() !== q) return;
     asking.set(null);
@@ -400,7 +404,7 @@ function AskBox({ q }: { q: Asking }) {
           <Button kind="quiet" data-first={q.field === undefined && q.bad ? "" : undefined} onClick={() => end(null)}>
             Cancel
           </Button>
-          <Button kind={q.bad ? "bad" : "main"} data-first={q.field === undefined && !q.bad ? "" : undefined} disabled={q.field !== undefined && !value.trim()} onClick={() => end(value)}>
+          <Button kind={q.bad ? "bad" : "main"} data-first={q.field === undefined && !q.bad ? "" : undefined} disabled={q.field !== undefined && !value.trim()} onClick={() => end(also ? ALSO : value)}>
             {q.yes}
           </Button>
         </>
@@ -408,6 +412,7 @@ function AskBox({ q }: { q: Asking }) {
     >
       <div className="flex flex-col gap-3 text-sm">
         {q.text && <div className="text-soft">{q.text}</div>}
+        {q.also && <Switch on={also} onChange={setAlso} label={q.also} />}
         {q.field !== undefined && (
           <Field label={q.field}>
             {(id) => (

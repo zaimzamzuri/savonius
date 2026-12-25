@@ -4,13 +4,14 @@ import { patch, post } from "../../lib/api";
 import { load, useData } from "../../lib/data";
 import { drafts } from "../../lib/drafts";
 import { behind } from "../../lib/live";
+import { planOf } from "../../lib/plan";
 import { go, usePlace } from "../../lib/route";
 import { useSmall } from "../../lib/screen";
-import { rememberUi, useProjects } from "../../lib/state";
+import { rememberUi, useModels, useProjects } from "../../lib/state";
 import type { Mode, OpenConversation, Run, RunOptions, State } from "../../lib/types";
 import { enter, quiet, quit, readAlong, readsAloud, useVoice, wakeReader } from "../../lib/voice";
-import { isActive } from "../../lib/words";
-import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt, cx } from "../../ui";
+import { canResume, isActive } from "../../lib/words";
+import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 import { Rights, RightsNote } from "./admin";
 import { Composer } from "./composer";
@@ -18,6 +19,8 @@ import { Inspector } from "./inspector";
 import { ConversationList, conversationItems } from "./list";
 import { LiveView, memoryOf } from "./live";
 import { ModePicker, ModelPicker, ProjectPicker } from "./pickers";
+import { PlanBar } from "./plan";
+import { AtHome, Room } from "./room";
 import { Turn, turnsOf } from "./turn";
 import { Microphone } from "./voice";
 
@@ -98,7 +101,7 @@ export function Chat({ state }: { state: State }) {
   const projects = useProjects().data;
 
   const [open1, setOpen1] = useState<string | null>(null);
-  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", `run:${open1}`);
+  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", "notes", `run:${open1}`);
   const open = id ? data : undefined;
   const run = open?.runs.find((r) => isActive(r.status));
   // Follows the run that is at work, so that the list of messages is read again whenever one of them is stored.
@@ -138,9 +141,21 @@ export function Chat({ state }: { state: State }) {
   }, [conversation?.id, conversation?.mode, conversation?.route_id, conversation?.project_id]);
 
   const turns = useMemo(() => (open ? turnsOf(open) : []), [open]);
-  const pickRoute = (r: string | null) => {
+  const latest = turns.at(-1)?.run;
+  const models = useModels().data;
+  const pickRoute = async (r: string | null) => {
+    const old = route;
     setRoute(r);
-    if (id) void attempt(() => patch(`/conversations/${id}`, { route_id: r ?? "" }));
+    if (!id) return;
+    const keep = () => patch(`/conversations/${id}`, { route_id: r ?? "" });
+    // Work that is under way changes hands between two steps. It is looked at first whether the new one can take it.
+    const over = () => post(`/runs/${latest!.id}/model`, { route_id: r });
+    if (latest && isActive(latest.status)) {
+      const done = await attempt(() => over().then(() => true));
+      if (done) toast(r ? `${models?.find((m) => m.id === r)?.name ?? "It"} takes over at the next step.` : "The app picks a model at the next step.");
+      else setRoute(old);
+    } else if (latest && canResume(latest.status)) await attempt(() => over().catch(keep));
+    else await attempt(keep);
   };
   const pickProject = (p: string | null) => {
     setProject(p);
@@ -176,11 +191,11 @@ export function Chat({ state }: { state: State }) {
   const asking = useRef(ask);
   asking.current = ask;
   const again = useCallback(
-    async (n: number, text = "", options: RunOptions = {}) => {
+    async (n: number, text = "", options: RunOptions = {}, putBack = false) => {
       if (!id) return;
       stick.current = true;
       setInspected(null);
-      await asking.current(`/conversations/${id}/again`, { n, text, mode, options });
+      await asking.current(`/conversations/${id}/again`, { n, text, mode, options, put_back: putBack });
       await reload();
     },
     [id, mode, reload],
@@ -229,7 +244,10 @@ export function Chat({ state }: { state: State }) {
     turn?.scrollIntoView({ block: "center" });
   }, [at, !!open]);
 
-  const lastRun = turns.at(-1)?.run?.id ?? null;
+  const lastRun = latest?.id ?? null;
+  const plan = useMemo(() => planOf(turns.at(-1)?.replies ?? []), [turns]);
+  // As long as something is left to do. Afterwards it stands among the steps.
+  const planned = plan.length > 1 && !!latest && (isActive(latest.status) || (canResume(latest.status) && latest.status !== "FAILED"));
   inspecting.current = beside === "made" ? (inspected ?? lastRun) : null;
   const busy = !!run;
   const waiting = state.approvals.filter((a) => a.conversation_id === id && id);
@@ -351,6 +369,7 @@ export function Chat({ state }: { state: State }) {
           <div className={cx("mb-2 flex flex-col gap-2 empty:hidden")}>
             <PracticeNote state={state} />
             {id && <RightsNote state={state} id={id} />}
+            {planned && <PlanBar steps={plan} busy={busy} />}
           </div>
           <Composer
             key={box}
@@ -363,7 +382,12 @@ export function Chat({ state }: { state: State }) {
               quiet();
               if (run) void attempt(() => post(`/runs/${run.id}/cancel`));
             }}
-            beside={<Microphone state={state} place={box} />}
+            beside={
+              <>
+                {open && <Room messages={open.messages} route={mode === "consensus" ? null : route} fill={state.settings.context.fill} />}
+                <Microphone state={state} place={box} />
+              </>
+            }
           >
             <ModePicker mode={mode} onPick={pickMode} />
             {mode === "consensus" ? (
@@ -374,6 +398,7 @@ export function Chat({ state }: { state: State }) {
               <ModelPicker route={route} onPick={pickRoute} />
             )}
             <ProjectPicker brief project={project} onPick={pickProject} />
+            {conversation && <AtHome c={conversation} />}
           </Composer>
         </div>
       </main>

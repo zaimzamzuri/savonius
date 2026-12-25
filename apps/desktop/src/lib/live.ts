@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from "react";
 import { Problem, lines, send } from "./api";
 import { store, touch } from "./data";
-import type { ExecutionStatus, LiveEvent, RunStatus, TaskStatus } from "./types";
+import type { ExecutionStatus, LiveEvent, Run, RunStatus, Stored, TaskStatus } from "./types";
+import { isActive } from "./words";
 
 export type Connection = "opening" | "open" | "lost" | "stranger";
 export const connection = store<Connection>("opening");
@@ -163,6 +164,15 @@ export function apply(old: LiveRun, e: LiveEvent): LiveRun {
     default:
       return run;
   }
+}
+
+/** What was just written or done and is not among the stored messages yet. When both sides know that a run is over, everything
+    is stored: what is missing then was taken back, and must not come again. */
+export function unstored(run: Run | undefined, live: LiveRun | undefined, replies: Stored[]): { writing: string; running: LiveStep[] } {
+  if (!live || (live.done && !isActive(run?.status))) return { writing: "", running: [] };
+  const calls = new Set(replies.flatMap((r) => r.tool_calls?.map((c) => c.id) ?? []));
+  const known = replies.some((r) => r.id === live.main.stored);
+  return { writing: known ? "" : live.main.text, running: live.steps.filter((s) => !s.task && !calls.has(s.call)) };
 }
 
 /** Only passes by. Nothing that is stored changes with it. */

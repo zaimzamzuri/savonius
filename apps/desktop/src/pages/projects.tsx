@@ -1,14 +1,15 @@
-import { ChevronRight, File as FileIcon, Folder, FolderOpen, FolderPlus, MessageSquare, Pencil, Pin, PinOff, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronRight, File as FileIcon, Folder, FolderOpen, FolderPlus, MessageSquare, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type Problem, asProblem, far, get, patch, post, query, remove } from "../lib/api";
 import { useData } from "../lib/data";
-import { plural, size, when } from "../lib/format";
+import { brief, plural, size, when } from "../lib/format";
 import { Code } from "../lib/highlight";
 import { go, tabOf, usePlace } from "../lib/route";
 import { useModels, useProjects, useTools } from "../lib/state";
 import type { Conversation, Project } from "../lib/types";
-import { Badge, Button, Card, Dialog, Empty, Field, IconButton, Input, Link, Loading, Notice, Page, Search, Select, Switch, Tabs, TextArea, type Tone, Trouble, ask, attempt, cx } from "../ui";
+import { Badge, Bar, Button, Card, Dialog, Empty, Field, Input, Link, Loading, Notice, Page, Search, Select, Switch, Tabs, TextArea, Trouble, ask, attempt, cx } from "../ui";
 import { Browse, FolderField } from "../ui/folder";
+import { NoteList } from "./brain/notes";
 import { RunList } from "./runs";
 
 type Permission = Project["permission_mode"];
@@ -98,6 +99,8 @@ interface Open {
   problem: string | null;
   indexed: number;
   pieces: number;
+  /** Finding by meaning: whether it works here, and how many of the pieces are ready for it. */
+  meaning: { works: boolean; ready: number; all: number };
   detected: Record<"run_tests" | "lint_code" | "compile_project", string[] | null>;
   overview: string;
 }
@@ -168,9 +171,12 @@ function Overview({ open }: { open: Open }) {
           {p.settings.no_index ? (
             <p className="text-[0.8375rem] text-soft">Switched off for this project.</p>
           ) : (
-            <p className="text-[0.8375rem] text-soft">
-              {plural(open.indexed, "file")} read, in {plural(open.pieces, "piece")}. It stays on this computer and helps models find the right place without reading everything.
-            </p>
+            <>
+              <p className="text-[0.8375rem] text-soft">
+                {plural(open.indexed, "file")} read, in {plural(open.pieces, "piece")}. It stays on this computer and helps models find the right place without reading everything.
+              </p>
+              {p.settings.meaning && <ByMeaning of={open.meaning} />}
+            </>
           )}
           {!p.settings.no_index && (
             <Button small icon={RefreshCw} className="mt-2.5" onClick={() => attempt(() => post(`/projects/${p.id}/index`), "The files are being read again.")}>
@@ -297,95 +303,23 @@ function Files({ project }: { project: Project }) {
   );
 }
 
-// Notes ------------------------------------------------------------------------------------------
-
-interface Note {
-  id: string;
-  kind: string;
-  text: string;
-  source: string | null;
-  pinned: boolean;
-  updated_at: number;
-}
-const KINDS: Record<string, [string, Tone]> = {
-  decision: ["Decision", "accent"],
-  requirement: ["Must", "good"],
-  constraint: ["Must not", "bad"],
-  convention: ["Habit", "plain"],
-  file: ["File", "plain"],
-  bug: ["Fault", "warn"],
-  note: ["Note", "plain"],
-};
-export function Notes({ project }: { project: string | null }) {
-  const { data, error, reload } = useData<Note[]>(`/notes${query({ project_id: project })}`, "notes");
-  const [text, setText] = useState("");
-  const [kind, setKind] = useState("note");
-  const [editing, setEditing] = useState<Note | null>(null);
-  const add = async () => {
-    if ((await attempt(() => post("/notes", { project_id: project, kind, text }).then(() => true))) === true) setText("");
-  };
-  if (error) return <Trouble error={error} retry={reload} />;
+/** How much of the project the small model has read. */
+function ByMeaning({ of }: { of: Open["meaning"] }) {
+  const { works, ready, all } = of;
+  if (!works)
+    return (
+      <p className="mt-2 text-[0.8375rem] text-warn">
+        To find places by what they mean, a small model is missing. <Link to="/brain">Get it on the Brain page</Link>.
+      </p>
+    );
+  if (ready >= all) return all > 0 && <p className="mt-2 text-[0.8375rem] text-soft">All of it can also be found by what it means.</p>;
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      <p className="text-sm text-soft">Short facts that hold for longer than one chat. Agents write some down themselves. Pinned ones go along with every question here, the others when they fit.</p>
-      <Card className="flex flex-col gap-2 p-3">
-        <TextArea aria-label="New note" value={text} placeholder="For example: Prices are always shown with tax." onChange={(e) => setText(e.target.value)} />
-        <div className="flex gap-2">
-          <Select aria-label="Kind" className="w-auto!" value={kind} options={Object.entries(KINDS).map(([k, v]) => [k, v[0]] as [string, string])} onPick={setKind} />
-          <Button kind="main" icon={Plus} disabled={!text.trim()} onClick={add}>
-            Add
-          </Button>
-        </div>
-      </Card>
-      {data?.length === 0 && <p className="text-sm text-faint">No notes yet.</p>}
-      <ul className="flex flex-col gap-2">
-        {data?.map((n) => (
-          <li key={n.id}>
-            <Card className="flex items-start gap-3 px-3.5 py-2.5">
-              <Badge tone={KINDS[n.kind]?.[1] ?? "plain"}>{KINDS[n.kind]?.[0] ?? n.kind}</Badge>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm whitespace-pre-wrap">{n.text}</p>
-                <p className="text-[0.78rem] text-faint">
-                  {n.source && n.source !== "you" ? "written by an agent, " : ""}
-                  {when(n.updated_at)}
-                </p>
-              </div>
-              <span className="flex">
-                <IconButton small icon={n.pinned ? PinOff : Pin} label={n.pinned ? "Unpin" : "Send along with every question"} on={n.pinned} onClick={() => attempt(() => patch(`/notes/${n.id}`, { pinned: !n.pinned }))} />
-                <IconButton small icon={Pencil} label="Change" onClick={() => setEditing(n)} />
-                <IconButton small icon={Trash2} label="Delete" onClick={() => attempt(() => remove(`/notes/${n.id}`), "Deleted.")} />
-              </span>
-            </Card>
-          </li>
-        ))}
-      </ul>
-      {editing && <EditNote note={editing} onClose={() => setEditing(null)} />}
+    <div className="mt-2.5">
+      <Bar done={ready} all={all} label="Pieces that can be found by what they mean" />
+      <p className="mt-1.5 text-[0.8125rem] text-faint">
+        {plural(ready, "piece")} of {brief(all)} can also be found by what they mean. The rest follows when nothing else is going on.
+      </p>
     </div>
-  );
-}
-function EditNote({ note, onClose }: { note: Note; onClose: () => void }) {
-  const [text, setText] = useState(note.text);
-  const [kind, setKind] = useState(note.kind);
-  return (
-    <Dialog
-      title="Change the note"
-      onClose={onClose}
-      footer={
-        <>
-          <Button kind="quiet" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button kind="main" disabled={!text.trim()} onClick={async () => (await attempt(() => patch(`/notes/${note.id}`, { text, kind }).then(() => true))) && onClose()}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <Select aria-label="Kind" className="w-auto! self-start" value={kind} options={Object.entries(KINDS).map(([k, v]) => [k, v[0]] as [string, string])} onPick={setKind} />
-        <TextArea aria-label="Text" value={text} onChange={(e) => setText(e.target.value)} />
-      </div>
-    </Dialog>
   );
 }
 
@@ -461,6 +395,19 @@ function Change({ open }: { open: Open }) {
       </Card>
       <Card className="flex flex-col gap-4 p-4">
         <Switch on={!p.settings.no_index} onChange={(on) => settings({ no_index: !on })} label="Read the files into the search index" note="Only on this computer. Without it, models still find files by name and by searching." />
+        <Switch
+          on={p.settings.meaning && !p.settings.no_index}
+          disabled={p.settings.no_index}
+          onChange={(meaning) => settings({ meaning })}
+          label="Also find places by what they mean"
+          note={
+            <>
+              Then a question also finds the right place when it uses other words or another language. A small model on your PC reads all files once for that, only when nothing else is going on. With thousands of files this can take hours.{" "}
+              {!open.meaning.works && <Link to="/brain">Get the small model on the Brain page</Link>}
+            </>
+          }
+        />
+        <Switch on={!p.settings.no_learning} onChange={(on) => settings({ no_learning: !on })} label="Learn from the chats and jobs here" note="What is worth knowing later becomes a note of this project." />
         <div>
           <div className="mb-1.5 text-sm">Leave out these providers and model lines</div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -563,7 +510,7 @@ function One({ id, tab }: { id: string; tab: Tab }) {
       <Tabs<Tab> value={tab} onPick={(t) => go(`/projects/${id}${t ? `/${t}` : ""}`)} options={TABS} />
       {tab === "" && <Overview open={data} />}
       {tab === "files" && <Files project={p} />}
-      {tab === "notes" && <Notes project={id} />}
+      {tab === "notes" && <NoteList project={id} />}
       {tab === "runs" && (
         <Card>
           <RunList project={id} />

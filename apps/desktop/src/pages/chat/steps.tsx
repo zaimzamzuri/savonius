@@ -1,16 +1,18 @@
 // What agents did with tools, one line each, with everything behind it when it is opened.
 
-import { Ban, Check, ChevronRight, CircleHelp, ShieldQuestion, Undo2, X } from "lucide-react";
+import { Ban, Check, ChevronRight, CircleHelp, History, Redo2, ShieldQuestion, Undo2, X } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { post } from "../../lib/api";
 import { useData } from "../../lib/data";
-import { took } from "../../lib/format";
+import { plural, took } from "../../lib/format";
 import { Code } from "../../lib/highlight";
+import { PLAN, finished, stepsIn } from "../../lib/plan";
 import { useTools } from "../../lib/state";
 import type { ExecutionStatus, RunDetail } from "../../lib/types";
 import { executionWord, gist } from "../../lib/words";
 import { Button, CopyButton, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
+import { PlanList } from "./plan";
 
 export function StepIcon({ status }: { status: ExecutionStatus | null }) {
   const [word] = status ? executionWord(status) : [""];
@@ -73,11 +75,16 @@ export interface StepProps {
   run?: string | null;
   changed?: boolean;
   undone?: boolean;
+  /** It was taken back, and it can come back. */
+  redo?: boolean;
+  /** Opens the way back to the time before it. */
+  onBack?: () => void;
 }
 export function StepLine(s: StepProps) {
   const [open, setOpen] = useState(false);
   const titles = useToolTitles();
-  const about = gist(s.args) || s.summary || "";
+  const plan = s.name === PLAN ? stepsIn(s.args) : [];
+  const about = plan.length ? `${finished(plan)} of ${plural(plan.length, "step")} done` : gist(s.args) || s.summary || "";
   const word = s.status && s.status !== "SUCCEEDED" && s.status !== "RUNNING" ? executionWord(s.status)[0] : "";
   return (
     <div className="rounded-lg">
@@ -90,7 +97,7 @@ export function StepLine(s: StepProps) {
         {!!s.ms && s.ms >= 100 && <span className="shrink-0 text-[0.75rem] text-faint">{took(s.ms)}</span>}
         <ChevronRight size={13} aria-hidden className={cx("text-faint transition-transform", open && "rotate-90")} />
       </button>
-      {open && <StepDetails {...s} />}
+      {open && (plan.length ? <div className="py-1.5 pr-2 pl-8"><PlanList steps={plan} /></div> : <StepDetails {...s} />)}
     </div>
   );
 }
@@ -104,11 +111,12 @@ function StepDetails(s: StepProps) {
   const args = s.args ?? full?.arguments ?? null;
   const text = s.result || full?.result?.text || s.error || full?.error || "";
   const many = args && (Object.keys(args).length > 1 || Object.values(args).some((v) => typeof v !== "string" || v.length > 90));
-  const undo = async () => {
+  const turn = async (what: "undo" | "redo") => {
     setBusy(true);
-    await attempt(() => post(`/executions/${s.execution}/undo`), "The files are as they were before.");
+    await attempt(() => post(`/executions/${s.execution}/${what}`), what === "undo" ? "The files are as they were before." : "The change is back.");
     setBusy(false);
   };
+  const back = s.changed && !s.undone;
   return (
     <div className="flex flex-col gap-2 py-1.5 pr-2 pl-8">
       {(many || (!args && s.raw)) && (
@@ -123,11 +131,23 @@ function StepDetails(s: StepProps) {
       ) : (
         <p className="text-[0.8125rem] text-faint">{s.status === "RUNNING" ? "Still running." : "Nothing came back."}</p>
       )}
-      {s.changed && !s.undone && s.execution && (
-        <div>
-          <Button small icon={Undo2} busy={busy} onClick={undo}>
-            Take this change back
-          </Button>
+      {s.execution && (back || s.redo || s.onBack) && (
+        <div className="flex flex-wrap gap-2">
+          {back && (
+            <Button small icon={Undo2} busy={busy} onClick={() => turn("undo")}>
+              Take this change back
+            </Button>
+          )}
+          {s.undone && s.redo && (
+            <Button small icon={Redo2} busy={busy} onClick={() => turn("redo")}>
+              Bring it back
+            </Button>
+          )}
+          {s.onBack && (
+            <Button small icon={History} onClick={s.onBack}>
+              Go back to before this step
+            </Button>
+          )}
         </div>
       )}
     </div>

@@ -1,17 +1,19 @@
-import { ArrowUpFromLine, FileText, GitBranch, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
-import { memo, useState } from "react";
+import { ArrowUpFromLine, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
+import { memo, useEffect, useState } from "react";
 import { ApprovalCard } from "../../approvals";
-import { post, save } from "../../lib/api";
+import { get, post, query, save } from "../../lib/api";
 import { brief, time, until, when } from "../../lib/format";
-import { useRun } from "../../lib/live";
+import { unstored, useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
 import { POINTED } from "../../lib/pane";
 import { go } from "../../lib/route";
-import type { Approval, Artifact, Conversation, OpenConversation, Part, Run, RunOptions, Step, Stored } from "../../lib/types";
+import type { Approval, Artifact, Conversation, Note, OpenConversation, Part, Run, RunOptions, Step, Stored, WayBack } from "../../lib/types";
 import { canResume, isActive, parseArgs } from "../../lib/words";
-import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, TextArea, attempt, cx } from "../../ui";
+import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
+import { GoBack, WentBack } from "./back";
 import { Picture, PointedAt } from "./composer";
+import { Learned } from "./learned";
 import { StepLine } from "./steps";
 import { Team } from "./team";
 import { ReadAloud } from "./voice";
@@ -23,6 +25,11 @@ export interface TurnData {
   run: Run | undefined;
   results: Map<string, Stored>;
   pictures: Artifact[];
+  /** What was written down for later chats. */
+  learned: Note[];
+  /** Where the user went back after it, and before the question if nothing older is left. */
+  backs: Step[];
+  before: Step[];
 }
 
 /** A question and everything that came of it. */
@@ -30,7 +37,7 @@ export function turnsOf(open: OpenConversation): TurnData[] {
   const runs = new Map(open.runs.map((r) => [r.id, r]));
   const out: TurnData[] = [];
   for (const m of open.messages) {
-    if (m.role === "user" || !out.length) out.push({ key: m.id, user: m.role === "user" ? m : null, replies: [], run: runs.get(m.run_id ?? ""), results: new Map(), pictures: [] });
+    if (m.role === "user" || !out.length) out.push({ key: m.id, user: m.role === "user" ? m : null, replies: [], run: runs.get(m.run_id ?? ""), results: new Map(), pictures: [], learned: [], backs: [], before: [] });
     if (m.role === "user") continue;
     const turn = out[out.length - 1];
     if (m.role === "tool" && m.tool_call_id) turn.results.set(m.tool_call_id, m);
@@ -38,8 +45,24 @@ export function turnsOf(open: OpenConversation): TurnData[] {
     turn.run ??= runs.get(m.run_id ?? "");
   }
   for (const turn of out) turn.pictures = open.pictures.filter((p) => p.run_id === turn.run?.id);
+  const last = out.at(-1);
+  if (!last) return out;
+  // What came from a run whose question is gone, or from none, stands at the end.
+  for (const n of open.learned) (out.find((t) => t.run && t.run.id === n.run_id) ?? last).learned.push(n);
+  for (const s of open.steps) {
+    if (s.tool !== WENT_BACK) continue;
+    // A question that is asked again is newer than the step that has put back its files.
+    const after = out.findLast((t) => (t.user ?? t.replies[0]).created_at < s.created_at);
+    if (after) after.backs.push(s);
+    else if (!open.more) out[0].before.push(s);
+  }
+  // Of several at one place the last one counts. An older one does again when all after it are taken back.
+  const count = (all: Step[]) => all.filter((_, i) => all.slice(i + 1).every((later) => later.undone));
+  for (const turn of out) [turn.backs, turn.before] = [count(turn.backs), count(turn.before)];
   return out;
 }
+/** How going back stands among the steps of a chat. */
+const WENT_BACK = "go_back";
 
 export const textOf = (parts: Part[]) => parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
 /** The answer to copy or to read aloud. A model that was asked to go on may have written two in a row. */
@@ -71,19 +94,29 @@ export function Files({ parts }: { parts: Part[] }) {
   );
 }
 
-function Question({ m, busy, onAgain }: { m: Stored; busy: boolean; onAgain: (n: number, text: string) => Promise<unknown> }) {
+function Question({ m, busy, onAgain, onBack }: { m: Stored; busy: boolean; onAgain: (n: number, text: string, options: RunOptions, putBack: boolean) => Promise<unknown>; onBack: () => void }) {
   const [edit, setEdit] = useState<string | null>(null);
+  // Files that were changed after this question. Asked again, the work would be done twice on top of them.
+  const [files, setFiles] = useState(0);
+  const [putBack, setPutBack] = useState(true);
   const text = textOf(m.parts);
+  const editing = edit !== null;
+  useEffect(() => {
+    if (!editing) return;
+    const path = `/conversations/${m.conversation_id}/back${query({ n: m.n })}`;
+    get<WayBack>(path).then(({ files }) => setFiles(files.filter((f) => !f.others && !f.lost).length), () => {});
+  }, [editing, m.conversation_id, m.n]);
   if (edit !== null)
     return (
       <div className="ml-auto flex w-full max-w-[85%] flex-col gap-2">
         <TextArea autoFocus aria-label="Your question" value={edit} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEdit(null)} className="rounded-2xl! px-4! py-2.5! text-[0.9375rem]!" />
+        {files > 0 && <Switch on={putBack} onChange={setPutBack} label={`Put ${files === 1 ? "the file" : `the ${files} files`} back as well`} note={`${files === 1 ? "It was" : "They were"} changed after this question. ${files === 1 ? "It becomes" : "They become"} what ${files === 1 ? "it was" : "they were"} before.`} />}
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-[0.8rem] text-faint">What came after this question is replaced.</span>
           <Button small kind="quiet" onClick={() => setEdit(null)}>
             Cancel
           </Button>
-          <Button small kind="main" disabled={!edit.trim()} onClick={() => onAgain(m.n, edit).then(() => setEdit(null))}>
+          <Button small kind="main" disabled={!edit.trim()} onClick={() => onAgain(m.n, edit, {}, files > 0 && putBack).then(() => setEdit(null))}>
             Ask again
           </Button>
         </div>
@@ -97,6 +130,7 @@ function Question({ m, busy, onAgain }: { m: Stored; busy: boolean; onAgain: (n:
         <span className="mr-1">{when(m.created_at)}</span>
         {text && <CopyButton text={text} />}
         {!busy && <IconButton small icon={Pencil} label="Change the question" onClick={() => setEdit(text)} />}
+        {!busy && <IconButton small icon={History} label="Go back to before this question" onClick={onBack} />}
       </div>
     </div>
   );
@@ -129,7 +163,7 @@ function RunNote({ run, live, onAgain }: { run: Run; live: ReturnType<typeof use
           }
         >
           {live?.note || run.error || "The free allowance is used up for the moment."}
-          <div className="text-soft">{at ? `It goes on by itself ${until(at)}, as long as the app is open.` : "It goes on when there is something left again."}</div>
+          <div className="text-soft">{at ? `It goes on by itself ${until(at)}, as long as the app is open.` : "It goes on when there is something left again."} Pick another model below, and that one goes on now.</div>
         </Notice>
       );
     }
@@ -186,18 +220,15 @@ interface Props {
   showThinking: boolean;
   inspected: boolean;
   onInspect: (run: string) => void;
-  onAgain: (n: number, text?: string, options?: RunOptions) => Promise<unknown>;
+  onAgain: (n: number, text?: string, options?: RunOptions, putBack?: boolean) => Promise<unknown>;
 }
 export const Turn = memo(function Turn({ turn, conversation, steps, approvals, last, marked, showThinking, inspected, onInspect, onAgain }: Props) {
-  const { user, replies, run, results, pictures } = turn;
+  const { user, replies, run, results, pictures, learned, backs, before } = turn;
+  const [goBack, setGoBack] = useState<{ n: number; what: "step" | "question" } | null>(null);
   const lastCall = replies.findLastIndex((r) => r.tool_calls?.length);
   const live = useRun(run && (last || isActive(run.status)) ? run.id : null);
   const busy = !!run && (live ? !live.done && isActive(live.status) : isActive(run.status));
-  const stored = new Set(replies.map((r) => r.id));
-  const calls = new Set(replies.flatMap((r) => r.tool_calls?.map((c) => c.id) ?? []));
-  const main = live?.main;
-  const writing = main && !(main.stored && stored.has(main.stored)) ? main.text : "";
-  const running = live?.steps.filter((s) => !s.task && !calls.has(s.call)) ?? [];
+  const { writing, running } = unstored(run, live, replies);
   const byCall = new Map(steps.filter((s) => s.run_id === run?.id).map((s) => [s.call_id, s]));
   const answer = replies.findLast((r) => textOf(r.parts));
   const label = answer?.route_label ?? replies.at(-1)?.route_label;
@@ -205,11 +236,16 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
   const used = replies.reduce((n, r) => n + (r.usage?.input_tokens ?? 0) + (r.usage?.output_tokens ?? 0), 0);
   const team = run && (run.mode === "deep-work" || run.mode === "consensus");
   const n = user?.n ?? replies[0]?.n ?? 0;
-  const again = (options?: RunOptions) => void onAgain(n, undefined, options);
+  // Files that this answer has changed. Without going back, another one would do its work on top of them.
+  const changes = steps.filter((s) => run && s.run_id === run.id && s.changed_files && !s.undone).length > 0;
+  const again = (options?: RunOptions) => void onAgain(n, undefined, options, changes);
   const pinned = conversation.route_id ? { route_id: conversation.route_id } : {};
   return (
     <article className={cx("lazy flex flex-col gap-1.5 rounded-xl", marked && "outline-2 outline-offset-8 outline-accent")} data-n={n}>
-      {user && <Question m={user} busy={busy} onAgain={onAgain} />}
+      {before.map((s) => (
+        <WentBack key={s.id} s={s} />
+      ))}
+      {user && <Question m={user} busy={busy} onAgain={onAgain} onBack={() => setGoBack({ n: user.n, what: "question" })} />}
       <div className="group flex flex-col gap-3">
         {team && <Team run={run} live={live} />}
         {replies.map((r, i) => {
@@ -237,6 +273,8 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
                         run={run?.id}
                         changed={step?.changed_files}
                         undone={step?.undone}
+                        redo={step?.redo}
+                        onBack={busy ? undefined : () => setGoBack({ n: r.n, what: "step" })}
                       />
                     );
                   })}
@@ -267,7 +305,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
           <ApprovalCard key={a.id} a={a} />
         ))}
         {busy && !writing && !approvals.length && !running.some((s) => s.status === "RUNNING") && (
-          <Thinking chars={showThinking ? (main?.thinking ?? 0) : 0} />
+          <Thinking chars={showThinking ? (live?.main.thinking ?? 0) : 0} />
         )}
         {busy && live?.note && <p className="text-sm text-soft">{live.note}{live.until ? ` It goes on ${until(live.until)}.` : ""}</p>}
         {live?.warnings.map((w, i) => (
@@ -301,7 +339,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
                     close={close}
                     className="w-72"
                     items={[
-                      { label: "Once more", icon: RotateCcw, pick: () => again(pinned) },
+                      { label: "Once more", note: changes ? "The files it has changed are put back first, here and below." : undefined, icon: RotateCcw, pick: () => again(pinned) },
                       { label: "With a stronger model", note: "Uses more of a rationed allowance.", icon: ArrowUpFromLine, pick: () => again({ harder: true, not_again: answer?.route_id ? [answer.route_id] : [] }) },
                       { label: "With another model", note: "Not the one that just answered.", icon: ListRestart, pick: () => again({ not_again: answer?.route_id ? [answer.route_id] : [] }) },
                     ]}
@@ -321,7 +359,12 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
             </span>
           </footer>
         )}
+        {!busy && <Learned notes={learned} />}
+        {backs.map((s) => (
+          <WentBack key={s.id} s={s} />
+        ))}
       </div>
+      {goBack && <GoBack conversation={conversation.id} n={goBack.n} what={goBack.what} onClose={() => setGoBack(null)} />}
     </article>
   );
 });

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { EngineCard, Wrong } from "../pages/local/engine";
 import { Recommended } from "../pages/local/find";
-import { ModelCard, SpeechCard } from "../pages/local/model";
+import { ModelCard, SmallCard } from "../pages/local/model";
 import { OptimizeDialog } from "../pages/local/optimize";
 import { gain, known, lies, onItsWay, repoOf, smallest } from "./local";
 import { OnPc, there as pc } from "./pcs";
@@ -115,7 +115,7 @@ test("llama.cpp says what to do next", () => {
 test("a model for speech is no broken model that answers", () => {
   const problem = "This one writes down what you say.";
   const half = { label: "", path: "maker/tea/sound.gguf", size: GB / 2 };
-  const show = (part: "listener" | "reader", more: Partial<LocalModel> = {}) => renderToStaticMarkup(<SpeechCard m={{ ...model, title: "Ear", problem, ...more, facts: { ...facts, part } }} all={[{ ...model, id: "other", eyes: [half] }]} />);
+  const show = (part: "listener" | "reader", more: Partial<LocalModel> = {}) => renderToStaticMarkup(<SmallCard m={{ ...model, title: "Ear", problem, ...more, facts: { ...facts, part } }} all={[{ ...model, id: "other", eyes: [half] }]} />);
   expect(show("listener")).toContain("Writes down what you say");
   expect(show("reader")).toContain("Reads answers aloud");
   for (const html of [show("listener"), show("reader")]) {

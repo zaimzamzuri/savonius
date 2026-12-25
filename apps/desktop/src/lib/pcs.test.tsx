@@ -65,7 +65,7 @@ test("the page says who does what, and who is away", () => {
   const show = (v: PcsView, work = {}) => renderToStaticMarkup(<Work v={v} state={state({ work })} onAdd={() => {}} />);
   const chosen = show(view(), { review: "pc_1:tea", listen: "pc_1" });
   expect(chosen).toMatch(/<option value="pc_1:tea" selected="">BEDROOM: The tea/);
-  expect(chosen.match(/selected=""/g), "nine kinds, small things, two for the voice, and when").toHaveLength(13);
+  expect(chosen.match(/selected=""/g), "nine kinds, small things, two for the voice, finding, and when").toHaveLength(14);
   expect(chosen).not.toContain("is away. Until");
   expect(show(view({ helpers: [helper({ state: "off" })] }), { review: "pc_1" })).toContain("BEDROOM is away. Until it is back, others do this.");
   expect(show(view({ helpers: [] })), "nobody else could listen").not.toContain("Reading aloud");

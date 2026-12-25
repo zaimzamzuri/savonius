@@ -42,16 +42,23 @@ export async function forget(at: At, id: string, what: string, bytes: number, mo
   if (yes !== null) await attempt(() => post(`${at.base}/models/delete`, { id }), "Deleted.");
 }
 
-/** One for speaking and listening. It starts by itself, so there is nothing to load or to set here. */
-export function SpeechCard({ m, all }: { m: LocalModel; all: LocalModel[] }) {
+/** What the small ones do, and where they are set up. */
+export const SMALL: Partial<Record<LocalModel["facts"]["part"], [does: string, name: string, to: string]>> = {
+  listener: ["Writes down what you say", "Settings, Voice", "/settings/voice"],
+  reader: ["Reads answers aloud", "Settings, Voice", "/settings/voice"],
+  embedding: ["Finds notes and places in files by what they mean", "the page Brain", "/brain"],
+};
+/** One that helps the app. It starts by itself, so there is nothing to load or to set here. */
+export function SmallCard({ m, all }: { m: LocalModel; all: LocalModel[] }) {
   const at = useAt();
+  const [does, name, to] = SMALL[m.facts.part]!;
   const bytes = whole(m, all);
   return (
     <Card className="flex flex-wrap items-center gap-3 p-4">
       <div className="min-w-64 flex-1">
         <h3 className="text-[0.95rem]">{m.title}</h3>
         <p className="mt-0.5 text-[0.8375rem] text-soft">
-          {m.coming ? "Its files are still on their way" : m.facts.part === "listener" ? "Writes down what you say" : "Reads answers aloud"} · {size(bytes)} · set up in <Link to="/settings/voice">Settings, Voice</Link>
+          {m.coming ? "Its files are still on their way" : does} · {size(bytes)} · set up in <Link to={to}>{name}</Link>
         </p>
       </div>
       {!m.coming && <IconButton small icon={Trash2} label={`Delete ${m.title}`} onClick={() => forget(at, m.id, m.title, bytes)} />}

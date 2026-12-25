@@ -25,6 +25,7 @@ const SPEECH: Work[] = [
   ["listen", "Listening", "Writes down what you say"],
   ["read", "Reading aloud", "Reads answers to you"],
 ];
+const FINDING: Work[] = [["find", "Finding by meaning", "Reads your notes, and the files of projects that want it, so that they are found in other words, too"]];
 const WHEN: ["last" | "mixed" | "first" | "never", string][] = [
   ["last", "When the free ones elsewhere are used up"],
   ["mixed", "Like all others"],
@@ -84,12 +85,16 @@ export function Work({ v, state, onAdd }: { v: PcsView; state: State; onAdd: () 
         <ul aria-label="Kinds of work">{WORK.map((w) => line(w, choices(v, w[0], pcs.work[w[0]] ?? "")))}</ul>
       </Card>
       {v.helpers.length > 0 && (
-        <section aria-label="Voice" className="flex flex-col gap-3">
-          <h2 className="text-base">Voice</h2>
-          <Card>
-            <ul>{SPEECH.map((w) => line(w, [["", "This PC"], ...v.helpers.map((h): [string, string] => [h.id, h.name])]))}</ul>
-          </Card>
-        </section>
+        <>
+          {([["Voice", SPEECH], ["Brain", FINDING]] as const).map(([title, works]) => (
+            <section key={title} aria-label={title} className="flex flex-col gap-3">
+              <h2 className="text-base">{title}</h2>
+              <Card>
+                <ul>{works.map((w) => line(w, [["", "This PC"], ...v.helpers.map((h): [string, string] => [h.id, h.name])]))}</ul>
+              </Card>
+            </section>
+          ))}
+        </>
       )}
       <section aria-label="Everything else" className="flex flex-col gap-3">
         <h2 className="text-base">Everything else</h2>

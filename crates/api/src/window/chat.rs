@@ -79,6 +79,9 @@ struct Page {
 
 async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -> Answer<Json<Value>> {
     let conversation = app.desk.chats.get(&id)?;
+    // Before the messages: when a run is over here, all that it has written is among them.
+    let runs =
+        app.runs.list(&RunFilter { conversation_id: Some(id.clone()), limit: Some(200), ..Default::default() })?;
     let limit = q.limit.unwrap_or(200).clamp(1, 1_000);
     let mut messages = app.desk.chats.messages(&id, q.before, limit)?;
     for m in &mut messages {
@@ -88,7 +91,6 @@ async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -
     let steps = app.desk.toolbox.steps(&id)?;
     let pictures = app.desk.shelf.pictures(&id)?;
     let learned = app.desk.brain.learned_in(&id)?;
-    let runs = app.runs.list(&RunFilter { conversation_id: Some(id), limit: Some(200), ..Default::default() })?;
     let more = messages.len() == limit;
     Ok(Json(
         json!({ "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "learned": learned, "more": more }),

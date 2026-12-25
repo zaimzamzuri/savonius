@@ -5,7 +5,7 @@ import { load, useData } from "./data";
 import type { Mode, Model, Project, Settings, State, Tool } from "./types";
 
 export const useAppState = () =>
-  useData<State>("/state", "state", "settings", "approvals", "providers", "models", "runs");
+  useData<State>("/state", "state", "settings", "approvals", "providers", "models", "runs", "notes");
 export const useModels = () => useData<Model[]>("/models", "models", "providers", "usage");
 /** It runs on a computer of the user, so there is no price and no allowance. */
 export const atHome = (m: Pick<Model, "class">) => m.class === "OWN_COMPUTER";
