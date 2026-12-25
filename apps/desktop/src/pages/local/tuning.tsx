@@ -145,7 +145,7 @@ export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number
                   />
                 )}
               </Field>
-              {amount("remember", "RAM for earlier chats", "So that going back to one of them is quick.", { unit: "MB" })}
+              {amount("remember", "RAM for chats", "Keeps what it has read, so that going on with a chat is quick.", { unit: "MB" })}
             </div>
             <Field label="More options of llama-server" note="As its documentation writes them. A few are closed, because the app needs them itself.">
               {(id) => <Input id={id} value={t.extra} placeholder="--top-k 20" onChange={(e) => set({ extra: e.target.value })} className="font-mono text-[0.85rem]" />}

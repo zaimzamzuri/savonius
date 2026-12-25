@@ -19,8 +19,9 @@ const LONGEST_TEXT: u64 = 1 << 22;
 const LONGEST_LIST: u64 = 4_096;
 /// llama.cpp leaves a table in the file and reads it where needed if it is larger than this.
 const LAZY_FROM: u64 = 4 << 30;
-/// llama.cpp keeps each number of a conversation in two bytes.
+/// llama.cpp keeps each number of a conversation in two bytes, and those of a state in four.
 const BYTES: u64 = 2;
+const BYTES_OF_STATES: u64 = 4;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +60,8 @@ pub struct Facts {
     /// The same for the layers that only look back as far as `window`.
     pub per_token_in_window: u64,
     pub window: u64,
+    /// What those layers take that carry one state along instead of remembering every token.
+    pub carried: u64,
     pub tools: bool,
     pub thinks: bool,
     /// It guesses its own next words, without a helper.
@@ -318,7 +321,7 @@ impl Header {
         let lazy = sum(&|name| name == "per_layer_token_embd.weight");
         let template = self.text("tokenizer.chat_template");
         let own = |key: &str| self.number(&format!("{architecture}.{key}")).unwrap_or(0).max(0) as u64;
-        let (per_token, per_token_in_window) = self.memory(&architecture);
+        let (per_token, per_token_in_window, carried) = self.memory(&architecture);
         Facts {
             part: self.part(&architecture, tensors),
             name: self.text("general.name").trim().chars().take(120).collect(),
@@ -331,6 +334,7 @@ impl Header {
             per_token,
             per_token_in_window,
             window: own("attention.sliding_window"),
+            carried,
             tools: template.contains("tools"),
             thinks: template.contains("think") || template.contains("reasoning"),
             predicts: own("nextn_predict_layers") > 0,
@@ -363,8 +367,9 @@ impl Header {
         if there.is_empty() { Part::Other } else { Part::Model }
     }
 
-    /// What a token takes in all layers that look back at the whole conversation, and in those with a short view.
-    fn memory(&self, architecture: &str) -> (u64, u64) {
+    /// What a token takes in all layers that look back at the whole conversation and in those with a short view, and what
+    /// the others take that carry a state along.
+    fn memory(&self, architecture: &str) -> (u64, u64, u64) {
         let key = |name: &str| format!("{architecture}.{name}");
         let positive = |n: Option<i64>| n.filter(|n| *n > 0).map(|n| n as u64);
         let ahead = positive(self.number(&key("nextn_predict_layers"))).unwrap_or(0);
@@ -372,19 +377,24 @@ impl Header {
         let layers = positive(self.number(&key("block_count"))).unwrap_or(0).min(10_000);
         let layers = layers.saturating_sub(ahead).saturating_sub(shared) as usize;
         let every = positive(self.number(&key("full_attention_interval")));
-        let (mut whole, mut near) = (0u64, 0u64);
+        let state = |name: &str| positive(self.number(&key(&format!("ssm.{name}")))).unwrap_or(0);
+        let (inner, size) = (state("inner_size"), state("state_size"));
+        let wide = inner.saturating_add(size.saturating_mul(state("group_count")).saturating_mul(2));
+        let state =
+            state("conv_kernel").saturating_sub(1).saturating_mul(wide).saturating_add(size.saturating_mul(inner));
+        let (mut whole, mut near, mut carried) = (0u64, 0u64, 0u64);
         for layer in 0..layers {
-            // Some layers carry one state along instead of remembering every token.
+            let heads = self.at_layer(&key("attention.head_count"), layer).unwrap_or(1).max(0);
+            let kept = self.at_layer(&key("attention.head_count_kv"), layer).unwrap_or(heads).max(0) as u64;
             let carries = match self.at_layer(&key("attention.recurrent_layers"), layer) {
                 Some(n) => n != 0,
-                None => every.is_some_and(|n| !(layer as u64 + 1).is_multiple_of(n)),
+                None => kept == 0 || every.is_some_and(|n| !(layer as u64 + 1).is_multiple_of(n)),
             };
             if carries {
+                carried = carried.saturating_add(state.saturating_mul(BYTES_OF_STATES));
                 continue;
             }
-            let heads = positive(self.at_layer(&key("attention.head_count"), layer)).unwrap_or(1);
-            let kept = self.at_layer(&key("attention.head_count_kv"), layer).unwrap_or(heads as i64).max(0) as u64;
-            let usual = positive(self.number(&key("embedding_length"))).unwrap_or(0) / heads;
+            let usual = positive(self.number(&key("embedding_length"))).unwrap_or(0) / heads.max(1) as u64;
             let short = match self.keys.get(&key("attention.sliding_window_pattern")) {
                 Some(Value::List(list)) => list.get(layer).is_some_and(|n| *n != 0),
                 // One of so many layers looks back at everything.
@@ -406,7 +416,7 @@ impl Header {
             let into = if short { &mut near } else { &mut whole };
             *into = into.saturating_add(one);
         }
-        (whole, near)
+        (whole, near, carried)
     }
 }
 
@@ -478,8 +488,24 @@ mod tests {
         assert_eq!(facts.memory(100_000), 64 * 100_000 + 256 * 1_536, "a window stops growing");
         std::fs::remove_dir_all(place).unwrap();
 
-        let sample = Sample::model("States").number("llama.block_count", 8).number("llama.full_attention_interval", 4);
-        let (place, file) = write(&sample, "states.gguf");
+        // The numbers of Qwen3.5-0.8B, for which llama.cpp says that a place to go on from takes 19.266 MiB.
+        let states = |layers: u32| {
+            let sample = Sample::model("States").number("llama.block_count", layers);
+            let sample = sample.number("llama.ssm.conv_kernel", 4).number("llama.ssm.inner_size", 2_048);
+            sample.number("llama.ssm.group_count", 16).number("llama.ssm.state_size", 128)
+        };
+        let (place, file) = write(&states(24).number("llama.full_attention_interval", 4), "states.gguf");
+        let facts = read(&[file]).unwrap();
+        assert_eq!((facts.carried * 1_000) >> 20, 19_265, "18 layers of 3 x 6,144 + 128 x 2,048 numbers");
+        std::fs::remove_dir_all(place).unwrap();
+        let (place, file) = write(&states(3).numbers("llama.attention.head_count_kv", &[0, 2, 0]), "mixed.gguf");
+        assert_eq!(
+            read(&[file]).unwrap().carried * 9,
+            facts.carried,
+            "layers without heads for it carry a state as well"
+        );
+        std::fs::remove_dir_all(place).unwrap();
+        let (place, file) = write(&states(8).number("llama.full_attention_interval", 4), "states.gguf");
         let few = read(&[file]).unwrap().per_token;
         std::fs::remove_dir_all(place).unwrap();
         let (place, file) = write(&Sample::model("All").number("llama.block_count", 2), "all.gguf");

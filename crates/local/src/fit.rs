@@ -4,7 +4,7 @@
 use crate::gguf::Facts;
 use crate::machine::{GIB, Machine};
 use crate::server::Taken;
-use crate::tuning::{Exact, Tuning, USUAL_SPARE};
+use crate::tuning::{Tuning, USUAL_SPARE};
 use serde::{Deserialize, Serialize};
 
 /// What Windows and other programs keep: at least so much RAM, or a quarter of it.
@@ -31,12 +31,8 @@ pub struct Need {
 
 /// `beside` is the size of the files that help it.
 pub fn need(facts: &Facts, tuning: &Tuning, beside: u64) -> Need {
-    let talk = facts.memory(tuning.context(facts).into());
-    let talk = match tuning.exact {
-        Some(Exact::Q8) => talk / 2,
-        Some(Exact::Q4) => talk / 4,
-        _ => talk,
-    };
+    let states = facts.carried.saturating_mul(tuning.answers());
+    let talk = tuning.exactly(facts.memory(tuning.context(facts).into())).saturating_add(states);
     let all = facts.resident() + talk + beside + work(facts.resident());
     Need { all, core: all - facts.experts.min(facts.resident()), experts: facts.experts > 0 }
 }
@@ -115,7 +111,8 @@ pub fn start(need: Need, tuning: &Tuning, machine: &Machine, others: bool) -> St
     if others && free < wants { Start::MakeRoom } else { Start::Go }
 }
 
-/// MB of RAM for earlier conversations: a quarter of what is left beside the model, and never more than llama.cpp's own 8 GB.
+/// MB of RAM for what is kept of conversations: a quarter of what is left beside the model, and never more than the 8 GB that
+/// llama.cpp takes by itself.
 pub fn remember(need: Need, machine: &Machine, on_card: bool) -> u32 {
     let card = if on_card { machine.card_free() } else { 0 };
     let left = machine.memory.free.saturating_sub(need.all.saturating_sub(card)).saturating_sub(TIGHT);
@@ -126,6 +123,7 @@ pub fn remember(need: Need, machine: &Machine, on_card: bool) -> u32 {
 mod tests {
     use super::*;
     use crate::machine::{Card, Memory};
+    use crate::tuning::Exact;
 
     fn machine(card: u64, card_free: u64, ram: u64, ram_free: u64) -> Machine {
         let cards = if card == 0 {
@@ -186,6 +184,9 @@ mod tests {
         assert_eq!(out.core, out.all - 6 * GIB);
         let half = need(&facts, &Tuning { exact: Some(Exact::Q8), ..Default::default() }, 0);
         assert_eq!(out.all - half.all, GIB / 2);
+        let states = Facts { carried: GIB, ..facts };
+        let two = |exact| need(&states, &Tuning { exact, at_once: Some(2), ..Default::default() }, 0).all;
+        assert_eq!((two(None) - out.all, two(Some(Exact::Q8)) - half.all), (2 * GIB, 2 * GIB), "one for each answer");
         let taken = Taken { card: 5 * GIB, ram: 4 * GIB, eyes: GIB, layers: None };
         assert_eq!(known(taken, 9 * GIB, out).all, 10 * GIB);
         assert_eq!(

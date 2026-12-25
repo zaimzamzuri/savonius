@@ -11,6 +11,9 @@ use tools::{Failure, Result};
 pub const USUAL_CONTEXT: u32 = 32_768;
 /// In MB. What llama.cpp itself leaves free on a card.
 pub const USUAL_SPARE: u32 = 1_024;
+/// Models that carry a state along, or look back only so far, cannot go back to every word. For them llama.cpp keeps places to
+/// go on from: 32 if nobody says otherwise, without looking how much RAM that takes. With some models it is 10 GB.
+const PLACES: (u64, u64) = (4, 32);
 
 /// Where the experts of a model are that is made of them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +88,7 @@ pub struct Tuning {
     pub exact: Option<Exact>,
     /// Answers at the same time. They share the memory for the conversation.
     pub at_once: Option<u32>,
-    /// RAM for conversations it had before, in MB, so that going back to one of them is quick.
+    /// RAM for what is kept of conversations, in MB, so that going on with one of them is quick.
     pub remember: Option<u32>,
     pub load: Option<Load>,
     /// Minutes without work until it leaves the memory. None: what the settings say. 0: never.
@@ -103,7 +106,7 @@ pub struct Start<'a> {
     pub facts: &'a Facts,
     pub port: u16,
     pub has_card: bool,
-    /// MB of RAM that may hold earlier conversations.
+    /// MB of RAM for what is kept of conversations, if the settings say nothing about it.
     pub remember: u32,
 }
 
@@ -117,6 +120,33 @@ impl Tuning {
     /// Whether anything of it goes on the card.
     pub fn uses_card(&self) -> bool {
         self.card_layers != Some(0)
+    }
+
+    /// So many answers at the same time.
+    pub fn answers(&self) -> u64 {
+        self.at_once.unwrap_or(1).into()
+    }
+
+    /// What is left of so many bytes of a conversation when it is kept less exactly.
+    pub fn exactly(&self, bytes: u64) -> u64 {
+        match self.exact {
+            Some(Exact::Q8) => bytes / 2,
+            Some(Exact::Q4) => bytes / 4,
+            _ => bytes,
+        }
+    }
+
+    /// MB for conversations it had before, and how many places it keeps in each that is going on. They share the RAM there is
+    /// for that. None: the model can go back to every word.
+    fn kept(&self, start: &Start) -> (u64, Option<u64>) {
+        let (all, facts) = (u64::from(self.remember.unwrap_or(start.remember)) << 20, start.facts);
+        let near = facts.per_token_in_window.saturating_mul(facts.window.min(self.context(facts).into()));
+        let place = facts.carried.saturating_add(self.exactly(near)).saturating_mul(self.answers());
+        if place == 0 {
+            return (all >> 20, None);
+        }
+        let places = (all / 2 / place).clamp(PLACES.0, PLACES.1);
+        (all.saturating_sub(place.saturating_mul(places)) >> 20, Some(places))
     }
 
     pub fn check(&self) -> Result<()> {
@@ -135,7 +165,7 @@ impl Tuning {
         within("The micro batch", self.micro_batch, 1, 1 << 20)?;
         within("The number of words guessed ahead", self.ahead_most, 1, 512)?;
         within("The number of answers at the same time", self.at_once, 1, 64)?;
-        within("The RAM for earlier conversations", self.remember, 0, 1 << 24)?;
+        within("The RAM for chats", self.remember, 0, 1 << 24)?;
         if self.processor_share.is_some_and(|s| !(0.0..=1.0).contains(&s)) {
             return Err(Failure::invalid("The share of the processor has to be between 0 and 1."));
         }
@@ -153,8 +183,12 @@ impl Tuning {
         // From this level on the log says where the parts of the model went. The next one would hold what people write.
         add(&["--log-colors", "off", "--no-log-prefix", "--log-verbosity", "4"]);
         add(&["--ctx-size", &self.context(start.facts).to_string()]);
-        add(&["--parallel", &self.at_once.unwrap_or(1).to_string()]);
-        add(&["--cache-ram", &self.remember.unwrap_or(start.remember).to_string()]);
+        add(&["--parallel", &self.answers().to_string()]);
+        let (earlier, places) = self.kept(start);
+        add(&["--cache-ram", &earlier.to_string()]);
+        if let Some(n) = places {
+            add(&["--ctx-checkpoints", &n.to_string()]);
+        }
 
         let experts = start.facts.experts > 0;
         if !start.has_card || self.card_layers == Some(0) {
@@ -371,6 +405,32 @@ mod tests {
         let small = Facts { context: 8_192, experts: 5, ..Default::default() };
         let line = line(&Tuning::default(), &small, true, None);
         assert!(line.contains("--ctx-size 8192 ") && line.contains(" --moe-cache-fit "), "{line}");
+    }
+
+    #[test]
+    fn places_to_go_on_from_take_no_more_ram_than_there_is_for_them() {
+        let kept = |facts: &Facts, tuning: Tuning| {
+            let line = line(&tuning, facts, true, None);
+            let after = |name: &str| line.split_once(name).map(|(_, rest)| rest.split(' ').next().unwrap().to_string());
+            (after("--cache-ram ").unwrap(), after("--ctx-checkpoints ").unwrap_or_default())
+        };
+        let with = |mb: u32| Tuning { remember: Some(mb), ..Default::default() };
+        let said = |earlier: &str, places: &str| (earlier.to_string(), places.to_string());
+        // Qwen3.5 9B, and Gemma 4 12B, of which one place is 320 MB.
+        let states = Facts { carried: 24 * 2_195_456, ..Default::default() };
+        let windows = Facts { per_token_in_window: 327_680, window: 1_024, ..Default::default() };
+        assert_eq!(kept(&states, with(8_192)), said("6584", "32"), "never more than llama.cpp itself");
+        assert_eq!(kept(&states, with(1_024)), said("521", "10"));
+        assert_eq!(kept(&windows, with(8_192)), said("4352", "12"), "32 of them would be 10 GB");
+        assert_eq!(kept(&windows, with(1_024)), said("0", "4"), "without any it would read everything anew");
+        assert_eq!(kept(&windows, Tuning { exact: Some(Exact::Q8), ..with(8_192) }), said("4192", "25"));
+        assert_eq!(kept(&windows, Tuning { at_once: Some(2), ..with(8_192) }), said("4352", "6"));
+        assert_eq!(
+            kept(&windows, Tuning { context: Some(512), ..with(8_192) }),
+            said("4192", "25"),
+            "no more than it remembers"
+        );
+        assert_eq!(kept(&Facts::default(), with(1_024)), said("1024", ""));
     }
 
     #[test]

@@ -23,6 +23,7 @@ context = 262144
 layers = 64
 weights = 19392690176
 per_token = 65536
+carried = 156893184
 tools = true
 thinks = true
 
@@ -71,6 +72,7 @@ weights = 32886833664
 experts = 18119393280
 lazy = 11520258048
 per_token = 30720
+carried = 65863680
 tools = true
 thinks = true
 
@@ -160,6 +162,7 @@ context = 262144
 layers = 32
 weights = 5669554176
 per_token = 32768
+carried = 52690944
 tools = true
 thinks = true
 
@@ -203,5 +206,6 @@ context = 262144
 layers = 32
 weights = 2729969664
 per_token = 32768
+carried = 52690944
 tools = true
 thinks = true
