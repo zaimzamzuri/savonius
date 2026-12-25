@@ -28,7 +28,7 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql) and [migrations/0007_programs.sql](../migrations/0007_programs.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql) and [migrations/0008_planned.sql](../migrations/0008_planned.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -41,6 +41,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `runs`, `tasks`, `task_dependencies`, `run_events`, `checkpoints` | What was asked for, the plan, what happened, and where to go on after a crash |
 | `model_requests` | Every request: route, reasons for it, tokens, times, outcome |
 | `tool_executions`, `approvals`, `permissions` | Every tool call, every question to you, and your rules |
+| `planned_jobs` | What starts by itself and when, and what it compares the files or allowances with |
 | `artifacts` | Names and hashes of the files in `artifacts\` |
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
 | `search_credits` | What web searches took from the free credits of a search service |

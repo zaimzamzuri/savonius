@@ -168,6 +168,22 @@ In a project set to "May change files" or "May work alone" the finished work goe
 
 To see the plan before any work starts, switch on *Show me the plan first* under Settings > Agents.
 
+## Planned jobs
+
+Some work comes again and again: a summary every morning, a look at your project after every change, a long job as soon as there is an allowance for it. Plan it once under *Agent runs > Planned*, and it starts by itself.
+
+1. **Say what should be done,** so that it can be done without you. Nobody may be there to ask.
+2. **Choose when:** at set times, once a month, again and again, only once, when files change, or when a free allowance is back. Below that you see the next starts.
+3. **Choose how, where and with what:** Instant to Deep Work, a project, and a model if you do not want to leave that to the app.
+
+- **Your PC has to be on and awake, with the app open.** The page has two buttons for that: *Keep going in the background* when you close the window, and *Start together with Windows*. A start that was missed is made up for once, as soon as the app is back. Each job has a switch for that under *More*.
+- **It may only look,** as long as you leave that switch on. Its answer then says what it would change. If you switch it off, the rules of the project count as always, and a question waits until you are back. Administrator rights are never part of it.
+- **It never costs money,** whatever you have allowed elsewhere. If nothing is left of your free allowances, it waits for them.
+- **The answers** are in a new chat each time, with the day in its name. The chat before it goes to the archive, unless you have pinned it or asked something there.
+- **When files change:** the job starts once nothing has moved for half a minute, or as long as you say, and gets the names of the files. What planned jobs change themselves does not count. Neither do files that `.gitignore` leaves out, downloads that are not finished, and the mark that Word puts beside an open document.
+- **A program that it leaves running** ends together with the job.
+- **It did not start?** The line below the job says why. *All its runs* shows everything it has done so far.
+
 ## When the allowance is used up
 
 The *Usage* page shows what is left of each account and when it comes back. If no free model is left, a job waits and goes on by itself. You can close the window meanwhile: the app offers to stay beside the clock. If you do not want to wait, pick another model below the message, and the job goes on with that one.
@@ -308,6 +324,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | A chat only offers models on your own PCs | A private note was used in it. *Stays on your PCs* below the message box lets the others in again, after a question. |
 | It remembers something wrong | Change or delete the note on the page *Brain*. |
 | A step cannot be taken back | The file was changed again since then. *Go back to before this step* shows you what would happen to it. |
+| A planned job did not start | The line below it says why. Often the app was closed or the PC asleep. *Agent runs > Planned* offers both switches that help. |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | A website says that you have reached its limit | Wait as long as it says, or press *Let a model answer*. A new chat there does not help. |
 | "Something else has happened in this conversation" when you paste an answer | You asked something new in this chat before the answer came. Ask the question again, and paste the answer there. |

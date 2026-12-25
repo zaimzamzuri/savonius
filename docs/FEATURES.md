@@ -201,6 +201,17 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Real differences only.** Models of the same family count as one opinion.
 - **What they agree on.** You get one answer, and you see where the models agree and where they do not.
 
+## Planned jobs: work that starts by itself
+
+- **By the clock.** Every day or only on Mondays, several times a day, once a month, once at a moment you choose, or again and again after so many minutes, hours or days.
+- **When files change.** As soon as nobody has touched them for a moment. The job gets the names of the files, and what planned jobs change themselves does not start them again.
+- **When a free allowance is back.** Of one service, or of any of them. Long work begins as soon as there is something to begin with.
+- **Only looks,** unless you allow more for this job. Then the rules of your project count, and questions wait for you.
+- **Never a cent.** A planned job uses only free models, whatever you have allowed elsewhere.
+- **Nothing is forgotten.** A start that was missed is made up for, once. If a job was left out, the list says why.
+- **Tidy.** Every start has a chat of its own with the day in its name, and the one before goes to the archive. Or let all answers stand in the same chat.
+- **From your phone too.** Plan, start and stop jobs wherever you have the app open.
+
 ## Works in your projects
 
 - **A project is a folder.** Models see and change only what is inside it.

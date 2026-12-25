@@ -81,6 +81,15 @@ The app holds the session, never the model ([why](decisions/0031-long-work-with-
 4. **`tools/mirror.rs` sees what programs have changed.** `toolbox/back.rs` works out what going back would do to each file, and does it.
 5. **`warm.rs` knows what a local model has read already** and puts what is new at the end, so that it reads nothing twice ([why](decisions/0032-read-once-at-home.md)).
 
+## Jobs that start by themselves
+
+No model has a say in when something starts ([why](decisions/0035-jobs-that-start-by-themselves.md)).
+
+1. **`domain/when.rs` works out the next moment** from what the user said, by the clock on the wall.
+2. **`engine/planned.rs` looks every fifteen seconds** whether something is due: by the clock, because files of a project are no longer as they were, or because an allowance is back. It starts one job after the other.
+3. **What starts is a run like any other** (`runs.rs`), with the job it belongs to in its options. From there `crew.rs`, `modes.rs` and `toolbox.rs` know that it may only look, that it never costs money, and that it gets no administrator rights.
+4. **The ledger tells whose changes those were.** Whatever planned jobs have changed is put into the list of files the job compares with, so that they do not start each other for ever.
+
 ## A model on this computer
 
 To the router and the gateway it is a provider like any other, with the id `this-pc` and [a profile](../config/providers/this-pc.toml). What is different happens between the choice and the request (`local_models.rs`):

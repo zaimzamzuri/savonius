@@ -28,6 +28,7 @@ npm test                                          the logic of the window
 - **The user's other PCs** are several engines in one test, each with a door of its own at 127.0.0.1. Their models are the same stand-ins as above. They come and go, change their address, fall silent in mid-answer, and strangers knock with a wrong key or a line that was recorded. Nobody in the real network is asked.
 - **Websites that the user works with by hand** are never opened by a test either. The test plays the user: it takes the text, and brings answers that are whole, broken off, too late, doubled or for another question. What would go to the network is counted, and has to be nothing.
 - **Other programs** are played by requests in the shape that the official libraries send. They break off in mid-answer, read too slowly, ask twice, and ask for things that nobody here can do. The libraries themselves were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#other-programs-and-websites-by-hand-what-was-really-checked).
+- **Planned jobs** start by a clock that only the test moves: a minute, a night without the app, a month back. The files they compare are real ones, and so are the programs that write some of them.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -56,6 +57,7 @@ npm test                                          the logic of the window
 | What a local model reads only once | `engine/warm_tests.rs` |
 | Websites by hand | `engine/errands_tests.rs`, `engine/websites.rs`, `api/tests/by_hand/mod.rs`, `src/lib/by-hand.test.tsx` of the window |
 | Other programs | `api/tests/programs`, `api/answers.rs`, next to each part in `api/v1`, `src/lib/outside.test.tsx` of the window |
+| Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |

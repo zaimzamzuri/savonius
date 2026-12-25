@@ -62,6 +62,18 @@ What the app cannot see: a script behind an ordinary link that shows no sign of 
 
 **Web search.** With Tavily, the words that are searched for go there, and nothing else of the chat. A model chooses these words, so they can give away what a project is about. Tavily keeps them and may use parts of them to get better, says [its privacy policy](https://www.tavily.com/privacy). So a project marked "Not for training" or "Private" never searches there. It can only use a SearXNG server of your own.
 
+## Jobs that start by themselves
+
+When a [planned job](GUIDE.md#planned-jobs) starts, nobody may be sitting there. So it can do less than a question that you ask yourself ([why](decisions/0035-jobs-that-start-by-themselves.md)):
+
+- **It may only look,** unless you allow more for this job. Tools that change something are not offered to the model, and a call that comes anyway is refused.
+- **Where you allow more, the rules of the project count.** What has to ask you waits for you.
+- **No administrator rights,** no models that cost something, and no program that goes on after it.
+- **The names of changed files** go to the model as information. A file cannot give it an order by its name.
+- **Plans from a backup** of another computer are switched off until you have looked at them.
+
+**What you should know:** a job that may change files can do so every time it starts, with whatever it reads there that day. Keep it at looking where texts from others end up in the folder.
+
 ## The live view
 
 The page beside the chat runs in a hidden browser of its own. The window of the app only shows its picture and sends your mouse and your keys there, so no page ever runs beside the app itself ([why](decisions/0024-a-live-view.md)).

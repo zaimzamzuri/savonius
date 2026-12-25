@@ -1,6 +1,6 @@
 # Status
 
-Updated on 26 December 2026, for the versions 0.2.0 to 0.8.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.9.0, which are not released yet.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs reach the app through the official libraries of OpenAI and Anthropic. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -34,6 +34,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.8.0, which are not rele
 | 23 Long jobs | A plan that the user sees, a card for the model that takes over, another model at any time, reading on in long results, a way back to any step with files and words, and local models that read everything only once. **The tests change the model at every point of a job, with models that play their part** |
 | 24 Chat websites by hand | The app writes a text for ChatGPT, Qwen, DeepSeek, Kimi or GLM, the user takes it there and brings the answer back. One conversation over many chats there, and questions that wait for a day. **Tried with a test in the place of the user.** No text was taken to a real website yet |
 | 25 An interface that programs can rely on | OpenAI's Responses beside the other two formats, conversations that go on, the same request twice without doing anything twice, errors that say whether to ask again. **Tried with the official libraries, against practice models** |
+| 26 Jobs that start by themselves | At a time, when files of a project have changed, or when a free allowance is back. They may only look unless the user allows more, never cost money, and never run twice at once. **Tested with a clock that the tests move**, not yet over real days |
 
 ## Packaging and release
 
@@ -137,6 +138,20 @@ On 26 December 2026, on the same Mac, with practice models:
 
 **Still to be tried:** a person who takes a question to each of the websites, and DeepSeek Harness itself.
 
+## Planned jobs: what was really checked
+
+On 26 December 2026, on the same Mac, with practice models:
+
+| | |
+|---|---|
+| Times: the day on which summer time begins, short months, a PC that moves to another country, a clock that is set back | Works, with a clock that the tests move |
+| Files that change, also by programs that a planned job has started, and while the app was closed | Works, with real files |
+| An allowance that is back, and one of a service that does not say how much is left | Works against stand-ins |
+| The page in Chrome, also as a phone shows it: planning, changing, starting by hand, and the question before the window closes | Works |
+| Safeguards | 110 were taken out one by one. Each time a test failed |
+
+**Still to be tried:** some real days and nights on a Windows PC, one that was asleep at the time of a job, and the start together with Windows.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -188,6 +203,7 @@ No fault is known that is not fixed. These limits are:
 - One model runs on one PC and is not spread over several.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
+- Planned jobs need the app to be open and the PC to be on. A start can be about fifteen seconds late.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 
@@ -197,13 +213,13 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.8.0, with everything from 0.2.0 to 0.7.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.9.0, with everything from 0.2.0 to 0.8.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 916 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 953 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 147 passed |
+| `npm run check`, `npm test` | types are right, 153 passed |
 | The six tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.

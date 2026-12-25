@@ -4,7 +4,7 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next, one release after the other
 
-1. **Work by the clock.** Jobs at a set time, when files change, or when a free allowance is back. **And skills** in the open SKILL.md format.
+1. **Skills** in the open SKILL.md format, to use, write, bring in and pass on.
 2. **The Mac**, for Apple's own chips.
 3. **Pictures, video, music and sounds**, with open models on your PC.
 4. **A video editor that the AI can read and work in**, together with you.

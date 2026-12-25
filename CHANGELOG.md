@@ -2,6 +2,17 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.9.0, not released yet
+
+Jobs that start by themselves.
+
+- **Plan a job.** Say what should be done and when: every morning, on Mondays, on the last day of the month, once, or every two hours. The new tab *Planned* under *Agent runs* shows all of them, when each one starts next, and what came of it the last time.
+- **When files change.** A job can start as soon as files of a project have changed and nobody has touched them for a moment. It gets their names. What planned jobs change themselves does not start them again.
+- **When a free allowance is back.** A long job then begins as soon as there is something to begin with.
+- **They may only look,** unless you allow more. Then the rules of the project count, and questions wait for you. Administrator rights are never part of it.
+- **They never cost money,** whatever you have allowed elsewhere.
+- **Nothing is forgotten.** If the app was closed at that time, the job is made up for once. If one is left out, the list says why.
+
 ## 0.8.0, not released yet
 
 ChatGPT and other websites that only people may use, and an interface that other programs can rely on.
