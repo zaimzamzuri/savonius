@@ -3,24 +3,26 @@
 One engine in Rust, one local database, and a web page as the window. The engine knows nothing about the window.
 
 ```
- window (React)          command line        editors and scripts
-      |  /api, a secret for each start  |            |  /v1, a key for each
-      +----------------+----------------+            |
-                       |                             |
-                 +-----v-----------------------------v-----+
-                 |  api      the two doors, events, log     |
-                 +-----------------------------------------+
-                 |  engine                                  |
-                 |   runs -> modes -> agents -> toolbox     |
-                 |                     |           |        |
-                 |                  gateway     permissions |
-                 |                     |           |        |
-                 |   router  quotas  registry      |        |
-                 +--+---------------+---------+----+--------+
-                    |               |         |    |
-                providers         local     store  tools, mcp
-                    |               |         |    |
-              the internet     llama.cpp   SQLite  this computer
+ window (React)     command line      your phone     editors and scripts
+       | /api, a secret   |               | /api, a key     | /v1, a key
+       | for each start   |               | for each        | for each
+       +--------+---------+               |                 |
+                |                         |                 |
+  +-------------v-------------------------v-----------------v---------------+
+  |  api        the three doors, events, log                                |
+  +-------------------------------------------------------------------------+
+  |  engine                                                                 |
+  |     runs --> modes ----------> agents -----> toolbox                    |
+  |      ^                            |              |                      |
+  |      |                         gateway      permissions                 |
+  |      |                            |              |                      |
+  |      |          router  quotas  registry         |                      |
+  +------+--------------+-------------+----------+-------------+------------+
+         |              |             |          |             |
+        bots        providers       local      store       tools, mcp
+         |              |             |          |             |
+     Telegram,     the internet   llama.cpp    SQLite    this computer
+      Discord
 ```
 
 ## The parts
@@ -34,6 +36,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | A client for tool servers | `tools` |
 | `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings | `tools` |
+| `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
 | `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
 | `api` | Starts the engine and opens its doors over HTTP | `engine` |
 | `pages` | Carries the built window inside the program | `api` |
@@ -78,6 +81,24 @@ The window records and plays, and models on this computer do the rest ([why](dec
 4. **`lib/spoken.ts` cuts an answer into pieces** that can be read aloud, while it is still being written. `lib/aloud.ts` fetches each piece shortly before it is its turn, plays it, and stops when somebody else speaks.
 
 The words belong to the chat that was open when they were said. They stand in the message, and the user sends it.
+
+## A chat through a messenger
+
+`bots` speaks with the two services, and `engine/away.rs` decides what happens ([why](decisions/0026-chats-from-elsewhere.md)).
+
+1. **Fetching.** The app asks Telegram again and again whether there is something new, and each time Telegram waits up to 50 seconds with its answer. At Discord it keeps a line open.
+2. **Writing down.** What the owner sent goes into the database, in one step with how far everything was read. Everybody else is left out before that.
+3. **Asking** (`away/talk.rs`). Messages that belong together become one question, in the chat that is open at that place. From here on it is a run like any other, with a note that says where it came from. That note is what makes the gate for tools stricter.
+4. **Answering** (`away/answer.rs`). While the answer is written, a preview grows. Questions of an agent come with buttons. The end is sent in parts, and each part is written down, so that after a crash none is missing and none comes twice.
+
+## The app on another device
+
+It is the same window and the same `/api`, through a third door that is closed until the user opens it ([why](decisions/0027-the-app-on-other-devices.md)).
+
+1. **`api/tailnet.rs` holds the way open:** it runs the command of Tailscale that leads to the door, looks after it, and says what is missing.
+2. **`api/devices.rs` knows the devices.** A code from the PC becomes a key, and the key becomes a pass for each page.
+3. **`api/door.rs` lets them in** and marks what they ask for, so that a few things that belong to the PC are refused from there.
+4. **The window learns from its page** that it is on another device (`far` in `lib/api.ts`), and from the browser how large the screen is and whether a finger is used (`lib/screen.ts`).
 
 ## A command with administrator rights
 

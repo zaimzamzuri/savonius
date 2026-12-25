@@ -2,6 +2,16 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.5.0, not released yet
+
+Your assistant to go: write to it from your phone, or open the whole app there. The new page *On the go* sets up both. Your PC has to be on for it, with the app open.
+
+- **Telegram and Discord.** Make a bot of your own there, paste its token into the app, and write to it. That starts a new chat in the app, and the answer comes back to your phone. All of these chats are on your PC too, and you can go on with them there.
+- **Everything the chat can do.** Send pictures and files along, begin new chats, go back to older ones, and choose between Instant, Smart, Coding, Deep Work and Consensus. You see the answer grow, and one button stops it.
+- **Only for you.** The bot answers one account, and that is yours. When an agent needs your yes, the question comes with two buttons. Deleting and other risky things need it in the app itself, and administrator rights are never given from there. A bot works in no project before you open it.
+- **The whole app on your other devices.** Open it in the browser of your phone or another computer, wherever you are. Tailscale connects your devices privately, so nothing of your PC is open to the internet. Each device signs in once: read a picture on the PC with the camera of your phone. You see them all in a list, and shutting one out works at once.
+- **It fits a phone.** The pages are in a bar at the bottom, every page fits the screen, buttons are large enough for a finger, and a question of an agent is one tap away. Held sideways it works too.
+
 ## 0.4.0, not released yet
 
 Talk with it, and see what is being built, while it is built.

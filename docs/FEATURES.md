@@ -116,6 +116,21 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Any address.** Type `localhost:3000`, a file of your project, or a site on the internet.
 - **A browser of its own.** It is not your everyday browser, and agents cannot use it. When you close the view, everything in it is forgotten.
 
+## On the go
+
+- **Write to it from your phone.** Make a bot of your own at Telegram or Discord, paste its token into the app, and write. The answer comes back there.
+- **Begin a new chat from anywhere.** It is on your PC too, and you can go on with it there.
+- **All five ways to ask.** `/mode` changes from Smart to a whole team, and `/chats` goes back to an older chat.
+- **Pictures and files too.** Send them along with a question. Pictures that agents make come back to your phone.
+- **You see it working.** The answer grows while it is written, and one button stops it.
+- **It listens only to you.** Whoever else writes to your bot gets no answer.
+- **It asks there too.** When an agent needs your yes, the question comes with two buttons. Deleting and other risky things need it in the app itself.
+- **You open the projects.** A bot works in none until you allow it, and private ones never go through a messenger.
+- **Or take the whole app along.** Open it in the browser of your phone or another computer, wherever you are. Tailscale connects your devices privately.
+- **Nothing is open to the internet.** Your PC fetches the messages itself, and only your own devices can reach the app.
+- **Each device signs in once.** Read a picture on the PC with the camera of your phone. You see all devices in a list, and shutting one out works at once.
+- **Made for a thumb.** On a phone every page fits, the menu is at the bottom, and a waiting question is one tap away.
+
 ## Deep Work: a team for big jobs
 
 - **A plan first.** A strong model splits the goal into tasks and says which depends on which. If you like, it waits for your yes before the work starts.
@@ -232,7 +247,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow. Once a day it asks GitHub whether there is a new version, and you can switch that off.
 - **Text is never an order.** What stands in files, pages and answers of other models is marked as information and cannot change a rule.
 - **Nothing loads by itself.** Pictures from the internet in an answer are shown as links, so nobody can count or follow you with them.
-- **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start.
+- **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start. Your other devices come in only after you have opened a door for them, and each one with a key of its own.
 - **A log without your words.** It has times, models and troubles. Never a key, and your text only if you switch that on.
 - **The limits are written down.** The security page says what protects you, and also what does not.
 
@@ -251,7 +266,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Your colour.** Choose one of the set or your own. Light and dark each get a shade that is easy to read.
 - **Text from 11 to 24.** Everything grows with it. More or less space, and less movement if you like.
 - **Keyboard first.** Every page can be used without a mouse.
-- **Small windows too.** The pages fit a narrow window beside your editor.
+- **Small windows too.** The pages fit a narrow window beside your editor, and the screen of a phone.
 - **Plain words.** Every message says what happened and what to do next.
 - **Search the settings.** Type a word and see every setting that has to do with it.
 

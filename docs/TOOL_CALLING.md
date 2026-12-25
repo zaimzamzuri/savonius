@@ -99,6 +99,7 @@ What the mode of a project means, for calls without a rule of yours:
 - What is dangerous asks every time, whatever was allowed before. The list is in [Security](SECURITY.md#tools).
 - A "no" beats every "yes". You see and change all rules under *Tools > What is allowed*.
 - When nobody is there to answer, as with a request from another program, a question counts as no.
+- In a chat through Telegram or Discord the question comes there. But whatever deletes something or is dangerous needs the yes in the app itself, also if you allowed it for good, and there are no administrator rights ([why](decisions/0026-chats-from-elsewhere.md)).
 - In Deep Work, agents write in a copy of the project without asking. The finished work counts as one change of the project: you are asked once, with all of it in view, or not at all where models may change files. If it deletes files, or files you changed in the meantime, it always asks. A file that changes while the question is open makes the app ask again.
 
 ## Taking changes back

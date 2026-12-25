@@ -27,7 +27,7 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql) and [migrations/0002_local.sql](../migrations/0002_local.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql) and [migrations/0003_away.sql](../migrations/0003_away.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -43,6 +43,9 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
 | `search_credits` | What web searches took from the free credits of a search service |
 | `benchmark_runs`, `benchmark_results` | Tests and their marks |
+| `bots`, `bot_chats` | Your bots at Telegram and Discord, whom they listen to, and which chat goes on where. Their tokens are in the credential manager |
+| `bot_letters`, `bot_answers` | Messages to a bot that were not asked yet, and how much of an answer has arrived there |
+| `devices` | Devices that may open the app from elsewhere, each with the hash of its key |
 | `mcp_servers`, `api_keys`, `audit` | Tool servers, hashes of keys for other programs, and a list of changes that matter for safety |
 
 `messages_fts`, `memories_fts` and `document_chunks_fts` are indexes for the full-text search.
@@ -62,7 +65,7 @@ Each file in `migrations/` is applied once, in order, in one transaction. Before
 
 A backup is one SQLite file with everything, and any program for SQLite can open it ([decision 14](decisions/0014-backups.md)). To look into the live database, make a backup first and open that.
 
-Models on this PC and llama.cpp are not in it, because they can be downloaded again. Bringing a backup back leaves them, and what is known about them, as they are.
+Models on this PC and llama.cpp are not in it, because they can be downloaded again. Bringing a backup back leaves them, and what is known about them, as they are. The same goes for your bots and devices: who may come in from elsewhere is decided by today, not by the backup.
 
 ## How long things are kept
 

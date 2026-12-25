@@ -21,6 +21,8 @@ npm test                                          the logic of the window
 - **The browser of agents** is tried with the Edge or Chrome of the computer, on pages that the test serves itself. `TEST_BROWSER` names another one. Without any, these tests say so and end.
 - **The live view** is tried in the same way: its pictures point by point, the mouse, the keys, a finger, and clicks in the very moment in which a picture is made. What a browser rarely does, such as never answering, is tried with a browser that is none.
 - **Speaking and listening** is tried with models that are none: a recording has its words written inside, and the stand-in reads them. In the window the sound is made of numbers, so a test knows to the piece where somebody speaks, pauses, coughs or interrupts.
+- **Bots** talk to stand-ins that answer as the documentation of Telegram and Discord says. They keep messages, refuse what is too long or has a wrong form, ask for a pause and cut the line.
+- **Other devices** come in through a stand-in for the command of Tailscale. It says what the real one would say, and leads to the door for as long as it runs. The device is a client that sends exactly what a browser would send, or what somebody would try who should not come in.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -39,6 +41,8 @@ npm test                                          the logic of the window
 | Tools | next to each tool in `tools/src`, `tools/browser/tests.rs`, `engine/toolbox_tests.rs`, `engine/agent_tests.rs` |
 | The live view | `tools/browser/view_tests.rs`, `tools/browser/site.rs`, `engine/live_tests.rs`, `api/tests/doors.rs`, `src/lib/pane.test.ts` and `src/lib/beside.test.tsx` of the window |
 | Speaking and listening | `local/voice.rs`, `engine/local_models/voice.rs`, `api/tests/doors.rs`, and in the window `src/lib/ear.test.ts`, `src/lib/spoken.test.ts`, `src/lib/aloud.test.ts` and `src/lib/voice.test.tsx` |
+| Chats through a messenger | `bots/src`, next to each part, `engine/away_tests.rs`, `engine/away/words.rs` |
+| Other devices | `api/devices.rs`, `api/tailnet.rs`, `api/tests/away/mod.rs`, `src/lib/away.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -68,7 +72,7 @@ REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --lo
 
 ## Checks of the window and the installer
 
-The pages are also checked in a hidden browser, with a stand-in provider: every page in the light and the dark theme, contrast of all texts, keyboard, narrow windows, and the whole way of a job with tools and a team. The installer is tried on a Windows desktop nobody sees: install, start, update over an older version with data, remove with and without data. These scripts are not part of the repository yet.
+The pages are also checked in a hidden browser, with a stand-in provider: every page in the light and the dark theme, contrast of all texts, keyboard, narrow windows, and the whole way of a job with tools and a team. The same pages are looked at as phones show them, upright and sideways: nothing may be wider than the screen or stand out of its card, and what a finger has to hit must be large enough. The installer is tried on a Windows desktop nobody sees: install, start, update over an older version with data, remove with and without data. These scripts are not part of the repository yet.
 
 Two more tests are here, and both need a Windows on which the app is not installed. `scripts/try-install.ps1` refuses a download that was changed, installs, opens the app, asks a question in the terminal, updates, and removes everything again. `scripts/try-update.mjs` lets an installed app find a new version, install it and come back, the way a click does it.
 
@@ -78,6 +82,22 @@ Two more tests are here, and both need a Windows on which the app is not install
 2. Ask for a long answer. The voice must not be stopped by itself, by a cough or by a door. It must stop when you talk, and your words have to be in the message.
 3. Switch off "Let desktop apps access your microphone" in Windows. The app has to say so. Pull the microphone out while it listens. The app has to say that too.
 4. Take VoxCPM2 as the voice while a model on the graphics card answers. Both have to fit, or the app says why not.
+
+**Bots** need an account at Telegram or Discord, so this is tried by hand, in the installed app:
+
+1. Make a bot as *On the go* describes it and connect it. At Telegram, tell it who you are with the picture. At Discord, connect it before it shares a server with you: the app has to say what is missing.
+2. Ask something with a picture. Begin a new chat with `/new`, go back to the first one with `/chats`, and stop an answer. Everything has to be in the app too.
+3. Open a project for bots, let an agent change a file there, and say yes in the messenger. Then let it delete one: there only *No* may be offered, and the app has to ask.
+4. Close the app, write two messages, and open it again. Each has to be answered once.
+5. Write to the bot from another account. It must not answer.
+
+**The app on another device** needs Tailscale on this PC and on a phone:
+
+1. Switch on *Open the app for my other devices* before Tailscale is installed, then install it and sign in. The app has to say each time what is missing, and go on by itself.
+2. Let a phone in with its camera. Ask something, answer a question of an agent, speak, look at the live view, and turn the phone. Then lock it for some minutes and go on.
+3. Shut the phone out while an answer is being written. It has to be cut off at once.
+4. Close the app, and look with `tailscale serve status`: nothing of it may be left.
+5. Try the address from another account's device in the same network, and from outside of it.
 
 **Windows' question for administrator rights** can only be answered by a person, so this is tried by hand, in the installed app:
 

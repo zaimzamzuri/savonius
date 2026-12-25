@@ -125,6 +125,57 @@ To get more out of what you have: use Instant for small things, start a new chat
 
 The marks on the *Models* page start as a careful guess. Under *Benchmarks* the app can measure: a first look takes a few requests for each model. It never uses more than half of a daily allowance for this, and it stands back while you work. If you know better, move the mark yourself.
 
+## On the go
+
+Use the app when you are not at your PC, in one of two ways: write to it through Telegram or Discord, or open the whole app on your phone. The page *On the go* sets up both.
+
+Your PC has to be on and awake, with the app open. When you close its window, the app can go on beside the clock: Settings > General.
+
+### Telegram
+
+1. **Make a bot.** Open [BotFather](https://t.me/BotFather) in Telegram, send it `/newbot`, and give the bot a name. BotFather answers with a token.
+2. **Connect it.** Copy the token into *On the go* and press *Connect*.
+3. **Tell the bot who you are.** Read the picture in the app with your phone, or press *Open Telegram*, and then *Start*. From then on it answers nobody but you.
+4. **Write to it.** Your first message starts a chat.
+
+If you switch on topics for your bot in BotFather, each chat gets a topic of its own.
+
+### Discord
+
+1. **Make an application** on [Discord's page for developers](https://discord.com/developers/applications). On its page *Bot*, make a token and copy it. Switch off *Public Bot* there, so that nobody else can add it.
+2. **Connect it.** Paste the token into *On the go* and press *Connect*. The app learns from Discord whose bot it is.
+3. **Add it to a server of yours,** even an empty one, because at Discord a bot can only write to people who share a server with it. *Add it* opens the right page. Then press *Try again*, and the bot writes to you.
+4. **Write to it** in that direct message.
+
+### What you can write there
+
+| | |
+|---|---|
+| Anything | A question to the chat you are in. Pictures and files can come along |
+| `/new` | Starts a new chat. The question can follow at once: `/new What tea goes with cheese?` |
+| `/stop` | Stops the answer |
+| `/chats` | Your chats there. Choose one and go on with it |
+| `/mode` | Instant, Smart, Coding, Deep Work or Consensus |
+| `/project` | The folder this chat works in |
+| `/help` | All of this |
+
+- **The same chats are in the app.** You can begin on your phone and go on at your PC, and the other way round.
+- **Projects** are closed to bots at first. Under *Chats through a bot* you open the ones a bot may work in. Parts of their files can then pass through the messenger.
+- **When an agent asks you something,** it comes with two buttons. Deleting and other risky things need your yes in the app itself.
+- **What you write while your PC is off** is answered when the app is open again, if that is within a day.
+- **Telegram and Discord can read these chats.** For something private, open the whole app instead.
+
+### The whole app
+
+1. **Install [Tailscale](https://tailscale.com/download)** on this PC and on your phone, and sign in to the same account on both. It connects your devices with each other, wherever they are, and nobody else. It is free for personal use.
+2. **Switch on *Open the app for my other devices*.** If something is missing, the app says what, with a link. The first time, Tailscale wants you to allow certificates on a page of its own.
+3. **Press *Let a device in*,** and read the picture with the camera of your phone. On another computer, open the address and type the code.
+4. **Press *Sign in*.** That was it. The same address opens the app from now on, so keep it as a bookmark.
+
+- **What works there:** everything you do at your PC. Only a few things stay at the PC itself: opening folders on its screen, letting one more device in, and closing this door. If a command needs administrator rights, Windows asks on the screen of the PC.
+- **A phone lost?** Shut it out under *On the go*. It is cut off at once, and needs a new code to come in again.
+- **The name of your PC** in your Tailscale network becomes public, because certificates are listed in public. Nothing else does. You can change the name in Tailscale before you switch this on.
+
 ## More tools
 
 *Tools* lists everything models can use on your computer, and lets you switch any of it off. Under *Tool servers* you can add programs that speak the Model Context Protocol (MCP). Paste the settings from their manual. The app shows exactly what would run and waits for your yes.
@@ -187,6 +238,9 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | Words are written down in the wrong language | Set your language under Settings > Voice. *Qwen3-ASR 1.7B* there makes fewer mistakes than the small one, but needs twice the memory. |
 | "Nothing answers at localhost:3000" in the live view | The program behind the page is not running. Ask the agent to start it. The page comes by itself once it answers. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
+| The bot does not answer | Is your PC on and awake, with the app open? The page *On the go* shows whether the bot works, and what is wrong if it does not. |
+| "Another program reads the messages of this bot" | The same bot is connected in the app on another PC. Close it there, or make a bot of its own for this PC. |
+| Your phone cannot open the address | Tailscale has to be switched on there too. The first time, the certificate can take a minute. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |
 | Something else | Settings > About shows the log. It has no keys in it, and your words only if you switched that on. |
 

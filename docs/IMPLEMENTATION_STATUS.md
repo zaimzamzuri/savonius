@@ -1,8 +1,8 @@
 # Status
 
-Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are not released yet.
+Updated on 25 December 2026, for the versions 0.2.0 to 0.5.0, which are not released yet.
 
-**In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
+**In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
 
 ## Finished
 
@@ -27,6 +27,8 @@ Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are 
 | 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **Built and tested without Windows so far.** Windows' own question was not tried yet |
 | 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried with Chrome on a Mac so far**, not yet on Windows |
 | 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
+| 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
+| 20 The whole app on other devices | A third door, reached through Tailscale, a code for each new device, shutting one out at once, and pages that fit a phone. **Tried with a stand-in for Tailscale, and with Chrome showing a phone** |
 
 ## Packaging and release
 
@@ -73,6 +75,19 @@ With the same llama.cpp, Qwen3-ASR 0.6B and Kokoro on the processor, on 25 Decem
 
 **Still to be tried:** all of it on Windows, with a person, a real microphone and loudspeakers, and VoxCPM2 on a graphics card. How quick it is there is not known yet. The download with one click ran only against a stand-in.
 
+## On the go: what was really checked
+
+On 25 December 2026, on the same Mac:
+
+| | |
+|---|---|
+| A chat through Telegram or Discord, from connecting the bot to the last button | Works against stand-ins that answer as the documentation of both services says |
+| The door for other devices: signing in, being shut out in the middle of an answer, strangers, an older backup | Works with a client that sends exactly what a browser sends. Ten of its safeguards were taken out one by one, and each time a test failed |
+| Tailscale | A stand-in for its command. What the real one says was read in its source, version 1.107 |
+| The pages on a phone | Every page in Chrome, as a phone with 390 and with 360 pixels shows it, upright, sideways, light and dark |
+
+**Still to be tried:** a real bot at both services, a real Tailscale, and a real phone, above all an iPhone. Speaking from a phone belongs to that too.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -97,7 +112,7 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 
 ## Remaining
 
-1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date.
+1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date. The same for a bot at Telegram and at Discord, and for Tailscale with a phone.
 2. The checks of the window in the repository.
 
 What comes after that is in the [roadmap](ROADMAP.md).
@@ -116,22 +131,24 @@ No fault is known that is not fixed. These limits are:
 - The live view has no sound, no downloads, no files for a page, and no pickers for dates and colours. A screen reader is told only the title of the page.
 - The small voice, Kokoro, reads nothing but English. The one for 30 languages needs a graphics card.
 - Whoever repeats exactly what is being read aloud is taken for its echo.
+- A voice message to a bot goes on to the model as a sound. Only a model that takes sounds can answer it.
+- A bot takes files up to 20 MB, and sends at most ten pictures back with an answer. The rest is in the app.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 
 ## Blockers
 
-Real checks need keys from people who have an account at a provider. Nothing else in the code waits for them.
+Real checks need keys from people who have an account at a provider, a bot, or a network at Tailscale. Nothing else in the code waits for them.
 
 ## Tests last executed
 
-Version 0.4.0, with everything from 0.2.0 and 0.3.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.5.0, with everything from 0.2.0 to 0.4.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 600 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 668 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 100 passed |
+| `npm run check`, `npm test` | types are right, 111 passed |
 | The two tests with the real llama.cpp | passed |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.

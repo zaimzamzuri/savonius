@@ -22,6 +22,7 @@ The app never buys anything, never signs up anywhere and never switches a paid s
 - A key is sent only to the provider's own host, over an encrypted connection. Only a service of your own that is on this computer or in your own network may be reached without encryption. Redirects are never followed, because they could carry the key somewhere else.
 - Logs, error messages, tool results and everything a model reads are cleaned: keys in use are hidden whatever they look like, and so is anything that has the usual shape of a key.
 - Keys the app gives to your other programs are stored as a hash only. You see such a key once.
+- The token of a bot at Telegram or Discord is kept like a key, and goes only to its own service.
 - Backups contain no keys.
 
 ## Tools
@@ -82,11 +83,37 @@ Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-list
 - **Only the app's own window** may use the microphone. Pages that agents or you open in the app never can.
 - The four voices of VoxCPM2 in this app were made by the model itself from a description. None of them is the voice of a real person.
 
+## Chats through Telegram and Discord
+
+A bot of your own there passes on what you write, and the answer goes back the same way ([why](decisions/0026-chats-from-elsewhere.md)). The app does this only if you have connected one.
+
+- **Both services can read these chats:** your questions, the answers, pictures, and parts of files that an agent mentions. For anything that must not be read there, use the app itself, also [on your phone](#your-other-devices).
+- **Nobody can reach your PC through it.** The app fetches the messages. There is no address and no open port.
+- **It listens to one account, yours.** Discord tells the app whose bot it is. At Telegram a code from the app decides it. The code holds for ten minutes and five tries. Whoever else writes to the bot gets no answer, except for a hint while the app waits for the code, and what they write is not kept.
+- **Less is allowed from there,** because a phone or an account gets into other hands more easily than your PC. The rules of the project hold as always, and what needs your yes is asked in the messenger. But whatever deletes something or is dangerous needs the yes in the app itself, also if you have allowed it for good. There are no administrator rights. And a question that is too long to be shown there in full can only be answered with no.
+- **Projects are closed** to bots until you open them one by one. The ones marked "Not for training" or "Private" cannot be opened.
+- **An answer cannot act in the messenger.** Whatever a model writes arrives as text. It brings no buttons, loads no pictures from elsewhere, and calls nobody.
+
+**What you should know:** whoever gets into your account at the messenger can write to your bot as you, read its chats, and say yes to changes in the projects you have opened there. *Disconnect* under *On the go* ends it. If somebody else has seen the token, make a new one at BotFather or on Discord's page, because the token alone is enough to write as your bot.
+
+## Your other devices
+
+The app can open a door for your phone and your other computers ([why](decisions/0027-the-app-on-other-devices.md)). It is closed until you open it under *On the go*.
+
+- **It is in your own network only.** Tailscale connects your devices with each other, encrypted from one to the other. The door answers only to the name of your PC in that network. What Tailscale would let in from the internet (its Funnel) is refused.
+- **To be in your network is not enough.** Each device needs a code that only the PC shows. It holds for ten minutes and five tries, and works once. If you have invited somebody else into your Tailscale network, they still cannot open the app.
+- **What a device gets:** a key in its browser that goes to one address of the app and nowhere else, and that the pages themselves cannot read. Of that key the PC keeps only a hash. Each page works with a pass that the PC keeps only in memory, so it ends when the app closes.
+- **You can shut out any device,** and it is cut off at once, also in the middle of an answer.
+- **From there** nobody can let another device in, close or move the door, or open a window on the screen of your PC. For administrator rights Windows still asks on the PC itself.
+- **It closes with the app.** Nothing stays behind in Tailscale, not even after a crash.
+
+**What you should know:** whoever holds a device that is signed in can do what you can do at your PC: read your files and run commands. So lock your phone, and shut it out if it is lost. The certificate for the address is listed in public, as all certificates are, and so is the name of your PC in it.
+
 ## Administrator rights
 
 The app does not have them, unless you started it as administrator yourself. When a command needs them, Windows asks you with its own box, and a small helper of the app gets them ([why](decisions/0023-administrator-rights-for-one-chat.md)).
 
-- **For one chat.** Only the agent you talk to there can ask for a command with these rights. Teams, jobs that nobody watches, your other programs and projects set to "look only" never can.
+- **For one chat.** Only the agent you talk to there can ask for a command with these rights. Teams, jobs that nobody watches, your other programs, what was asked through a bot, and projects set to "look only" never can.
 - **Every command asks you.** You see all of it, where the program is, and what stands in the files of your project that it runs. The app never remembers such a yes. If something has changed before the command starts, it does not start.
 - **They end** with a click, after an hour without use, when you delete the chat, and when the app closes. After a start of the app they are always off.
 - **Nobody else can give the helper orders.** It listens only to the app that started it, and nothing from another computer can reach it.
@@ -121,9 +148,12 @@ A backup is a whole state of the app: besides your chats it says what is allowed
 - A provider description that would send a known provider's key to another address is left out. Providers that do not come with the app are switched off, and you see their address before you enter a key.
 - Projects wait until you have chosen their folder on this computer, because models may read everything in it. After that they ask before they change files.
 - Remembered yeses, the projects' own commands, keys for other programs and the yes for every tool server are gone. A "no" stays.
+- Bots and the devices that were signed in are left out, and no project is open to a bot. The door for other devices stays as it is here.
 - Costs, sites that may be opened, the browser of agents, the address for other programs, the folder for models and the settings for backups stay as they are here.
 - Jobs that were not finished are ended, and nothing can be "taken back" with files that lie on this computer.
 - A file with parts that the app never makes is refused.
+
+A backup that was made here brings back everything except who may come in from elsewhere: a bot, a device or an open project that you have taken away since stays away.
 
 What it cannot check is what the texts say. Instructions for models come along, so take only a file from somebody you trust.
 
@@ -135,7 +165,7 @@ Pictures from the internet in an answer are shown as a link and never loaded by 
 
 ## The window and the local addresses
 
-- The window talks to the engine on this computer only, on a port that changes at every start, and with a secret that changes too. Requests with another host name or from another web page are refused.
+- The window talks to the engine on this computer only, on a port that changes at every start, and with a secret that changes too. Requests with another host name or from another web page are refused. Your [other devices](#your-other-devices) have a door of their own.
 - The page runs only scripts that come with the app. It cannot be put into a frame.
 - The address for other programs is **off** until you open it. It then needs a key, allows a set number of requests a minute, and listens only on this computer unless you allow your network. If a key may work in a project, the rules of that project hold, and whatever would have to ask you is refused. A key without a project gets answers and none of the app's tools.
 
@@ -150,6 +180,8 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 - What you or a model with your permission fetches from the web, and what tool servers do that you added.
 - What the pages load and send that you open in the live view.
 - The words a model searches for, to Tavily or to your own search server, if you set one up.
+- What you write to a bot of yours, and what it answers, through Telegram or Discord, if you have connected one.
+- What the app shows on your other devices, encrypted, through Tailscale, if you have opened that door.
 - What you look for on the page *This PC*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
 - Once a day the question whether there is a new version, to GitHub.
 

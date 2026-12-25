@@ -3,7 +3,7 @@ The work of other people in Savonius
 Savonius is free software under the GNU Affero General Public License, version 3.
 Its source code: https://github.com/zaimzamzuri/savonius
 
-It is built from the 357 parts below. Each one stays under its own licence, and all
+It is built from the 363 parts below. Each one stays under its own licence, and all
 of them are used unchanged. The address of each part leads to its source.
 
 adler2 2.0.1
@@ -579,6 +579,12 @@ precomputed-hash 0.1.1
 proc-macro2 1.0.107
     MIT OR Apache-2.0
     https://crates.io/crates/proc-macro2/1.0.107
+pulldown-cmark 0.13.6
+    MIT
+    https://crates.io/crates/pulldown-cmark/0.13.6
+qrcodegen 1.8.0
+    MIT
+    https://crates.io/crates/qrcodegen/1.8.0
 quick-xml 0.42.0
     MIT
     https://crates.io/crates/quick-xml/0.42.0
@@ -726,6 +732,9 @@ serialize-to-javascript-impl 0.1.2
 servo_arc 0.5.0
     MIT OR Apache-2.0
     https://crates.io/crates/servo_arc/0.5.0
+sha1 0.11.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/sha1/0.11.0
 sha2 0.10.9
     MIT OR Apache-2.0
     https://crates.io/crates/sha2/0.10.9
@@ -849,6 +858,9 @@ tokio-native-tls 0.3.1
 tokio-rustls 0.26.6
     MIT OR Apache-2.0
     https://crates.io/crates/tokio-rustls/0.26.6
+tokio-tungstenite 0.30.0
+    MIT
+    https://crates.io/crates/tokio-tungstenite/0.30.0
 tokio-util 0.7.20
     MIT
     https://crates.io/crates/tokio-util/0.7.20
@@ -894,6 +906,9 @@ try-lock 0.2.5
 ttf-parser 0.25.1
     MIT OR Apache-2.0
     https://crates.io/crates/ttf-parser/0.25.1
+tungstenite 0.30.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/tungstenite/0.30.0
 type1-encoding-parser 0.1.1
     MIT
     https://crates.io/crates/type1-encoding-parser/0.1.1
@@ -906,6 +921,9 @@ typeid 1.0.3
 typenum 1.20.1
     MIT OR Apache-2.0
     https://crates.io/crates/typenum/1.20.1
+unicase 2.10.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/unicase/2.10.0
 unicode-bidi 0.3.18
     MIT OR Apache-2.0
     https://crates.io/crates/unicode-bidi/0.3.18
@@ -4090,7 +4108,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-  hyper 1.13.1
+  hyper 1.13.1, unicase 2.10.0
 ------------------------------------------------------------------------------
 
 Copyright (c) 2014-2026 Sean McArthur
@@ -6095,6 +6113,44 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
+  pulldown-cmark 0.13.6
+------------------------------------------------------------------------------
+
+The MIT License
+
+Copyright 2015 Google Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  qrcodegen 1.8.0
+------------------------------------------------------------------------------
+
+Copyright (c) Project Nayuki
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
   quick-xml 0.42.0
 ------------------------------------------------------------------------------
 
@@ -7089,7 +7145,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-  sha2 0.11.3
+  sha1 0.11.0, sha2 0.11.3
 ------------------------------------------------------------------------------
 
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -7606,6 +7662,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
+  tokio-tungstenite 0.30.0
+------------------------------------------------------------------------------
+
+Copyright (c) 2017 Daniel Abramov
+Copyright (c) 2017 Alexey Galakhov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
   tower 0.5.3, tower-layer 0.3.3, tower-service 0.3.3
 ------------------------------------------------------------------------------
 
@@ -7671,6 +7752,31 @@ DEALINGS IN THE SOFTWARE.
 
 Copyright (c) 2018-2023 Sean McArthur
 Copyright (c) 2016 Alex Crichton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  tungstenite 0.30.0
+------------------------------------------------------------------------------
+
+Copyright (c) 2017 Alexey Galakhov
+Copyright (c) 2016 Jason Housley
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
