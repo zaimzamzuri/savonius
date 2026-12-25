@@ -547,7 +547,7 @@ function Data() {
         </div>
       )}
       <Number path="data.keep_chat_days" label="Delete chats that were not used for" unit="days" note="0: never. They go for good, with their files. Pinned chats stay." sure={sureOfOldChats} />
-      <Number path="data.keep_run_days" label="Keep the details of finished jobs" unit="days" note="0: for good. The chats and their answers stay." />
+      <Number path="data.keep_run_days" label="Keep the details of finished jobs" unit="days" note="0: for good. The chats and their answers stay. Answers for other programs go when none has used them for so long." />
       <Number path="data.keep_log_days" label="Keep the log" unit="days" note="The log has times, models and troubles, and never a key." />
       <Pick path="data.log_level" label="What the log says" options={[["error", "Only errors"], ["warn", "Errors and warnings"], ["info", "The usual"], ["debug", "Every request"]]} note="More of it helps to find a fault, and makes the log longer." />
       <Toggle

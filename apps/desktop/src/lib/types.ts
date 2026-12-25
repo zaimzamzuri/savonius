@@ -690,9 +690,13 @@ export interface ApiKey {
     /** Null: the program chooses. Otherwise a name from the list for programs. */
     model: string | null;
     project_id: string | null;
+    /** It may hand in questions that the user takes to a website. */
+    by_hand: boolean;
   };
   created_at: number;
   last_used_at: number | null;
+  /** The answers that the program can go on from. */
+  kept: { answers: number; bytes: number };
 }
 export interface WebSearch {
   tavily: { plan: string; used: number; limit: number | null; left: number; charges: boolean; checked_at: number; hint: string; problem: string | null } | null;

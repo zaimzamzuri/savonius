@@ -88,6 +88,9 @@ export function SiteCard({ w, checked, settings }: { w: Site; checked: string; s
             {!w.ways.length && <Link to="/providers">Providers</Link>}
           </p>
         </Fact>
+        <Fact name="For your programs">
+          <code>web/{w.id}</code> as the model, once you have allowed it for a program under <Link to="/settings/api">Settings</Link>.
+        </Fact>
         {(w.chats > 0 || w.last) && (
           <Fact name="So far">
             {w.last && (

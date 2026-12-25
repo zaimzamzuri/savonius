@@ -9,7 +9,7 @@ use crate::oops::{Answer, Oops};
 use crate::v1;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Extension, Json, Router};
 use domain::brand::{VERSION, brand};
 use engine::registry::{PRACTICE, Which};
@@ -35,6 +35,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/requests", get(requests))
         .route("/keys", get(keys).post(make_key))
         .route("/keys/{id}", patch(change_key).delete(revoke_key))
+        .route("/keys/{id}/answers", delete(empty_key))
         .route("/log", get(read_log))
         .route("/system/open", post(open))
         .route("/system/folder", post(pick_folder))
@@ -225,8 +226,14 @@ async fn requests(State(app): Here, Words(q): Words<Which2>) -> Answer<Json<Valu
     Ok(Json(json!(usage::requests(&app.desk.db, q.route_id.as_deref(), q.before, q.limit.unwrap_or(100))?)))
 }
 
+/// The keys, and how much is kept for each of them.
 async fn keys(State(app): Here) -> Answer<Json<Value>> {
-    Ok(Json(json!(app.keys.list()?)))
+    let (mut all, kept) = (json!(app.keys.list()?), app.answers.sizes()?);
+    for key in all.as_array_mut().into_iter().flatten() {
+        let (answers, bytes) = key["id"].as_str().and_then(|id| kept.get(id)).copied().unwrap_or_default();
+        key["kept"] = json!({ "answers": answers, "bytes": bytes });
+    }
+    Ok(Json(all))
 }
 
 /// A key is not tied to something that is not there.
@@ -251,6 +258,13 @@ async fn change_key(State(app): Here, Path(id): Path<String>, Input(input): Inpu
 async fn revoke_key(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
     app.keys.revoke(&id)?;
     held(&app.answered).forget(|key, _| key == id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes what the program could go on from. What is still being worked on stays.
+async fn empty_key(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+    app.answers.clear(&id)?;
+    held(&app.answered).forget(|key, answer| key == id && answer.is_some());
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -422,7 +436,7 @@ async fn forget(State(app): Here, Input(f): Input<Forget>) -> Answer<StatusCode>
     if f.what == "conversations" {
         held(&app.answered).forget(|_, _| true);
     }
-    for what in ["conversations", "runs", "usage"] {
+    for what in ["conversations", "runs", "usage", "keys"] {
         app.desk.hub.changed(what);
     }
     Ok(StatusCode::NO_CONTENT)

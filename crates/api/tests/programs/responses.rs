@@ -711,3 +711,65 @@ async fn no_word_gets_lost_on_the_way_to_a_slow_program() {
     }
     other.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_sees_how_much_is_kept_for_a_program_and_can_delete_it() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    mock.thinks(|_| Some(Reply::Text("Yes.".into())));
+    let d = h.programs(json!({ "by_hand": true })).await;
+    let other = d.other(&h).await;
+    let kept = async || -> Vec<(i64, i64)> {
+        let keys = h.get("/keys").await;
+        let one = |k: &Value| (k["kept"]["answers"].as_i64().unwrap(), k["kept"]["bytes"].as_i64().unwrap());
+        keys.as_array().unwrap().iter().map(one).collect()
+    };
+    assert_eq!(kept().await, [(0, 0), (0, 0)]);
+
+    let hi = json!({ "input": "Hi" });
+    let named = |name| [("Idempotency-Key", name)];
+    let first = got(d.with_headers("/responses", &named("a"), hi.clone()).await).await.2;
+    d.with_headers("/chat/completions", &[("X-Conversation-ID", "tea")], json!({ "messages": super::hi() })).await;
+    let theirs = got(other.with_headers("/responses", &named("a"), hi.clone()).await).await.2;
+    let waits = d.respond(json!({ "model": "web/chatgpt", "background": true })).await.2;
+    assert_eq!(d.respond(json!({ "store": false })).await.0, 200, "this one is not kept");
+    let before = kept().await;
+    assert_eq!((before[0].0, before[1].0), (3, 1));
+    assert!(before[0].1 > before[1].1 && before[1].1 > 0, "{before:?}");
+
+    let keys = h.get("/keys").await;
+    let (status, _) = h.call(Method::DELETE, &format!("/keys/{}/answers", id(&keys[0])), None).await;
+    assert!(status.is_success());
+    let now = kept().await;
+    assert_eq!(
+        (now[0].0, now[1]),
+        (1, before[1]),
+        "the question that still waits, and everything of the other program"
+    );
+    assert_eq!(d.on(Method::GET, id(&waits)).await.0, 200);
+    assert_eq!(wrong(&d.respond(after(&first, "And?")).await).1, "conversation_not_found");
+    assert_eq!(other.respond(after(&theirs, "And?")).await.0, 200);
+
+    // It does not come back through a request that comes again either.
+    let asked = mock.seen().len();
+    let anew = got(d.with_headers("/responses", &named("a"), hi.clone()).await).await.2;
+    assert_ne!(id(&anew), id(&first));
+    let same = got(other.with_headers("/responses", &named("a"), hi.clone()).await).await.2;
+    assert_eq!((id(&same), mock.seen().len()), (id(&theirs), asked + 1));
+
+    // What is still being written goes on, and whoever asks for it again joins.
+    let slow = Reply::Late(Duration::from_millis(600), Box::new(Reply::Text("Slowly.".into())));
+    mock.will("gpt-oss-120b", [slow]);
+    let headers = named("b");
+    let one = async { got(d.with_headers("/responses", &headers, hi.clone()).await).await.2 };
+    let two = async {
+        while mock.seen().len() < asked + 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(h.call(Method::DELETE, &format!("/keys/{}/answers", id(&keys[0])), None).await.0.is_success());
+        got(d.with_headers("/responses", &headers, hi.clone()).await).await.2
+    };
+    let (one, two) = tokio::join!(one, two);
+    assert_eq!((words(&one), id(&one)), ("Slowly.", id(&two)));
+    assert_eq!(mock.seen().len(), asked + 2);
+}

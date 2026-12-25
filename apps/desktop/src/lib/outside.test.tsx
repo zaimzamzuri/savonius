@@ -2,7 +2,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { answers, baseOf, lines } from "../pages/apis";
+import { about, answers, baseOf, lines } from "../pages/apis";
 import { Account } from "../pages/web-search";
 import { Told } from "../update";
 import type { State, UpdateView, WebSearch } from "./types";
@@ -43,6 +43,17 @@ test("the address for other programs has its /v1 once", () => {
   expect(lines(base, "openai", null).address).toBe("http://127.0.0.1:4141/v1");
   expect(lines(base, "anthropic", null).address).toBe("http://127.0.0.1:4141");
   expect(baseOf(state(null)), "it is not open yet").toBe("http://127.0.0.1:8080");
+});
+
+test("an API says what it is allowed and what is kept for it", () => {
+  const scopes = { format: "openai", model: null, project_id: null, by_hand: false } as const;
+  const none = { answers: 0, bytes: 0 };
+  expect(about({ scopes, kept: none }, [], [])).toBe("The program chooses the model");
+  const much = { ...scopes, project_id: "p1", by_hand: true };
+  expect(about({ scopes: much, kept: { answers: 1, bytes: 2048 } }, [], [{ id: "p1", name: "Tea shop" }])).toBe(
+    "The program chooses the model · may work in Tea shop · may hand you questions for websites · 1 answer kept (2 KB)",
+  );
+  expect(about({ scopes: much, kept: { answers: 1200, bytes: 5 * 1024 ** 2 } }, [], [])).toMatch(/may work in a project · .* · 1,200 answers kept \(5 MB\)$/);
 });
 
 test("the lines to copy fit the format of the program", () => {

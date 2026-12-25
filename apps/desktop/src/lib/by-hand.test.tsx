@@ -58,6 +58,7 @@ test("every website says why the app does not ask it by itself", () => {
   expect(w({ holds: 60000 })).toContain("Set by you. The usual number is 24,000.");
   expect(w({ chats: 2 })).toMatch(/2 chats there belong to your conversations\..*Forget them/);
   expect(w({ off: true })).toMatch(/<button[^>]*disabled=""[^>]*>.*Ask there/);
+  expect(w()).toMatch(/<code>web\/chatgpt<\/code> as the model/);
 });
 
 test("how it came out is said in a few words", () => {

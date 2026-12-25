@@ -1,15 +1,16 @@
 // The app as a server for the user's other programs: as many addresses' worth of keys as they like, each with its own
 // format and its own model, all working at the same time.
 
-import { Cable, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { Cable, Eraser, KeyRound, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Problem, asProblem, patch, post, remove } from "../lib/api";
+import { useByHand } from "../lib/by-hand";
 import { touch, useData } from "../lib/data";
-import { when } from "../lib/format";
+import { plural, size, when } from "../lib/format";
 import { CodeBlock } from "../lib/markdown";
 import { MODES, change, modeName, useModels, useProjects } from "../lib/state";
-import type { ApiKey, Mode, Model, State } from "../lib/types";
-import { Badge, Button, CopyButton, Dialog, Field, IconButton, Input, Loading, Menu, Notice, Pop, Segments, Select, Trouble, ask, attempt } from "../ui";
+import type { ApiKey, Mode, Model, Project, State } from "../lib/types";
+import { Badge, Button, CopyButton, Dialog, Field, IconButton, Input, Loading, Menu, Notice, Pop, Segments, Select, Switch, Trouble, ask, attempt } from "../ui";
 import { ModelPicker, ProjectPicker } from "./chat/pickers";
 
 type Format = ApiKey["scopes"]["format"];
@@ -22,12 +23,22 @@ export const baseOf = ({ api, settings }: Pick<State, "api" | "settings">) => (a
 /** The name a model has for other programs. */
 export const outside = (m: Pick<Model, "provider_id" | "upstream_id">) => `${m.provider_id}/${m.upstream_id}`;
 
+type Named = Pick<Model, "provider_id" | "upstream_id" | "name" | "provider">;
 /** Who answers, in words. */
-export function answers(model: string | null, models: Pick<Model, "provider_id" | "upstream_id" | "name" | "provider">[]): string {
+export function answers(model: string | null, models: Named[]): string {
   if (!model) return "The program chooses the model";
   if (model.startsWith(VIRTUAL)) return `The app chooses (${modeName(model.slice(VIRTUAL.length))})`;
   const m = models.find((x) => outside(x) === model);
   return m ? `${m.name} at ${m.provider}` : model;
+}
+
+/** What a key is for, and what is kept for it. */
+export function about({ scopes, kept }: Pick<ApiKey, "scopes" | "kept">, models: Named[], projects: Pick<Project, "id" | "name">[]): string {
+  const parts = [answers(scopes.model, models)];
+  if (scopes.project_id) parts.push(`may work in ${projects.find((p) => p.id === scopes.project_id)?.name ?? "a project"}`);
+  if (scopes.by_hand) parts.push("may hand you questions for websites");
+  if (kept.answers) parts.push(`${plural(kept.answers, "answer")} kept (${size(kept.bytes)})`);
+  return parts.join(" · ");
 }
 
 const WINDOWS = navigator.userAgent.includes("Windows");
@@ -68,8 +79,9 @@ const Copied = ({ name, text, note }: { name: string; text: string; note?: React
 
 /** Address, key and model, ready to copy. The key is there only right after it was made. */
 function HowTo({ k, state, base, secret, onClose }: { k: Pick<ApiKey, "name" | "scopes" | "hint">; state: State; base: string; secret?: string; onClose: () => void }) {
-  const { format, model } = k.scopes;
+  const { format, model, by_hand } = k.scopes;
   const l = lines(base, format, model, secret);
+  const sites = useByHand(by_hand).data?.websites.filter((w) => !w.off) ?? [];
   return (
     <Dialog
       title={secret ? "Copy the key now" : `Connect ${k.name}`}
@@ -97,7 +109,7 @@ function HowTo({ k, state, base, secret, onClose }: { k: Pick<ApiKey, "name" | "
           state.api.problem && <Notice tone="bad">{state.api.problem}</Notice>
         )}
         <p className="text-soft">Choose “{format === "anthropic" ? "Anthropic" : "OpenAI"} compatible” in the other program and give it these:</p>
-        <Copied name="Address" text={l.address} note={format === "anthropic" ? "If the program wants it with /v1 at the end, that works too." : undefined} />
+        <Copied name="Address" text={l.address} note={format === "anthropic" ? "If the program wants it with /v1 at the end, that works too." : "Both of OpenAI's formats are there, Chat Completions and Responses."} />
         {secret ? (
           <Copied name="Key" text={secret} note="It is shown only this once. The app keeps nothing but a fingerprint of it." />
         ) : (
@@ -119,6 +131,11 @@ function HowTo({ k, state, base, secret, onClose }: { k: Pick<ApiKey, "name" | "
           }
         />
         <CodeBlock lang={l.lang} text={l.example} />
+        {sites.length > 0 && (
+          <p className="text-soft">
+            For a question that you take to a website yourself, the program sends one of {sites.map((w) => `web/${w.id}`).join(", ")} as the model to <code>{base}/v1/responses</code>, with <code>"background": true</code>. It looks for the answer later.
+          </p>
+        )}
       </div>
     </Dialog>
   );
@@ -136,6 +153,7 @@ function Edit({ k, onClose, onMade }: { k?: ApiKey; onClose: () => void; onMade:
   const [mode, setMode] = useState<Mode>(howOf(old) === "app" ? (old!.slice(VIRTUAL.length) as Mode) : "smart");
   const [one, setOne] = useState<string | null>(howOf(old) === "one" ? old : null);
   const [project, setProject] = useState(k?.scopes.project_id ?? null);
+  const [byHand, setByHand] = useState(k?.scopes.by_hand ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const model = how === "program" ? null : how === "app" ? VIRTUAL + mode : one;
@@ -143,7 +161,7 @@ function Edit({ k, onClose, onMade }: { k?: ApiKey; onClose: () => void; onMade:
   const save = async () => {
     setBusy(true);
     setError(null);
-    const input = { name, scopes: { format, model, project_id: project } };
+    const input = { name, scopes: { format, model, project_id: project, by_hand: byHand } };
     try {
       if (k) await patch(`/keys/${k.id}`, input);
       else {
@@ -215,6 +233,12 @@ function Edit({ k, onClose, onMade }: { k?: ApiKey; onClose: () => void; onMade:
             </div>
           )}
         </Field>
+        <Switch
+          on={byHand}
+          onChange={setByHand}
+          label="It may hand you questions for chat websites"
+          note="They wait on the page By hand until you have taken them there and brought the answer back. The program looks for it later."
+        />
         {error && <Trouble error={error} />}
       </div>
     </Dialog>
@@ -232,6 +256,12 @@ export function Apis({ state }: { state: State }) {
     const yes = await ask({ title: `Delete “${k.name}”?`, text: "The program that uses its key can no longer connect.", yes: "Delete", bad: true });
     if (yes === null) return;
     await attempt(() => remove(`/keys/${k.id}`), "Deleted.");
+    touch("keys");
+  };
+  const empty = async (k: ApiKey) => {
+    const yes = await ask({ title: `Delete the answers kept for “${k.name}”?`, text: "The program can no longer go on from them. It can still ask new questions.", yes: "Delete", bad: true });
+    if (yes === null) return;
+    await attempt(() => remove(`/keys/${k.id}/answers`), "Deleted.");
     touch("keys");
   };
   return (
@@ -259,8 +289,7 @@ export function Apis({ state }: { state: State }) {
                 <Badge>{k.scopes.format === "anthropic" ? "Anthropic's format" : "OpenAI's format"}</Badge>
               </span>
               <span className="block text-[0.8125rem] text-soft">
-                {answers(k.scopes.model, models)}
-                {k.scopes.project_id && ` · may work in ${projects.find((p) => p.id === k.scopes.project_id)?.name ?? "a project"}`}
+                {about(k, models, projects)}
                 <span className="text-faint"> · {k.last_used_at ? `last used ${when(k.last_used_at)}` : "never used"}</span>
               </span>
             </span>
@@ -270,7 +299,8 @@ export function Apis({ state }: { state: State }) {
                   close={close}
                   items={[
                     { label: "How to connect", icon: Cable, note: "Address and model to copy", pick: () => setShown({ k }) },
-                    { label: "Change", icon: Pencil, note: "Name, format, model, project. The key stays.", pick: () => setEditing(k) },
+                    { label: "Change", icon: Pencil, note: "Name, format, model, project, websites. The key stays.", pick: () => setEditing(k) },
+                    { label: "Delete its answers", icon: Eraser, disabled: !k.kept.answers, note: k.kept.answers ? "The program can no longer go on from them." : "None are kept.", pick: () => void empty(k) },
                     { label: "Delete", icon: Trash2, bad: true, line: true, pick: () => void forget(k) },
                   ]}
                 />
