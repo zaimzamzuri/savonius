@@ -4,11 +4,10 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next, one release after the other
 
-1. **Long work on code.** A plan you can follow, a way back to every single step, and changes of the model in the middle that lose nothing. **And a memory:** facts, decisions and lessons from your work, which you can read, change, switch off, and take along to another PC.
-2. **Work by the clock.** Jobs at a set time, when files change, or when a free allowance is back. **And skills** in the open SKILL.md format.
-3. **The Mac**, for Apple's own chips.
-4. **Pictures, video, music and sounds**, with open models on your PC.
-5. **A video editor that the AI can read and work in**, together with you.
+1. **Work by the clock.** Jobs at a set time, when files change, or when a free allowance is back. **And skills** in the open SKILL.md format.
+2. **The Mac**, for Apple's own chips.
+3. **Pictures, video, music and sounds**, with open models on your PC.
+4. **A video editor that the AI can read and work in**, together with you.
 
 And all the time: **check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
 

@@ -52,7 +52,7 @@ Knowledge that changes is data, not code: [config/](../config) holds provider pr
 
 1. **A run is written down** (`runs.rs`). Every question is one. It can be stopped, paused and carried on.
 2. **The mode decides who works** (`modes.rs`): one agent, a team with a plan, or several voices.
-3. **The agent gathers what the model should read** (`context.rs`): the rules, the project, places in the files that fit, the conversation. Older parts are summed up when it gets long. It never sends more than fits.
+3. **The agent gathers what the model should read** (`context.rs`): the rules, the project, notes and places in the files that fit, the conversation. Older parts are summed up when it gets long. It never sends more than fits.
 4. **The gateway asks for a route** (`gateway.rs`, `router.rs`). See [Routing](ROUTING.md).
 5. **The allowance is held** (`quota.rs`), the cost rules are checked once more, and the request goes out.
 6. **The answer streams** as events of one kind, whatever the provider's protocol is.
@@ -60,6 +60,26 @@ Knowledge that changes is data, not code: [config/](../config) holds provider pr
 8. **The hold is settled** with what was really used, the message is stored, and the run ends.
 
 Every finished step is written down before the next one starts. That is what makes the way back after a crash possible.
+
+## What the app remembers
+
+The models never change. What grows is a notebook beside them ([why](decisions/0029-a-notebook-that-learns.md)).
+
+1. **`engine/brain.rs` keeps the notes:** each a sentence or two, for one project or for all of them. A note is on, waits for a yes, or is off.
+2. **`brain/learn.rs` writes them.** When a conversation has rested for three minutes, a small model reads what is new in it and writes down what will still help later. If something from elsewhere was read there, the notes wait.
+3. **`brain/meaning.rs` finds the ones that fit a question,** by their words and, with a small model on this computer, by what they mean ([why](decisions/0030-finding-by-meaning.md)). The model reads each note once, while nothing else is at work.
+4. **`library.rs` and `library/meaning.rs` do the same for the files of a project.** Files are cut into pieces, and only pieces that say something new are read again. Then two lists become one: the pieces that fit by their words, and those that fit by what they mean.
+5. **`brain/carry.rs` takes it all to another computer** in one file, and merges what comes from there.
+
+## Long work
+
+The app holds the session, never the model ([why](decisions/0031-long-work-with-changing-models.md)).
+
+1. **`card.rs` writes the handover card** out of the app's own records: the goal, the plan, decisions, what was done, changed files, what failed. It goes to a model that takes over, and it stands in for steps that had to make room.
+2. **`context.rs` puts the first steps away** when the memory of the model gets full. `results.rs` opens every earlier result again, whole.
+3. **Another model comes in between two steps.** `runs.rs` takes the wish, `router.rs` looks whether the new one has the room and the tools, and `form.rs` rewrites the steps if its server refuses them as they are.
+4. **`tools/mirror.rs` sees what programs have changed.** `toolbox/back.rs` works out what going back would do to each file, and does it.
+5. **`warm.rs` knows what a local model has read already** and puts what is new at the end, so that it reads nothing twice ([why](decisions/0032-read-once-at-home.md)).
 
 ## A model on this computer
 

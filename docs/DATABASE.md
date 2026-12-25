@@ -13,6 +13,7 @@ Everything the app keeps is in one folder on your computer:
 | `app.db` | The database (SQLite) |
 | `artifacts\` | Attached files, files that agents made, long results, and old versions of changed files |
 | `copies\` | Copies of projects that teams work in. Deleted a week after the job |
+| `mirror\` | The files of projects as they were at the last look, to see what a program changes there |
 | `backups\` | Copies of everything, unless you chose another folder |
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
 | `models\` | Models that run on this PC, unless you chose another folder |
@@ -27,14 +28,15 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql) and [migrations/0004_pcs.sql](../migrations/0004_pcs.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql) and [migrations/0005_brain.sql](../migrations/0005_brain.sql).
 
 | Tables | What they hold |
 |---|---|
 | `settings` | Only what differs from the defaults |
 | `providers`, `provider_accounts`, `models`, `model_routes`, `route_state` | What you connected, what is there, and how it did lately. For a key only the name of its entry in the credential manager |
 | `quota_buckets`, `quota_reservations` | Allowances, and the ledger they are counted from |
-| `projects`, `memories`, `documents`, `document_chunks` | Folders with their rules, notes, and the search index |
+| `projects`, `memories`, `documents`, `document_chunks` | Folders with their rules, the notes of the Brain, and the search index |
+| `meanings`, `chunk_meanings` | What notes and pieces of files mean, as 1,024 small numbers each, with the name of the model that made them |
 | `conversations`, `messages` | Chats |
 | `runs`, `tasks`, `task_dependencies`, `run_events`, `checkpoints` | What was asked for, the plan, what happened, and where to go on after a crash |
 | `model_requests` | Every request: route, reasons for it, tokens, times, outcome |
@@ -73,6 +75,7 @@ Models on this PC and llama.cpp are not in it, because they can be downloaded ag
 | | Usual | Setting |
 |---|---|---|
 | Chats | Until you delete them | Settings > Data |
+| Notes of the Brain | Until you delete them | The page *Brain* |
 | Details of jobs (steps, events) | 90 days | Settings > Data |
 | Log | 14 days | Settings > Data |
 | Rows of the ledger | 40 days, those of one-time allowances for good | |

@@ -2,6 +2,22 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.7.0, not released yet
+
+It remembers, and it stays with long work.
+
+- **The Brain.** After a chat or a job the app writes down what is worth knowing later: facts, decisions, lessons. Every model gets the notes that fit your question, so you need not explain things twice. You see all of them on the new page *Brain*, and can change, switch off or delete each one.
+- **You have the last word.** What comes from chats with web pages, files from elsewhere or a messenger waits for your OK, because such texts can hide instructions. Private notes only go to models on your own PCs. Learning can be switched off, for everything or for one project.
+- **Found by meaning.** With a small free model on your PC, notes are also found when you say it in other words or in another language. Projects can have that for their files too, with a switch in their settings.
+- **To your other PC in one file.** Export it there, import it here. Nothing is doubled, and keys are never part of it.
+- **A plan in sight.** An agent that works on something longer shows its plan above the message box, and which step it is at. If a model stops halfway through its plan, it is asked once to go on.
+- **Change the model in the middle.** Pick another one while a job is running, and it takes over at the next step. It gets everything it has to know: the goal, the decisions, what is done and what comes next. The app checks beforehand whether the new one can take it.
+- **Go back to any step.** One click puts the files back as they were before a step or a question, and the chat as well if you want. You see beforehand what happens to each file. Changes made by commands and Git count too, and you can take the going back itself back.
+- **How full is its memory?** The small ring beside the microphone shows it. When it gets full, the oldest part goes along as a summary, and the model can still look up everything in it.
+- **Long results to the end.** When a file or the output of a command is too long, a model can now read on in it instead of doing the same thing again.
+- **Less waiting with models on your PC.** What such a model has read, it need not read again with the next question. A recorded job of 40 steps took 16 to 39 % less reading, and a long chat 82 % less.
+- **Fewer useless hits.** Words such as "where" and "which" no longer lead the search in a project astray.
+
 ## 0.6.0, not released yet
 
 Your PCs work together. One is the main one, and the others run models for it, all at the same time.

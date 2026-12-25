@@ -11,7 +11,7 @@ Built-in tools, tools of the engine and tools of MCP servers all pass the same g
 3. **Plan.** The tool says what it would do, for example which file it changes and how, without doing it.
 4. **Ledger.** The call is written down as `REQUESTED`, with a hash of its arguments. What would be typed into a field for a password is left out.
 5. **Permission.** Your rules and the mode of the project decide: go on, ask, or no.
-6. **Work.** With a time limit (120 seconds for a command) and a size limit (24 KB of output for the model). Keys are hidden before anything else happens with the output. If it is longer, it is kept as a file, and the model gets the beginning and the end.
+6. **Work.** With a time limit (120 seconds for a command) and a size limit (24 KB of output for the model). Keys are hidden before anything else happens with the output. If it is longer, it is kept as a file, and the model gets the beginning and the end, with a line that says how to read on.
 7. **Result.** Text from outside is marked as information, also what a page says in an error, and the ledger gets the outcome.
 
 Reading can happen side by side. Everything else waits for what came before it. When a model repeats the same call without anything having changed, it is told so, and after that it has to come to an end.
@@ -32,9 +32,12 @@ After a crash, a call that was only requested can still be done. One that was ru
 | **database** | `inspect_schema`, `execute_read_query`, `execute_write_query` (SQLite files) |
 | **documents** | `extract_text`, `search_document`, `summarize_document` (PDF, Word, Excel, PowerPoint) |
 | **helpers** | `calculator`, `date_time`, `token_counter`, `validate_json`, `transform_text` |
-| **notes** | `remember` |
+| **notes** | `remember`, `search_notes` |
+| **plan** | `update_plan` |
 | **team** | `delegate_task`, `delegate_parallel`, `check_progress`, `cancel_task`, `merge_results`, `review_result` |
 | **engine** | `check_quota`, `request_approval` |
+
+`read_result` belongs to no group. It comes along whenever a tool is offered whose results can be long, and reads on in any earlier result of the conversation: from a line on, or the lines with some words.
 
 The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
 
@@ -104,7 +107,19 @@ What the mode of a project means, for calls without a rule of yours:
 
 ## Taking changes back
 
-Before a file is changed, moved or deleted, its old state is kept. *Take this change back* restores it, as long as nobody has changed the file again since then. What a program did cannot be taken back, and the app says so. Neither can changes that were made on another computer, after you moved here with a backup.
+Before a file is changed, moved or deleted, its old state is kept. *Take this change back* restores it, as long as nobody has changed the file again since then, and *Bring it back* does the opposite.
+
+What programs and Git change in the files of a project counts too. The app compares the folder before and after with a copy that it keeps in its own data. That takes a moment in large projects, and Settings > Tools > *Notice what commands change* switches it off. It leaves out what `.gitignore` names, folders such as `node_modules`, files that usually hold passwords, files above 20 MB, and whatever a program does outside of the project. A project with more than 20,000 files or 300 MB is not watched in this way.
+
+*Go back to before this step* takes back everything from one step on ([why it is made like this](decisions/0031-long-work-with-changing-models.md)). First it shows what would happen to each file:
+
+| | |
+|---|---|
+| Only agents have changed it | It becomes what it was then |
+| Somebody else has changed it since | It stays as it is, unless you say otherwise |
+| Nobody has kept what was in it | It stays as it is, and the list says so |
+
+What a step has done elsewhere stays done: something that was sent, a program that was installed. The list names it. What is there now is kept, so going back can be taken back as well. Changes that were made on another computer, before you moved here with a backup, cannot be taken back.
 
 ## Tool servers (MCP)
 

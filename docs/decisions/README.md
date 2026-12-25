@@ -32,3 +32,7 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [26](0026-chats-from-elsewhere.md) | Chats through Telegram and Discord | 2026-12-25 |
 | [27](0027-the-app-on-other-devices.md) | The whole app on the user's other devices | 2026-12-25 |
 | [28](0028-the-users-other-pcs.md) | The user's other PCs help | 2026-12-25 |
+| [29](0029-a-notebook-that-learns.md) | A notebook that learns | 2026-12-26 |
+| [30](0030-finding-by-meaning.md) | Finding by meaning, on the user's own PC | 2026-12-26 |
+| [31](0031-long-work-with-changing-models.md) | Long work, and models that change in the middle | 2026-12-26 |
+| [32](0032-read-once-at-home.md) | What a local model has read it does not read twice | 2026-12-26 |

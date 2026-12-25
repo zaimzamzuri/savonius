@@ -1,6 +1,6 @@
 # Status
 
-Updated on 25 December 2026, for the versions 0.2.0 to 0.6.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.7.0, which are not released yet.
 
 **In short:** models on your own PC work with the real llama.cpp. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -13,7 +13,7 @@ Updated on 25 December 2026, for the versions 0.2.0 to 0.6.0, which are not rele
 | 2 Quota engine | Every allowance held before a request and settled after it, in every kind of time window, strict free mode, pauses after refusals |
 | 3 Providers | Profiles for all eleven. **Implemented, awaiting credentials**, see below |
 | 4 Routing | Reasons first, then points, no model call to choose a model, an explanation for every choice, other providers of the same model as a way out |
-| 5 Tools | 49 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
+| 5 Tools | 52 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
 | 6 Teams | Plans with dependencies, agents side by side in a copy of the project, a check by another line of models, repairs, one question at the end |
 | 7 Context and recovery | A budget for every request, project search, notes, summaries, going on after a crash or an empty allowance without doing anything twice |
 | 8 Window | Chat, Projects, Agent runs, Models, Providers, Tools, Playground, Benchmarks, Usage, Settings, all on the real engine |
@@ -30,6 +30,8 @@ Updated on 25 December 2026, for the versions 0.2.0 to 0.6.0, which are not rele
 | 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
 | 20 The whole app on other devices | A third door, reached through Tailscale, a code for each new device, shutting one out at once, and pages that fit a phone. **Tried with a stand-in for Tailscale, and with Chrome showing a phone** |
 | 21 Several PCs together | The user's other PCs run models for the main one: paired with a code, an encrypted line, all models looked after from one page, kinds of work given to a PC, others that take over when one is off, and no PC that falls asleep at work. **Played by four copies of the app on one computer so far**, not yet by real PCs |
+| 22 The Brain | Notes that a small model takes after a chat, a yes for whatever came from outside, private ones that stay at home, one page for all of them, one file to take along to another PC, and finding by meaning in notes and in the files of a project. **Finding was measured with the real model** |
+| 23 Long jobs | A plan that the user sees, a card for the model that takes over, another model at any time, reading on in long results, a way back to any step with files and words, and local models that read everything only once. **The tests change the model at every point of a job, with models that play their part** |
 
 ## Packaging and release
 

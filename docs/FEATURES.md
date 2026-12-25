@@ -104,6 +104,34 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Save a chat as text.** One click makes a file you can read anywhere.
 - **What every model should know.** Write once who you are and how you like your answers. It goes along with every question.
 - **Long chats stay affordable.** Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.
+- **How full is its memory?** A small ring shows how much of the model's memory the chat takes.
+
+## The Brain: it remembers for you
+
+- **It learns from your work.** When a chat has come to rest, a free model writes down facts, decisions and lessons that still help later.
+- **For every model.** Whichever one answers next, in the cloud or on your PC, gets the notes that fit your question.
+- **You see everything it knows.** One page with all notes, where each came from, and a search. Change, pin, switch off or delete any of them.
+- **It asks before it believes.** What comes from chats with web pages, files from elsewhere or a messenger waits for your OK, because such texts can hide instructions.
+- **Tell it yourself.** Say "remember that…" in a chat, or write a note on the page.
+- **Everywhere, or for one project.** Each note belongs to a project or holds in all of them.
+- **Private notes stay at home.** Only models on your own PCs get them, and a chat that has used one stays there too.
+- **Found by meaning.** A small free model on your PC finds a note when you say it in other words or in another language. It needs no graphics card.
+- **Moves to your other PC.** One file takes everything along. There it is merged, nothing is doubled, and the newer version of a note wins.
+- **Never your keys.** They are cut out of every note.
+- **As much as you like.** It learns from all chats, only from jobs, or not at all.
+
+## Long jobs that hold together
+
+- **A plan in sight.** The plan of an agent stands above the message box, with the step it is at.
+- **Change the model in the middle.** Pick another one at any time. It takes over at the next step and knows the goal, the decisions, what is done and what comes next.
+- **Checked beforehand.** A model that has too little room or lacks a tool does not take over, and the app tells you why.
+- **Go back to any step.** Put the files back as they were before a step or a question, the chat, or both. You see beforehand what happens to each file.
+- **Going back can be taken back.** What was there is kept.
+- **Changes by commands count too.** The app sees which files a program or Git has changed, not only its own tools.
+- **Your own changes are safe.** A file that you have worked on since then stays as it is unless you say otherwise.
+- **Nothing has to be done twice.** A model can read on in every earlier result, also after a change of model or a restart.
+- **It finishes its plan.** A model that stops halfway is asked once to go on.
+- **Local models do not read twice.** What a model on your PC has read, it keeps for the next question. In long chats that saves most of the waiting.
 
 ## Speak and listen
 
@@ -168,13 +196,14 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A project is a folder.** Models see and change only what is inside it.
 - **Four levels of trust.** Look only, ask me first, may change files, may work alone. You choose for each project.
 - **Rules for this project.** Write down the style, the libraries to use and what must never be touched.
-- **Notes that last.** Models can keep notes about a project, and you can read, change and delete them.
+- **Notes that last.** What the app and its models have learned about a project is kept with it, and you can read, change and delete it.
 - **Finds the right file.** An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.
+- **Also by what it means.** With one switch, a small model on your PC reads the files of a project once. From then on a question finds the right place in other words, or in another language.
 - **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it, or models on your own PCs, get its text. Even the words of a web search stay with your own search server.
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
-## 49 tools, and your yes
+## 52 tools, and your yes
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.

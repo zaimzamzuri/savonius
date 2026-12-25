@@ -23,6 +23,8 @@ npm test                                          the logic of the window
 - **Speaking and listening** is tried with models that are none: a recording has its words written inside, and the stand-in reads them. In the window the sound is made of numbers, so a test knows to the piece where somebody speaks, pauses, coughs or interrupts.
 - **Bots** talk to stand-ins that answer as the documentation of Telegram and Discord says. They keep messages, refuse what is too long or has a wrong form, ask for a pause and cut the line.
 - **Other devices** come in through a stand-in for the command of Tailscale. It says what the real one would say, and leads to the door for as long as it runs. The device is a client that sends exactly what a browser would send, or what somebody would try who should not come in.
+- **Finding by meaning** is tried with a stand-in that knows a few groups of words with the same meaning, such as shop, store, kedai and Laden. How well the real model finds things was measured, see below.
+- **Long work** is done by a stand-in with so little room that it has to put steps away. The model is changed before a step, between steps, while a tool is at work, while an allowance is used up, and after a crash.
 - **The user's other PCs** are several engines in one test, each with a door of its own at 127.0.0.1. Their models are the same stand-ins as above. They come and go, change their address, fall silent in mid-answer, and strangers knock with a wrong key or a line that was recorded. Nobody in the real network is asked.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
@@ -45,6 +47,11 @@ npm test                                          the logic of the window
 | Chats through a messenger | `bots/src`, next to each part, `engine/away_tests.rs`, `engine/away/words.rs` |
 | Other devices | `api/devices.rs`, `api/tailnet.rs`, `api/tests/away/mod.rs`, `src/lib/away.test.tsx` of the window |
 | The user's other PCs | `link/src/tests.rs`, `engine/pcs/tests.rs`, `engine/router_tests.rs`, `api/tests/pcs/mod.rs`, `src/lib/pcs.test.tsx` of the window |
+| The Brain | `engine/brain/tests.rs`, `engine/brain/meaning.rs`, `api/tests/brain/mod.rs`, `src/lib/brain.test.tsx` of the window |
+| Finding places in files | `engine/library.rs`, `engine/library/meaning.rs`, `engine/context_tests.rs` |
+| Long work, and models that change | `engine/agent_tests.rs`, `engine/card.rs`, `engine/runs_tests.rs`, `engine/halfway.rs`, `engine/results_tests.rs`, `src/lib/plan.test.tsx` of the window |
+| Going back | `tools/mirror.rs`, `engine/toolbox/back_tests.rs`, `api/tests/doors.rs` |
+| What a local model reads only once | `engine/warm_tests.rs` |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -69,6 +76,10 @@ Two tests start the real llama.cpp with models that are already here. They ask q
 ```
 REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --locked -p engine --lib local_models::real -- --ignored --nocapture --test-threads 1
 ```
+
+Two more measure how well notes and places in files are found, with the small model that the app would download. `it_finds_notes` asks 55 questions about 30 notes and 20 about something else. `it_finds_places` asks 80 questions about this project's own files, 20 of them in other languages, and looks for 120 names that stand in one file only. The questions are in [tests/fixtures/finding](../tests/fixtures/finding). Put the model into `Qwen/Qwen3-Embedding-0.6B-GGUF` below `REAL_MODELS`, as the app does. The second test wants `REAL_FOLDER`, an unpacked copy of this repository, and takes long on a slow processor.
+
+The last two try what a model of your own makes of the Brain and of a long job. `it_learns` shows what it writes into the notebook after five short chats, one of which holds nothing worth a note. `it_keeps_a_long_job_together` has it read sixteen reports one after the other with a memory that is far too small for them, and compares the table it writes at the end with the truth. `REAL_CONTEXT` and `REAL_REPORTS` change the size of both. With two models in the folder, `REAL_CHANGE=1` lets the other one do the steps in the middle.
 
 `REAL_COMPUTER=48,12` says how many GB of RAM and of graphics memory they may count on, and `REAL_MINUTES=5` how long Optimize may take. On Windows' PowerShell, set these with `$env:NAME = "value"` first.
 

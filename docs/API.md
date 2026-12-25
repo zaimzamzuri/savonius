@@ -109,6 +109,8 @@ An answer tells where it came from in `routing` (provider, model, why, attempts,
 
 A key can be tied to one project. Requests with it that bring no tools of their own can then use the app's tools there, with the permissions of that project. Whatever would have to ask you is refused, because nobody is there to answer. The privacy of the project and its own lists of models hold for every request with that key, also when the program brings tools or names a model. A key without a project gets answers and none of the app's tools.
 
+The model also gets the notes of that project from [the Brain](GUIDE.md#the-brain), but never private ones, and none that hold everywhere. Nothing is learned from what programs ask.
+
 ## Errors
 
 In the shape of the format that was asked in: `{"error": {"message", "type", "code", "param"}}`, or `{"type": "error", "error": {"type", "message"}}` for Anthropic's. The message says what to do.

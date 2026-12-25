@@ -124,6 +124,19 @@ Services seldom say how long a conversation may be or whether a model can use to
 
 A key is kept in the Windows Credential Manager and only goes to the address it was given for. If you change the address to another computer, the form asks for the key again.
 
+## How earlier steps are written
+
+Models read a conversation through a template of their own. Some refuse all of it when a step does not look the way they expect, or leave a part out without a word. A job can go from one model to the next, so the app writes the earlier steps anew for each:
+
+| Models | What the app does |
+|---|---|
+| Mistral and its relatives | The names of tool calls get nine letters or digits, and after a result the model speaks before you do |
+| Kimi | Tool calls are numbered through the whole conversation |
+| Llama 3, gpt-oss, GigaChat | One tool call in each message. They refuse more, or see only the first |
+| All | Two messages of the same side in a row become one, and all instructions stand at the start |
+
+If a server still refuses the steps, it gets them in another form: with an empty thought beside each if it misses those, and at last in plain words. A profile needs no setting for that.
+
 ## Change a profile or add a provider
 
 What the app knows about a provider is one text file in [config/providers](../config/providers). *Providers > ⋯ > Edit the profile* opens it. Your version is kept in the data folder and replaces the built-in one. A service that you added with its address is such a file too. *Write a profile* starts one from nothing, for everything the form does not ask. The app speaks OpenAI's Chat Completions, Anthropic's Messages and Google's Gemini protocol.

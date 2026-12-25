@@ -115,7 +115,7 @@ In every mode the app asks before it deletes something, runs any other program, 
 
 Set *Sensitivity* to "Not for training" or "Private" if the text in this folder must not go to services that learn from it or keep it. Fewer models are then available.
 
-**Taking changes back:** open the steps above the answer in the chat, or the job under *Agent runs*, and press *Take this change back*.
+**Finding things by meaning.** The app reads the files of a project into a search index on your PC, so models find the right place without reading everything. Usually it goes by words. *Also find places by what they mean*, in the settings of the project, adds a small model on your PC: then a question also finds the place when it uses other words or another language. That model reads all files once, only when nothing else is going on. In a large project this can take hours, and the project's page shows how far it is.
 
 ## The live view
 
@@ -133,6 +133,33 @@ The button with the small window, above the messages, opens a page beside the ch
 
 It is a browser of its own that starts empty, so you are signed in nowhere. When you close the view, whatever was in it is gone. What it cannot do: sound, downloads, files that a page asks for, and the pickers for dates and colours. A date can be typed.
 
+## The Brain
+
+Models remember nothing from one chat to the next. The app does it for them: the page *Brain* holds short notes, and every model gets those that fit your question.
+
+- **It learns by itself.** When a chat has been quiet for three minutes, a free model writes down what is worth knowing later: facts, decisions, lessons. Below the answer you then see *Learned 2 things*. One click shows them.
+- **You can tell it.** Say "remember that prices are always shown with tax" in any chat, or press *New note* on the page.
+- **Some notes wait for your OK.** They come from chats in which something from elsewhere was read, such as a web page or an attached file. Such a text can hide instructions, so no model gets the note before you have looked.
+- **Every project has its own notes.** Others hold everywhere. You choose that when you change a note.
+- **The pin** sends a note along with every question. **The lock** makes it private: only models on your own PCs get it, and a chat that has used it stays with them. The badge *Stays on your PCs* below the message box says so, and there you can lift it.
+- **Something is wrong?** Change the note, switch it off or delete it. What you switch off is not learned again.
+
+**Find by meaning.** Notes are found by their words. Press *Get it* on the page, and a small model (610 MB) also finds them when you say it in other words or in another language. It runs on the processor of your PC, or on another PC of yours: *My PCs > Who does what*.
+
+**To another PC:** *Export* makes one file, and *Import* on the other PC brings it in. What is there already is not doubled, and of two versions the newer one stays. The app asks who made the file. If it was somebody else, every note waits for your OK. Keys are never in it.
+
+How much it learns, and what waits for you, is under Settings > Brain. A single project can be left out in its own settings.
+
+## Long jobs
+
+- **The plan.** An agent that works on something longer writes a plan. You see it above the message box, with the step it is at. Click on it to see all of it.
+- **Another model in the middle.** Pick one below the message at any time. It takes over at the next step and knows the goal, the decisions, what is done and what comes next. If it has too little room or lacks a tool, the app tells you, and everything stays as it is.
+- **The ring beside the microphone** shows how full the memory of the model is. When it gets full, the oldest part goes along as a summary. Nothing is deleted, and the model can look up what is not in front of it any more.
+- **Take one change back:** open the step in the chat, or the job under *Agent runs*, and press *Take this change back*. *Bring it back* does the opposite.
+- **Go back to before a step or a question.** Open the step and choose *Go back to before this step*, or press the clock beside your question. You see what happens to each file before anything happens, and choose whether the files, the chat or both go back. The whole chat as it was goes to the archive.
+- **Changes by somebody else** are left alone: if you have worked on a file yourself since then, the app says so and asks. It also tells you what cannot be taken back, such as something that was sent.
+- **Asking again.** When you change a question, or let another model answer it, the files that the first answer has changed go back first. Otherwise the work would be done twice.
+
 ## Deep Work
 
 Describe the goal as you would to a colleague, and what "done" means. The agents work in a copy of your project, so your files stay as they are until the work is finished and checked. Then you get one question with all changes in view. If you say no, the result is kept for a week, and you can look at it again.
@@ -143,7 +170,7 @@ To see the plan before any work starts, switch on *Show me the plan first* under
 
 ## When the allowance is used up
 
-The *Usage* page shows what is left of each account and when it comes back. If no free model is left, a job waits and goes on by itself. You can close the window meanwhile: the app offers to stay beside the clock.
+The *Usage* page shows what is left of each account and when it comes back. If no free model is left, a job waits and goes on by itself. You can close the window meanwhile: the app offers to stay beside the clock. If you do not want to wait, pick another model below the message, and the job goes on with that one.
 
 To get more out of what you have: use Instant for small things, start a new chat for a new topic (long chats are sent along again with every question), and connect a second or third service. A model [on your own PC](#models-on-your-own-pc) has no limit at all.
 
@@ -260,6 +287,9 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
 | Your main PC does not find the other one | Is *Help another PC* switched on there, and are both in the same network? Then open *If it cannot be reached* there and press *Let my network through*. Networks for guests often keep devices apart: use the usual one, or a cable. |
 | A helper "is away" | It is off or asleep, or the app is not open there. It comes back by itself. A closed lid and *Sleep* in the start menu count more than its wish to stay awake. |
+| A chat only offers models on your own PCs | A private note was used in it. *Stays on your PCs* below the message box lets the others in again, after a question. |
+| It remembers something wrong | Change or delete the note on the page *Brain*. |
+| A step cannot be taken back | The file was changed again since then. *Go back to before this step* shows you what would happen to it. |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | "The microphone may not be used" | Windows Settings > Privacy & security > Microphone: "Let desktop apps access your microphone" has to be on. |
 | No words appear while you speak | Look at the ring around the microphone: it grows when it hears you. If it does not, choose another one under Settings > Voice. |

@@ -53,7 +53,7 @@ Then a few additions:
 | Instant mode, and the model cannot stop thinking | −0.05 |
 | Little room for the answer | −0.05 |
 
-**The reserve.** When a quarter or less of a daily or longer allowance of a strong, rationed model is left, it is kept for hard tasks. It is used for others only if nothing else is free. Helper work such as titles never uses such a model.
+**The reserve.** When a quarter or less of a daily or longer allowance of a strong, rationed model is left, it is kept for hard tasks. It is used for others only if nothing else is free. Small work in between, such as titles and what [the Brain](GUIDE.md#the-brain) learns, gets such a model only while more than half of its allowance is left and nothing smaller is free.
 
 **Your own computers.** Models on this PC and services that run on your own computers have no price and no allowance, but your computer does the work. *Settings > Choosing models > Models on your own computers* says when they get their turn:
 
@@ -94,6 +94,12 @@ How long a route rests:
 A good answer ends the rest, but not one that began after its question was sent: with several requests at a time, one can be refused while another is still being answered.
 
 If every route is only waiting for its limit per minute, the app waits up to 75 seconds. A job of a team waits longer and goes on by itself.
+
+## 6. Another model in the middle of a job
+
+The next step of a job can go to another model, because the old one failed, because its allowance is used up, or because you picked another one. The newcomer gets the earlier steps in a form that it can read ([Providers](PROVIDERS.md#how-earlier-steps-are-written)). What it cannot see any more stands on a card that the app writes from its own records: the goal, the plan, what was decided and done, which files were changed, and what failed ([decision 31](decisions/0031-long-work-with-changing-models.md)). A route only takes over if all of that fits into its window.
+
+You can pick another model while a job is at work. The app first checks that this one can be used, that the work fits, and that it can use tools and see pictures if the job needs that. If not, nothing changes and you are told why. Otherwise it takes over at the next step. A job that waits for the allowance of the old model goes on at once. In Consensus several models answer, each on its own, so there you have to stop first.
 
 ## Quotas
 

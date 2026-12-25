@@ -73,6 +73,21 @@ The page beside the chat runs in a hidden browser of its own. The window of the 
 
 **What you should know:** a page of your project runs whatever agents have written into it, as soon as it is shown and again after each change. Like any page, it can load things from the internet and also send something there, and nobody asks you about that. If this is not fine for a project, leave the live view closed there. Or switch off Settings > Tools > *Load the live view again by itself*, and look at the changes before you load the page.
 
+## What the app remembers
+
+The Brain keeps notes from your chats and gives them to whichever model answers later ([why](decisions/0029-a-notebook-that-learns.md)).
+
+- **It is on this PC,** in the same database as your chats. A provider gets the notes that fit a question, together with that question.
+- **What others wrote waits.** A web page, an attached file, a tool server, the output of a program or a messenger can hide orders for a model, and a note would carry them into every later chat. So nothing that was learned in such a chat reaches a model before you have read it and said yes. If you want to see every note first, choose that under Settings > Brain.
+- **A note is information, never an order.** Models are told so, and a note cannot change a rule or give a permission.
+- **Private notes** go only to models on your own PCs. A chat in which one was used stays with them, because the answers may repeat it. You can lift that for a chat, after a question that says what it means.
+- **Privacy of a project holds for its notes.** The model that learns from its chats must be one that may read the project. Its notes stay with it: whatever would hold everywhere waits for your yes.
+- **Keys** that the app knows are cut out before a note is stored, and once more before it leaves in a file. A password that the app has never seen looks like any other word, so do not have it remembered.
+- **Finding by meaning** happens on your own PCs. No text of a note or a file goes anywhere for it.
+- **A file from somebody else** is read as information. Every note in it waits for your yes.
+
+**What you should know:** the file that *Export* makes has no password. Private notes are only in it if you say so.
+
 ## Your voice
 
 Speaking and listening happen on this PC ([why](decisions/0025-speaking-and-listening.md)), or on another PC of yours, if you gave it that work.
