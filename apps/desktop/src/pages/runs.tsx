@@ -415,6 +415,11 @@ function Detail({ id }: { id: string }) {
           {state?.settings.agents.go_on ? " by itself." : ", when you press “Go on”."} Everything done so far is kept.
         </Notice>
       )}
+      {status === "WAITING_FOR_ANSWER" && (
+        <Notice tone="warn" action={<Link to={`/chat/${run.conversation_id}`}>Open the chat</Link>}>
+          The text for this question is written. Take it to the website and bring the answer back.
+        </Notice>
+      )}
       {status === "INTERRUPTED" && <Notice tone="warn">The app was closed in the middle of this job. Finished tasks are kept, and nothing that changed something runs twice.</Notice>}
       {run.error && <Notice tone="bad">{run.error}</Notice>}
       {questions.map((a) => (

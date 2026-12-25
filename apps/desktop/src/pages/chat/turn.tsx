@@ -1,18 +1,20 @@
-import { ArrowUpFromLine, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
+import { ArrowUpFromLine, ClipboardPaste, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { ApprovalCard } from "../../approvals";
 import { get, post, query, save } from "../../lib/api";
+import { begunWith, isByHand, useByHand } from "../../lib/by-hand";
 import { brief, time, until, when } from "../../lib/format";
 import { unstored, useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
 import { POINTED } from "../../lib/pane";
 import { go } from "../../lib/route";
-import type { Approval, Artifact, Conversation, Note, OpenConversation, Part, Run, RunOptions, Step, Stored, WayBack } from "../../lib/types";
+import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
 import { canResume, isActive, parseArgs } from "../../lib/words";
 import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 import { GoBack, WentBack } from "./back";
 import { Picture, PointedAt } from "./composer";
+import { ErrandCard, NewChat } from "./errand";
 import { Learned } from "./learned";
 import { StepLine } from "./steps";
 import { Team } from "./team";
@@ -136,7 +138,30 @@ function Question({ m, busy, onAgain, onBack }: { m: Stored; busy: boolean; onAg
   );
 }
 
-function RunNote({ run, live, onAgain }: { run: Run; live: ReturnType<typeof useRun>; onAgain: () => void }) {
+/** Nobody has to wait for an allowance: the question can also go to a website, by hand. */
+function ToWebsite({ run }: { run: Run }) {
+  const sites = useByHand().data?.websites.filter((w) => !w.off);
+  if (!sites?.length) return null;
+  return (
+    <Pop
+      role="menu"
+      side="top"
+      label="Websites"
+      trigger={(p) => (
+        <Button small icon={ClipboardPaste} className="mt-2" {...p}>
+          Take it to a website
+        </Button>
+      )}
+    >
+      {(close) => (
+        <Menu close={close} className="w-72" items={sites.map((w) => ({ label: w.name, note: w.good_for, pick: () => attempt(() => post(`/runs/${run.id}/model`, { route_id: w.route_id })) }))} />
+      )}
+    </Pop>
+  );
+}
+
+/** `untouched`: no model has begun with it yet, so it can still go somewhere else as a whole. */
+function RunNote({ run, live, untouched, onAgain }: { run: Run; live: ReturnType<typeof useRun>; untouched: boolean; onAgain: () => void }) {
   const status = live && !live.done ? live.status : run.status;
   const error = live?.error ?? null;
   const act = (what: string) => attempt(() => post(`/runs/${run.id}/${what}`));
@@ -164,6 +189,7 @@ function RunNote({ run, live, onAgain }: { run: Run; live: ReturnType<typeof use
         >
           {live?.note || run.error || "The free allowance is used up for the moment."}
           <div className="text-soft">{at ? `It goes on by itself ${until(at)}, as long as the app is open.` : "It goes on when there is something left again."} Pick another model below, and that one goes on now.</div>
+          {untouched && !["deep-work", "consensus"].includes(run.mode) && <ToWebsite run={run} />}
         </Notice>
       );
     }
@@ -202,10 +228,11 @@ function RunNote({ run, live, onAgain }: { run: Run; live: ReturnType<typeof use
   }
 }
 
-function Thinking({ chars }: { chars: number }) {
+function Thinking({ chars, byHand }: { chars: number; byHand: boolean }) {
   return (
     <p className="flex items-center gap-2 text-sm text-faint">
-      <Rotor size={16} turning /> Thinking{chars > 0 && `, ${brief(chars)} characters so far`}
+      <Rotor size={16} turning /> {byHand ? "Writing the text for you to take there" : "Thinking"}
+      {chars > 0 && `, ${brief(chars)} characters so far`}
     </p>
   );
 }
@@ -215,6 +242,9 @@ interface Props {
   conversation: Conversation;
   steps: Step[];
   approvals: Approval[];
+  /** The text of this question that waits to be taken to a website. */
+  errand: Errand | null;
+  webChats: WebChat[];
   last: boolean;
   marked: boolean;
   showThinking: boolean;
@@ -222,7 +252,7 @@ interface Props {
   onInspect: (run: string) => void;
   onAgain: (n: number, text?: string, options?: RunOptions, putBack?: boolean) => Promise<unknown>;
 }
-export const Turn = memo(function Turn({ turn, conversation, steps, approvals, last, marked, showThinking, inspected, onInspect, onAgain }: Props) {
+export const Turn = memo(function Turn({ turn, conversation, steps, approvals, errand, webChats, last, marked, showThinking, inspected, onInspect, onAgain }: Props) {
   const { user, replies, run, results, pictures, learned, backs, before } = turn;
   const [goBack, setGoBack] = useState<{ n: number; what: "step" | "question" } | null>(null);
   const lastCall = replies.findLastIndex((r) => r.tool_calls?.length);
@@ -250,8 +280,10 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
         {team && <Team run={run} live={live} />}
         {replies.map((r, i) => {
           const text = textOf(r.parts);
+          const chat = begunWith(webChats, r.id);
           return (
             <div key={r.id} className="flex flex-col gap-2">
+              {chat && <NewChat chat={chat} name={r.route_label?.split(/ \(|,/)[0] ?? ""} />}
               {text && <Markdown text={text} />}
               {r.tool_calls?.length ? (
                 <div className="-mx-2">
@@ -289,7 +321,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
                   ))}
                 </div>
               )}
-              {r.status === "partial" && !busy && <p className="text-sm text-faint">The answer ends here because it was interrupted.</p>}
+              {r.status === "partial" && !busy && <p className="text-sm text-faint">{isByHand(r.route_id) ? "The answer broke off here." : "The answer ends here because it was interrupted."}</p>}
             </div>
           );
         })}
@@ -305,7 +337,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
           <ApprovalCard key={a.id} a={a} />
         ))}
         {busy && !writing && !approvals.length && !running.some((s) => s.status === "RUNNING") && (
-          <Thinking chars={showThinking ? (live?.main.thinking ?? 0) : 0} />
+          <Thinking chars={showThinking ? (live?.main.thinking ?? 0) : 0} byHand={isByHand(run.options.route_id)} />
         )}
         {busy && live?.note && <p className="text-sm text-soft">{live.note}{live.until ? ` It goes on ${until(live.until)}.` : ""}</p>}
         {live?.warnings.map((w, i) => (
@@ -313,7 +345,8 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, l
             {w.message}
           </Notice>
         ))}
-        {run && last && <RunNote run={run} live={live} onAgain={() => again(pinned)} />}
+        {errand && !busy && <ErrandCard key={errand.id} e={errand} inChat />}
+        {run && last && <RunNote run={run} live={live} untouched={!replies.length} onAgain={() => again(pinned)} />}
         {!busy && replies.length > 0 && (
           <footer className={cx("flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
             {practice ? <Badge tone="warn" tip="A rule wrote this, not a language model.">practice</Badge> : null}

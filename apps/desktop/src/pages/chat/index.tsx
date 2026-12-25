@@ -15,6 +15,7 @@ import { Button, IconButton, Link, Loading, Menu, Notice, Pop, Trouble, attempt,
 import { Rotor } from "../../ui/rotor";
 import { Rights, RightsNote } from "./admin";
 import { Composer } from "./composer";
+import { WhichOne } from "./errand";
 import { Inspector } from "./inspector";
 import { ConversationList, conversationItems } from "./list";
 import { LiveView, memoryOf } from "./live";
@@ -64,6 +65,7 @@ function PracticeNote({ state }: { state: State }): ReactNode {
             <Link to="/providers">Connect one for free</Link>
             <Link to="/pcs">Run one on this PC</Link>
             <Link to="/pcs/help">Help another PC of mine</Link>
+            <Link to="/by-hand">Ask a website by hand</Link>
           </span>
         }
       >
@@ -72,7 +74,7 @@ function PracticeNote({ state }: { state: State }): ReactNode {
     );
   return (
     <Notice tone="warn" action={<Link to="/providers" className="shrink-0 font-medium">Providers</Link>}>
-      {state.accounts ? "None of your accounts has a free model ready right now." : "No provider is connected yet, so nobody can answer."}
+      {state.accounts ? "None of your accounts has a free model ready right now." : "No provider is connected yet, so nobody can answer."} You can also <Link to="/by-hand">ask a website by hand</Link>.
     </Notice>
   );
 }
@@ -175,7 +177,16 @@ export function Chat({ state }: { state: State }) {
     if (reads && made?.conversation_id) readAlong(made.id, made.conversation_id, reads);
     return made?.conversation_id ?? null;
   };
+  // An answer that was copied on a website lands in the usual box all too easily.
+  const errand = open?.errand ?? null;
+  const [which, setWhich] = useState<{ decide: (what: "answer" | "question" | null) => void } | null>(null);
   const send = async (text: string, files: string[]) => {
+    if (errand && text.trim() && !files.length) {
+      const what = await new Promise<"answer" | "question" | null>((decide) => setWhich({ decide }));
+      setWhich(null);
+      if (!what) return null;
+      if (what === "answer") return (await attempt(() => post(`/errands/${errand.id}/answer`, { text }).then(() => true))) ? id : null;
+    }
     const to = await ask("/ask", { conversation_id: id, project_id: project ?? "", text, files, mode, options: { route_id: route } });
     if (!to) return null;
     stick.current = true;
@@ -252,7 +263,7 @@ export function Chat({ state }: { state: State }) {
   const busy = !!run;
   const waiting = state.approvals.filter((a) => a.conversation_id === id && id);
   const now = projects?.find((p) => p.id === project);
-  const hint = busy ? "You can already write the next question" : mode === "deep-work" ? "Describe the job for the team" : mode === "coding" && !project ? "Choose a project below, then say what to do" : "Ask anything";
+  const hint = busy ? "You can already write the next question" : errand ? "Paste the answer above, or ask something new" : mode === "deep-work" ? "Describe the job for the team" : mode === "coding" && !project ? "Choose a project below, then say what to do" : "Ask anything";
   const list = (on: boolean) => {
     setShowList(on);
     if (!small) void rememberUi({ list: on });
@@ -341,6 +352,8 @@ export function Chat({ state }: { state: State }) {
                   conversation={open!.conversation}
                   steps={open!.steps}
                   approvals={i === turns.length - 1 ? waiting : NONE}
+                  errand={errand && errand.run_id === t.run?.id && i === turns.length - 1 ? errand : null}
+                  webChats={open!.web_chats}
                   last={i === turns.length - 1}
                   marked={!!at && (t.user?.n ?? 0) <= at && (turns[i + 1]?.user?.n ?? Infinity) > at}
                   showThinking={look.show_thinking}
@@ -395,13 +408,14 @@ export function Chat({ state }: { state: State }) {
                 Several models
               </span>
             ) : (
-              <ModelPicker route={route} onPick={pickRoute} />
+              <ModelPicker route={route} onPick={pickRoute} byHand={mode === "deep-work" ? "Not in Deep Work: a team of agents needs the tools of the app." : true} />
             )}
             <ProjectPicker brief project={project} onPick={pickProject} />
             {conversation && <AtHome c={conversation} />}
           </Composer>
         </div>
       </main>
+      {which && errand && <WhichOne e={errand} onAnswer={() => which.decide("answer")} onQuestion={() => which.decide("question")} onClose={() => which.decide(null)} />}
       {beside === "made" && <Inspector run={inspected ?? lastRun} onHide={() => put(null)} />}
       {live && (
         <LiveView

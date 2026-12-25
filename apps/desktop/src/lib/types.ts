@@ -2,7 +2,7 @@
 
 export type Mode = "instant" | "smart" | "coding" | "deep-work" | "consensus";
 export type RunStatus =
-  | "CREATED" | "PLANNING" | "RUNNING" | "PAUSED" | "WAITING_FOR_APPROVAL" | "WAITING_FOR_QUOTA" | "INTERRUPTED"
+  | "CREATED" | "PLANNING" | "RUNNING" | "PAUSED" | "WAITING_FOR_APPROVAL" | "WAITING_FOR_QUOTA" | "WAITING_FOR_ANSWER" | "INTERRUPTED"
   | "COMPLETED" | "PARTIALLY_COMPLETED" | "FAILED" | "CANCELLED";
 export type TaskStatus =
   | "CREATED" | "PLANNED" | "QUEUED" | "RUNNING" | "WAITING_FOR_TOOL" | "WAITING_FOR_APPROVAL" | "WAITING_FOR_QUOTA"
@@ -111,7 +111,99 @@ export interface OpenConversation {
   pictures: Artifact[];
   /** What the app and its models have written down here. */
   learned: Note[];
+  /** A text that waits to be taken to a website. */
+  errand: Errand | null;
+  /** The chats on websites that this conversation went on in, in the order in which they were begun. */
+  web_chats: WebChat[];
   more: boolean;
+}
+
+/** A question on its way to a chat website: the user takes the text there and brings the answer back. */
+export interface Errand {
+  id: string;
+  run_id: string;
+  conversation_id: string;
+  website: string;
+  /** Exactly what is to be pasted there. */
+  text: string;
+  tokens: number;
+  about: {
+    /** Why a new chat is begun there although there was one. */
+    why: string;
+    instructions: boolean;
+    summary: boolean;
+    turns: number;
+    beginnings: number;
+    left_out: number;
+    notes: number;
+    places: string[];
+    /** Attached files whose text stands in the text. */
+    files: string[];
+    /** What has to be attached there by hand. */
+    attach: { id: string; name: string; mime: string }[];
+  };
+  created_at: number;
+  expires_at: number;
+  /** The chat there that goes on. Null: the user begins a new one. */
+  goes_on: WebChat | null;
+  title: string;
+  /** Null: the website is no longer on the list of the app. */
+  site: Website | null;
+}
+export interface WebChat {
+  id: string;
+  website: string;
+  number: number;
+  /** As the user gave it, or empty. */
+  address: string;
+  tokens: number;
+  first_message_id: string | null;
+  why: string;
+  closed: string | null;
+  created_at: number;
+  used_at: number;
+}
+export interface Website {
+  id: string;
+  name: string;
+  maker: string;
+  address: string;
+  good_for: string;
+  /** Both mean that the app never asks it by itself. */
+  automatic: "blocked" | "unverified";
+  why: string;
+  terms: string;
+  training: string;
+  holds: number;
+  holds_from: string;
+}
+export interface PastErrand {
+  id: string;
+  conversation_id: string;
+  /** How the question began. */
+  question: string;
+  website: string;
+  status: "ANSWERED" | "CANCELLED" | "EXPIRED";
+  tokens: number;
+  label: string | null;
+  partial: boolean;
+  created_at: number;
+  ended_at: number | null;
+}
+export interface ByHand {
+  /** The day on which the terms were read. */
+  checked: string;
+  websites: (Website & {
+    route_id: string;
+    off: boolean;
+    usual_holds: number;
+    /** Models of the same line that the app may ask by itself, and for nothing. */
+    ways: { id: string; name: string; provider: string }[];
+    chats: number;
+    last: PastErrand | null;
+  })[];
+  errands: Errand[];
+  past: PastErrand[];
 }
 export interface Task {
   id: string;
@@ -560,6 +652,8 @@ export interface Settings {
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
+  /** Chat websites that the user works with by hand. */
+  by_hand: { off: string[]; holds: Record<string, number>; full: number; hours: number };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
   look: {
     theme: "system" | "light" | "dark"; accent: string; text_size: number; density: "comfortable" | "compact";
@@ -1106,6 +1200,8 @@ export interface State {
   approvals: Approval[];
   /** So many notes wait for a yes. */
   notes_waiting: number;
+  /** So many texts wait to be taken to a website. */
+  by_hand: number;
   /** Administrator rights. "always": the app itself was started with them. "none": not on this system. */
   admin: { here: "ask" | "always" | "none"; on: { conversation_id: string; since: number }[]; asks: string | null };
   at_work: number;

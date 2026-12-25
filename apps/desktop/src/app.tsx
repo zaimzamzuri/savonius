@@ -1,5 +1,5 @@
 import {
-  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
+  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, ClipboardPaste, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
 } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
 import { Approvals, Asked } from "./approvals";
@@ -24,6 +24,7 @@ const Runs = lazy(() => import("./pages/runs"));
 const Brain = lazy(() => import("./pages/brain"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
+const ByHand = lazy(() => import("./pages/by-hand"));
 const Pcs = lazy(() => import("./pages/pcs"));
 const Away = lazy(() => import("./pages/away"));
 const Tools = lazy(() => import("./pages/tools"));
@@ -39,6 +40,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "brain", name: "Brain", icon: BrainSign },
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
+  { id: "by-hand", name: "By hand", icon: ClipboardPaste },
   { id: "pcs", name: "My PCs", icon: Cpu },
   { id: "away", name: "On the go", icon: Smartphone },
   { id: "tools", name: "Tools", icon: Wrench },
@@ -110,18 +112,20 @@ const tab = (on: boolean) =>
     on ? "bg-tint font-medium text-accent" : "text-soft hover:bg-sunken hover:text-text",
   );
 
-/** What waits for the user on a page: questions of agents, and notes that need a yes. */
-const waitingOn = (id: string, state: State) => (id === "runs" ? state.approvals.length : id === "brain" ? state.notes_waiting : 0);
+/** What waits for the user on a page: how much, and what it is. */
+const waitingOn = (id: string, state: State): [number, string] =>
+  id === "runs" ? [state.approvals.length, "Questions for you: "] : id === "brain" ? [state.notes_waiting, "Notes that wait for your OK: "] : id === "by-hand" ? [state.by_hand, "Texts to take to a website: "] : [0, ""];
 
-function PageLink({ to: { id, name, icon: Glyph }, page, waiting, className }: { to: (typeof PAGES)[number]; page: string; waiting: number; className?: string }) {
+function PageLink({ to: { id, name, icon: Glyph }, page, state, className }: { to: (typeof PAGES)[number]; page: string; state: State; className?: string }) {
   const on = page === id;
+  const [waiting, what] = waitingOn(id, state);
   return (
     <Link to={`/${id}`} aria-current={on ? "page" : undefined} className={cx(tab(on), className)}>
       <Glyph size={18} strokeWidth={on ? 2.1 : 1.8} aria-hidden />
       {name}
       {waiting > 0 && (
         <span className="absolute top-0.5 right-3 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 text-[0.65rem] font-semibold text-panel">
-          <span className="sr-only">{id === "brain" ? "Notes that wait for your OK: " : "Questions for you: "}</span>
+          <span className="sr-only">{what}</span>
           {waiting > 99 ? "99+" : waiting}
         </span>
       )}
@@ -136,7 +140,7 @@ function Rail({ state, page }: { state: State; page: string }) {
         <Rotor size={30} turning={state.at_work > 0} />
       </Link>
       {PAGES.map((p) => (
-        <PageLink key={p.id} to={p} page={page} waiting={waitingOn(p.id, state)} className={p.id === "settings" ? "mt-auto" : undefined} />
+        <PageLink key={p.id} to={p} page={page} state={state} className={p.id === "settings" ? "mt-auto" : undefined} />
       ))}
     </nav>
   );
@@ -150,7 +154,7 @@ function Bar({ state, page }: { state: State; page: string }) {
   return (
     <nav aria-label="Pages" className="flex shrink-0 gap-0.5 border-t border-line px-1.5 py-1 sm:hidden">
       {PAGES.slice(0, FIRST).map((p) => (
-        <PageLink key={p.id} to={p} page={page} waiting={waitingOn(p.id, state)} />
+        <PageLink key={p.id} to={p} page={page} state={state} />
       ))}
       <Pop
         role="menu"
@@ -184,6 +188,8 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Models state={state} />;
     case "providers":
       return <Providers state={state} />;
+    case "by-hand":
+      return <ByHand state={state} />;
     // What the page was called when there was only one.
     case "this-pc":
     case "pcs":

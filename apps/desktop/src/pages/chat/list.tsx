@@ -31,7 +31,8 @@ export function conversationItems(c: Conversation, open: boolean) {
         const here = await get<OpenConversation>(`/conversations/${c.id}?limit=1`).catch(() => null);
         const notes = here?.learned.filter((n) => n.source !== "you").length ?? 0;
         const also = notes > 0 ? `Also forget the ${plural(notes, "note")} from it` : undefined;
-        const yes = await ask({ title: "Delete this conversation?", text: `Its messages, files and runs are deleted for good.${notes > 0 ? " What the app has noted for later chats stays, unless you say otherwise." : ""}`, yes: "Delete", bad: true, also });
+        const stays = `${here?.web_chats.length ? " Chats that you had about it on websites stay there." : ""}${notes > 0 ? " What the app has noted for later chats stays, unless you say otherwise." : ""}`;
+        const yes = await ask({ title: "Delete this conversation?", text: `Its messages, files and runs are deleted for good.${stays}`, yes: "Delete", bad: true, also });
         if (yes === null) return;
         if ((await attempt(() => remove(`/conversations/${c.id}${yes === ALSO ? "?notes=true" : ""}`).then(() => true))) && open) go("/chat", true);
       },

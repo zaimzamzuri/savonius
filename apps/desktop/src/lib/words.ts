@@ -13,6 +13,7 @@ const RUN: Record<RunStatus, Word> = {
   PAUSED: ["Paused", "plain"],
   WAITING_FOR_APPROVAL: ["Needs your answer", "warn"],
   WAITING_FOR_QUOTA: ["Waiting for allowance", "warn"],
+  WAITING_FOR_ANSWER: ["Take it to a website", "warn"],
   INTERRUPTED: ["Interrupted", "warn"],
   COMPLETED: ["Done", "good"],
   PARTIALLY_COMPLETED: ["Partly done", "warn"],
@@ -116,6 +117,7 @@ const ERRORS: Record<string, string> = {
   empty_answer: "Wrote nothing",
   refused: "Did not want to answer",
   cancelled: "Stopped",
+  intervention_required: "Needs you at a website",
   unknown_provider_error: "Unknown trouble",
 };
 export const errorWord = (kind: string) => ERRORS[kind] ?? kind.replaceAll("_", " ");

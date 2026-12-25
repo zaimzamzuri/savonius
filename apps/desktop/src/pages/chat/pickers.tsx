@@ -1,5 +1,6 @@
-import { Boxes, Brain, Check, ChevronDown, Eye, FolderOpen, Sparkles, Wrench } from "lucide-react";
+import { Boxes, Brain, Check, ChevronDown, ClipboardPaste, Eye, FolderOpen, Sparkles, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
+import { isByHand, siteOf, useByHand } from "../../lib/by-hand";
 import { compact, percent, until } from "../../lib/format";
 import { MODES, modeName, useModels, useProjects } from "../../lib/state";
 import type { Mode, Model } from "../../lib/types";
@@ -37,9 +38,13 @@ function Abilities({ m }: { m: Model }) {
   );
 }
 
+/** Websites that the user works with by hand can be chosen too. A text says why that is not possible just now. */
+type ByHandHere = true | string;
 /** One model of one provider. The same model at two providers is two lines, because each has its own allowance. */
-export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen: string | null; onPick: (id: string | null) => void; automatic?: boolean; filter?: (m: Model) => boolean }) {
+export function ModelList({ chosen, onPick, automatic = true, byHand, filter }: { chosen: string | null; onPick: (id: string | null) => void; automatic?: boolean; byHand?: ByHandHere; filter?: (m: Model) => boolean }) {
   const { data = [] } = useModels();
+  const sites = useByHand(!!byHand).data?.websites.filter((w) => !w.off);
+  const closed = typeof byHand === "string" ? byHand : null;
   const [text, setText] = useState("");
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const groups = useMemo(() => {
@@ -47,6 +52,7 @@ export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen
     found.sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name));
     return Object.entries(Object.groupBy(found, (m) => m.provider)) as [string, Model[]][];
   }, [data, text, filter]);
+  const found = (sites ?? []).filter((w) => words.every((x) => `${w.name} ${w.maker} by hand website`.toLowerCase().includes(x)));
   return (
     <div className="flex w-92 max-w-[94vw] flex-col p-1.5" onKeyDown={arrows}>
       <div className="px-1 pb-1.5">
@@ -90,6 +96,27 @@ export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen
         </div>
       ))}
       {!groups.length && <p className="px-3 py-6 text-center text-sm text-faint">{words.length ? "No free model has this name." : "No free model is connected yet."}</p>}
+      {found.length > 0 && (
+        <div role="group" aria-label="By hand, on a website">
+          <div className="px-2.5 pt-2.5 pb-1 text-[0.75rem] font-medium text-faint">By hand, on a website</div>
+          <p className="px-2.5 pb-1 text-[0.78rem] text-faint">{closed ?? "You take the text there and bring the answer back."}</p>
+          {found.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="option"
+              aria-selected={w.route_id === chosen}
+              disabled={!!closed}
+              onClick={() => onPick(w.route_id)}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-sunken focus:bg-sunken focus:outline-none disabled:text-faint disabled:hover:bg-transparent"
+            >
+              <span className="min-w-0 flex-1 truncate text-sm">{w.name}</span>
+              <span className="truncate text-[0.75rem] text-faint">{w.good_for}</span>
+              {w.route_id === chosen && <Check size={15} className="shrink-0 text-accent" aria-hidden />}
+            </button>
+          ))}
+        </div>
+      )}
       <Link to="/models" className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-[0.8125rem] no-underline hover:underline">
         All models
       </Link>
@@ -97,18 +124,20 @@ export function ModelList({ chosen, onPick, automatic = true, filter }: { chosen
   );
 }
 
-export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wide }: { route: string | null; onPick: (id: string | null) => void; side?: "top" | "bottom"; wide?: boolean; automatic?: boolean }) {
+export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wide, byHand }: { route: string | null; onPick: (id: string | null) => void; side?: "top" | "bottom"; wide?: boolean; automatic?: boolean; byHand?: ByHandHere }) {
   const none = automatic ? "Automatic" : "Choose a model";
   const { data = [] } = useModels();
   const m = data.find((x) => x.id === route);
+  const site = useByHand(isByHand(route)).data?.websites.find((w) => w.route_id === route);
+  const name = !route ? none : isByHand(route) ? `${site?.name ?? siteOf(route)} · by hand` : m ? `${m.name} · ${m.provider}` : "A model that is gone";
   return (
     <Pop
       side={side}
       label="Model"
       trigger={(p) => (
         <Button kind={wide ? "plain" : "quiet"} small={!wide} className={wide ? "w-full justify-between" : trigger} data-tip={wide ? undefined : "Which model answers"} {...p}>
-          {!wide && (route ? <Boxes size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />)}
-          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56 max-sm:max-w-26")}>{route ? (m ? `${m.name} · ${m.provider}` : "A model that is gone") : none}</span>
+          {!wide && (isByHand(route) ? <ClipboardPaste size={14} aria-hidden /> : route ? <Boxes size={14} aria-hidden /> : <Sparkles size={14} aria-hidden />)}
+          <span className={cx("truncate", wide ? "min-w-0 flex-1 text-left" : "max-w-56 max-sm:max-w-26")}>{name}</span>
           <ChevronDown size={13} aria-hidden className={wide ? "" : "max-sm:hidden"} />
         </Button>
       )}
@@ -117,6 +146,7 @@ export function ModelPicker({ route, onPick, side = "top", wide, automatic = !wi
         <ModelList
           chosen={route}
           automatic={automatic}
+          byHand={byHand}
           onPick={(id) => {
             close();
             onPick(id);
