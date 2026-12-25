@@ -6,8 +6,12 @@
 
 mod gate;
 mod line;
+pub mod site;
 #[cfg(test)]
 mod tests;
+pub mod view;
+#[cfg(test)]
+mod view_tests;
 
 use crate::process::{Launch, Started, alone};
 use crate::web::{check, is_local, listed, may_lead};
@@ -17,6 +21,7 @@ use line::{Event, Line};
 use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use site::Site;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -25,15 +30,23 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+use view::{Asks, Drawn, Screen};
 
 const SCRIPT: &str = include_str!("page.js");
 /// Runs in every page before its own scripts do. A page can ask for another program with an address such as "mailto:", and
-/// the browser opens the user's mail without a question. This keeps the page as it is and tells us.
+/// the browser opens the user's mail without a question. This keeps the page as it is and tells us. It also tells what the
+/// page is called, because the browser itself says so only now and then.
 const GUARD: &str = r#"self.navigation?.addEventListener("navigate", (e) => {
   const to = e.destination.url;
   if (/^(https?|about|blob|data|javascript):/i.test(to)) return;
   if (e.cancelable) e.preventDefault();
   stopped(to.slice(0, 2_000));
+});
+if (self === top) addEventListener("DOMContentLoaded", () => {
+  let last;
+  const tell = () => last !== document.title && titled((last = document.title).slice(0, 2_000));
+  tell();
+  if (document.head) new MutationObserver(tell).observe(document.head, { subtree: true, childList: true, characterData: true });
 });"#;
 /// Settings the empty profile begins with. The list says it once more, for frames and windows our script does not reach:
 /// only pages of the web are opened. And nothing is connected to ahead of time.
@@ -151,14 +164,14 @@ impl Browsers {
             held(&self.all).remove(&key);
             session.close();
         }
-        if held(&self.all).len() >= MOST_AT_ONCE {
+        if held(&self.all).values().filter(|s| !held(&s.state).user).count() >= MOST_AT_ONCE {
             return Err(Failure::failed(format!(
                 "{MOST_AT_ONCE} browsers are already open for other agents. Try again in a moment, or use fetch_url."
             )));
         }
         let program = find(&ctx.browser).ok_or_else(|| Failure::refused(NONE))?;
         let profile = self.folder.join(domain::ids::new_id("tab"));
-        let session = Arc::new(Session::start(&program, profile, &ctx.owner).await?);
+        let session = Arc::new(Session::start(&program, profile, &ctx.owner, false).await?);
         {
             let mut all = held(&self.all);
             // Its run may have ended while it was starting. Then nobody would close it any more.
@@ -307,9 +320,36 @@ struct State {
     errors: usize,
     /// Questions of the page are answered with OK.
     agree: bool,
+    title: String,
+    drawn: Drawn,
+    // The rest only counts for the page of the user.
+    /// It belongs to the user and not to an agent.
+    user: bool,
+    /// The address the user asked for. When nothing came of it, the browser shows something of its own.
+    wish: String,
+    asks: Option<Asks>,
+    leads: Option<String>,
+    trouble: Option<String>,
+    waits: bool,
+    /// Whether there is a page before this one, and one after it.
+    way: (bool, bool),
+    /// Counts how often that was asked.
+    turn: u64,
+    /// Counts how often the page got a new size.
+    sized: u64,
+    /// The page has opened a line to a program on this computer.
+    connected: bool,
 }
 
 impl State {
+    /// Whether the page may be this one now.
+    fn agreed_on(&self, address: &str, rules: &gate::Shared) -> bool {
+        match self.user {
+            true => view::follows(self.site.as_ref(), address),
+            false => may_show(address, self.site.as_ref(), &held(rules).hosts),
+        }
+    }
+
     /// On one line, because the words of a page in it must not look like a note of ours.
     fn note(&mut self, text: String) {
         let text = short(&text, 2_500);
@@ -332,8 +372,12 @@ struct Session {
     page: String,
     state: Arc<Mutex<State>>,
     rules: gate::Shared,
+    /// Where its picture goes, as long as somebody looks at it.
+    screen: Screen,
     /// One call at a time.
     turn: tokio::sync::Mutex<()>,
+    /// The place for the page of the user, and whether its pictures have just as many points as that.
+    size: tokio::sync::Mutex<Option<(view::Room, bool)>>,
     used: Mutex<Instant>,
     /// Questions to the user that are about this page.
     holds: AtomicUsize,
@@ -374,7 +418,7 @@ fn elsewhere(address: &str) -> String {
 }
 
 impl Session {
-    async fn start(program: &Path, profile: PathBuf, owner: &str) -> Result<Self> {
+    async fn start(program: &Path, profile: PathBuf, owner: &str, user: bool) -> Result<Self> {
         let name = title(program);
         let broken = |e: std::io::Error| Failure::failed(format!("{name} could not be started: {e}"));
         std::fs::create_dir_all(profile.join("Default")).map_err(broken)?;
@@ -410,15 +454,18 @@ impl Session {
         }
         let (line, events) = Line::open(ours_in, ours_out);
         let line = Arc::new(line);
-        let state = Arc::new(Mutex::new(State { next: 1, ..Default::default() }));
-        tokio::spawn(listen(events, line.clone(), state.clone(), rules.clone()));
+        let state = Arc::new(Mutex::new(State { next: 1, user, ..Default::default() }));
+        let screen = Screen::default();
+        tokio::spawn(listen(events, line.clone(), state.clone(), rules.clone(), screen.clone()));
         let mut session = Self {
             owner: owner.to_string(),
             line,
             page: String::new(),
             state,
             rules,
+            screen,
             turn: tokio::sync::Mutex::default(),
+            size: tokio::sync::Mutex::default(),
             used: Mutex::new(Instant::now()),
             holds: AtomicUsize::new(0),
             end,
@@ -470,6 +517,7 @@ impl Session {
             // Requests for a passkey end here. Otherwise Windows would ask the user for a finger or a PIN.
             ("WebAuthn.enable", json!({ "enableUI": false })),
             ("Runtime.addBinding", json!({ "name": "stopped", "executionContextName": "guard" })),
+            ("Runtime.addBinding", json!({ "name": "titled", "executionContextName": "guard" })),
             (
                 "Page.addScriptToEvaluateOnNewDocument",
                 json!({ "source": GUARD, "worldName": "guard", "runImmediately": true }),
@@ -507,8 +555,11 @@ impl Session {
         self.holds.load(Ordering::SeqCst) == 0 && held(&self.used).elapsed() > most
     }
 
+    /// After the answer, everything is known that the browser had said before it.
     async fn ask(&self, method: &str, params: Value, wait: Duration) -> Result<Value> {
-        self.line.ask(&self.page, method, params, wait).await
+        let answer = self.line.ask(&self.page, method, params, wait).await;
+        self.line.caught_up().await;
+        answer
     }
 
     /// Before every call.
@@ -518,6 +569,7 @@ impl Session {
             // Not both at once: whoever holds the state may ask for the rules, never the other way round.
             let mut rules = held(&self.rules);
             rules.hosts.clone_from(&ctx.hosts);
+            rules.site.clone_from(&ctx.site);
             rules.refused.clear();
         }
         let mut state = held(&self.state);
@@ -565,7 +617,8 @@ impl Session {
                 }
                 Ok(mut v) => return Ok(v["result"]["value"].take()),
                 // A page that is busy with itself for so long gives no other page a chance either.
-                Err(e) if e.kind == FailureKind::Timeout => {
+                // The user sees that for themselves, and may want to wait.
+                Err(e) if e.kind == FailureKind::Timeout && !held(&self.state).user => {
                     held(&self.state).lost = true;
                     return Err(Failure::new(e.kind, "The page does not answer and was closed. Open it again."));
                 }
@@ -1065,110 +1118,222 @@ async fn listen(
     line: Arc<Line>,
     state: Arc<Mutex<State>>,
     rules: gate::Shared,
+    screen: Screen,
 ) {
-    while let Some(Event { session, name, data }) = events.recv().await {
-        let word = |key: &str| data[key].as_str().unwrap_or("").to_string();
-        let mut state = held(&state);
-        let ours = data["frameId"].as_str() == Some(&state.page);
-        match name.as_str() {
-            "Page.frameStartedLoading" if ours => {
-                (state.loading, state.loaded, state.idle) = (true, false, false);
+    while let Some(event) = events.recv().await {
+        hear(event, &line, &state, &rules, &screen);
+        line.done_with_one();
+    }
+}
+
+fn hear(event: Event, line: &Arc<Line>, shared: &Arc<Mutex<State>>, rules: &gate::Shared, screen: &Screen) {
+    let Event { session, name, data } = event;
+    let film = view::film_of(screen);
+    if name == "Page.screencastFrame" {
+        if let Some(film) = film {
+            let (new, echo) = {
+                let mut state = held(shared);
+                let (size, echo) = view::drawn(&data, state.user.then_some(state.drawn), &film);
+                (std::mem::replace(&mut state.drawn, size) != size, echo)
+            };
+            view::taken(&film, line, &session, &data, echo);
+            if new {
+                film.tell();
             }
-            "Page.frameStoppedLoading" if ours => state.loading = false,
-            "Page.lifecycleEvent" if ours => match data["name"].as_str() {
-                Some("load") => state.loaded = true,
-                Some("networkAlmostIdle") => state.idle = true,
-                _ => {}
-            },
-            "Page.frameNavigated" if data["frame"]["id"].as_str() == Some(&state.page) => {
-                state.world = None;
-                state.url = data["frame"]["url"].as_str().unwrap_or("").to_string();
-                // Whichever way it came here: a page that nobody agreed to is not read or used.
-                if of_the_web(&state.url) && !may_show(&state.url, state.site.as_ref(), &held(&rules).hosts) {
-                    let why = elsewhere(&state.url);
-                    state.note(why);
-                    state.lost = true;
+        }
+        return;
+    }
+    let word = |key: &str| data[key].as_str().unwrap_or("").to_string();
+    let mut state = held(shared);
+    let ours = data["frameId"].as_str() == Some(&state.page);
+    // A page that has come has to be seen soon.
+    match (name.as_str(), &film) {
+        ("Page.frameNavigated", Some(film)) if data["frame"]["id"].as_str() == Some(&state.page) => film.begin(),
+        ("Page.domContentEventFired", Some(film)) => film.expect(),
+        ("Page.frameStoppedLoading", Some(film)) if ours => film.expect(),
+        _ => {}
+    }
+    match name.as_str() {
+        "Page.frameStartedLoading" if ours => {
+            (state.loading, state.loaded, state.idle) = (true, false, false);
+        }
+        "Page.frameStoppedLoading" if ours => state.loading = false,
+        "Page.lifecycleEvent" if ours => match data["name"].as_str() {
+            Some("load") => state.loaded = true,
+            Some("networkAlmostIdle") => state.idle = true,
+            _ => {}
+        },
+        "Page.frameNavigated" if data["frame"]["id"].as_str() == Some(&state.page) => {
+            state.world = None;
+            state.connected = false;
+            state.title.clear();
+            state.url = data["frame"]["url"].as_str().unwrap_or("").to_string();
+            // A link led to nothing. The browser shows a page of its own then, and the user gets our words instead.
+            let missed = data["frame"]["unreachableUrl"].as_str().filter(|u| !u.is_empty());
+            if let Some(missed) = missed.filter(|_| state.user && state.trouble.is_none()) {
+                let host =
+                    Url::parse(missed).ok().and_then(|u| u.host_str().map(str::to_lowercase)).unwrap_or_default();
+                let refused = held(rules).refused.get(&host).map(|why| (host.clone(), why.clone()));
+                if let Some((why, waits)) = view::missing(missed, "", refused) {
+                    (state.wish, state.trouble, state.waits) = (missed.to_string(), Some(why), waits);
                 }
             }
-            "Page.navigatedWithinDocument" if ours => state.url = word("url"),
-            "Runtime.executionContextsCleared" => state.world = None,
-            "Fetch.requestPaused" => {
-                let id = &data["requestId"];
-                let address = data["request"]["url"].as_str().unwrap_or("");
-                // A frame inside the page may show what it wants: nothing in it can be read or used from here.
-                if !ours || may_show(address, state.site.as_ref(), &held(&rules).hosts) {
-                    line.send(&session, "Fetch.continueRequest", json!({ "requestId": id }));
-                } else {
-                    state.note(elsewhere(address));
-                    line.send(&session, "Fetch.failRequest", json!({ "requestId": id, "errorReason": "Aborted" }));
-                }
-            }
-            "Page.windowOpen" => state.window = Some(word("url")),
-            "Runtime.bindingCalled" if data["name"] == "stopped" => state.note(format!(
-                "The page wanted to start another program on this computer. That was stopped: {}",
-                short(&word("payload"), 300)
-            )),
-            "Target.targetCreated" => {
-                let target = &data["targetInfo"];
-                if target["type"] == "page" && target["targetId"].as_str() != Some(&state.page) {
-                    line.send("", "Target.closeTarget", json!({ "targetId": target["targetId"] }));
-                }
-            }
-            "Target.targetDestroyed" | "Target.targetCrashed" if data["targetId"].as_str() == Some(&state.page) => {
+            // Whichever way it came here: a page that nobody agreed to is not read or used.
+            if of_the_web(&state.url) && !state.agreed_on(&state.url, rules) {
+                let why = elsewhere(&state.url);
+                state.note(why);
                 state.lost = true;
             }
-            "Inspector.targetCrashed" => state.lost = true,
-            "Page.javascriptDialogOpening" => {
-                let asks = matches!(data["type"].as_str(), Some("confirm" | "prompt"));
-                let yes = !asks || state.agree;
-                if data["type"] != "beforeunload" {
-                    let said = short(&word("message"), 600);
-                    let end = match (asks, yes) {
-                        (false, _) => "",
-                        (_, true) => " It was answered with OK.",
-                        _ => " It was answered with Cancel. For OK, do it again with agree = true.",
-                    };
-                    state.note(format!("The page showed a box: \"{said}\".{end}"));
-                }
-                let order = json!({ "accept": yes, "promptText": data["defaultPrompt"].as_str().unwrap_or("") });
-                line.send(&session, "Page.handleJavaScriptDialog", order);
-            }
-            "Page.fileChooserOpened" => state.note("The page asked for a file. Files cannot be sent from here.".into()),
-            "Browser.downloadWillBegin" => state.note(format!(
-                "The page offered the file \"{}\" for download ({}). It was not downloaded.",
-                short(&word("suggestedFilename"), 200),
-                short(&word("url"), 500)
-            )),
-            "Runtime.consoleAPICalled" => {
-                let level = word("type");
-                let said: Vec<String> = data["args"].as_array().into_iter().flatten().map(shown).collect();
-                state.errors += usize::from(level == "error");
-                state.message(format!("{level}: {}", said.join(" ")));
-            }
-            "Runtime.exceptionThrown" => {
-                let e = &data["exceptionDetails"];
-                let what = e["exception"]["description"].as_str().or(e["text"].as_str()).unwrap_or("");
-                let place = match e["url"].as_str().filter(|u| !u.is_empty()) {
-                    Some(url) => format!(" ({url}:{})", e["lineNumber"].as_u64().unwrap_or(0) + 1),
-                    None => String::new(),
-                };
-                state.errors += 1;
-                state.message(format!("error: {what}{place}"));
-            }
-            "Log.entryAdded" if data["entry"]["level"] != "verbose" => {
-                let e = &data["entry"];
-                // The browser asks for this picture by itself. That a page has none is no fault.
-                if e["url"].as_str().is_some_and(|u| u.ends_with("/favicon.ico")) {
-                    continue;
-                }
-                let (level, text) = (e["level"].as_str().unwrap_or(""), e["text"].as_str().unwrap_or(""));
-                let url = e["url"].as_str().map(|u| format!(" ({u})")).unwrap_or_default();
-                state.errors += usize::from(level == "error");
-                state.message(format!("{level}: {text}{url}"));
-            }
-            _ => {}
+            find_way(shared, line, &session, screen, &mut state);
         }
+        "Page.navigatedWithinDocument" if ours => {
+            state.url = word("url");
+            find_way(shared, line, &session, screen, &mut state);
+        }
+        // A server that is made for this tells the page by it when a file has changed.
+        "Network.webSocketCreated" => {
+            state.connected |= Url::parse(&word("url").replacen("ws", "http", 1)).is_ok_and(|u| is_local(&u));
+        }
+        "Runtime.bindingCalled" if data["name"] == "titled" => state.title = word("payload"),
+        "Runtime.executionContextsCleared" => state.world = None,
+        "Fetch.requestPaused" => {
+            let id = &data["requestId"];
+            let address = data["request"]["url"].as_str().unwrap_or("");
+            // A frame inside the page may show what it wants: nothing in it can be read or used from here.
+            if !ours || state.agreed_on(address, rules) {
+                line.send(&session, "Fetch.continueRequest", json!({ "requestId": id }));
+            } else {
+                if !state.user {
+                    state.note(elsewhere(address));
+                } else if state.site.as_ref().is_some_and(is_local) {
+                    state.leads = Some(short(address, ADDRESS));
+                } else {
+                    state.note("A page of the internet wanted to open one on this computer. That was stopped.".into());
+                }
+                line.send(&session, "Fetch.failRequest", json!({ "requestId": id, "errorReason": "Aborted" }));
+            }
+        }
+        // The user sees one page. What would open beside it opens in its place, if it may.
+        "Page.windowOpen" if state.user => {
+            if of_the_web(&word("url")) {
+                line.send(&session, "Page.navigate", json!({ "url": word("url") }));
+            }
+        }
+        "Page.windowOpen" => state.window = Some(word("url")),
+        "Runtime.bindingCalled" if data["name"] == "stopped" => state.note(format!(
+            "The page wanted to start another program on this computer. That was stopped: {}",
+            short(&word("payload"), 300)
+        )),
+        "Target.targetCreated" => {
+            let target = &data["targetInfo"];
+            if target["type"] == "page" && target["targetId"].as_str() != Some(&state.page) {
+                line.send("", "Target.closeTarget", json!({ "targetId": target["targetId"] }));
+            }
+        }
+        "Target.targetDestroyed" | "Target.targetCrashed" if data["targetId"].as_str() == Some(&state.page) => {
+            state.lost = true;
+        }
+        "Inspector.targetCrashed" => state.lost = true,
+        "Page.javascriptDialogOpening" if state.user && data["type"] != "beforeunload" => {
+            state.asks =
+                Some(Asks { kind: word("type"), text: short(&word("message"), 4_000), value: word("defaultPrompt") });
+        }
+        "Page.javascriptDialogClosed" => state.asks = None,
+        "Page.javascriptDialogOpening" => {
+            let asks = matches!(data["type"].as_str(), Some("confirm" | "prompt"));
+            let yes = !asks || state.agree;
+            if data["type"] != "beforeunload" {
+                let said = short(&word("message"), 600);
+                let end = match (asks, yes) {
+                    (false, _) => "",
+                    (_, true) => " It was answered with OK.",
+                    _ => " It was answered with Cancel. For OK, do it again with agree = true.",
+                };
+                state.note(format!("The page showed a box: \"{said}\".{end}"));
+            }
+            let order = json!({ "accept": yes, "promptText": data["defaultPrompt"].as_str().unwrap_or("") });
+            line.send(&session, "Page.handleJavaScriptDialog", order);
+        }
+        "Page.fileChooserOpened" => state.note("The page asked for a file. Files cannot be sent from here.".into()),
+        "Browser.downloadWillBegin" => state.note(format!(
+            "The page offered the file \"{}\" for download ({}). It was not downloaded.",
+            short(&word("suggestedFilename"), 200),
+            short(&word("url"), 500)
+        )),
+        "Runtime.consoleAPICalled" => {
+            let level = word("type");
+            let said: Vec<String> = data["args"].as_array().into_iter().flatten().map(shown).collect();
+            state.errors += usize::from(level == "error");
+            state.message(format!("{level}: {}", said.join(" ")));
+        }
+        "Runtime.exceptionThrown" => {
+            let e = &data["exceptionDetails"];
+            let what = e["exception"]["description"].as_str().or(e["text"].as_str()).unwrap_or("");
+            let place = match e["url"].as_str().filter(|u| !u.is_empty()) {
+                Some(url) => format!(" ({url}:{})", e["lineNumber"].as_u64().unwrap_or(0) + 1),
+                None => String::new(),
+            };
+            state.errors += 1;
+            state.message(format!("error: {what}{place}"));
+        }
+        "Log.entryAdded" if data["entry"]["level"] != "verbose" => {
+            let e = &data["entry"];
+            // The browser asks for this picture by itself. That a page has none is no fault.
+            if e["url"].as_str().is_some_and(|u| u.ends_with("/favicon.ico")) {
+                return;
+            }
+            let (level, text) = (e["level"].as_str().unwrap_or(""), e["text"].as_str().unwrap_or(""));
+            let url = e["url"].as_str().map(|u| format!(" ({u})")).unwrap_or_default();
+            state.errors += usize::from(level == "error");
+            state.message(format!("{level}: {text}{url}"));
+        }
+        _ => {}
     }
+    drop(state);
+    if let Some(film) = film
+        && ["Page.", "Target.", "Inspector.", "Browser.", "Fetch.", "Runtime.binding"]
+            .iter()
+            .any(|k| name.starts_with(k))
+    {
+        film.tell();
+    }
+}
+
+/// Whether there is a page to go back to, and one to go on to.
+fn find_way(shared: &Arc<Mutex<State>>, line: &Arc<Line>, session: &str, screen: &Screen, state: &mut State) {
+    if !state.user {
+        return;
+    }
+    state.turn += 1;
+    let turn = state.turn;
+    let (shared, line, session, screen) = (shared.clone(), line.clone(), session.to_string(), screen.clone());
+    tokio::spawn(async move {
+        let mut tries = 0;
+        let v = loop {
+            match line.ask(&session, "Page.getNavigationHistory", json!({}), TO_ANSWER).await {
+                Ok(v) => break v,
+                // Between two pages there is a moment without one, and then nobody can be asked.
+                Err(e) if e.kind == FailureKind::Failed && tries < 60 && !line.gone.is_cancelled() => {
+                    tries += 1;
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(_) => return,
+            }
+        };
+        let at = v["currentIndex"].as_u64().unwrap_or(0) as usize;
+        let web = |i: Option<usize>| i.is_some_and(|i| v["entries"][i]["url"].as_str().is_some_and(of_the_web));
+        {
+            let mut state = held(&shared);
+            // The next page has come in the meantime, and there is a question of its own about that.
+            if state.turn != turn {
+                return;
+            }
+            state.way = (web(at.checked_sub(1)), web(at.checked_add(1)));
+        }
+        if let Some(film) = view::film_of(&screen) {
+            film.tell();
+        }
+    });
 }
 
 /// A value that a script wrote to the console.
@@ -1337,12 +1502,31 @@ fn risk(step: &Step, state: &State) -> Option<&'static str> {
     }
 }
 
+/// The address, if it may be opened at all. The pages of the project are always among those, because no program answers
+/// there: it is the folder the agent works in anyway.
+fn address(text: &str, ctx: &Ctx) -> Result<Url> {
+    match Url::parse(text.trim()) {
+        Ok(url) if is_own(&url, ctx) => Ok(url),
+        _ => check(text, &ctx.hosts),
+    }
+}
+
+/// A page out of the folder of the project. Nobody else has anything to do with it: there is no shop and no account behind it.
+fn is_own(url: &Url, ctx: &Ctx) -> bool {
+    ctx.site.as_ref().is_some_and(|s| s.holds(url))
+}
+
 pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
     if name == "browser_open" {
-        let url = check(text_of(args, "url"), &ctx.hosts)?;
+        let url = address(text_of(args, "url"), ctx)?;
         let mut plan = Plan::new(Access::Network, format!("Open {} in a browser", short(url.as_str(), 300)));
         plan.subject = url.host_str().map(str::to_string);
         plan.details = json!({ "url": url.as_str() });
+        if is_own(&url, ctx) {
+            // The agent may have written it, and what a script sends out of it nobody sees.
+            plan.why =
+                Some("Runs a page of this project. Like any page, it can load and send things on the internet.".into());
+        }
         return Ok(plan);
     }
     let session = ctx.browsers.get(&key_of(&ctx.owner, &ctx.agent)).ok_or_else(|| Failure::invalid(NO_PAGE))?;
@@ -1352,7 +1536,7 @@ pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
     }
     if name == "browser_inspect" {
         // The user may have taken it off the list since it was opened.
-        check(&state.url, &ctx.hosts)?;
+        address(&state.url, ctx)?;
         let summary = match args["what"].as_str() {
             Some("picture") => "Take a picture of the page",
             Some("messages") => "Read what the scripts of the page reported",
@@ -1360,11 +1544,16 @@ pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
         };
         return Ok(Plan::new(Access::Free, summary));
     }
-    plan_steps(&state, args, &ctx.hosts)
+    let url = address(&state.url, ctx)?;
+    let mut plan = plan_steps(&state, args, &url, &ctx.hosts)?;
+    if is_own(&url, ctx) {
+        // Whatever it can do was agreed to when it was opened.
+        (plan.access, plan.risk, plan.why) = (Access::Read, None, None);
+    }
+    Ok(plan)
 }
 
-fn plan_steps(state: &State, args: &Value, hosts: &[String]) -> Result<Plan> {
-    let url = check(&state.url, hosts)?;
+fn plan_steps(state: &State, args: &Value, url: &Url, hosts: &[String]) -> Result<Plan> {
     let steps = steps_of(args, state);
     for step in &steps {
         if let Some(t) = step.on.and_then(|n| state.things.get(&n))
@@ -1397,7 +1586,7 @@ fn plan_steps(state: &State, args: &Value, hosts: &[String]) -> Result<Plan> {
     if let Some(why) = sends.or(agree.then_some("Answers a question of the page with OK.")) {
         // Whoever puts a site on the list allows everything there, such as with a program that is being made on this
         // computer. Only a project where nothing may change wants to know it (see `decide`).
-        if listed(&url, hosts) {
+        if listed(url, hosts) {
             plan.details["sends"] = why.into();
         } else {
             plan.risk = Some(why.into());
@@ -1425,7 +1614,7 @@ fn room(ctx: &Ctx) -> usize {
 }
 
 async fn open(args: &Value, ctx: &Ctx) -> Result<Output> {
-    let url = check(text_of(args, "url"), &ctx.hosts)?;
+    let url = address(text_of(args, "url"), ctx)?;
     let session = ctx.browsers.open(ctx, is_local(&url)).await?;
     let _turn = session.turn.lock().await;
     session.begin(ctx, false);
@@ -1532,7 +1721,7 @@ async fn interact(args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Output> {
         if plan.details["steps"] != json!(all) || plan.details["url"] != short(&state.url, ADDRESS).as_str() {
             return Err(Failure::failed("The page has changed since then. Look at it again."));
         }
-        let listed_here = Url::parse(&state.url).is_ok_and(|u| listed(&u, &ctx.hosts));
+        let listed_here = Url::parse(&state.url).is_ok_and(|u| listed(&u, &ctx.hosts) || is_own(&u, ctx));
         let brief = steps.iter().map(|s| words(s, &state, false)).collect::<Result<Vec<_>>>()?;
         (steps, state.url.clone(), brief, !listed_here)
     };

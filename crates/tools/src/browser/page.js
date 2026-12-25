@@ -684,5 +684,133 @@
       watch.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
     });
 
-  return { look, now, place, under, fill, choose, focus, focused, scroll, has, quiet };
+  // For the user, who sees the page as a picture ------------------------------------------------
+
+  /** The mouse pointer that a browser shows here. */
+  function hand(x, y) {
+    const el = top(x, y);
+    if (!el) return "default";
+    const said = style(el).cursor;
+    if (said !== "auto") return /url\(/.test(said) ? (said.split(",").pop().trim() || "default") : said;
+    if (leads(el) || el.closest?.("a[href]")) return "pointer";
+    if (el.isContentEditable || el.localName === "textarea" || (el.localName === "input" && TYPED.has(el.type) && el.type !== "color")) return "text";
+    if (el.ownerDocument !== document || style(el).userSelect === "none") return "default";
+    // Over the letters themselves it is the one for marking words.
+    const at = document.caretRangeFromPoint(x, y)?.startContainer;
+    if (at?.nodeType !== 3) return "default";
+    const letters = document.createRange();
+    letters.selectNodeContents(at);
+    return [...letters.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ? "text" : "default";
+  }
+
+  /** Where it is, as the outermost window sees it. */
+  function edges(el) {
+    const r = el.getBoundingClientRect();
+    const [a, b] = [outside(el, r.left, r.top), outside(el, r.right, r.bottom)];
+    return { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y };
+  }
+
+  let opened = null;
+  /** A list that opens at this point, or without one the list that has the keyboard. The browser draws its entries outside
+   * of the page, where no picture shows them. */
+  function list(x, y) {
+    const el = x === undefined ? active() : top(x, y)?.closest?.("select");
+    if (el?.localName !== "select" || el.multiple || el.size > 1 || el.matches(":disabled")) return null;
+    // These draw their entries in the page.
+    if (style(el).appearance === "base-select") return null;
+    opened = new WeakRef(el);
+    el.focus({ preventScroll: true });
+    const entry = (o) => ({ text: cut(o.label, 200), off: o.disabled || o.parentElement.disabled === true, group: o.parentElement.localName === "optgroup" ? cut(o.parentElement.label, 100) : "" });
+    return whole({ ...edges(el), chosen: el.selectedIndex, entries: [...el.options].slice(0, 2_000).map(entry) });
+  }
+  function pick(entry) {
+    const el = opened?.deref();
+    if (!el?.isConnected || !el.options[entry] || el.selectedIndex === entry) return false;
+    el.selectedIndex = entry;
+    tell(el);
+    return true;
+  }
+
+  /** What is marked, for the clipboard. `take`: it is cut out, where that is possible. */
+  function marked(take) {
+    const el = active();
+    const field = el?.localName === "textarea" || el?.localName === "input";
+    if (field && el.type === "password") return "";
+    // Some fields do not tell, such as those for numbers.
+    const said = field ? (el.selectionStart === null ? "" : el.value.slice(el.selectionStart, el.selectionEnd)) : String((el?.ownerDocument ?? document).getSelection());
+    if (take && said) (el?.ownerDocument ?? document).execCommand("delete");
+    return whole(said.slice(0, 2_000_000));
+  }
+
+  /** What a person would call it. */
+  function called(el) {
+    const k = kind(control(el), true);
+    if (k) return { choice: "list", part: "part", radio: "option", box: "box" }[k] ?? k;
+    const tag = el.localName;
+    if (/^h[1-6]$/.test(tag)) return "heading";
+    if (["img", "picture", "svg", "canvas"].includes(tag)) return "picture";
+    if (["video", "audio", "table", "form"].includes(tag)) return tag;
+    if (tag === "nav") return "menu";
+    if (tag === "iframe") return "frame";
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim());
+    return own ? "text" : "area";
+  }
+
+  /** The way to it through the page, as it is written in a style sheet. */
+  function trail(el) {
+    const out = [];
+    for (let n = el, i = 0; n?.nodeType === 1 && i < 7; n = n.parentElement, i++) {
+      const tag = n.localName;
+      if (tag === "html" || (tag === "body" && i)) break;
+      if (n.id) {
+        out.unshift(`${tag}#${CSS.escape(n.id)}`);
+        break;
+      }
+      const classes = [...n.classList].slice(0, 3).map((c) => `.${CSS.escape(c)}`).join("");
+      const same = [...(n.parentElement?.children ?? [])].filter((c) => c.localName === tag);
+      out.unshift(tag + classes + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ""));
+    }
+    return out.join(" > ");
+  }
+
+  /** How it is written, without scripts, without long pictures in the text, and without what stands in the fields. */
+  function written(el, most) {
+    // In a document that shows nothing, so that a copy of it starts nothing.
+    const copy = document.implementation.createHTMLDocument("").importNode(el, el.querySelectorAll("*").length < 2_000);
+    for (const n of [copy, ...copy.querySelectorAll("*")]) {
+      if (NOTHING.has(n.localName)) n.textContent = "";
+      for (const a of names(n)) {
+        const value = Element.prototype.getAttribute.call(n, a) ?? "";
+        if (a === "value" && n.localName === "input") n.removeAttribute(a);
+        else if (value.length > 300) n.setAttribute(a, `${value.slice(0, 120)}…`);
+      }
+    }
+    return cut(copy.outerHTML, most);
+  }
+
+  const LOOKS = ["display", "position", "font-family", "font-size", "font-weight", "line-height", "text-align", "color", "background-color", "background-image", "margin", "padding", "border", "border-radius", "box-shadow", "gap", "opacity"];
+  const PLAIN = /^(none|normal|auto|static|block|inline|start|1|0px|0px none .*|rgba\(0, 0, 0, 0\))$/;
+
+  /** What somebody points at. `all`: with everything that helps to find it in the files. */
+  function at(x, y, all) {
+    let el = top(x, y);
+    if (!el || el === el.ownerDocument.documentElement) return null;
+    while (el.ownerSVGElement) el = el.ownerSVGElement;
+    // The words in a button stand for the button.
+    for (let up = el, i = 0; up && i < 5; up = parent(up), i++) {
+      if (up.nodeType !== 1 || !kind(up, true)) continue;
+      if (!holds(up)) el = up;
+      break;
+    }
+    const k = kind(control(el), true);
+    const found = { ...edges(el), kind: called(el), name: label(name(el, k ?? "") || (el.localName === "img" ? el.alt : ""), 60) };
+    if (!all) return whole(found);
+    const s = style(el);
+    const looks = {};
+    for (const l of LOOKS) if (!PLAIN.test(s.getPropertyValue(l))) looks[l] = cut(s.getPropertyValue(l), 160);
+    const words = cut(el.innerText ?? el.textContent, 400);
+    return whole({ ...found, tag: el.localName, trail: trail(el), words, looks, html: written(el, 1_800), url: el.ownerDocument.location.href.slice(0, 1_000), title: cut(document.title, 200), page: innerWidth });
+  }
+
+  return { look, now, place, under, fill, choose, focus, focused, scroll, has, quiet, hand, list, pick, marked, at };
 }

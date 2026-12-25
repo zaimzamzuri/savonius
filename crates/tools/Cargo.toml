@@ -24,6 +24,10 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 sha2 = "0.11"
 base64.workspace = true
 pdf-extract = "0.12"
+# For the pages of a project that has no server. The app has them anyway, for its own window.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

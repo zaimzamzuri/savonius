@@ -15,6 +15,7 @@ use engine::backup::{self, Back, Backup, Why};
 use engine::bench::Bench;
 use engine::desk::{Desk, Outfit};
 use engine::gateway::{Answer, Order};
+use engine::live::Live;
 use engine::local_models::StandIn;
 use engine::registry::{Account, AccountInput, PRACTICE, RefreshReport, THIS_PC, Which};
 use engine::runs::{RunFilter, Runs};
@@ -110,6 +111,7 @@ pub struct App {
     pub desk: Arc<Desk>,
     pub runs: Arc<Runs>,
     pub bench: Arc<Bench>,
+    pub live: Live,
     pub updates: Updates,
     pub keys: Keys,
     pub shell: Arc<dyn Shell>,
@@ -204,6 +206,7 @@ impl App {
             no_backup: Mutex::default(),
             back,
             _lock: lock,
+            live: Live::new(desk.clone()),
             desk,
             runs,
             bench,
@@ -552,6 +555,7 @@ impl App {
     pub fn close(&self) {
         self.stop.cancel();
         self.bench.stop();
+        self.live.close();
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
         self.desk.local.close();

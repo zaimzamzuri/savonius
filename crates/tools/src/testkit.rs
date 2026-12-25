@@ -65,6 +65,7 @@ impl Folder {
             browsers: self.browsers.clone(),
             // To test with another one than the first that is found.
             browser: std::env::var("TEST_BROWSER").unwrap_or_default(),
+            site: None,
             search: None,
             admin: None,
             hosts: vec![],

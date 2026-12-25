@@ -4,6 +4,7 @@
 //!
 //! It speaks SOCKS 5, because that is nothing but "connect me with this host", whatever is said afterwards.
 
+use super::site::Site;
 use crate::network::is_outside;
 use crate::web::{is_local, listed};
 use reqwest::Url;
@@ -12,7 +13,7 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -30,6 +31,11 @@ pub struct Rules {
     /// The page that is shown is on this computer or its network. Only such a page reaches others there. The list alone is
     /// not enough, or every page of the internet could use the programs on it.
     pub inside: bool,
+    /// The page belongs to the user, who opened it themselves. If it is on this computer, it reaches the other programs here
+    /// as in any browser, such as the server behind a page that is being made. The network at home stays closed.
+    pub near: bool,
+    /// The project whose pages are shown from its folder.
+    pub site: Option<Arc<Site>>,
     /// Where each name led at first. It stays that way as long as the browser is open: a name that suddenly leads somewhere
     /// else would let the scripts of a page read what is there as if it were their own site.
     known: HashMap<String, Vec<IpAddr>>,
@@ -68,7 +74,6 @@ async fn serve(mut guest: TcpStream, rules: &Shared) -> io::Result<()> {
         Ok(mut there) => {
             guest.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
             let _ = guest.set_nodelay(true);
-            let _ = there.set_nodelay(true);
             tokio::io::copy_bidirectional(&mut guest, &mut there).await?;
         }
         Err((code, why)) => {
@@ -135,18 +140,24 @@ async fn wanted(guest: &mut TcpStream) -> io::Result<(String, u16)> {
 pub static STAND_INS: Mutex<std::collections::BTreeMap<String, std::net::SocketAddr>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-async fn connect(host: &str, port: u16, rules: &Shared) -> Result<TcpStream, (u8, String)> {
+/// What a connection leads to: another program, or the folder of the project.
+trait Way: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Way for T {}
+
+async fn connect(host: &str, port: u16, rules: &Shared) -> Result<Box<dyn Way>, (u8, String)> {
     let bare = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_lowercase();
     let bare = bare.as_str();
     let shown = if bare.contains(':') { format!("[{bare}]") } else { bare.to_string() };
     let url = Url::parse(&format!("http://{shown}:{port}/")).map_err(|_| (2, format!("\"{host}\" is not a host.")))?;
     let inside = is_local(&url);
-    let first = {
+    let (first, on_list) = {
         let rules = rules.lock().unwrap_or_else(|e| e.into_inner());
         if !rules.open {
             return Err((2, format!("No page asked for \"{shown}\".")));
         }
-        if inside && !listed(&url, &rules.hosts) {
+        let on_list = listed(&url, &rules.hosts);
+        let site = rules.site.as_ref().filter(|s| port == 80 && s.has(bare));
+        if inside && !on_list && !rules.near && site.is_none() {
             return Err((
                 2,
                 format!(
@@ -158,17 +169,21 @@ async fn connect(host: &str, port: u16, rules: &Shared) -> Result<TcpStream, (u8
             let why = "is on this computer or its network. Only a page that is there itself can reach it.";
             return Err((2, format!("\"{shown}:{port}\" {why}")));
         }
+        if let Some(site) = site {
+            return Ok(Box::new(site.connect()));
+        }
         let first = rules.known.get(bare).cloned();
         if first.is_none() && rules.known.len() >= MOST_NAMES {
             return Err((2, format!("\"{shown}\" is one name too many for one page.")));
         }
-        first
+        (first, on_list)
     };
     #[cfg(test)]
     let stand_in = STAND_INS.lock().unwrap().get(bare).copied();
     #[cfg(test)]
     if let Some(there) = stand_in {
-        return TcpStream::connect(there).await.map_err(|e| (5, e.to_string()));
+        let there = TcpStream::connect(there).await.map_err(|e| (5, e.to_string()))?;
+        return Ok(Box::new(there));
     }
     let found: Vec<IpAddr> = match first {
         Some(first) => first,
@@ -179,7 +194,13 @@ async fn connect(host: &str, port: u16, rules: &Shared) -> Result<TcpStream, (u8
             _ => return Err((4, format!("There is no address for \"{shown}\"."))),
         },
     };
-    let allowed: Vec<IpAddr> = found.into_iter().filter(|ip| inside || is_outside(*ip)).collect();
+    let may = |ip: &IpAddr| if inside { on_list || ip.to_canonical().is_loopback() } else { is_outside(*ip) };
+    let allowed: Vec<IpAddr> = found.into_iter().filter(may).collect();
+    if allowed.is_empty() && inside {
+        let why =
+            "is another computer in this network. The user can allow it by adding it to the list of hosts in Settings.";
+        return Err((2, format!("\"{shown}:{port}\" {why}")));
+    }
     if allowed.is_empty() {
         return Err((
             2,
@@ -201,7 +222,8 @@ async fn connect(host: &str, port: u16, rules: &Shared) -> Result<TcpStream, (u8
             Ok(Ok(there)) => {
                 let mut rules = rules.lock().unwrap_or_else(|e| e.into_inner());
                 rules.known.entry(bare.to_string()).or_insert(allowed);
-                return Ok(there);
+                let _ = there.set_nodelay(true);
+                return Ok(Box::new(there));
             }
             Ok(Err(e)) => why = e.to_string(),
             Err(e) => why = e.to_string(),
@@ -293,6 +315,35 @@ mod tests {
         rules.lock().unwrap().known.insert("moved.example".into(), vec![IpAddr::from([127, 0, 0, 1])]);
         assert_eq!(ask(gate, "moved.example", port).await.0, 2);
         assert_eq!(ask(gate, "nobody.invalid", port).await.0, 4);
+    }
+
+    #[tokio::test]
+    async fn a_page_of_the_user_reaches_the_programs_here_and_the_folder_of_the_project() {
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        tokio::spawn(async move { while server.accept().await.is_ok() {} });
+        let f = crate::testkit::Folder::new(&[("index.html", "Hello")]);
+        let site = Arc::new(Site::new(f.workspace.clone(), "shop"));
+        let rules = Shared::default();
+        *rules.lock().unwrap() = Rules { open: true, inside: true, near: true, site: Some(site), ..Default::default() };
+        let end = CancellationToken::new();
+        let _guard = end.clone().drop_guard();
+        let gate = open(rules.clone(), end).await.unwrap();
+        // Nothing is on the list.
+        assert_eq!(ask(gate, "127.0.0.1", port).await.0, 0);
+        for host in ["10.0.0.1", "192.168.1.1", "169.254.169.254"] {
+            assert_eq!(ask(gate, host, port).await.0, 2, "{host}");
+        }
+        let (code, mut there) = ask(gate, "shop.localhost", 80).await;
+        assert_eq!(code, 0);
+        there.write_all(b"GET / HTTP/1.1\r\nhost: shop.localhost\r\nconnection: close\r\n\r\n").await.unwrap();
+        let mut text = String::new();
+        there.read_to_string(&mut text).await.unwrap();
+        assert!(text.starts_with("HTTP/1.1 200") && text.ends_with("Hello"), "{text}");
+        // A page of the internet gets to neither of them.
+        rules.lock().unwrap().inside = false;
+        assert_eq!(ask(gate, "127.0.0.1", port).await.0, 2);
+        assert_eq!(ask(gate, "shop.localhost", 80).await.0, 2);
     }
 
     /// With IPv6 this computer has addresses like any server on the internet, and its own programs listen there as well.

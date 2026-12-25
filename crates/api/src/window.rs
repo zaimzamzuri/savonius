@@ -4,6 +4,7 @@ mod accounts;
 mod backups;
 mod bench;
 mod chat;
+mod live;
 mod local;
 mod place;
 mod projects;
@@ -32,6 +33,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(accounts::routes())
         .merge(local::routes())
         .merge(chat::routes())
+        .merge(live::routes())
         .merge(projects::routes())
         .merge(runs::routes())
         .merge(tools::routes())

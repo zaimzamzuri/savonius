@@ -1453,6 +1453,95 @@ async fn administrator_rights_are_switched_on_for_one_chat_and_off_again() {
     assert!(h.app.desk.admin.view().on.is_empty());
 }
 
+/// The pieces of the page beside the chat, as the window reads them.
+struct Pieces {
+    stream: reqwest::Response,
+    rest: Vec<u8>,
+}
+
+impl Pieces {
+    async fn next(&mut self) -> Option<(Value, Vec<u8>)> {
+        loop {
+            let long = |at: usize| Some(u32::from_le_bytes(self.rest.get(at..at + 4)?.try_into().ok()?) as usize);
+            if let (Some(head), Some(body)) = (long(0), long(4))
+                && self.rest.len() >= 8 + head + body
+            {
+                let whole: Vec<u8> = self.rest.drain(..8 + head + body).collect();
+                return Some((serde_json::from_slice(&whole[8..8 + head]).unwrap(), whole[8 + head..].to_vec()));
+            }
+            self.rest.extend(self.stream.chunk().await.ok()??);
+        }
+    }
+    async fn until(&mut self, what: &str, ready: impl Fn(&Value, &[u8]) -> bool) -> Value {
+        let work = async {
+            while let Some((head, body)) = self.next().await {
+                if ready(&head, &body) {
+                    return head;
+                }
+            }
+            panic!("it ended before this came: {what}")
+        };
+        tokio::time::timeout(Duration::from_secs(25), work).await.unwrap_or_else(|_| panic!("this never came: {what}"))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_beside_the_chat_is_shown_used_and_pointed_at() {
+    if tools::browser::find("").is_none() {
+        return eprintln!("There is no browser here, so this was not tested.");
+    }
+    let h = House::new().await;
+    let root = h.folder.join("shop");
+    std::fs::create_dir_all(&root).unwrap();
+    let page = "<!doctype html><title>Shop</title><button style='position:absolute;left:100px;top:100px;width:200px;height:50px' onclick=\"document.title='bought'\">Buy</button>";
+    std::fs::write(root.join("index.html"), page).unwrap();
+    let project = h.post("/projects", json!({ "root": root, "name": "Shop" })).await;
+    let room = json!({ "width": 640, "height": 400, "ratio": 1.5, "phone": false });
+    let open = async |wish: Value| {
+        let r = h.client.post(format!("{}/api/live", h.address)).bearer_auth(&h.app.token).json(&wish).send().await;
+        let stream = r.unwrap();
+        assert_eq!(stream.status(), StatusCode::OK);
+        Pieces { stream, rest: vec![] }
+    };
+    let mut pieces = open(json!({ "project_id": project["id"], "room": room })).await;
+    let first = pieces.until("the state", |head, _| head["kind"] == "state").await;
+    let id = first["state"]["id"].as_str().unwrap().to_string();
+    let titled = |title: &'static str| move |h: &Value, _: &[u8]| h["state"]["shown"]["title"] == title;
+    pieces.until("the page", titled("Shop")).await;
+    let sharp = |h: &Value, b: &[u8]| h["mime"] == "image/png" && b.starts_with(b"\x89PNG");
+    pieces.until("a picture", sharp).await;
+
+    let call = async |what: &str, body: Value| h.post(&format!("/live/{id}/{what}"), body).await;
+    let at = call("at", json!({ "x": 200, "y": 125 })).await;
+    assert_eq!((at["kind"].as_str(), at["name"].as_str()), (Some("button"), Some("Buy")), "{at}");
+    let kept = call("point", json!({ "x": 200, "y": 125 })).await;
+    assert_eq!(kept["name"], "button \"Buy\"");
+    // It goes along like a file, and it can be taken off again.
+    let file = format!("/files/{}", kept["id"].as_str().unwrap());
+    assert_eq!(h.get(&file).await["file"], "index.html");
+    assert_eq!(h.call(Method::DELETE, &file, None).await.0, StatusCode::NO_CONTENT);
+    let press = json!({ "do": "press", "x": 200, "y": 125, "held": 1, "times": 1 });
+    let release = json!({ "do": "release", "x": 200, "y": 125, "times": 1 });
+    let done = call("use", json!({ "acts": [{ "do": "move", "x": 200, "y": 125 }, press, release] })).await;
+    assert_eq!(done, json!({ "cursor": "default", "list": null }));
+    pieces.until("the click", titled("bought")).await;
+    call("go", json!("again")).await;
+    pieces.until("the page again", titled("Shop")).await;
+    let phone = json!({ "room": { "width": 400, "height": 844, "ratio": 1, "phone": true } });
+    let (status, _) = h.call(Method::PATCH, &format!("/live/{id}"), Some(phone)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    pieces.until("the size of a phone", |h, _| h["state"]["shown"]["size"]["width"] == 390.0).await;
+    let no = h.refused(Method::POST, &format!("/live/{id}/go"), json!({ "address": "no address" })).await;
+    assert!(no.contains("localhost:3000"), "{no}");
+    assert_eq!(h.get("/state").await["live"], json!([]), "it is the user's own page");
+
+    // Another project takes its place, and the first one says that it is over.
+    let _other = open(json!({ "room": room })).await;
+    pieces.until("the end", |h, _| h["kind"] == "end").await;
+    let (status, _) = h.call(Method::POST, &format!("/live/{id}/use"), Some(json!({ "acts": [] }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
 async fn website(setup: &'static str) -> Source {
     use axum::routing::get;
     let site = axum::Router::new()

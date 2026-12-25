@@ -28,6 +28,7 @@ pub use data::try_query;
 pub use docs::extract as document_text;
 pub use files::{decode, write_whole};
 pub use path::Workspace;
+pub use reqwest::Url;
 pub use search::{Found, size, walk};
 pub use specs::{Access, Category, SideEffect, Spec, spec, specs};
 
@@ -124,6 +125,8 @@ pub struct Ctx {
     pub browsers: Arc<browser::Browsers>,
     /// The program that is used as a browser. Empty: the first that is found.
     pub browser: String,
+    /// The pages that lie in the project folder, under an address of their own.
+    pub site: Option<Arc<browser::site::Site>>,
     /// Looks things up on the web. None: nothing is set up for that.
     pub search: Option<Arc<dyn web::Searcher>>,
     /// Gives administrator rights after Windows has asked the user. None: not here.
@@ -340,7 +343,8 @@ pub fn middle_cut(text: &str, max: usize) -> String {
 }
 
 /// On one line, and not longer than this.
-fn short(text: &str, most: usize) -> String {
+/// On one line, and no longer than this many letters.
+pub fn short(text: &str, most: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     match line.char_indices().nth(most) {
         Some((at, _)) => format!("{}…", &line[..at]),

@@ -162,12 +162,10 @@ async fn a_browser_is_offered_where_there_is_one_and_no_site_is_opened_without_a
     let open = call("browser_open", json!({ "url": "https://example.com/" }));
     // Any program will do here, because none is started.
     set(std::env::current_exe().unwrap().to_str().unwrap());
-    assert_eq!(offers().len(), if cfg!(windows) { 3 } else { 0 });
+    assert_eq!(offers().len(), 3);
     assert!(offers().iter().all(|o| !o.side_by_side()), "there is only one page");
-    if cfg!(windows) {
-        let done = lab.toolbox.call(&open, &scope).await;
-        assert!(!done.ok() && done.text.contains("needs a yes"), "{}", done.text);
-    }
+    let done = lab.toolbox.call(&open, &scope).await;
+    assert!(!done.ok() && done.text.contains("needs a yes"), "{}", done.text);
     set("C:\\nothing\\here.exe");
     assert!(offers().is_empty());
     let done = lab.toolbox.call(&open, &scope).await;

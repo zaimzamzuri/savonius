@@ -5,6 +5,7 @@ use crate::chats::{Conversation, KEPT, Stored};
 use crate::desk::Desk;
 use crate::gateway::Order;
 use crate::library::{Hit, Note, overview};
+use crate::live::{POINTED, in_words};
 use crate::projects::Project;
 use crate::router::Job;
 use crate::shelf::Shelf;
@@ -161,6 +162,9 @@ impl Desk {
                 },
                 Part::File { name, mime, data } => match id(&data) {
                     Some(id) => match self.shelf.bytes(&id) {
+                        Ok(bytes) if mime == POINTED => {
+                            Part::Text { text: self.words().texts.fill("pointed", &[("text", &in_words(&bytes))]) }
+                        }
                         Ok(bytes) => Part::Text { text: file_text(&name, bytes, most) },
                         Err(_) => gone(&name),
                     },
@@ -382,7 +386,8 @@ impl Attachments {
     pub fn of(desk: &Desk, messages: &[Message], most: usize) -> Option<Arc<dyn Helper>> {
         let mut files: Vec<(String, String)> = Vec::new();
         for part in messages.iter().rev().flat_map(|m| &m.parts) {
-            if let Part::File { name, data, .. } = part
+            if let Part::File { name, data, mime } = part
+                && mime != POINTED
                 && let Some(id) = data.strip_prefix(KEPT)
                 && files.iter().all(|f| f.0 != *name)
                 && desk.shelf.get(id).is_ok_and(|a| a.size > most as i64)

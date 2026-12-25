@@ -10,7 +10,7 @@ use axum::response::{Html, IntoResponse, Redirect};
 use axum::routing::get;
 
 /// Two at a time, or the other tests wait for a computer that is busy with browsers.
-static ROOM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+pub(super) static ROOM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 struct Site {
     f: Folder,
@@ -428,7 +428,7 @@ fn what_the_user_is_asked() {
     let mut state = State { url: "https://www.shop.example/a".into(), site, ..state };
     let ask = |state: &State, steps: Value, hosts: &[&str]| {
         let hosts: Vec<String> = hosts.iter().map(|h| h.to_string()).collect();
-        plan_steps(state, &json!({ "steps": steps }), &hosts)
+        plan_steps(state, &json!({ "steps": steps }), &check(&state.url, &hosts)?, &hosts)
     };
     let search = json!([{ "do": "type", "on": 3, "text": "tea" }, { "do": "click", "on": 1 }]);
     let plan = ask(&state, search, &[]).unwrap();
@@ -734,7 +734,7 @@ async fn a_browser_is_there_as_long_as_it_is_needed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_browser_that_goes_another_way_is_not_used() {
     let Some(s) = Site::new().await else { return };
-    let mut lone = Session::start(&find(&s.ctx.browser).unwrap(), s.f.beside("lone"), "test").await.unwrap();
+    let mut lone = Session::start(&find(&s.ctx.browser).unwrap(), s.f.beside("lone"), "test", false).await.unwrap();
     lone.comes_by_us().await.unwrap();
     // As if its connections went somewhere else: our gate hears nothing.
     lone.rules = gate::Shared::default();

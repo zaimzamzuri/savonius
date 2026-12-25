@@ -176,6 +176,8 @@ pub struct Tools {
     pub search_first: String,
     /// The program agents use as their browser. Empty: Edge, Chrome or a similar one, whichever is found first.
     pub browser: String,
+    /// The page beside the chat is loaded again when an agent has changed files.
+    pub live_reload: bool,
     /// Tools that are switched off everywhere.
     pub off: Vec<String>,
     /// Agents may ask for administrator rights by themselves. Off: only the user switches them on in a chat.
@@ -193,6 +195,7 @@ impl Default for Tools {
             search_url: String::new(),
             search_first: "tavily".into(),
             browser: String::new(),
+            live_reload: true,
             off: vec![],
             admin_ask: true,
             admin_minutes: 60,

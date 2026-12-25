@@ -9,7 +9,7 @@ use std::io::{PipeReader, PipeWriter, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 /// The longest message that is taken. A picture of a long page has some megabytes.
@@ -23,12 +23,17 @@ pub struct Event {
 }
 
 type Answer = std::result::Result<Value, String>;
+/// An order that is on its way, and where its answer will come.
+pub type Sent = (u64, oneshot::Receiver<Answer>);
 type Waiting = Arc<Mutex<HashMap<u64, oneshot::Sender<Answer>>>>;
 
 pub struct Line {
     next: AtomicU64,
     out: std::sync::mpsc::Sender<Vec<u8>>,
     waiting: Waiting,
+    /// How many events have come, and how many of them were dealt with.
+    came: Arc<AtomicU64>,
+    dealt: watch::Sender<u64>,
     /// The browser is no longer there.
     pub gone: CancellationToken,
 }
@@ -43,6 +48,7 @@ impl Line {
         let (out, orders) = std::sync::mpsc::channel::<Vec<u8>>();
         let (tell, events) = mpsc::unbounded_channel();
         let waiting: Waiting = Arc::default();
+        let came = Arc::new(AtomicU64::new(0));
         let gone = CancellationToken::new();
         std::thread::spawn(move || {
             while let Ok(order) = orders.recv() {
@@ -51,7 +57,7 @@ impl Line {
                 }
             }
         });
-        let (answers, end) = (waiting.clone(), gone.clone());
+        let (answers, end, count) = (waiting.clone(), gone.clone(), came.clone());
         std::thread::spawn(move || {
             let mut buffer = vec![0u8; 256 * 1024];
             let mut rest: Vec<u8> = Vec::new();
@@ -61,7 +67,7 @@ impl Line {
                     rest.extend_from_slice(&news[..at]);
                     news = &news[at + 1..];
                     if let Some(message) = parse(&rest) {
-                        sort(message, &answers, &tell);
+                        sort(message, &answers, &tell, &count);
                     }
                     rest.clear();
                 }
@@ -74,7 +80,23 @@ impl Line {
             // Nobody will answer these any more.
             held(&answers).clear();
         });
-        (Self { next: AtomicU64::new(1), out, waiting, gone }, events)
+        (Self { next: AtomicU64::new(1), out, waiting, came, dealt: watch::Sender::new(0), gone }, events)
+    }
+
+    /// Whoever takes the events says so after each of them.
+    pub fn done_with_one(&self) {
+        self.dealt.send_modify(|n| *n += 1);
+    }
+
+    /// Answers and events go two ways, so an answer can overtake events that came before it. They may even be about the page
+    /// before this one. After this, all that came until now is dealt with.
+    pub async fn caught_up(&self) {
+        let came = self.came.load(Ordering::SeqCst);
+        let mut dealt = self.dealt.subscribe();
+        tokio::select! {
+            _ = dealt.wait_for(|n| *n >= came) => {}
+            _ = self.gone.cancelled() => {}
+        }
     }
 
     fn write(&self, session: &str, method: &str, params: &Value) -> u64 {
@@ -95,11 +117,11 @@ impl Line {
     }
 
     pub async fn ask(&self, session: &str, method: &str, params: Value, wait: Duration) -> Result<Value> {
-        let (id, coming) = self.put(session, method, &params);
-        self.answer(id, coming, wait).await
+        self.answer(self.put(session, method, &params), wait).await
     }
 
-    fn put(&self, session: &str, method: &str, params: &Value) -> (u64, oneshot::Receiver<Answer>) {
+    /// Whoever wants the answer can get it later with `answer`.
+    pub fn put(&self, session: &str, method: &str, params: &Value) -> Sent {
         let (answer, coming) = oneshot::channel();
         // The answer must not be faster than the note about who waits for it.
         let mut waiting = held(&self.waiting);
@@ -108,7 +130,7 @@ impl Line {
         (id, coming)
     }
 
-    async fn answer(&self, id: u64, coming: oneshot::Receiver<Answer>, wait: Duration) -> Result<Value> {
+    pub async fn answer(&self, (id, coming): Sent, wait: Duration) -> Result<Value> {
         let lost = || Failure::failed("The browser is no longer there. Open the page again.");
         // An answer may have been the last thing it said. Only when the note is still there, none came.
         if self.gone.is_cancelled() && held(&self.waiting).remove(&id).is_some() {
@@ -126,7 +148,7 @@ impl Line {
     }
 }
 
-fn sort(mut message: Value, waiting: &Waiting, tell: &mpsc::UnboundedSender<Event>) {
+fn sort(mut message: Value, waiting: &Waiting, tell: &mpsc::UnboundedSender<Event>, came: &AtomicU64) {
     if let Some(id) = message["id"].as_u64() {
         let Some(who) = held(waiting).remove(&id) else { return };
         let answer = match message.get("error") {
@@ -136,6 +158,7 @@ fn sort(mut message: Value, waiting: &Waiting, tell: &mpsc::UnboundedSender<Even
         let _ = who.send(answer);
     } else if let Some(name) = message["method"].as_str().map(str::to_string) {
         let session = message["sessionId"].as_str().unwrap_or("").to_string();
+        came.fetch_add(1, Ordering::SeqCst);
         let _ = tell.send(Event { session, name, data: message["params"].take() });
     }
 }
@@ -227,9 +250,9 @@ mod tests {
         let news = events.recv().await.unwrap();
         assert_eq!((news.session.as_str(), news.name.as_str(), news.data["a"].as_i64()), ("s", "News", Some(1)));
         // An answer counts, even if the other side has gone before anybody looks at it.
-        let (id, coming) = line.put("", "Second", &json!({}));
+        let sent = line.put("", "Second", &json!({}));
         line.gone.cancelled().await;
-        assert_eq!(line.answer(id, coming, wait).await.unwrap_err().message, "no Second");
+        assert_eq!(line.answer(sent, wait).await.unwrap_err().message, "no Second");
         assert!(line.ask("", "Third", json!({}), wait).await.unwrap_err().message.contains("no longer there"));
         assert!(line.gone.is_cancelled());
     }

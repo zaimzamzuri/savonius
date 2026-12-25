@@ -20,6 +20,7 @@ pub mod helpers;
 pub mod hub;
 pub mod kits;
 pub mod library;
+pub mod live;
 pub mod local_models;
 pub mod merge;
 pub mod modes;
