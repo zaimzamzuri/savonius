@@ -44,9 +44,8 @@ async fn ask(lab: &Lab, order: Order, log: &Log) -> Result<Answer, ProviderError
 fn rows(lab: &Lab) -> Vec<(String, String, Option<i64>, Option<String>)> {
     lab.db
         .read(|c| {
-            let mut s = c.prepare(
-                "SELECT provider_id, status, output_tokens, error_kind FROM model_requests ORDER BY created_at, id",
-            )?;
+            let mut s =
+                c.prepare("SELECT provider_id, status, output_tokens, error_kind FROM model_requests ORDER BY rowid")?;
             let rows = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
