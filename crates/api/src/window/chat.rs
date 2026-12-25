@@ -87,10 +87,11 @@ async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -
     }
     let steps = app.desk.toolbox.steps(&id)?;
     let pictures = app.desk.shelf.pictures(&id)?;
+    let learned = app.desk.brain.learned_in(&id)?;
     let runs = app.runs.list(&RunFilter { conversation_id: Some(id), limit: Some(200), ..Default::default() })?;
     let more = messages.len() == limit;
     Ok(Json(
-        json!({ "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "more": more }),
+        json!({ "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "learned": learned, "more": more }),
     ))
 }
 
@@ -104,13 +105,24 @@ async fn change(
     Ok(Json(json!(changed)))
 }
 
-async fn remove(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+#[derive(Deserialize)]
+struct Forget {
+    /// Also what was learned in it.
+    #[serde(default)]
+    notes: bool,
+}
+
+async fn remove(State(app): Here, Path(id): Path<String>, Words(q): Words<Forget>) -> Answer<StatusCode> {
     let open = app.runs.list(&RunFilter { conversation_id: Some(id.clone()), open: true, ..Default::default() })?;
     if open.iter().any(|r| r.status.is_active()) {
         return Err(Oops::bad("An answer is still being written here. Stop it first."));
     }
+    if q.notes {
+        app.desk.brain.forget(&id)?;
+    }
     app.desk.forget_conversation(&id)?;
     app.desk.hub.changed("conversations");
+    app.desk.hub.changed("notes");
     app.desk.hub.changed("runs");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -223,7 +235,7 @@ async fn upload(
     Ok(Json(json!(kept)))
 }
 
-fn download(bytes: Vec<u8>, mime: &str, name: &str) -> Response {
+pub(super) fn download(bytes: Vec<u8>, mime: &str, name: &str) -> Response {
     let mut response = Response::new(Body::from(bytes));
     let headers = response.headers_mut();
     let kind = HeaderValue::from_str(mime).unwrap_or(HeaderValue::from_static("application/octet-stream"));

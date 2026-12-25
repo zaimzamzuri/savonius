@@ -1,13 +1,12 @@
-//! Projects: folders with rules, notes and a search index.
+//! Projects: folders with rules and a search index.
 
 use super::{Input, Words};
 use crate::app::App;
 use crate::oops::{Answer, Oops};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use engine::library::NoteInput;
 use engine::projects::ProjectInput;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -24,8 +23,6 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/projects/{id}/file", get(file))
         .route("/projects/{id}/index", post(index))
         .route("/projects/{id}/find", get(find))
-        .route("/notes", get(notes).post(add_note))
-        .route("/notes/{id}", patch(change_note).delete(remove_note))
 }
 
 async fn list(State(app): Here) -> Answer<Json<Value>> {
@@ -153,41 +150,4 @@ struct Query {
 
 async fn find(State(app): Here, Path(id): Path<String>, Words(q): Words<Query>) -> Answer<Json<Value>> {
     Ok(Json(json!(app.desk.library.search(&id, &q.q, 20)?)))
-}
-
-// Notes ------------------------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-struct Of {
-    /// Left out: notes for every conversation.
-    project_id: Option<String>,
-}
-
-async fn notes(State(app): Here, Words(q): Words<Of>) -> Answer<Json<Value>> {
-    Ok(Json(json!(app.desk.library.notes(q.project_id.as_deref().filter(|p| !p.is_empty()))?)))
-}
-
-#[derive(Deserialize)]
-struct NewNote {
-    project_id: Option<String>,
-    #[serde(flatten)]
-    note: NoteInput,
-}
-
-async fn add_note(State(app): Here, Input(n): Input<NewNote>) -> Answer<Json<Value>> {
-    let note = app.desk.library.add_note(n.project_id.as_deref().filter(|p| !p.is_empty()), &n.note, "you")?;
-    app.desk.hub.changed("notes");
-    Ok(Json(json!(note)))
-}
-
-async fn change_note(State(app): Here, Path(id): Path<String>, Input(n): Input<NoteInput>) -> Answer<Json<Value>> {
-    let note = app.desk.library.change_note(&id, &n)?;
-    app.desk.hub.changed("notes");
-    Ok(Json(json!(note)))
-}
-
-async fn remove_note(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
-    app.desk.library.remove_note(&id)?;
-    app.desk.hub.changed("notes");
-    Ok(StatusCode::NO_CONTENT)
 }

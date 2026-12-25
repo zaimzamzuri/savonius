@@ -712,6 +712,18 @@ async fn keep_house(app: Arc<App>) {
         quietly("tests that start by themselves", app.bench.tick());
         let servers = app.desk.servers.clone();
         tokio::spawn(async move { servers.tidy().await });
+        // Learning takes from the same allowances as answers, so it waits until nobody needs one.
+        if app.runs.at_work() == 0 {
+            let (desk, runs) = (app.desk.clone(), app.runs.clone());
+            tokio::spawn(async move {
+                if let Err(e) = desk.learn().await {
+                    tracing::warn!("nothing could be learned: {e}");
+                }
+                if let Err(e) = desk.understand(|| runs.at_work() > 0).await {
+                    tracing::warn!("the notes got no numbers: {e}");
+                }
+            });
+        }
         let now = app.desk.clock.now();
         // Not right after the start, when the user waits for the window.
         if now - app.started_at > 2 * MINUTE && now - copied > HOUR {

@@ -1,6 +1,7 @@
 //! The whole app from outside, through its doors, with providers that run on this computer.
 
 mod away;
+mod brain;
 mod pcs;
 
 use api::app::Plain;

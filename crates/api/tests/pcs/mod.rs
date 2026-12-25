@@ -388,7 +388,8 @@ async fn another_pc_listens_and_reads_aloud() {
     let model = |id: &str, does: &str, speakers: Value| {
         let files = [format!("{id}.gguf"), format!("mmproj-{id}.gguf")];
         files.iter().for_each(|f| std::fs::write(place.join(f), "two").unwrap());
-        let files = files.map(|path| json!({ "path": path, "size": 3, "sha256": "" }));
+        let files = files.iter().take(if does == "find" { 1 } else { 2 });
+        let files: Vec<Value> = files.map(|path| json!({ "path": path, "size": 3, "sha256": "" })).collect();
         let known = json!({
             "id": id, "does": does, "name": id, "about": "", "repo": "maker/Voice-GGUF", "revision": "1", "licence": "apache-2.0",
             "languages": ["en", "ms"], "files": files, "memory": 9, "speed": true, "speakers": speakers,
@@ -396,9 +397,11 @@ async fn another_pc_listens_and_reads_aloud() {
         serde_json::from_value(known).unwrap()
     };
     let speakers = json!([{ "id": "heart", "name": "Heart" }, { "id": "sky", "name": "Sky" }]);
-    let voices = Some(vec![model("ear", "listen", json!([])), model("mouth", "read", speakers)]);
-    let helper = House::on(folder, StandIn { voices: voices.clone(), ..computer(&net, "BEDROOM") }).await;
-    let main = House::on(super::folder(), StandIn { voices, ..computer(&net, "DESK") }).await;
+    let small =
+        vec![model("ear", "listen", json!([])), model("mouth", "read", speakers), model("finder", "find", json!([]))];
+    let small = Some(small);
+    let helper = House::on(folder, StandIn { small: small.clone(), ..computer(&net, "BEDROOM") }).await;
+    let main = House::on(super::folder(), StandIn { small, ..computer(&net, "DESK") }).await;
     let id = main.takes(&helper, &helper.helps(&net).await).await;
     assert_eq!(main.get("/voice").await["models"][0]["ready"], false);
     assert!(main.refused(Method::POST, "/voice/wake", json!({ "does": "listen" })).await.contains("not here yet"));
@@ -426,4 +429,28 @@ async fn another_pc_listens_and_reads_aloud() {
     assert!(asleep(&main.get("/local").await) && !asleep(&helper.get("/local").await), "nothing of it runs here");
     assert_eq!(main.call(Method::POST, "/voice/setup", Some(json!({ "models": ["ear", "mouth"] }))).await.0, 204);
     assert_eq!(main.get("/local").await["downloads"], json!([]), "everything is there already");
+
+    // The one that finds by meaning: nothing of it here, until the user gives that work to the other PC.
+    let shop = json!({ "text": "The kedai is in Ipoh." });
+    main.post("/notes", shop).await;
+    let view = main.get("/brain/meaning").await;
+    assert_eq!(
+        (&view["finds"], &view["works"], &view["models"][0]["ready"]),
+        (&json!("finder"), &json!(false), &json!(false))
+    );
+    let work = json!({ "listen": id, "read": id, "find": id });
+    main.set(json!({ "pcs": { "work": work } })).await;
+    let view = main.get("/brain/meaning").await;
+    assert_eq!((&view["works"], &view["places"]["find"]["name"]), (&json!(true), &json!("BEDROOM")), "{view}");
+    assert_eq!(main.app.desk.understand(|| false).await.unwrap(), 1);
+    assert_eq!(main.get("/brain/meaning").await["notes"], json!({ "all": 1, "ready": 1 }));
+    let want = engine::brain::Want { text: "Where is our store located?", tokens: 100, ..Default::default() };
+    assert_eq!(main.app.desk.notes_that_fit(&want).await.unwrap().len(), 1);
+    assert!(asleep(&main.get("/local").await), "still nothing of it runs here");
+    assert_eq!(main.call(Method::POST, "/brain/meaning", None).await.0, 204);
+    // Without that PC the words have to do.
+    helper.app.close();
+    let gone = async || main.get("/brain/meaning").await["works"] == false;
+    main.until("the other PC is missed", gone).await;
+    assert!(main.app.desk.notes_that_fit(&want).await.unwrap().is_empty());
 }
