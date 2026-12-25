@@ -653,7 +653,7 @@ impl Agent<'_> {
         }
         let left = left(b);
         let steps = weight(&b.turn[upto..]);
-        drop_old(&mut b.before, if home.is_some() { goal.min(left) } else { left }.saturating_sub(steps));
+        drop_old(&mut b.before, left.saturating_sub(steps));
         let left = left.saturating_sub(before(b));
         Ok(squeeze(&mut b.turn[upto..], left))
     }

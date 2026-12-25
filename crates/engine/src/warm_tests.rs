@@ -171,6 +171,18 @@ async fn the_next_question_comes_after_everything_the_model_has_read() {
 }
 
 #[tokio::test]
+async fn a_tool_that_was_there_anyway_brings_no_others_along() {
+    let mut t = Talk::with("alpha").await;
+    // Where there is a repository, the group of this tool has two for Git, too.
+    std::fs::create_dir(t.lab.folder.join("project/.git")).unwrap();
+    t.will(vec![use_tool("run_tests", json!({})), Reply::Text("There are none yet.".into())]);
+    let first = t.ask("Do the tests pass?").await.pop().unwrap();
+    assert!(has_tool(&first, "run_tests") && !has_tool(&first, "git_diff"), "{first:#}");
+    let second = t.ask("Thanks.").await.pop().unwrap();
+    assert!(goes_on(&second, &first), "{second:#}");
+}
+
+#[tokio::test]
 async fn it_begins_anew_when_something_the_model_has_read_no_longer_holds() {
     let cases = [
         "nothing",
@@ -617,8 +629,10 @@ fn to_read(all: &[Value]) -> usize {
 #[tokio::test]
 async fn a_long_job_is_read_once() {
     // Now and then something has to go. That happens rarely, and every time enough of it goes.
-    for (context, least) in [(65_536, 38), (32_768, 34), (16_384, 34)] {
+    for (context, least, rarely) in [(65_536, 38, 0), (32_768, 34, 3), (16_384, 34, 9)] {
         let all = long_job("alpha", context, true).await;
+        let notes = all.iter().filter(|b| by_heart(b)).count();
+        assert!(notes <= rarely, "{context}: steps were put away {notes} times");
         if context != 32_768 {
             let (once, anew) = (to_read(&all), to_read(&long_job("alpha", context, false).await));
             assert!(once * 4 < anew * 3, "{context}: {once} letters instead of {anew}");
@@ -812,6 +826,32 @@ async fn work_that_is_taken_up_again_can_run_out_of_room_as_well() {
         let steps = |b: &Value| messages(b).iter().any(|m| m["role"] == "tool");
         assert!(!sums.is_empty() && sums.iter().all(|b| steps(b) == keeps), "{model}: {sums:#?}");
     }
+}
+
+#[tokio::test]
+async fn a_long_chat_makes_room_for_several_steps_at_once() {
+    let mut t = Talk::holding("alpha", 16_384).await;
+    stories(&t, 100, || Reply::Text("The user has asked many questions.".into()));
+    questions(&mut t, 0..20).await;
+    // Loaded anew it has read nothing. So it gets as much of the chat as there is room for.
+    for on in [false, true] {
+        let awake = on.then(|| t.model.clone()).into_iter().collect();
+        t.lab.registry.set_home("home", Home { awake, ..Default::default() });
+    }
+    (0..8).for_each(|i| t.write(&format!("part{i}.rs"), &code(i, 60)));
+    let count = AtomicUsize::new(0);
+    t.lab.mock("home").thinks(move |body| {
+        if body["tools"].is_null() || by_heart(body) {
+            return Some(notes());
+        }
+        Some(match count.fetch_add(1, Ordering::Relaxed) {
+            n @ 0..8 => use_tool("read_file", json!({ "path": format!("part{n}.rs") })),
+            _ => Reply::Text("They work out the bill.".into()),
+        })
+    });
+    let all = t.ask("What do the parts do?").await;
+    let anew = all.windows(2).filter(|pair| !goes_on(&pair[1], &pair[0])).count();
+    assert!(all.len() > 8 && anew < 4, "{anew} of {} are read anew", all.len());
 }
 
 #[tokio::test]
