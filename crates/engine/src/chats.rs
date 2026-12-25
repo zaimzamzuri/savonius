@@ -136,7 +136,13 @@ pub fn title_of(text: &str) -> String {
     format!("{}…", if whole.chars().count() > 30 { whole } else { &cut })
 }
 
-fn put(tx: &Transaction, conversation_id: &str, message: &Message, origin: &Origin, at: i64) -> Result<String> {
+pub(crate) fn put(
+    tx: &Transaction,
+    conversation_id: &str,
+    message: &Message,
+    origin: &Origin,
+    at: i64,
+) -> Result<String> {
     let id = new_id("msg");
     let text = if message.role == Role::Tool { String::new() } else { message.text() };
     tx.prepare_cached(
@@ -280,6 +286,12 @@ impl Chats {
     /// Takes away this message and everything after it, to ask again or in other words.
     pub fn cut_from(&self, conversation_id: &str, n: i64) -> Result<usize> {
         self.db.write(|tx| {
+            // A text for a website goes with its question, and with the answer that was brought.
+            tx.execute(
+                "DELETE FROM errands WHERE conversation_id = ?1 AND (head >= ?2
+                   OR message_id IN (SELECT id FROM messages WHERE conversation_id = ?1 AND n >= ?2))",
+                params![conversation_id, n],
+            )?;
             tx.execute(
                 "UPDATE conversations SET summary = '', summary_upto = 0 WHERE id = ?1 AND summary_upto >= ?2",
                 params![conversation_id, n],

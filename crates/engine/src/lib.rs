@@ -17,6 +17,9 @@ pub mod classify;
 pub mod context;
 pub mod crew;
 pub mod desk;
+pub mod errands;
+#[cfg(test)]
+mod errands_tests;
 pub mod export;
 mod foreign;
 mod form;
@@ -55,3 +58,4 @@ pub mod tidy;
 pub mod toolbox;
 pub mod usage;
 pub mod warm;
+pub mod websites;

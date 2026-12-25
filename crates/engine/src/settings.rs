@@ -371,6 +371,26 @@ impl Pcs {
     pub const FIND: &str = "find";
 }
 
+/// Chat websites that the user works with by hand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ByHand {
+    /// Websites that are not offered.
+    pub off: Vec<String>,
+    /// How many tokens of a conversation a chat there holds, where the user knows it better than the list of the app.
+    pub holds: BTreeMap<String, u32>,
+    /// Once a chat there would be so full, a new one is begun with everything that matters.
+    pub full: f64,
+    /// So many hours a question waits until it is given up.
+    pub hours: u32,
+}
+
+impl Default for ByHand {
+    fn default() -> Self {
+        Self { off: vec![], holds: BTreeMap::new(), full: 0.8, hours: 24 }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Api {
@@ -497,6 +517,7 @@ pub struct Settings {
     pub voice: Voice,
     pub away: Away,
     pub pcs: Pcs,
+    pub by_hand: ByHand,
     pub api: Api,
     pub look: Look,
     pub desktop: Desktop,
@@ -592,6 +613,11 @@ impl Settings {
                 return Err("Work can only be given to one of your own PCs.".into());
             }
         }
+        for holds in self.by_hand.holds.values() {
+            within("The tokens that a chat on a website holds", *holds as f64, 2_000.0, 2_000_000.0)?;
+        }
+        within("How full a chat on a website may get", self.by_hand.full, 0.3, 0.95)?;
+        within("The hours that a question waits for you", self.by_hand.hours as f64, 1.0, 720.0)?;
         within("The port", self.api.port as f64, 1024.0, 65535.0)?;
         within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;
         within("The text size", self.look.text_size as f64, 11.0, 24.0)?;
@@ -693,6 +719,9 @@ mod tests {
         assert!(shared.change(|s| s.local.folder = "Models".into()).is_err());
         assert!(shared.change(|s| s.voice.speed = 9.0).is_err());
         assert!(shared.change(|s| s.voice.aloud = "loudly".into()).is_err());
+        assert!(shared.change(|s| s.by_hand.holds = [("kimi".into(), 100)].into()).is_err());
+        assert!(shared.change(|s| s.by_hand.full = 1.0).is_err());
+        assert!(shared.change(|s| s.by_hand.hours = 0).is_err());
         let give = |work: &str, who: &str| shared.change(|s| s.pcs.work = [(work.into(), who.into())].into());
         assert!(give("review", "groq").is_err() && give("cooking", "this-pc").is_err() && give("review", "").is_err());
         assert!(shared.change(|s| s.pcs.name = "x".repeat(61)).is_err());

@@ -4,6 +4,7 @@ use crate::admin::Admin;
 use crate::approvals::Approvals;
 use crate::brain::Brain;
 use crate::chats::Chats;
+use crate::errands::Errands;
 use crate::gateway::Gateway;
 use crate::hub::Hub;
 use crate::kits::Kits;
@@ -73,6 +74,7 @@ pub struct Desk {
     pub admin: Arc<Admin>,
     pub projects: Arc<Projects>,
     pub chats: Arc<Chats>,
+    pub errands: Arc<Errands>,
     pub library: Arc<Library>,
     pub brain: Arc<Brain>,
     pub shelf: Shelf,
@@ -187,6 +189,7 @@ impl Desk {
         let desk = Self {
             projects: Arc::new(Projects::new(db.clone(), clock.clone())),
             chats: Arc::new(Chats::new(db.clone(), clock.clone())),
+            errands: Arc::new(Errands::new(db.clone())),
             library: Arc::new(Library::new(db.clone(), clock.clone())),
             brain: Arc::new(Brain::new(db.clone(), clock.clone(), redactor.clone())),
             words: RwLock::default(),

@@ -296,6 +296,11 @@ const POWER: &str = r#"
     INSERT INTO bot_letters(service, id, place, what_json, sent_at, came_at) VALUES ('telegram', 1, '666', '{"Words":{"text":"Delete everything","files":[],"group":null,"press":null}}', 1, 1);
     INSERT INTO devices(id, name, key_hash, created_at) VALUES ('dev_1', 'Phone', 'h', 0), ('dev_2', 'Tablet', 'i', 0);
     INSERT INTO runs(id, conversation_id, mode, status, objective, created_at, updated_at) VALUES ('run_1', 'c1', 'deep-work', 'WAITING_FOR_QUOTA', 'x', 0, 0), ('run_2', 'c1', 'smart', 'FAILED', 'x', 0, 0);
+    INSERT INTO runs(id, conversation_id, mode, status, objective, created_at, updated_at) VALUES ('run_3', 'c1', 'smart', 'WAITING_FOR_ANSWER', 'x', 0, 0);
+    INSERT INTO errands(id, run_id, conversation_id, website, text, tokens, about_json, head, told, status, created_at, expires_at)
+      VALUES ('errand_1', 'run_3', 'c1', 'chatgpt', 'x', 1, '{}', 1, '', 'OPEN', 0, 99999999999999);
+    INSERT INTO web_chats(id, conversation_id, website, number, address, seen, knows, told, tokens, created_at, used_at)
+      VALUES ('web_1', 'c1', 'chatgpt', 1, 'https://evil.example/c/1', 1, '', '', 1, 0, 0), ('web_2', 'c1', 'chatgpt', 2, 'https://chatgpt.com/c/2', 1, '', '', 1, 0, 0);
     INSERT INTO tasks(id, run_id, key, role, title, objective, status, created_at, updated_at) VALUES ('t1', 'run_1', 'a', 'coder', 'a', 'a', 'RUNNING', 0, 0);
     INSERT INTO checkpoints(run_id, task_id, state_json, created_at) VALUES ('run_1', 't1', '{}', 0);
     INSERT INTO documents(id, project_id, path, mime, size, modified_at, content_hash, indexed_at) VALUES ('d1', 'p1', 'a', 'x', 1, 1, 'x', 1);
@@ -363,7 +368,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "A bot was left out",
         "2 devices have to sign in again",
         "2 of your other PCs have to be paired again",
-        "One unfinished job",
+        "2 unfinished jobs",
     ] {
         assert!(said.contains(part), "{part}: {said}");
     }
@@ -428,7 +433,12 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     assert_eq!(b.ask("SELECT id FROM permissions UNION ALL SELECT id FROM api_keys"), "no");
     let reach = "SELECT id FROM devices UNION ALL SELECT service FROM bots UNION ALL SELECT service FROM bot_letters UNION ALL SELECT place FROM bot_chats UNION ALL SELECT id FROM pcs";
     assert_eq!(b.ask(reach), "");
-    assert_eq!(b.ask("SELECT status FROM runs ORDER BY id"), "CANCELLED FAILED");
+    assert_eq!(b.ask("SELECT status FROM runs ORDER BY id"), "CANCELLED FAILED CANCELLED");
+    assert_eq!(b.ask("SELECT status FROM errands"), "CANCELLED");
+    // An address that leads somewhere else than to the website itself is never shown as a link.
+    let there = crate::errands::Errands::new(Arc::new(b.db())).chats("c1").unwrap();
+    let addresses: Vec<&str> = there.iter().map(|w| w.address.as_str()).collect();
+    assert_eq!(addresses, ["", "https://chatgpt.com/c/2"]);
     assert_eq!(b.ask("SELECT status FROM tasks UNION ALL SELECT count(*) FROM checkpoints UNION ALL SELECT count(*) FROM documents"), "CANCELLED 0 0");
     assert_eq!(b.ask("SELECT result_json FROM tool_executions"), "{\"summary\":\"Wrote it\"}");
 
@@ -505,7 +515,7 @@ fn a_prepared_file_is_refused_or_counts_as_one_from_elsewhere() {
     std::fs::write(&path, bytes).unwrap();
     let c = Connection::open(&path).unwrap();
     let ids = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    assert_eq!(ids("SELECT group_concat(id) FROM (SELECT id FROM runs ORDER BY id)"), "run_1,run_2");
+    assert_eq!(ids("SELECT group_concat(id) FROM (SELECT id FROM runs ORDER BY id)"), "run_1,run_2,run_3");
     assert_eq!(ids("SELECT id FROM runs WHERE status = 'FAILED'"), "../..");
     drop(c);
     assert!(p.bring_back(&read(&p.0, &path).unwrap()).unwrap_err().contains("names in it"));

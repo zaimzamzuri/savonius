@@ -265,6 +265,7 @@ fn work(tx: &Transaction, at: i64) -> Result<usize> {
         [at],
     )?;
     tx.execute("DELETE FROM checkpoints", [])?;
+    tx.execute("UPDATE errands SET status = 'CANCELLED', ended_at = ?1 WHERE status = 'OPEN'", [at])?;
     let mut with_files = Vec::new();
     {
         let mut s = tx.prepare("SELECT id, result_json FROM tool_executions WHERE result_json IS NOT NULL")?;

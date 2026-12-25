@@ -244,7 +244,8 @@ pub async fn optimize(
     Ok(Outcome { goal, before, after: best, tried, cut })
 }
 
-fn grouped(n: u32) -> String {
+/// 24000 as people write it: 24,000.
+pub fn grouped(n: u32) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (at, c) in digits.chars().enumerate() {

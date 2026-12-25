@@ -87,6 +87,8 @@ states!(RunStatus {
     Paused = "PAUSED",
     WaitingForApproval = "WAITING_FOR_APPROVAL",
     WaitingForQuota = "WAITING_FOR_QUOTA",
+    /// The user takes the question to a website and brings the answer back.
+    WaitingForAnswer = "WAITING_FOR_ANSWER",
     /// The app closed while it was working. It can go on from the last saved step.
     Interrupted = "INTERRUPTED",
     Completed = "COMPLETED",
@@ -113,8 +115,29 @@ impl RunStatus {
     pub fn can_resume(self) -> bool {
         matches!(
             self,
-            Self::Paused | Self::Interrupted | Self::Failed | Self::PartiallyCompleted | Self::WaitingForQuota
+            Self::Paused
+                | Self::Interrupted
+                | Self::Failed
+                | Self::PartiallyCompleted
+                | Self::WaitingForQuota
+                | Self::WaitingForAnswer
         )
+    }
+}
+
+states!(
+    /// A text for a website that waits for its answer. Once that is settled, it stays so.
+    ErrandStatus {
+    Open = "OPEN",
+    Answered = "ANSWERED",
+    Cancelled = "CANCELLED",
+    Expired = "EXPIRED",
+    }
+);
+
+impl ErrandStatus {
+    pub fn may_become(self, next: Self) -> bool {
+        self == Self::Open && next != Self::Open
     }
 }
 
@@ -251,6 +274,15 @@ mod tests {
         assert!(!Completed.may_become(Running) && !Cancelled.may_become(Running));
         assert!(Paused.may_become(Running) && Running.may_become(Interrupted));
         assert!(Created.is_active() && !Paused.is_active() && !Completed.is_active());
+        assert!(!WaitingForAnswer.is_active() && WaitingForAnswer.can_resume(), "the app itself has nothing to do");
+    }
+
+    #[test]
+    fn a_text_for_a_website_is_settled_once() {
+        for (now, next) in ErrandStatus::ALL.iter().flat_map(|a| ErrandStatus::ALL.iter().map(move |b| (*a, *b))) {
+            let may = now == ErrandStatus::Open && next != ErrandStatus::Open;
+            assert_eq!(now.may_become(next), may, "{now} to {next}");
+        }
     }
 
     #[test]

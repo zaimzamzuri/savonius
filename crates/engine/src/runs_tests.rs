@@ -565,3 +565,26 @@ async fn the_user_gives_a_running_job_to_another_model() {
     let run = ended(&runs, &id).await;
     assert_eq!((run.status, answer(&lab, &run).as_str()), (RunStatus::Completed, "One, says beta."), "{run:?}");
 }
+
+#[tokio::test]
+async fn a_text_for_a_website_is_only_ready_once_its_run_has_ended() {
+    let lab = Lab::empty();
+    let runs = lab.runs();
+    let options = Options { route_id: Some("web:chatgpt".into()), ..Default::default() };
+    let run = ended(&runs, &runs.ask(&Ask { options, ..say("Which tea is green?") }).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::WaitingForAnswer);
+    let errand = lab.errands.open_of(&run.id).unwrap().unwrap();
+    // The moment between the last word of the text and the end of the run.
+    let control = Arc::new(Control::new(0, 0, i64::MAX));
+    runs.live().insert(run.id.clone(), control.clone());
+    let answer = Brought { text: "Sencha.".into(), ..Default::default() };
+    assert!(matches!(runs.bring(&errand.id, &answer), Err(Error::Conflict(_))));
+    assert!(matches!(runs.begin_anew(&errand.id), Err(Error::Conflict(_))));
+    assert_eq!(lab.chats.messages(run.conversation_id.as_ref().unwrap(), None, 9).unwrap().len(), 1);
+    // Stop is pressed right then.
+    control.cancel.cancel();
+    let waits = ProviderError::not_sent(ErrorKind::InterventionRequired, "Take the text to ChatGPT.");
+    runs.close(&run.id, Err(waits)).unwrap();
+    assert_eq!(runs.get(&run.id).unwrap().status, RunStatus::Cancelled);
+    assert!(lab.errands.open().unwrap().is_empty());
+}

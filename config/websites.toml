@@ -1,0 +1,83 @@
+# Chat websites that the user can work with by hand: the app writes a text, the user takes it there and brings the answer back.
+# There is no code in this app that opens them, sends anything to them or reads what they answer. No setting and no key changes
+# that. "automatic" only says why: "blocked" where the terms speak against it, "unverified" where nobody has shown that they
+# allow it. Both mean no.
+#
+# "holds" is how many tokens of a conversation the app trusts a chat there to remember. The makers promise no number for a free
+# account, so it is a careful one, and everybody can change it in the settings.
+checked = "2026-12-25"
+
+[[website]]
+id = "chatgpt"
+name = "ChatGPT"
+maker = "OpenAI"
+address = "https://chatgpt.com/"
+hosts = ["chatgpt.com"]
+lines = ["gpt"]
+good_for = "General questions and planning"
+automatic = "blocked"
+why = "OpenAI's terms forbid to extract answers automatically, or to get around limits."
+terms = "https://openai.com/policies/terms-of-use/"
+training = "What you write there can be used to train OpenAI's models. You can opt out in your account there."
+holds = 24000
+holds_from = "OpenAI's price page names 27K tokens for a free account."
+
+[[website]]
+id = "qwen"
+name = "Qwen"
+maker = "Alibaba"
+address = "https://chat.qwen.ai/"
+hosts = ["chat.qwen.ai", "qwen.ai"]
+lines = ["qwen"]
+good_for = "Code and many languages"
+automatic = "blocked"
+why = "A review of its terms found that they restrict automatic use. They could not be checked for this app, because the page shows its text only in a browser."
+terms = "https://qwen.ai/termsservice"
+training = "Its privacy policy says whether what you write there is used for training."
+holds = 24000
+holds_from = "Alibaba names no number for the website, so this is a careful guess."
+
+[[website]]
+id = "deepseek"
+name = "DeepSeek"
+maker = "DeepSeek"
+address = "https://chat.deepseek.com/"
+hosts = ["chat.deepseek.com"]
+lines = ["deepseek"]
+good_for = "Reasoning, mathematics and code"
+automatic = "blocked"
+why = "DeepSeek's terms forbid robots and other automatic ways to copy what the service shows."
+terms = "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html"
+training = "What you write there can be used to improve its models. You can switch off \"Improve the model for everyone\" there."
+holds = 24000
+holds_from = "DeepSeek names no number for the website, so this is a careful guess."
+
+[[website]]
+id = "kimi"
+name = "Kimi"
+maker = "Moonshot AI"
+address = "https://www.kimi.ai/"
+hosts = ["www.kimi.ai", "kimi.ai", "www.kimi.com", "kimi.com"]
+lines = ["kimi"]
+good_for = "Long texts and research"
+automatic = "unverified"
+why = "Nobody has shown that Moonshot allows automatic use. Its terms could not be checked for this app, because the page shows its text only in a browser."
+terms = "https://www.kimi.ai/user/agreement/modelUse?version=v2"
+training = "Its privacy policy says whether what you write there is used for training."
+holds = 24000
+holds_from = "Moonshot names no number for a free account, so this is a careful guess."
+
+[[website]]
+id = "glm"
+name = "GLM"
+maker = "Z.ai"
+address = "https://chat.z.ai/"
+hosts = ["chat.z.ai"]
+lines = ["glm"]
+good_for = "Code and longer tasks"
+automatic = "unverified"
+why = "Z.ai's terms forbid robots that reach data or accounts without permission, and nothing in them allows automatic use of the chat."
+terms = "https://docs.z.ai/legal-agreement/terms-of-use"
+training = "What you write there can be used to train Z.ai's models. You can opt out in the settings there."
+holds = 24000
+holds_from = "Z.ai names no number for the website, so this is a careful guess."

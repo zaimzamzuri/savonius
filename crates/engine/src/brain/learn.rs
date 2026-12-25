@@ -10,7 +10,8 @@ use crate::gateway::Order;
 use crate::quota::Level;
 use crate::registry::Which;
 use crate::router::{Job, SPARE};
-use domain::chat::{ChatRequest, Message, ResponseFormat, Role};
+use crate::websites::no_website;
+use domain::chat::{ChatRequest, Message, Part, ResponseFormat, Role};
 use domain::clock::{MINUTE, format_time};
 use domain::error::ErrorKind;
 use domain::route::Sensitivity;
@@ -151,7 +152,7 @@ impl Desk {
         if said < LEAST && !turns.iter().any(work) {
             return Ok(End::TooLittle);
         }
-        if let Some(route) = &c.route_id
+        if let Some(route) = no_website(&c.route_id)
             && !self.can_spare(route)?
         {
             return Ok(End::NotNow);
@@ -159,7 +160,7 @@ impl Desk {
 
         let (mut text, mut upto, mut run_id) = (String::new(), last, None);
         for (i, turn) in turns.iter().enumerate() {
-            let words = self.in_words(turn)?;
+            let words = self.in_words(turn, "User", 3_000)?;
             if !text.is_empty() && estimate_text(&text) + estimate_text(&words) > READS {
                 upto = turns[i - 1].last().map_or(last, |m| m.n);
                 break;
@@ -277,18 +278,25 @@ impl Desk {
         Ok(Job {
             sensitivity: if c.at_home { Sensitivity::Home } else { careful },
             avoid: project.map(|p| p.settings.avoid).unwrap_or_default(),
-            only: c.route_id.iter().cloned().collect(),
+            // What goes to a website goes there by hand. Everything else is work for the models that the app can ask.
+            only: no_website(&c.route_id).cloned().into_iter().collect(),
             ..Default::default()
         })
     }
 
-    /// One question with its answer, and the work in between as the app has it in its books.
-    fn in_words(&self, turn: &[Stored]) -> Result<String> {
+    /// One question with its answer, and the work in between as the app has it in its books. `who`: what the user is called.
+    /// `most`: letters of one message.
+    pub(crate) fn in_words(&self, turn: &[Stored], who: &str, most: usize) -> Result<String> {
         let messages: Vec<Message> = turn.iter().map(|m| m.message.clone()).collect();
         let run = turn.iter().find_map(|m| m.run_id.as_deref());
         let mut out = String::new();
         for m in messages.iter().filter(|m| m.role == Role::User) {
-            out.push_str(&format!("User: {}\n\n", middle_cut(m.text().trim(), 3_000)));
+            out.push_str(&format!("{who}: {}\n", middle_cut(m.text().trim(), most)));
+            let files: Vec<&str> = m.parts.iter().filter_map(attached).collect();
+            if !files.is_empty() {
+                out.push_str(&format!("[Attached: {}]\n", files.join(", ")));
+            }
+            out.push('\n');
         }
         if messages.iter().any(|m| !m.tool_calls.is_empty()) {
             let card = Card { said: vec![], ..Card::of(&messages, &[], &self.toolbox.lines(run, None)?) };
@@ -297,7 +305,7 @@ impl Desk {
             }
         }
         if let Some(m) = messages.iter().rfind(|m| m.role == Role::Assistant && !m.text().trim().is_empty()) {
-            out.push_str(&format!("Assistant: {}\n\n", middle_cut(m.text().trim(), 3_000)));
+            out.push_str(&format!("Assistant: {}\n\n", middle_cut(m.text().trim(), most)));
         }
         Ok(out)
     }
@@ -320,6 +328,15 @@ impl Desk {
             _ => return None,
         };
         Some(why.into())
+    }
+}
+
+fn attached(part: &Part) -> Option<&str> {
+    match part {
+        Part::Text { .. } => None,
+        Part::Image { .. } => Some("a picture"),
+        Part::Audio { .. } => Some("a recording"),
+        Part::File { name, .. } => Some(name),
     }
 }
 

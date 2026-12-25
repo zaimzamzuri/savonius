@@ -44,7 +44,7 @@ pub fn status_of(kind: ErrorKind) -> StatusCode {
         ErrorKind::ModelNotFound => StatusCode::NOT_FOUND,
         ErrorKind::AccountNotEligible | ErrorKind::LocalModelFailed => StatusCode::SERVICE_UNAVAILABLE,
         ErrorKind::NetworkTimeout => StatusCode::GATEWAY_TIMEOUT,
-        ErrorKind::Cancelled => StatusCode::CONFLICT,
+        ErrorKind::Cancelled | ErrorKind::InterventionRequired => StatusCode::CONFLICT,
         _ => StatusCode::BAD_GATEWAY,
     }
 }
@@ -66,6 +66,7 @@ impl From<store::Error> for Oops {
         // The engine's own refusals are written for people. Everything else is a fault of the app or the disk.
         match e {
             store::Error::Other(message) => Self::bad(message),
+            store::Error::Conflict(message) => Self::new(StatusCode::CONFLICT, "conflict", message),
             other => {
                 tracing::error!("{other}");
                 Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", other.to_string())

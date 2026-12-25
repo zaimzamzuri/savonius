@@ -336,6 +336,25 @@ async fn a_chat_that_has_used_private_notes_goes_on_in_the_app_only() {
 }
 
 #[tokio::test]
+async fn a_chat_that_goes_to_a_website_by_hand_goes_on_in_the_app_only() {
+    let far = Far::at_telegram().await;
+    far.telegram.says("Which tea is green?");
+    has(&far.said(1, 1).await[0], &["You said: Which tea is green?"]);
+    let (chat, _) = far.conversations().remove(0);
+    let pick = |route: &str| {
+        let input = crate::chats::ConversationInput { route_id: Some(route.into()), ..Default::default() };
+        far.lab.chats.change(&chat, &input).unwrap();
+    };
+    pick("web:chatgpt");
+    far.telegram.says("And black?");
+    has(&far.said(2, 1).await[0], &["This chat goes on at ChatGPT, by hand", "in the app"]);
+    assert!(far.lab.errands.open().unwrap().is_empty(), "nobody would see the text there");
+    pick("");
+    far.telegram.says("And black?");
+    has(&far.said(3, 1).await[0], &["You said: And black?"]);
+}
+
+#[tokio::test]
 async fn a_second_question_waits_and_stop_stops() {
     let far = Far::at_telegram().await;
     let late = |text: &str| Reply::Late(Duration::from_millis(1_500), Box::new(Reply::Text(text.into())));

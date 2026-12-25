@@ -19,11 +19,17 @@ pub enum Error {
     Secret(String),
     #[error("{0}")]
     Other(String),
+    /// Something else happened in the meantime, and this no longer fits.
+    #[error("{0}")]
+    Conflict(String),
 }
 
 impl Error {
     pub fn other(message: impl Into<String>) -> Self {
         Self::Other(message.into())
+    }
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::Conflict(message.into())
     }
 }
 

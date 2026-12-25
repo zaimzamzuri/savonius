@@ -24,6 +24,8 @@ pub enum ErrorKind {
     EmptyAnswer,
     /// A model on this computer could not be loaded into memory.
     LocalModelFailed,
+    /// Only the user can do the next step: the question goes to a website by hand.
+    InterventionRequired,
     Refused,
     Cancelled,
     UnknownProviderError,
@@ -32,7 +34,7 @@ pub enum ErrorKind {
 impl ErrorKind {
     /// Worth asking another provider? Not when the request itself is wrong or the user stopped it.
     pub fn try_elsewhere(self) -> bool {
-        !matches!(self, Self::InvalidRequest | Self::Cancelled | Self::Refused)
+        !matches!(self, Self::InvalidRequest | Self::Cancelled | Self::Refused | Self::InterventionRequired)
     }
     /// Worth asking the same endpoint again after a short pause?
     pub fn try_again(self) -> bool {
@@ -69,6 +71,9 @@ impl ErrorKind {
             Self::InvalidToolCall => "The model asked for a tool in a way that cannot be run.",
             Self::EmptyAnswer => "The model wrote nothing. Ask again, or choose another model.",
             Self::LocalModelFailed => "The model on your own computer did not start. The page My PCs says more.",
+            Self::InterventionRequired => {
+                "Take the text to the website yourself and bring the answer back. The app never does that by itself."
+            }
             Self::Refused => "The model or the provider declined to answer this.",
             Self::Cancelled => "Stopped.",
             Self::UnknownProviderError => "The provider reported an error this app does not know.",

@@ -6,29 +6,31 @@ use crate::chats::{ConversationInput, KEPT, Origin, Stored};
 use crate::context::Attachments;
 use crate::crew::{Crew, Watch, own, waits};
 use crate::desk::Desk;
+use crate::errands::{Brought, close_chats, settle, take};
 use crate::modes::{Ending, copy_of, remove_copy};
 use crate::router::Job;
 use crate::tasks::{Permits, Tasks};
 use crate::toolbox::back::Back;
-use domain::chat::{Message, Part};
+use crate::websites::{is_one, no_website};
+use domain::chat::{Finish, Message, Part, Role};
 use domain::clock::{DAY, MINUTE, local_time};
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
 use domain::ids::new_id;
-use domain::task::{Mode, RunStatus, TaskStatus};
+use domain::task::{ErrandStatus, Mode, RunStatus, TaskStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use store::{Error, Result, Row, params};
+use store::{Error, Result, Row, Transaction, params};
 use tools::{Workspace, middle_cut};
 
 /// What the user chose for one run.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
-    /// This model and no other. Consensus takes no notice of it.
+    /// This model and no other, or a website such as "web:chatgpt". Consensus takes no notice of it.
     pub route_id: Option<String>,
     pub effort: Option<String>,
     /// Once more with a stronger model, and not with these.
@@ -140,6 +142,23 @@ fn read(r: &store::rusqlite::Row) -> store::rusqlite::Result<Run> {
     })
 }
 
+/// The only way a run changes its state. Whatever it was waiting for is settled with it.
+fn change(tx: &Transaction, id: &str, next: RunStatus, now: i64) -> Result<bool> {
+    let old: String = tx.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0))?;
+    if !old.parse::<RunStatus>().is_ok_and(|old| old.may_become(next)) {
+        return Ok(false);
+    }
+    tx.execute(
+        "UPDATE runs SET status = ?2, updated_at = ?3, started_at = CASE WHEN ?2 = 'RUNNING' THEN coalesce(started_at, ?3) ELSE started_at END,
+           completed_at = CASE WHEN ?4 THEN ?3 ELSE NULL END WHERE id = ?1",
+        params![id, next.as_str(), now, next.is_final()],
+    )?;
+    if next.is_final() {
+        settle(tx, id, ErrandStatus::Cancelled, now)?;
+    }
+    Ok(true)
+}
+
 impl Runs {
     pub fn new(desk: Arc<Desk>) -> Self {
         let tasks = Arc::new(Tasks::new(desk.db.clone(), desk.clock.clone(), desk.hub.clone()));
@@ -164,7 +183,7 @@ impl Runs {
         self.desk.db.read(|c| {
             let mut s = c.prepare_cached(
                 "SELECT * FROM runs WHERE (?1 IS NULL OR conversation_id = ?1) AND (?2 IS NULL OR project_id = ?2) AND (?3 IS NULL OR created_at < ?3)
-                   AND (NOT ?4 OR status IN ('CREATED', 'PLANNING', 'RUNNING', 'PAUSED', 'WAITING_FOR_APPROVAL', 'WAITING_FOR_QUOTA', 'INTERRUPTED'))
+                   AND (NOT ?4 OR status IN ('CREATED', 'PLANNING', 'RUNNING', 'PAUSED', 'WAITING_FOR_APPROVAL', 'WAITING_FOR_QUOTA', 'WAITING_FOR_ANSWER', 'INTERRUPTED'))
                  ORDER BY created_at DESC, rowid DESC LIMIT ?5",
             )?;
             let limit = f.limit.unwrap_or(50).min(500) as i64;
@@ -222,6 +241,7 @@ impl Runs {
         if let Some(id) = &ask.conversation_id {
             self.may_leave_home(id, &ask.options)?;
         }
+        self.may_go_by_hand(ask)?;
         let conversation = match &ask.conversation_id {
             Some(id) => {
                 let old =
@@ -292,11 +312,24 @@ impl Runs {
         }
     }
 
+    /// A question for a website is refused before anything of it is written down.
+    fn may_go_by_hand(&self, ask: &Ask) -> Result<()> {
+        let Some(route) = ask.options.route_id.as_deref().filter(|r| is_one(r)) else { return Ok(()) };
+        let old = ask.conversation_id.as_ref().map(|id| self.desk.chats.get(id)).transpose()?;
+        let mode = ask.mode.or(old.as_ref().map(|c| c.mode)).unwrap_or_default();
+        if mode == Mode::Consensus {
+            return Ok(());
+        }
+        let project = ask.project_id.clone().or(old.and_then(|c| c.project_id)).filter(|p| !p.is_empty());
+        let project = project.map(|p| self.desk.projects.get(&p)).transpose()?;
+        self.desk.website(route, mode, project.as_ref(), &ask.options.through).map(|_| ())
+    }
+
     /// Asks a question again, as it was or in other words. What came after it is taken away.
     pub fn ask_again(self: &Arc<Self>, conversation_id: &str, n: i64, change: Ask) -> Result<Run> {
         let all = self.desk.chats.messages(conversation_id, None, usize::MAX >> 1)?;
         // Pressed on an answer, it means the question before it.
-        let at = all.iter().rev().find(|m| m.n <= n && m.message.role == domain::chat::Role::User);
+        let at = all.iter().rev().find(|m| m.n <= n && m.message.role == Role::User);
         let at = at.ok_or_else(|| Error::other("There is no question to ask again."))?;
         let mut files = change.files;
         let mut text = change.text;
@@ -318,14 +351,16 @@ impl Runs {
         }
         self.is_quiet(conversation_id)?;
         self.may_leave_home(conversation_id, &options)?;
-        if change.put_back {
+        let ask = Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change };
+        self.may_go_by_hand(&ask)?;
+        if ask.put_back {
             let back = self.way_back(conversation_id, &all, at.n)?;
             if !back.files.is_empty() {
                 self.put_back(conversation_id, &back, false)?;
             }
         }
         self.desk.chats.cut_from(conversation_id, at.n)?;
-        self.ask(&Ask { conversation_id: Some(conversation_id.into()), text, files, options, ..change })
+        self.ask(&ask)
     }
 
     /// While an answer is being written, its files and messages belong to it.
@@ -443,8 +478,12 @@ impl Runs {
             prefer: project.as_ref().map(|p| p.settings.prefer.clone()).unwrap_or_default(),
             avoid: project.as_ref().map(|p| p.settings.avoid.clone()).unwrap_or_default(),
             // Teams, helpers and summaries keep to the model the user picked, but never leave strict free mode for it.
-            // Several opinions need several models.
-            only: run.options.route_id.iter().filter(|_| run.mode != Mode::Consensus).cloned().collect(),
+            // Several opinions need several models, and a website is none.
+            only: no_website(&run.options.route_id)
+                .filter(|_| run.mode != Mode::Consensus)
+                .cloned()
+                .into_iter()
+                .collect(),
             ..Default::default()
         };
         let conversation = run.conversation_id.as_ref().map(|c| desk.chats.get(c)).transpose().map_err(own)?;
@@ -516,6 +555,9 @@ impl Runs {
         let event = RunEvent::RunStarted { mode: run.mode.as_str().into(), objective: middle_cut(&run.objective, 400) };
         self.desk.hub.publish(&run.id, None, event);
         let crew = self.crew(&run, control)?;
+        if let Some(website) = run.options.route_id.as_deref().filter(|r| is_one(r) && run.mode != Mode::Consensus) {
+            return crew.by_hand(website).await;
+        }
         match run.mode {
             Mode::DeepWork => crew.deep().await,
             Mode::Consensus => crew.consensus().await,
@@ -523,9 +565,17 @@ impl Runs {
         }
     }
 
-    fn close(&self, id: &str, result: std::result::Result<Ending, ProviderError>) -> Result<()> {
+    fn close(&self, id: &str, mut result: std::result::Result<Ending, ProviderError>) -> Result<()> {
         let hub = &self.desk.hub;
         let browsers = &self.desk.toolbox.browsers;
+        let stopped = self.live().get(id).is_some_and(|c| c.cancel.is_cancelled());
+        if let Err(e) = &mut result
+            && e.kind == ErrorKind::InterventionRequired
+            && stopped
+        {
+            // The user pressed Stop while the last words of the text were written. Nothing waits for them any more.
+            *e = crate::agent::stopped();
+        }
         if result.as_ref().is_err_and(waits) {
             // It goes on later, and so may its tasks in the background.
             browsers.stop(id, "");
@@ -581,6 +631,12 @@ impl Runs {
                 let event = RunEvent::RunChanged { status: next.as_str().into(), note: e.message, until };
                 if changed { vec![event] } else { vec![] }
             }
+            Err(e) if e.kind == ErrorKind::InterventionRequired => {
+                let next = RunStatus::WaitingForAnswer;
+                let changed = self.change(id, next)?;
+                let event = RunEvent::RunChanged { status: next.as_str().into(), note: e.message, until: e.retry_at };
+                if changed { vec![event] } else { vec![] }
+            }
             Err(e) => {
                 self.finish(id, RunStatus::Failed, None, Some(&e.message))?;
                 vec![
@@ -598,21 +654,9 @@ impl Runs {
         })
     }
 
-    /// The only way a run changes its state.
     fn change(&self, id: &str, next: RunStatus) -> Result<bool> {
         let now = self.desk.clock.now();
-        self.desk.db.write(|tx| {
-            let old: String = tx.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0))?;
-            if !old.parse::<RunStatus>().is_ok_and(|old| old.may_become(next)) {
-                return Ok(false);
-            }
-            tx.execute(
-                "UPDATE runs SET status = ?2, updated_at = ?3, started_at = CASE WHEN ?2 = 'RUNNING' THEN coalesce(started_at, ?3) ELSE started_at END,
-                   completed_at = CASE WHEN ?4 THEN ?3 ELSE NULL END WHERE id = ?1",
-                params![id, next.as_str(), now, next.is_final()],
-            )?;
-            Ok(true)
-        })
+        self.desk.db.write(|tx| change(tx, id, next, now))
     }
 
     fn set(&self, id: &str, next: RunStatus, note: &str, until: Option<i64>) -> Result<()> {
@@ -710,7 +754,9 @@ impl Runs {
             return Err(Error::other("Several models answer here, each on its own. Stop it first to ask only one."));
         }
         let control = self.live().get(id).cloned();
-        if let Some(route) = route_id {
+        if let Some(route) = route_id.filter(|r| is_one(r)) {
+            self.may_take_over_by_hand(&run, route, control.is_some())?;
+        } else if let Some(route) = route_id {
             let needs = control.as_ref().and_then(|c| c.needs());
             // Before the first request nobody knows yet, so it is only looked at whether it can be asked at all.
             let around = match &run.conversation_id {
@@ -730,10 +776,117 @@ impl Runs {
         }
         match control {
             Some(control) => control.change_model(run.options.route_id),
-            None if run.status == RunStatus::WaitingForQuota => return self.resume(id),
+            None if matches!(run.status, RunStatus::WaitingForQuota | RunStatus::WaitingForAnswer) => {
+                // The text was for somebody else.
+                let now = self.desk.clock.now();
+                self.desk.db.write(|tx| settle(tx, id, ErrandStatus::Cancelled, now))?;
+                return self.resume(id);
+            }
             None => {}
         }
         self.get(id)
+    }
+
+    /// A website gets the whole question and nothing half done, because it cannot carry on with the tools of the app.
+    fn may_take_over_by_hand(&self, run: &Run, route: &str, at_work: bool) -> Result<()> {
+        let id = run.conversation_id.as_ref().ok_or_else(|| Error::other("This run belongs to no conversation."))?;
+        self.may_leave_home(id, &Options { route_id: Some(route.into()), ..run.options.clone() })?;
+        let project = run.project_id.as_ref().map(|p| self.desk.projects.get(p)).transpose()?;
+        self.desk.website(route, run.mode, project.as_ref(), &run.options.through)?;
+        let mine = self.desk.chats.messages(id, None, usize::MAX >> 1)?;
+        let begun = mine.iter().any(|m| m.run_id.as_ref() == Some(&run.id) && m.message.role != Role::User);
+        if at_work || begun {
+            let why = "A model has already begun with this question. Stop it and ask again to take the question to a website.";
+            return Err(Error::other(why));
+        }
+        Ok(())
+    }
+
+    // By hand --------------------------------------------------------------------------------------
+
+    /// The answer that the user brings back from a website. Brought twice, it is still one answer.
+    pub fn bring(&self, errand_id: &str, brought: &Brought) -> Result<Run> {
+        let _one = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        let desk = &self.desk;
+        let e = desk.errands.get(errand_id)?;
+        let Some(answer) = desk.errands.check(&e, brought)? else { return self.get(&e.run_id) };
+        if self.live().contains_key(&e.run_id) {
+            return Err(Error::conflict("The text is still being written. Wait a moment."));
+        }
+        let now = desk.clock.now();
+        let status = if answer.partial { RunStatus::PartiallyCompleted } else { RunStatus::Completed };
+        let note = answer.partial.then_some("You said that the answer broke off there.");
+        let result = json!({ "requests": 0, "tokens": 0, "by_hand": e.website, "note": note });
+        let message_id = desk.db.write(|tx| {
+            let message_id = take(tx, &e, &answer, now)?;
+            if !change(tx, &e.run_id, status, now)? {
+                return Err(Error::conflict("This question was given up in the meantime. Ask it again."));
+            }
+            tx.execute(
+                "UPDATE runs SET result_json = ?2, error = NULL WHERE id = ?1",
+                params![e.run_id, result.to_string()],
+            )?;
+            Ok(message_id)
+        })?;
+        let finish = if answer.partial { Finish::Length } else { Finish::Stop };
+        for event in [
+            RunEvent::MessageCompleted { message_id, finish },
+            RunEvent::RunCompleted { status: status.as_str().into() },
+        ] {
+            desk.hub.publish(&e.run_id, None, event);
+        }
+        desk.hub.forget(&e.run_id);
+        desk.hub.changed("runs");
+        desk.hub.changed("conversations");
+        self.get(&e.run_id)
+    }
+
+    /// The user wants to begin a new chat there, with everything that matters from here.
+    pub fn begin_anew(self: &Arc<Self>, errand_id: &str) -> Result<Run> {
+        let _one = self.starting.lock().unwrap_or_else(|e| e.into_inner());
+        let e = self.desk.errands.get(errand_id)?;
+        if e.status != ErrandStatus::Open || self.live().contains_key(&e.run_id) {
+            return Err(Error::conflict("This text is not waiting any more."));
+        }
+        // It begins a new one as it is.
+        if e.web_chat_id.is_some() {
+            let now = self.desk.clock.now();
+            self.desk.db.write(|tx| {
+                close_chats(tx, &e, "You wanted a new one.")?;
+                settle(tx, &e.run_id, ErrandStatus::Cancelled, now)
+            })?;
+            self.launch(self.get(&e.run_id)?);
+        }
+        self.get(&e.run_id)
+    }
+
+    /// Texts that nobody has brought an answer to in time.
+    fn give_up(&self) -> Result<usize> {
+        let now = self.desk.clock.now();
+        let mut n = 0;
+        for e in self.desk.errands.open()?.into_iter().filter(|e| e.expires_at <= now) {
+            if self.live().contains_key(&e.run_id) {
+                continue;
+            }
+            let name = crate::websites::find(&e.website).map_or("the website", |w| w.name.as_str());
+            let hours = (e.expires_at - e.created_at) / domain::clock::HOUR;
+            let why = format!(
+                "No answer from {name} was brought here within {hours} hours. Ask again to get a new text, or pick another model."
+            );
+            // In one go, or the run would wait for ever after a crash in between.
+            self.desk.db.write(|tx| {
+                settle(tx, &e.run_id, ErrandStatus::Expired, now)?;
+                change(tx, &e.run_id, RunStatus::Failed, now)?;
+                tx.execute("UPDATE runs SET error = ?2 WHERE id = ?1", params![e.run_id, why])?;
+                Ok(())
+            })?;
+            let status = RunStatus::Failed.as_str().into();
+            self.desk.hub.publish(&e.run_id, None, RunEvent::RunCompleted { status });
+            self.desk.hub.changed("runs");
+            self.desk.hub.changed("conversations");
+            n += 1;
+        }
+        Ok(n)
     }
 
     /// Does one failed task again and carries on from there.
@@ -778,11 +931,19 @@ impl Runs {
             self.set(&run.id, RunStatus::Interrupted, "The app was closed while this was at work.", None)?;
             n += 1;
         }
+        // The app was closed while an old text was put away for a new one.
+        for run in open.iter().filter(|r| r.status == RunStatus::WaitingForAnswer) {
+            if self.desk.errands.open_of(&run.id)?.is_none() {
+                self.set(&run.id, RunStatus::Interrupted, "The app was closed while this was at work.", None)?;
+                n += 1;
+            }
+        }
         Ok(n)
     }
 
-    /// Now and then: goes on with runs whose allowance is back.
+    /// Now and then: goes on with runs whose allowance is back, and gives up what has waited too long for the user.
     pub fn tick(self: &Arc<Self>) -> Result<usize> {
+        self.give_up()?;
         if !self.desk.settings.get().agents.go_on {
             return Ok(0);
         }

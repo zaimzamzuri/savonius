@@ -15,6 +15,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0003_away", include_str!("../../../migrations/0003_away.sql")),
     ("0004_pcs", include_str!("../../../migrations/0004_pcs.sql")),
     ("0005_brain", include_str!("../../../migrations/0005_brain.sql")),
+    ("0006_websites", include_str!("../../../migrations/0006_websites.sql")),
 ];
 
 pub struct Db {
@@ -290,7 +291,9 @@ mod tests {
                 let sql = "SELECT learned_upto, at_home, outside IS NOT NULL FROM conversations";
                 Ok(c.query_row(sql, [], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?)))?)
             };
-            assert_eq!(db.read(chat).unwrap(), (7, false, true), "from version {made_by}");
+            let could_learn = made_by >= 5;
+            let expected = if could_learn { (0, false, false) } else { (7, false, true) };
+            assert_eq!(db.read(chat).unwrap(), expected, "from version {made_by}");
             let note = |c: &Connection| Ok(c.query_row("SELECT state || private FROM memories", [], |r| r.get(0))?);
             assert_eq!(db.read::<String>(note).unwrap(), "on0");
             assert!(db.has_only_our_parts().unwrap(), "from version {made_by}");
