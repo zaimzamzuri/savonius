@@ -670,3 +670,44 @@ async fn work_that_failed_is_not_begun_again_by_a_library() {
     let got = d.respond(team).await;
     assert_eq!((wrong(&got).0, wrong(&got).1, wrong(&got).3), (503, "run_failed", false), "{}", got.2);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_word_gets_lost_on_the_way_to_a_slow_program() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0")])).await;
+    let long: Vec<String> = (0..9_000).map(|n| format!("word{n}")).collect();
+    let long = long.join(" ");
+    let answer = long.clone();
+    mock.thinks(move |_| Some(Reply::Text(answer.clone())));
+    let d = h.programs(json!({})).await;
+    let team = json!({ "model": "orchestrator/consensus", "input": "Hi", "stream": true });
+    // Something else happens in the app all the time.
+    let hub = h.app.desk.hub.clone();
+    let other = tokio::spawn(async move {
+        loop {
+            hub.changed("projects");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    });
+    // One takes breaks at the beginning, as a program does that shows something on a slow screen. The other is quick.
+    for breaks in [8, 0] {
+        let mut r = d.send("/responses", &team).await;
+        let mut all = Vec::new();
+        for n in 0.. {
+            let Some(piece) = r.chunk().await.unwrap() else { break };
+            all.extend_from_slice(&piece);
+            if n < breaks {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+        let all = String::from_utf8(all).unwrap();
+        let events = all.lines().filter_map(|l| serde_json::from_str::<Value>(l.strip_prefix("data: ")?).ok());
+        let said: String = events
+            .filter(|e| e["type"] == "response.output_text.delta")
+            .map(|e| e["delta"].as_str().unwrap().to_string())
+            .collect();
+        let (there, wanted) = (said.split(' ').count(), long.split(' ').count());
+        assert!(said == long, "with {breaks} breaks: {there} of {wanted} words");
+    }
+    other.abort();
+}
