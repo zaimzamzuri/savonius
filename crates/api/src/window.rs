@@ -5,6 +5,7 @@ mod away;
 mod backups;
 mod bench;
 mod brain;
+mod by_hand;
 mod chat;
 mod live;
 pub mod local;
@@ -44,6 +45,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(local::routes())
         .merge(pcs::routes())
         .merge(chat::routes())
+        .merge(by_hand::routes())
         .merge(live::routes())
         .merge(projects::routes())
         .merge(brain::routes())

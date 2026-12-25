@@ -62,7 +62,7 @@ async fn state(State(app): Here, far: From) -> Answer<Json<Value>> {
         // The models on this computer are there as long as one is in the folder.
         "accounts": accounts.iter().filter(|a| a.id != PRACTICE && desk.registry.profile(&a.provider_id).is_ok()).count(),
         "ready": views.iter().filter(|v| !v.route.simulated && v.verdict_ok()).count(),
-        "approvals": desk.approvals.pending()?, "notes_waiting": desk.brain.waiting()?, "admin": desk.admin.view(), "at_work": app.runs.at_work(), "unfinished": app.unfinished(), "live": app.live.chats(), "problems": app.problems(),
+        "approvals": desk.approvals.pending()?, "notes_waiting": desk.brain.waiting()?, "by_hand": desk.errands.open()?.len(), "admin": desk.admin.view(), "at_work": app.runs.at_work(), "unfinished": app.unfinished(), "live": app.live.chats(), "problems": app.problems(),
         "brought_back": app.back.as_ref().and_then(|b| b.as_ref().ok()),
         "api": { "address": public.address(), "problem": public.problem() },
     })))

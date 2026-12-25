@@ -2,6 +2,7 @@
 
 mod away;
 mod brain;
+mod by_hand;
 mod pcs;
 
 use api::app::Plain;

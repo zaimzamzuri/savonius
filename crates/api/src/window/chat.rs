@@ -1,6 +1,6 @@
 //! Conversations, their messages, and the files that go with them.
 
-use super::{Input, Words};
+use super::{Input, Words, by_hand};
 use crate::app::App;
 use crate::oops::{Answer, Oops};
 use axum::body::{Body, Bytes};
@@ -79,9 +79,11 @@ struct Page {
 
 async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -> Answer<Json<Value>> {
     let conversation = app.desk.chats.get(&id)?;
-    // Before the messages: when a run is over here, all that it has written is among them.
+    // Before the messages: when a run is over here, all that it has written is among them. So is an answer from a website.
     let runs =
         app.runs.list(&RunFilter { conversation_id: Some(id.clone()), limit: Some(200), ..Default::default() })?;
+    let waiting = app.desk.errands.open()?.into_iter().find(|e| e.conversation_id == id);
+    let errand = waiting.map(|e| by_hand::view(&app, &e)).transpose()?;
     let limit = q.limit.unwrap_or(200).clamp(1, 1_000);
     let mut messages = app.desk.chats.messages(&id, q.before, limit)?;
     for m in &mut messages {
@@ -91,10 +93,12 @@ async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -
     let steps = app.desk.toolbox.steps(&id)?;
     let pictures = app.desk.shelf.pictures(&id)?;
     let learned = app.desk.brain.learned_in(&id)?;
+    let web_chats = app.desk.errands.chats(&id)?;
     let more = messages.len() == limit;
-    Ok(Json(
-        json!({ "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "learned": learned, "more": more }),
-    ))
+    Ok(Json(json!({
+        "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "learned": learned,
+        "errand": errand, "web_chats": web_chats, "more": more
+    })))
 }
 
 async fn change(
