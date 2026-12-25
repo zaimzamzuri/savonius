@@ -23,6 +23,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 - *How this answer was made* opens and closes at the first press.
 - Keys are hidden in very long results of tools as well. When such a result was cut in the middle of a key, a part of it could be left, and the whole result that is kept on your PC was not cleaned.
 - A model can read on in a long attached file with later questions too, not only with the first one.
+- Programs that let the app do a longer piece of work and read along get a blank line between its steps. The texts ran together before.
 
 ## 0.1.0, 2026-12-24
 

@@ -693,6 +693,8 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
             l.send(reply.begin()).await;
         }
         let mut tell = Some(tell);
+        // Something was said before this step. It gets a paragraph of its own then.
+        let (mut said, mut gap) = (false, false);
         loop {
             let gone = async {
                 match (&lines, &mut tell) {
@@ -716,8 +718,14 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
                     }
                 }
                 Ok(Ok(item)) if item.envelope.run_id == run.id && item.envelope.task_id.is_none() => {
-                    if let (Some(l), RunEvent::TextDelta { text }) = (&lines, &item.envelope.event) {
-                        l.send(reply.text(text)).await;
+                    match (&lines, &item.envelope.event) {
+                        (_, RunEvent::MessageStarted { .. }) => gap = said,
+                        (Some(l), RunEvent::TextDelta { text }) if !text.is_empty() => {
+                            let gap = if std::mem::take(&mut gap) { "\n\n" } else { "" };
+                            l.send(reply.text(&format!("{gap}{text}"))).await;
+                            said = true;
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}

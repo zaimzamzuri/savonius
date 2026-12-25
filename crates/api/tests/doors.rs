@@ -776,6 +776,21 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
     let r: Value = ask(json!({ "model": "orchestrator/coding", "messages": [{ "role": "user", "content": "Read notes.txt. What is the code word?" }] })).await.unwrap().json().await.unwrap();
     assert_eq!(r["choices"][0]["message"]["content"], "It is heron.", "{r}");
 
+    // What it says on the way stays apart from the answer.
+    let call = json!({ "index": 0, "id": "c1", "type": "function", "function": { "name": "read_file", "arguments": "{\"path\":\"notes.txt\"}" } });
+    let looks =
+        json!({ "choices": [{ "index": 0, "delta": { "content": "I look into the notes.", "tool_calls": [call] } }] });
+    let end = json!({ "choices": [{ "index": 0, "delta": {}, "finish_reason": "tool_calls" }] });
+    let steps = format!("data: {looks}\n\ndata: {end}\n\ndata: [DONE]\n\n");
+    mock.thinks(move |body| {
+        let known = body["messages"].as_array().unwrap().last().unwrap()["role"] == "tool";
+        Some(if known { Reply::Text("It is heron.".into()) } else { Reply::sse(&steps) })
+    });
+    let r = ask(json!({ "model": "orchestrator/coding", "messages": [{ "role": "user", "content": "Read notes.txt. What is the code word?" }], "stream": true })).await.unwrap();
+    let pieces = events(r, |e| e == "[DONE]").await;
+    let text: String = pieces.iter().filter_map(|p| p["choices"][0]["delta"]["content"].as_str()).collect();
+    assert_eq!(text, "I look into the notes.\n\nIt is heron.");
+
     mock.thinks(|_| Some(Reply::Text("Blue.".into())));
     let r = ask(json!({ "model": "orchestrator/consensus", "messages": [{ "role": "user", "content": "Which colour?" }], "stream": true })).await.unwrap();
     let pieces = events(r, |e| e == "[DONE]").await;
@@ -785,8 +800,8 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
         h.get("/conversations").await.as_array().unwrap().is_empty(),
         "they do not mix with the user's own conversations"
     );
-    assert_eq!(h.get("/conversations?archived=true").await.as_array().unwrap().len(), 2);
-    assert_eq!(h.get("/runs").await.as_array().unwrap().len(), 2);
+    assert_eq!(h.get("/conversations?archived=true").await.as_array().unwrap().len(), 3);
+    assert_eq!(h.get("/runs").await.as_array().unwrap().len(), 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]
