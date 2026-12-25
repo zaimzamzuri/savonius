@@ -2,6 +2,7 @@
 //! Free allowances are counted in tokens, so everything that is left out here is work that can still be done today.
 
 use crate::brain::Note;
+use crate::brain::meaning::{PATIENCE, says_something};
 use crate::card::{Card, Folded, question};
 use crate::chats::{Conversation, KEPT, Stored};
 use crate::desk::Desk;
@@ -248,11 +249,10 @@ impl Desk {
         out
     }
 
-    /// Places in the project that fit the words of a question. A folder that was never read takes a while,
+    /// Places in the project that fit a question. A folder that was never read takes a while,
     /// so this waits only a moment and works with what is there.
     pub async fn look_up(&self, project: &Project, w: &Workspace, text: &str, cancel: &CancellationToken) -> Vec<Hit> {
-        let telling = text.split(|c: char| !c.is_alphanumeric()).filter(|t| t.chars().count() > 3).count();
-        if !self.settings.get().context.retrieve || project.settings.no_index || telling < 2 {
+        if !self.settings.get().context.retrieve || project.settings.no_index || !says_something(text) {
             return vec![];
         }
         let (library, id, folder, cancel) = (self.library.clone(), project.id.clone(), w.clone(), cancel.clone());
@@ -260,7 +260,7 @@ impl Desk {
         if let Ok(Ok(Err(e))) = tokio::time::timeout(Duration::from_millis(1_500), read).await {
             tracing::warn!("the project could not be read into the search index: {e}");
         }
-        self.library.search(&project.id, text, 6).unwrap_or_default()
+        self.places(project, text, 6, PATIENCE).await.unwrap_or_default()
     }
 
     /// The places as a note under the question. With tools a model can look for itself, so it only gets to know where.

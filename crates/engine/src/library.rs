@@ -1,17 +1,25 @@
 //! What is known about a project: its files in a search index.
-//! The search goes by words (BM25). Names in code are also indexed in their parts, so "user name" finds getUserName.
+//! The search goes by words (BM25). Names in code are also indexed in their parts, so "user name" finds getUserName. Where the
+//! user wants it, it also goes by what the pieces mean (`meaning.rs`).
 
+mod meaning;
+
+pub use meaning::MOST as READ_AT_MOST;
+
+use crate::brain::common;
 use crate::chats::match_words;
+use crate::desk::Desk;
 use crate::projects::Project;
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use domain::clock::{SECOND, SharedClock};
 use domain::ids::new_id;
+use local::meaning::Numbers;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 use store::{Connection, Db, Error, Result, params};
 use tokio_util::sync::CancellationToken;
 use tools::path::may_hold_secrets;
@@ -44,6 +52,8 @@ pub struct Library {
     clock: SharedClock,
     /// Projects that are being read, and when each was read last.
     busy: Mutex<HashMap<String, Option<i64>>>,
+    /// Pieces that got no numbers, and how often that was tried.
+    failed: Mutex<HashMap<String, u8>>,
 }
 
 fn is_document(ext: &str) -> bool {
@@ -139,6 +149,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
 struct Piece {
     first: usize,
     last: usize,
+    /// Three lines: where it stands, the heading above it, and the names in it in their parts.
     title: String,
     text: String,
 }
@@ -160,7 +171,7 @@ fn pieces(path: &str, text: &str) -> Vec<Piece> {
         out.push(Piece {
             first,
             last,
-            title: format!("{path} {} {heading} {}", place.join(" "), parts.join(" ")),
+            title: format!("{path} {}\n{heading}\n{}", place.join(" "), parts.join(" ")),
             text: std::mem::take(now),
         });
     };
@@ -193,7 +204,7 @@ fn wanted(c: &Connection, project_id: &str) -> Result<bool> {
 
 impl Library {
     pub fn new(db: Arc<Db>, clock: SharedClock) -> Self {
-        Self { db, clock, busy: Mutex::default() }
+        Self { db, clock, busy: Mutex::default(), failed: Mutex::default() }
     }
 
     /// Reads what changed in the folder since the last time. Slow for a new project, so never call it where something waits.
@@ -283,12 +294,15 @@ impl Library {
                 if !wanted(tx, project_id)? {
                     return Ok(false);
                 }
+                // Pieces that say the same as before keep their numbers. Making them takes long.
+                let numbers = meaning::numbers_in(tx, project_id, &shown)?;
                 tx.prepare_cached("DELETE FROM documents WHERE project_id = ?1 AND path = ?2")?.execute(params![project_id, shown])?;
                 tx.prepare_cached("INSERT INTO documents(id, project_id, path, mime, size, modified_at, content_hash, indexed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")?
                     .execute(params![id, project_id, shown, ext, f.size as i64, modified, content, self.clock.now()])?;
-                let mut s = tx.prepare_cached("INSERT INTO document_chunks(document_id, project_id, first_line, last_line, title, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+                let mut s = tx.prepare_cached("INSERT INTO document_chunks(document_id, project_id, first_line, last_line, title, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING n")?;
                 for p in &pieces {
-                    s.execute(params![id, project_id, p.first as i64, p.last as i64, p.title, p.text])?;
+                    let n = s.query_row(params![id, project_id, p.first as i64, p.last as i64, p.title, p.text], |r| r.get(0))?;
+                    numbers.give(tx, project_id, n, p)?;
                 }
                 Ok(true)
             })?;
@@ -311,30 +325,62 @@ impl Library {
         Ok(report)
     }
 
-    /// The pieces that fit the words best, at most two of the same file.
-    pub fn search(&self, project_id: &str, query: &str, limit: usize) -> Result<Vec<Hit>> {
+    /// The pieces that fit a question best, at most two of the same file. `asked`: the numbers of the question and the model
+    /// that made them, if there are any.
+    pub fn search(
+        &self,
+        project_id: &str,
+        query: &str,
+        asked: Option<&(String, Numbers)>,
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
+        let mut all = self.by_words(project_id, query, limit * 4)?;
+        if let Some((model, numbers)) = asked {
+            let close = self.by_meaning(project_id, model, numbers, limit * 4)?;
+            all = self.together(project_id, query, all, &close)?;
+        }
+        self.db.read(|c| {
+            let mut s = c.prepare_cached(
+                "SELECT d.path, c.first_line, c.last_line, c.text FROM document_chunks c JOIN documents d ON d.id = c.document_id WHERE c.n = ?1",
+            )?;
+            let mut out: Vec<Hit> = Vec::new();
+            for n in all {
+                if out.len() >= limit {
+                    break;
+                }
+                let hit = s.query_row([n], |r| {
+                    Ok(Hit { path: r.get(0)?, first_line: r.get(1)?, last_line: r.get(2)?, text: r.get(3)? })
+                });
+                // It may be gone since a moment ago.
+                if let Some(hit) = store::optional(hit)?
+                    && out.iter().filter(|h| h.path == hit.path).count() < 2
+                {
+                    out.push(hit);
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    /// The pieces that fit the words best.
+    fn by_words(&self, project_id: &str, query: &str, most: usize) -> Result<Vec<i64>> {
         let mut all: Vec<String> = words(query).filter(|w| w.chars().count() > 1).map(str::to_lowercase).collect();
-        let more: Vec<String> = words(query).flat_map(parts_of).collect();
-        all.extend(more);
+        all.extend(words(query).flat_map(parts_of));
+        // Words such as "where" and "which" lead anywhere. They only count if nothing else was said.
+        if all.iter().any(|w| !common().contains(w.as_str())) {
+            all.retain(|w| !common().contains(w.as_str()));
+        }
         let query = match_words(&all.join(" "), false);
         if query.is_empty() {
             return Ok(vec![]);
         }
         self.db.read(|c| {
             let mut s = c.prepare_cached(
-                "SELECT d.path, c.first_line, c.last_line, c.text FROM document_chunks_fts JOIN document_chunks c ON c.n = document_chunks_fts.rowid
-                 JOIN documents d ON d.id = c.document_id WHERE document_chunks_fts MATCH ?1 AND c.project_id = ?2
-                 ORDER BY bm25(document_chunks_fts, 2.0, 1.0) LIMIT ?3",
+                "SELECT c.n FROM document_chunks_fts JOIN document_chunks c ON c.n = document_chunks_fts.rowid
+                 WHERE document_chunks_fts MATCH ?1 AND c.project_id = ?2 ORDER BY bm25(document_chunks_fts, 2.0, 1.0) LIMIT ?3",
             )?;
-            let mut rows = s.query(params![query, project_id, (limit * 4) as i64])?;
-            let mut out: Vec<Hit> = Vec::new();
-            while let Some(r) = rows.next()? {
-                let hit = Hit { path: r.get(0)?, first_line: r.get(1)?, last_line: r.get(2)?, text: r.get(3)? };
-                if out.len() < limit && out.iter().filter(|h| h.path == hit.path).count() < 2 {
-                    out.push(hit);
-                }
-            }
-            Ok(out)
+            let rows = s.query_map(params![query, project_id, most as i64], |r| r.get(0))?;
+            Ok(rows.collect::<std::result::Result<_, _>>()?)
         })
     }
 
@@ -345,6 +391,15 @@ impl Library {
                 [project_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?)
+        })
+    }
+
+    /// Has every file read again at the next look, also those that seem to be as they were.
+    pub fn doubt(&self, project_id: &str) -> Result<()> {
+        self.busy.lock().unwrap_or_else(|e| e.into_inner()).remove(project_id);
+        self.db.write(|tx| {
+            tx.execute("UPDATE documents SET size = -1, content_hash = '' WHERE project_id = ?1", [project_id])?;
+            Ok(())
         })
     }
 
@@ -382,10 +437,12 @@ pub fn overview(w: &Workspace) -> String {
 }
 
 const SEARCH: &str = "retrieve_relevant_context";
+/// The small model that finds by meaning may have to be loaded first. A model that looks for something waits for it.
+const TO_WAKE: Duration = Duration::from_secs(20);
 
 /// The library as tools for a model.
 pub struct Shelves {
-    pub library: Arc<Library>,
+    pub desk: Arc<Desk>,
     pub project: Arc<Project>,
     /// The agents work in a copy. The index stays that of the user's own files.
     pub changed: bool,
@@ -416,7 +473,18 @@ pub fn offers() -> Vec<Offer> {
 
 impl Helper for Shelves {
     fn offers(&self, _: &Scope) -> Vec<Offer> {
-        if self.project.settings.no_index { vec![] } else { offers() }
+        if self.project.settings.no_index {
+            return vec![];
+        }
+        let mut all = offers();
+        // Only the switch decides. If this changed whenever the small model comes and goes, a model on the user's computer
+        // would have to read the whole conversation again each time.
+        if self.project.settings.meaning {
+            all[0].description = "Finds the parts of the project's files that fit a question best, by their words and by what they mean, so also when they use other words or another language. Quicker than reading files one by one when you do not know where something is.".into();
+            all[0].input["properties"]["query"]["description"] =
+                json!("What you are looking for, as a question or with the words that probably stand there.");
+        }
+        all
     }
 
     fn plan(&self, _: &str, args: &Value, _: &Scope) -> tools::Result<Plan> {
@@ -428,23 +496,18 @@ impl Helper for Shelves {
             let own = |e: Error| Failure::failed(e.to_string());
             let query = args["query"].as_str().unwrap_or("").to_string();
             let most = args["max_results"].as_u64().unwrap_or(6) as usize;
-            let (library, id, cancel) = (self.library.clone(), self.project.id.clone(), scope.cancel.clone());
             let w = scope.workspace.clone().ok_or_else(|| Failure::refused("There is no project folder."))?;
-            if !library.may_read(&id).map_err(own)? {
+            if !self.desk.library.may_read(&self.project.id).map_err(own)? {
                 return Err(Failure::refused(
                     "The user has switched off the search index of this project. Look for files by their names and by the text in them instead.",
                 ));
             }
-            let copy = self.changed;
-            let hits = tokio::task::spawn_blocking(move || {
-                if !copy {
-                    library.refresh(&id, &w, &cancel)?;
-                }
-                library.search(&id, &query, most)
-            })
-            .await
-            .map_err(|e| Failure::failed(e.to_string()))?
-            .map_err(own)?;
+            if !self.changed {
+                let (library, id, cancel) = (self.desk.library.clone(), self.project.id.clone(), scope.cancel.clone());
+                let read = tokio::task::spawn_blocking(move || library.refresh(&id, &w, &cancel));
+                read.await.map_err(|e| Failure::failed(e.to_string()))?.map_err(own)?;
+            }
+            let hits = self.desk.places(&self.project, &query, most, TO_WAKE).await.map_err(own)?;
             let text = hits
                 .iter()
                 .map(|h| format!("{}:{}-{}\n{}", h.path, h.first_line, h.last_line, h.text))
@@ -486,19 +549,19 @@ mod tests {
         let (id, w) = (scope.project.as_ref().unwrap().id.clone(), scope.workspace.clone().unwrap());
         assert_eq!(read(&lab, &id, &w), IndexReport { files: 2, changed: 2, removed: 0, skipped: 3 });
         assert_eq!(read(&lab, &id, &w).changed, 0, "nothing is read twice");
-        let hits = lab.library.search(&id, "where is the user password checked?", 5).unwrap();
+        let hits = lab.library.search(&id, "where is the user password checked?", None, 5).unwrap();
         assert!(
             hits[0].path == "src/auth.rs" && hits[0].text.contains("verifyUserPassword") && hits[0].first_line > 300,
             "{hits:?}"
         );
         assert!(hits.iter().all(|h| !h.text.contains("hunter2")));
-        assert_eq!(lab.library.search(&id, "How hot for coffee?", 1).unwrap()[0].path, "docs/tea.md");
-        assert!(lab.library.search(&id, "?! \" * ( AND", 5).unwrap().is_empty());
+        assert_eq!(lab.library.search(&id, "How hot for coffee?", None, 1).unwrap()[0].path, "docs/tea.md");
+        assert!(lab.library.search(&id, "?! \" * ( AND", None, 5).unwrap().is_empty());
         std::fs::write(w.root().join("docs/tea.md"), "# Juice\n").unwrap();
         std::fs::remove_file(w.root().join("src/auth.rs")).unwrap();
         let report = read(&lab, &id, &w);
         assert_eq!((report.changed, report.removed), (1, 1));
-        assert!(lab.library.search(&id, "coffee password", 5).unwrap().is_empty());
+        assert!(lab.library.search(&id, "coffee password", None, 5).unwrap().is_empty());
         assert_eq!(lab.library.size(&id).unwrap(), (1, 1));
         assert!(overview(&w).contains("docs/tea.md"));
     }
@@ -514,8 +577,7 @@ mod tests {
         let files = [("a.png", "tea"), ("tea.md", "# Tea\n\nGreen tea needs 80 degrees.\n")];
         let scope = lab.project(&files, "ASK_BEFORE_WRITE");
         let (project, w) = (scope.project.clone().unwrap(), scope.workspace.clone().unwrap());
-        let shelves =
-            |project: Project| Shelves { library: lab.library.clone(), project: Arc::new(project), changed: false };
+        let shelves = |project: Project| Shelves { desk: lab.desk.clone(), project: Arc::new(project), changed: false };
         let names = |s: &Shelves| s.offers(&scope).into_iter().map(|o| o.name).collect::<Vec<_>>();
         // A job that began before the switch was thrown still has the tool.
         let early = shelves(switch(&lab, &project, false));

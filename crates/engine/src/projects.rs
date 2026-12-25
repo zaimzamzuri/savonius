@@ -25,6 +25,8 @@ pub struct ProjectSettings {
     pub run_requests: u32,
     /// Files are not read into the search index.
     pub no_index: bool,
+    /// Places in the files are also found by what they mean. A small model reads all of them once for that.
+    pub meaning: bool,
     /// The app writes down nothing by itself here.
     pub no_learning: bool,
 }

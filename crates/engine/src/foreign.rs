@@ -73,7 +73,7 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         say(pcs, "One of your other PCs has to be paired again.", "{n} of your other PCs have to be paired again.");
         say(work(tx, at)?, "One unfinished job was ended.", "{n} unfinished jobs were ended.");
         // Files here may be others, and so may the model that turns notes into numbers. Both are made again when needed.
-        tx.execute_batch("DELETE FROM documents; DELETE FROM meanings;")?;
+        tx.execute_batch("DELETE FROM documents; DELETE FROM meanings; DELETE FROM chunk_meanings;")?;
         Ok(())
     })?;
     out.push(

@@ -119,6 +119,8 @@ pub struct Filter {
     pub kind: Option<String>,
     pub source: Option<String>,
     pub private: Option<bool>,
+    /// Without those that wait, because they are shown in their own place.
+    pub settled: bool,
     pub words: String,
     pub skip: usize,
     pub limit: Option<usize>,
@@ -227,7 +229,7 @@ impl Brain {
     fn asked(&self) -> MutexGuard<'_, meaning::Asked> {
         self.asked.lock().unwrap_or_else(|e| e.into_inner())
     }
-    fn rests_until(&self) -> i64 {
+    pub(crate) fn rests_until(&self) -> i64 {
         self.rests.load(Ordering::Relaxed)
     }
     fn rest_until(&self, at: i64) {
@@ -380,11 +382,13 @@ impl Brain {
                  WHERE (?1 IS NULL OR coalesce(m.project_id, '') = ?1) AND (?2 IS NULL OR m.state = ?2) AND (?3 IS NULL OR m.kind = ?3)
                    AND (?4 IS NULL OR m.private = ?4) AND (?5 IS NULL OR coalesce(m.source, 'you') = ?5)
                    AND (?6 = '' OR m.n IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?6))
+                   AND (NOT ?9 OR m.state <> 'waiting')
                  ORDER BY m.state = 'waiting' DESC, m.pinned DESC, m.updated_at DESC, m.n DESC LIMIT ?7 OFFSET ?8",
             )?;
             let state = f.state.map(State::as_str);
-            let most = f.limit.unwrap_or(100).clamp(1, 500);
-            let args = params![project, state, f.kind, f.private, f.source, words, most as i64 + 1, f.skip as i64];
+            let most = f.limit.unwrap_or(100).clamp(1, 5_000);
+            let args =
+                params![project, state, f.kind, f.private, f.source, words, most as i64 + 1, f.skip as i64, f.settled];
             let rows = s.query_map(args, |r| Ok((note(r)?, r.get::<_, Option<String>>("talk")?)))?;
             let mut notes: Vec<Value> = Vec::new();
             for row in rows {
@@ -443,7 +447,7 @@ impl Brain {
     }
 }
 
-fn common() -> &'static HashSet<&'static str> {
+pub(crate) fn common() -> &'static HashSet<&'static str> {
     static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
     let lines = || include_str!("../../../config/common-words.txt").lines().filter(|l| !l.starts_with('#'));
     WORDS.get_or_init(|| lines().flat_map(str::split_whitespace).collect())

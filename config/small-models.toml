@@ -101,7 +101,7 @@ speakers = [
 ]
 
 # Its makers write that it knows more than 100 languages, and that a question finds up to 5 % more when a sentence in English
-# before it says what is looked for: config/prompts.toml, find_notes and find_files.
+# before it says what is looked for: config/prompts.toml, find.
 [[model]]
 id = "qwen3-embedding-0.6b"
 does = "find"

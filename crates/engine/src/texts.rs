@@ -108,7 +108,7 @@ mod tests {
             "go_on",
             "keep_going",
             "learn",
-            "find_notes",
+            "find",
             "summarize",
             "summarize_here",
             "summarize_document",

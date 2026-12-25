@@ -448,6 +448,35 @@ async fn another_pc_listens_and_reads_aloud() {
     assert_eq!(main.app.desk.notes_that_fit(&want).await.unwrap().len(), 1);
     assert!(asleep(&main.get("/local").await), "still nothing of it runs here");
     assert_eq!(main.call(Method::POST, "/brain/meaning", None).await.0, 204);
+
+    // The files of a project as well, if the user wants that there.
+    let root = main.folder.join("shop");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("till.txt"), "The Laden opens at nine.").unwrap();
+    let project = main.post("/projects", json!({ "root": root })).await;
+    let page = format!("/projects/{}", project["id"].as_str().unwrap());
+    main.until("the files are in the index", async || main.get(&page).await["pieces"] == 1).await;
+    assert_eq!(main.app.desk.understand(|| false).await.unwrap(), 0);
+    let find = async || main.get(&format!("{page}/find?q=kedai")).await;
+    let meaning = json!({ "works": true, "ready": 0, "all": 1 });
+    assert_eq!((&main.get(&page).await["meaning"], find().await), (&meaning, json!([])));
+    // An older version did not write down under which heading a piece stands, so everything is read once more.
+    let db = &main.app.desk.db;
+    db.write(|tx| Ok(tx.execute("UPDATE documents SET indexed_at = 0", [])?)).unwrap();
+    let on = json!({ "settings": { "meaning": true } });
+    assert_eq!(main.call(Method::PATCH, &page, Some(on)).await.1["settings"]["meaning"], true);
+    let ready = async || {
+        main.app.desk.understand(|| false).await.unwrap();
+        main.get(&page).await["meaning"]["ready"] == 1
+    };
+    main.until("the other PC has read them", ready).await;
+    let old = async || {
+        db.read(|c| Ok(c.query_row("SELECT min(indexed_at) = 0 FROM documents", [], |r| r.get::<_, bool>(0))?))
+    };
+    main.until("they are read again", async || !old().await.unwrap()).await;
+    assert_eq!(find().await[0]["path"], "till.txt");
+    assert!(asleep(&main.get("/local").await), "still nothing of it runs here");
+
     // Without that PC the words have to do.
     helper.app.close();
     let gone = async || main.get("/brain/meaning").await["works"] == false;

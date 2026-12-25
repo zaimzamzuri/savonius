@@ -658,6 +658,8 @@ fn the_page_finds_and_counts_them() {
     assert_eq!(texts(Filter { words: "strip".into(), ..Default::default() }), ["Payments go through Stripe."]);
     assert_eq!(texts(Filter { state: Some(State::Waiting), ..Default::default() }), ["The shop is in Ipoh."]);
     assert_eq!(texts(Filter { source: Some(YOU.into()), ..Default::default() }), ["Tea is green."]);
+    let settled = texts(Filter { settled: true, ..Default::default() });
+    assert_eq!(settled, ["Payments go through Stripe.", "Tea is green."], "those that wait have their own place");
     let first = lab.brain.page(&Filter { limit: Some(2), ..Default::default() }).unwrap();
     assert_eq!((first["notes"].as_array().unwrap().len(), first["more"].as_bool()), (2, Some(true)));
     let of = |id: Value| first["counts"].as_array().unwrap().iter().find(|c| c["project_id"] == id).unwrap().clone();

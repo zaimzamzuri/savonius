@@ -1,6 +1,7 @@
 //! Finding notes by what they mean. A small model on the user's own computers turns every note into numbers, once, while
 //! nothing else is at work. A question gets its numbers when it is asked, and the notes that are closest to it are found, also
-//! when they share no word with it. Without that model, or when it takes too long, the words alone have to do.
+//! when they share no word with it. Without that model, or when it takes too long, the words alone have to do. The same model
+//! reads the files of projects (`library/meaning.rs`).
 
 use super::{Brain, Note, Want};
 use crate::desk::Desk;
@@ -19,11 +20,13 @@ const BEHIND: f64 = 0.1;
 /// A private note ties the conversation to the user's own computers, so it has to fit for certain.
 const SURE: f64 = 0.42;
 /// A question waits no longer than this for its numbers. The model goes on by itself, and is awake for the next one.
-const PATIENCE: Duration = Duration::from_millis(1_500);
+pub(crate) const PATIENCE: Duration = Duration::from_millis(1_500);
 /// In tokens. The model does one thing at a time, and a question must not stand in line for long.
 const AT_ONCE: u32 = 400;
-/// After a failure the notes wait this long for the next try.
+/// After a failure everything waits this long for the next try.
 const AGAIN: i64 = 5 * MINUTE;
+/// Whoever looks at a project sees how far the reading is, and not every single step.
+const TELL_AFTER: usize = 20;
 /// So many letters of the beginning and of the end of a long question say what it is about.
 const EACH_END: usize = 700;
 /// Questions whose numbers are still known. Everybody who works on the same question looks for the same notes.
@@ -33,7 +36,7 @@ const ASKED: usize = 16;
 pub(super) type Asked = Vec<(String, String, Numbers)>;
 
 /// "Yes", "go on" and "thanks" are close to everything and to nothing.
-fn says_something(text: &str) -> bool {
+pub(crate) fn says_something(text: &str) -> bool {
     let long = text.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 3).count();
     // Scripts that put no spaces between words, or only few letters into one.
     let dense = |c: &char| matches!(*c as u32, 0xE00..=0xEFF | 0x1000..=0x109F | 0x1780..=0x17FF | 0x3040..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF);
@@ -55,12 +58,12 @@ impl Desk {
         self.settings.get().brain.meaning && (self.pcs.chosen(Pcs::FIND).is_some() || self.local.can_find())
     }
 
-    /// The numbers of a question, unless that takes too long. `task`: what is looked for.
-    pub(crate) async fn numbers_of(&self, task: &str, text: &str) -> Option<(String, Numbers)> {
-        if !says_something(text) || !self.finds_by_meaning() {
+    /// The numbers of a question, unless that takes too long.
+    pub(crate) async fn numbers_of(&self, text: &str, patience: Duration) -> Option<(String, Numbers)> {
+        if !self.finds_by_meaning() {
             return None;
         }
-        let ask = question(task, &both_ends(text));
+        let ask = question(&self.words().texts.fill("find", &[]), &both_ends(text));
         if let Some((_, model, numbers)) = self.brain.asked().iter().find(|(known, ..)| *known == ask) {
             return Some((model.clone(), numbers.clone()));
         }
@@ -78,10 +81,10 @@ impl Desk {
             asked.drain(..too_many);
             tools::Result::Ok((model, numbers))
         });
-        match tokio::time::timeout(PATIENCE, work).await {
+        match tokio::time::timeout(patience, work).await {
             Ok(Ok(Ok(found))) => Some(found),
             Ok(Ok(Err(e))) => {
-                tracing::info!("notes are found by their words only: {e}");
+                tracing::info!("the words alone have to do: {e}");
                 None
             }
             Ok(Err(e)) => {
@@ -94,9 +97,8 @@ impl Desk {
 
     /// The notes for a request: by their words, and by what they mean if that is possible.
     pub async fn notes_that_fit(&self, want: &Want<'_>) -> Result<Vec<Note>> {
-        let task = self.words().texts.fill("find_notes", &[]);
-        let close = match self.brain.has_numbers()? {
-            true => self.numbers_of(&task, want.text).await,
+        let close = match says_something(want.text) && self.brain.has_numbers()? {
+            true => self.numbers_of(want.text, PATIENCE).await,
             // Nothing could be found with them, so the model need not even wake up.
             false => None,
         };
@@ -110,35 +112,56 @@ impl Desk {
         self.brain.fitting(want, &close)
     }
 
-    /// Gives numbers to the notes that have none yet, because they are new or were reworded. Called now and then while nothing
-    /// else is at work, and it stops when `busy` says so. Returns how many got some.
+    /// Gives numbers to what has none yet: first to notes that are new or were reworded, then to the files of projects where
+    /// the user wants that. Called now and then while nothing else is at work, and it stops when `busy` says so. Returns how
+    /// many notes and pieces of files were read.
     pub async fn understand(&self, busy: impl Fn() -> bool) -> Result<usize> {
         let Ok(_alone) = self.brain.reading.try_lock() else { return Ok(0) };
-        let mut done = 0;
+        let (mut read, mut pieces) = (0, 0);
         while !busy() && self.finds_by_meaning() && self.clock.now() >= self.brain.rests_until() {
             let notes = self.brain.without_numbers(AT_ONCE)?;
-            if notes.is_empty() {
+            let piece = if notes.is_empty() { self.next_piece()? } else { None };
+            let texts: Vec<String> = match &piece {
+                Some(piece) => vec![piece.whole.clone()],
+                None => notes.iter().map(|(_, text)| text.clone()).collect(),
+            };
+            if texts.is_empty() {
                 break;
             }
-            let texts: Vec<String> = notes.iter().map(|(_, text)| text.clone()).collect();
             let found = match self.pcs.chosen(Pcs::FIND) {
                 Some(pc) => self.pcs.numbers(&pc, &texts).await,
                 None => self.local.numbers(&texts).await,
             };
-            match found {
-                Ok((model, numbers)) => self.brain.keep_numbers(&model, &notes, &numbers)?,
-                Err(e) => {
-                    tracing::info!("the notes get their numbers later: {e}");
+            match (found, &piece) {
+                (Ok((model, numbers)), None) => {
+                    self.brain.keep_numbers(&model, &notes, &numbers)?;
+                    read += notes.len();
+                }
+                (Ok((model, numbers)), Some(piece)) => {
+                    let first = numbers.first().ok_or_else(|| Error::other("A piece of a file got no numbers."))?;
+                    self.library.keep_numbers(&model, piece, first)?;
+                    pieces += 1;
+                    if pieces % TELL_AFTER == 0 {
+                        self.hub.changed("projects");
+                    }
+                }
+                (Err(e), _) => {
+                    tracing::info!("the reading for the search by meaning goes on later: {e}");
+                    if let Some(piece) = &piece {
+                        self.library.could_not_read(piece);
+                    }
                     self.brain.rest_until(self.clock.now() + AGAIN);
                     break;
                 }
             }
-            done += notes.len();
         }
-        if done > 0 {
+        if read > 0 {
             self.hub.changed("notes");
         }
-        Ok(done)
+        if pieces > 0 {
+            self.hub.changed("projects");
+        }
+        Ok(read + pieces)
     }
 }
 

@@ -23,6 +23,16 @@ CREATE TRIGGER memories_reworded AFTER UPDATE OF text ON memories BEGIN
   DELETE FROM meanings WHERE memory_id = new.id;
 END;
 
+-- The same for the pieces of files, in projects where the user wants that.
+CREATE TABLE chunk_meanings (
+  chunk INTEGER PRIMARY KEY REFERENCES document_chunks(n) ON DELETE CASCADE,
+  project_id TEXT NOT NULL,
+  model TEXT NOT NULL,
+  numbers BLOB NOT NULL
+) STRICT;
+CREATE INDEX chunk_meanings_project ON chunk_meanings(project_id);
+CREATE INDEX document_chunks_project ON document_chunks(project_id);
+
 -- Up to which message the app has learned from it. What was said before this version is left alone.
 ALTER TABLE conversations ADD COLUMN learned_upto INTEGER NOT NULL DEFAULT 0;
 -- Something that others wrote was read here, in words for the user. What comes out of it needs a yes, because it can hide

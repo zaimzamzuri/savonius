@@ -243,11 +243,7 @@ impl Crew {
         let depth = task.map_or(0, |t| t.depth);
         let mut helpers: Vec<Arc<dyn Helper>> = Vec::new();
         if let Some(project) = self.project.as_ref().filter(|_| self.workspace.is_some()) {
-            helpers.push(Arc::new(Shelves {
-                library: self.desk.library.clone(),
-                project: project.clone(),
-                changed: self.copy,
-            }));
+            helpers.push(Arc::new(Shelves { desk: self.desk.clone(), project: project.clone(), changed: self.copy }));
         }
         // What another program asks has nothing to do with the user's notebook.
         if !self.alone {

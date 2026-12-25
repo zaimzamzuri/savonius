@@ -21,7 +21,7 @@ pub const SLOWLY: &str = "take your time";
 /// These words are read without an end, unless the seed is another one than 1.
 pub const ENDLESS: &str = "on and on";
 /// After these words nothing is read any more until the program is started again. That is what llama.cpp does when the
-/// memory of a card was not enough once.
+/// memory of a card was not enough once. A text with them gets no numbers.
 pub const BREAKS: &str = "too much for me";
 
 /// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
@@ -244,6 +244,10 @@ async fn mean(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
             format!("request ({many} tokens) exceeds the available context size (2048 tokens), try increasing it");
         let error = json!({ "error": { "code": 400, "message": why, "type": "exceed_context_size_error" } });
         return (StatusCode::BAD_REQUEST, Json(error)).into_response();
+    }
+    if input.iter().any(|t| t.contains(BREAKS)) {
+        let error = json!({ "error": { "code": 500, "message": "Compute error.", "type": "server_error" } });
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response();
     }
     if input.iter().any(|t| t.contains(SLOWLY)) {
         tokio::time::sleep(Duration::from_millis(2_500)).await;

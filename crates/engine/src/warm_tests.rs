@@ -650,7 +650,13 @@ async fn notes_about_the_first_steps_are_written_by_the_model_that_did_them() {
         let mut mine = messages(b).iter().filter(|m| m["role"] == "user").map(|m| m["content"].to_string());
         mine.rfind(|text| ASKED.iter().any(|a| text.contains(a))).unwrap()
     };
-    assert!(all.iter().all(|b| asked(b).contains("Parts of the project that may matter here")));
+    let places = |question: &str| -> Vec<bool> {
+        let about = all.iter().map(asked).filter(|text| text.contains(question));
+        about.map(|text| text.contains("Parts of the project that may matter here")).collect()
+    };
+    let kept: Vec<Vec<bool>> = ASKED.iter().map(|q| places(q)).collect();
+    assert!(kept.iter().all(|q| q.iter().all(|there| *there == q[0])), "{kept:?}");
+    assert!(kept.iter().any(|q| q[0] && q.len() > 10), "{kept:?}");
     // Where steps are written differently as soon as something is asked after them, it would have to read them all again.
     let all = long_job("qwen3.5-9b", 16_384, true).await;
     let about_steps = |b: &Value| by_heart(b) && question(b).contains("the first steps");
@@ -912,7 +918,7 @@ fn step(n: usize) -> Option<Reply> {
 
 /// The questions of the long job.
 const ASKED: [&str; 4] = [
-    "Write the six new parts of the shop after the old ones.",
+    "Write the six new parts of the bill after the old ones.",
     "Now make the first part shorter.",
     "What does the first part do now?",
     "Thank you. Is there anything else I should know about the new parts?",

@@ -11,6 +11,7 @@ use engine::projects::ProjectInput;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 type Here = State<Arc<App>>;
@@ -50,17 +51,23 @@ async fn open(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
         Err(_) => json!({}),
     };
     let overview = folder.as_ref().map(engine::library::overview).unwrap_or_default();
-    Ok(Json(
-        json!({ "project": p, "problem": folder.err(), "indexed": indexed, "pieces": pieces, "detected": detected, "overview": overview }),
-    ))
+    Ok(Json(json!({
+        "project": p, "problem": folder.err(), "indexed": indexed, "pieces": pieces, "detected": detected, "overview": overview,
+        "meaning": {
+            "works": app.desk.finds_by_meaning(), "ready": app.desk.library.understood(&id)?, "all": pieces.min(engine::library::READ_AT_MOST),
+        },
+    })))
 }
 
 async fn change(State(app): Here, Path(id): Path<String>, Input(input): Input<ProjectInput>) -> Answer<Json<Value>> {
     let before = app.desk.projects.get(&id)?;
     let changed = app.desk.projects.change(&id, &input)?;
     app.desk.hub.changed("projects");
-    if changed.settings.no_index != before.settings.no_index {
-        read_files(&app, &id, false);
+    let (now, then) = (&changed.settings, &before.settings);
+    if now.no_index != then.no_index || now.meaning && !then.meaning {
+        // Switched off, nothing stays in the index. And what was read before this version does not say under which heading it
+        // stands, which the search by meaning wants to know.
+        read_files(&app, &id, now.meaning);
     }
     Ok(Json(json!(changed)))
 }
@@ -120,11 +127,11 @@ fn read_files(app: &Arc<App>, id: &str, from_scratch: bool) {
     tokio::task::spawn_blocking(move || {
         let work = || -> store::Result<()> {
             let p = app.desk.projects.get(&id)?;
-            if from_scratch || p.settings.no_index {
-                app.desk.library.clear(&id)?;
-            }
             if p.settings.no_index {
-                return Ok(());
+                return app.desk.library.clear(&id);
+            }
+            if from_scratch {
+                app.desk.library.doubt(&id)?;
             }
             let w = p.workspace().map_err(store::Error::Other)?;
             app.desk.library.refresh(&id, &w, &app.stop.child_token())?;
@@ -149,5 +156,6 @@ struct Query {
 }
 
 async fn find(State(app): Here, Path(id): Path<String>, Words(q): Words<Query>) -> Answer<Json<Value>> {
-    Ok(Json(json!(app.desk.library.search(&id, &q.q, 20)?)))
+    let project = app.desk.projects.get(&id)?;
+    Ok(Json(json!(app.desk.places(&project, &q.q, 20, Duration::from_secs(2)).await?)))
 }

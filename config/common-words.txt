@@ -1,5 +1,6 @@
-# Words that stand in every other sentence, so they say nothing about what a note is about.
-# Notes are found by the words that are left. Words with fewer than three letters never count.
+# Words that stand in every other sentence, so they say nothing about what a text is about.
+# Notes and places in files are found by the words that are left.
+# Not among them, because in a project they mean something else as well: ai, ci, go, io, li, os, vi.
 
 # English
 about after all also and any anything are because been before being but can cannot could did does doing done don for
@@ -8,6 +9,7 @@ many may maybe might more most much must need new not now off one only other our
 see shall she should show some such sure take tell than thank thanks that the their them then there these they thing
 things think this those through too two under until use used using very want wants was way well were what when where
 which while who whom whose why will with without would yes yet you your
+am an as at be by do he if in is it me my no of oh ok on or so to up us we
 
 # Malay and Indonesian
 ada adalah agar akan aku anda antara apa apakah atau awak bagaimana bagi bahawa bahwa banyak beberapa belum bila bisa
@@ -15,6 +17,7 @@ boleh buat dah dalam dan dapat dari daripada dengan dia dulu guna hanya hendak i
 juga kalau kami kamu karena kena kenapa kepada kerana ketika kita kok lagi lah lain macam mahu mana masih mau mereka
 minta nak nya oleh pada paling perlu pernah pula pun saja sahaja sama sampai sangat satu saya seperti sebab sebagai
 semua sekarang serta siapa sini sudah supaya tak tanpa tapi telah tentang terima kasih tetapi tidak tolong untuk yang
+di je ke ni si tu ya yg
 
 # Spanish
 algo ante antes aquí así aunque bien cada como cómo con cuál cual cuando cuándo del desde donde dónde dos ella ellos
@@ -22,6 +25,7 @@ entre era eres esa ese eso esta está están estas este esto estos estoy gracias
 más mis mucho muy nada nos nosotros otra otro para pero poco por porque pues puede puedes puedo que qué quien quién
 quiero sea según ser siempre sin sino sobre sólo solo son soy sus también tan tanto tener tengo tiene tienes toda todo
 todos una uno unos usted vez voy
+al de el en es ha he la le lo me mi se si su sí te tú un ya yo él
 
 # German
 aber alle allem allen alles als auch auf aus bei beim bereits bin bis bist bitte damit danke dann das dass dazu dein
@@ -31,6 +35,7 @@ immer ist jede jeder jetzt kann kannst kein keine können könnte machen macht m
 möchten muss müssen nach nicht nichts noch nun nur oder ohne schon sehr sein seine selbst sich sie sind soll sollen
 sollte sondern über und uns unser unter viel vom von vor war waren warum weil welche welcher wenn wer werden wie
 wieder wir wird wirst wollen würde zum zur zwei
+ab am an da du er es im in ja ob so um wo zu
 
 # French
 alors après aucun aussi autre autres avant avec avez avoir ces cet cette ceux chez comme comment dans déjà depuis deux
@@ -38,20 +43,24 @@ dit donc dont elle elles encore est êtes être fait faire faut ici ils jamais l
 moins mon même non notre nous ont par parce pas peu peut peux plus pour pourquoi puis quand quel quelle quelles quels
 qui quoi sans sera ses seulement soit sont sous suis sur tes toi ton tous tout toute toutes très trop une vers voici
 voilà vont vos votre vous veux
+au ce de du en et eu il je la le ma me ne on ou où sa se si su ta te tu un va ça
 
 # Portuguese
 ainda aos após aqui assim até bem com contra dela dele depois deve ela elas ele eles essa esse estão estes favor faz
 fazer foi foram gostaria isso isto mas mesmo meu minha muito não nas nem nós num numa onde outra outro pela pelo pode
 podem posso qual quando quem quero sem seu sim sua são também tem tenho ter teu tua uma você vocês vou
+ao as da de do em eu ir já lá me na no se só te ti tu um
 
 # Italian
 abbiamo alla allo anche ancora avere bene che chi ciò come cosa così cui dal dalla degli dei della delle dopo dove due
 ecco essere fare già gli grazie hai hanno lei loro lui mia mio molto nel nella noi nostro ogni oppure per perché più
 poi può quale quanto quella quello questa questo sarà sei senza sia siamo sono sopra sta sul sulla suo tra troppo tuo
 tutti tutto voglio voi vorrei
+al da di ed ha ho il in la le lo ma mi ne no se si su sì ti tu un va
 
 # Dutch
 aan altijd andere ben bij daar dat deze doen door dus een eens elke ergens geen gewoon goed heb hebben heeft het hij
 hoe hun iemand iets jij jouw kan kunnen maar maken meer mij mijn moet moeten naar niet niets nog omdat onder ons ook
 toch toen tot uit van veel voor waar waarom wanneer wat weer wel welke werd wij wil willen worden wordt zal zeer zelf
 zich zij zijn zonder zou
+af al de en er ge ik in is je me na nu of om op te ze zo
