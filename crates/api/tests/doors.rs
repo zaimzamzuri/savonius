@@ -1276,6 +1276,36 @@ async fn a_second_start_asks_the_first_one_to_show_its_window() {
     }
 }
 
+/// Many look while a real model takes the place of the practice. The window would send the user to the providers otherwise.
+#[tokio::test(flavor = "multi_thread")]
+async fn when_practice_ends_nobody_sees_an_app_without_any_model() {
+    let h = House::new().await;
+    let registry = &h.app.desk.registry;
+    let small: providers::profile::ListedModel =
+        serde_json::from_value(json!({ "id": "small", "free": true, "caps": { "context_window": 16_000 } })).unwrap();
+    let look = async || {
+        for _ in 0..5_000 {
+            let state = h.get("/state").await;
+            if state["practice"] == false {
+                return state["ready"].as_i64();
+            }
+        }
+        panic!("practice does not end");
+    };
+    for _ in 0..30 {
+        registry.add_practice("http://127.0.0.1:9/v1").unwrap();
+        registry.set_this_pc(vec![]).unwrap();
+        let (registry, small) = (registry.clone(), small.clone());
+        let change = tokio::task::spawn_blocking(move || {
+            registry.set_this_pc(vec![small]).unwrap();
+            registry.remove_practice();
+        });
+        let (change, a, b, c, d) = tokio::join!(change, look(), look(), look(), look());
+        change.unwrap();
+        assert_eq!([a, b, c, d], [Some(1); 4]);
+    }
+}
+
 /// Not a test: the next one starts this program once more with this name, and then it plays llama.cpp.
 #[test]
 #[ignore = "started by another test"]

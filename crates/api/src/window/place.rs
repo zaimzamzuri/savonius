@@ -43,11 +43,13 @@ pub fn routes() -> Router<Arc<App>> {
 
 async fn state(State(app): Here) -> Answer<Json<Value>> {
     let desk = &app.desk;
+    // Read first: practice ends as soon as there is a real model. The other way round, a model that comes in between would
+    // leave the window with neither.
+    let practice = desk.registry.profile(PRACTICE).is_ok();
     let views = desk.registry.routes(Which::NotPaid)?;
     let accounts = desk.registry.accounts()?;
     let public = app.public.lock().await;
     let settings = desk.settings.get();
-    let practice = desk.registry.profile(PRACTICE).is_ok();
     Ok(Json(json!({
         "brand": brand(), "version": VERSION, "now": desk.clock.now(), "started_at": app.started_at,
         "settings": &*settings, "defaults": Settings::default(), "ui": desk.db.setting::<Value>("ui")?.unwrap_or(json!({})),
