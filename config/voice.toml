@@ -37,7 +37,7 @@ files = [
   { path = "Qwen3-ASR-1.7B-Q8_0.gguf", size = 2165035232, sha256 = "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d" },
   { path = "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", size = 355709376, sha256 = "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883" },
 ]
-memory = 4_330_000_000
+memory = 4_830_000_000
 
 # Kokoro has 28 English voices. These are the ones that its makers grade C- or better, the best first:
 # https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md. In llama.cpp it can only read English text by itself.
@@ -55,7 +55,7 @@ files = [
   { path = "Kokoro-82M-F32.gguf", size = 61774240, sha256 = "be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e" },
   { path = "mmproj-Kokoro-82M-F16.gguf", size = 208456512, sha256 = "071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d" },
 ]
-memory = 650_000_000
+memory = 940_000_000
 speakers = [
   { id = "af_heart", name = "Heart, American woman" },
   { id = "af_bella", name = "Bella, American woman" },

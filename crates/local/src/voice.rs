@@ -113,6 +113,9 @@ impl VoiceModel {
         add(&["--log-colors", "off", "--no-log-prefix", "--log-verbosity", "4"]);
         // One thing at a time, with room for a minute of speech, and nothing of it is remembered.
         add(&["--parallel", "1", "--ctx-size", "4096", "--cache-ram", "0"]);
+        // It would prepare for half a minute of sound. VoxCPM2 takes so much more memory for that that it broke on a Mac with
+        // 8 GB. Without it all of them are ready sooner, and the first answer is as quick.
+        add(&["--no-warmup"]);
         if self.card {
             // All of it or nothing: with a part in RAM it was ten times slower.
             add(&["--gpu-layers", "99", "--fit", "off"]);
@@ -269,7 +272,7 @@ mod tests {
             assert!(m.languages.iter().all(is_code) && m.languages.is_sorted(), "{}", m.id);
             assert!(m.languages.contains(&"en".to_string()), "{}", m.id);
             assert_eq!(m.does == Does::Read, !m.speakers.is_empty(), "{}", m.id);
-            assert!(m.memory > m.size() && m.memory < m.size() * 3, "{}: what it takes in memory", m.id);
+            assert!(m.memory > m.size() && m.memory < m.size() * 4, "{}: what it takes in memory", m.id);
             let clips = m.speakers.iter().filter(|s| CLIPS.iter().any(|(id, _)| *id == s.id)).count();
             assert_eq!(clips, if m.card { m.speakers.len() } else { 0 }, "{}", m.id);
             assert_eq!(list.iter().filter(|o| o.id == m.id || o.repo == m.repo).count(), 1, "{}", m.id);
@@ -290,7 +293,8 @@ mod tests {
         let args: Vec<_> = args.iter().map(|a| a.to_string_lossy()).collect();
         let has = |name: &str, value: &str| args.windows(2).any(|w| w[0] == name && w[1] == value);
         assert!(has("--host", "127.0.0.1") && has("--device", "none") && has("--log-verbosity", "4"), "{args:?}");
-        assert!(["--offline", "--no-mmproj-offload", "--no-slots"].iter().all(|a| args.iter().any(|b| a == b)));
+        let flags = ["--offline", "--no-mmproj-offload", "--no-slots", "--no-warmup"];
+        assert!(flags.iter().all(|a| args.iter().any(|b| a == b)), "{args:?}");
         let first = below(Path::new("my models"), &model.places()[0]);
         assert!(has("--model", &first.to_string_lossy()), "{args:?}");
         let args = VoiceModel { card: true, ..model }.command(Path::new("my models"), 5_000);

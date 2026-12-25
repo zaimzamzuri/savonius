@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 const ROLE: &str = "PRETEND_LLAMA";
@@ -20,6 +20,9 @@ pub const SLOWLY: &str = "take your time";
 
 /// These words are read without an end, unless the seed is another one than 1.
 pub const ENDLESS: &str = "on and on";
+/// After these words nothing is read any more until the program is started again. That is what llama.cpp does when the
+/// memory of a card was not enough once.
+pub const BREAKS: &str = "too much for me";
 
 /// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
 pub fn spoken(words: &str) -> Vec<u8> {
@@ -50,6 +53,7 @@ struct Stage {
     key: String,
     args: Vec<String>,
     asked: AtomicU32,
+    broken: AtomicBool,
 }
 
 fn say(line: &str) {
@@ -107,7 +111,7 @@ async fn serve(role: String, args: Vec<String>) {
     let port = argument(&args, "--port").expect("the app always says which port").to_string();
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.expect("the port is free");
     let key = std::env::var("LLAMA_API_KEY").unwrap_or_default();
-    let stage = Arc::new(Stage { role, key, args, asked: AtomicU32::new(0) });
+    let stage = Arc::new(Stage { role, key, args, asked: AtomicU32::new(0), broken: AtomicBool::new(false) });
     let app = axum::Router::new()
         .route("/health", get(health))
         .route("/props", get(props))
@@ -192,6 +196,11 @@ async fn read(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let text = ask["input"].as_str().unwrap_or_default();
+    if text == BREAKS || s.broken.load(Ordering::SeqCst) {
+        s.broken.store(true, Ordering::SeqCst);
+        let error = json!({ "error": { "code": 500, "message": "failed to process TTS prompt" } });
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response();
+    }
     let clip = ask["speaker_ref_b64"]
         .as_str()
         .map(|c| format!("a clip of {} bytes", c.len() / 4 * 3 - c.matches('=').count()));

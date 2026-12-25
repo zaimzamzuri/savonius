@@ -181,8 +181,7 @@ impl LocalModels {
         let wish = self.settings.get().voice.language.clone();
         let knows = self.voices.iter().any(|v| v.id == helper.id && v.languages.contains(&wish));
         let out = helper.voice.hear(sound, if knows { &wish } else { "" }).await;
-        helper.used();
-        out.map_err(|e| self.not_now().err().unwrap_or(e))
+        self.done_with(&helper, out).await
     }
 
     /// Reads one or two sentences aloud, as a WAV file. Without a voice and a speed it takes those from the settings.
@@ -195,7 +194,15 @@ impl LocalModels {
         let speed = speed.unwrap_or(usual.speed).clamp(SLOWEST, FASTEST);
         let speed = if model.is_some_and(|m| m.speed) { speed } else { 1.0 };
         let out = helper.voice.say(text, speaker.unwrap_or_default(), speed).await;
+        self.done_with(&helper, out).await
+    }
+
+    async fn done_with<T>(&self, helper: &Arc<Helper>, out: Result<T>) -> Result<T> {
         helper.used();
+        // Once its memory was not enough, llama.cpp answers everything with an error until it is started again.
+        if out.as_ref().is_err_and(|e| e.kind == FailureKind::Failed) {
+            self.hush(|h| std::ptr::eq(h, Arc::as_ptr(helper))).await;
+        }
         out.map_err(|e| self.not_now().err().unwrap_or(e))
     }
 
@@ -267,7 +274,7 @@ mod tests {
     use local::huggingface::Remote;
     use local::library::below;
     use local::machine::{Card, Memory};
-    use local::pretend::{SLOWLY, spoken};
+    use local::pretend::{BREAKS, SLOWLY, spoken};
     use local::sample::Sample;
     use local::voice::Speaker;
     use std::sync::atomic::Ordering;
@@ -349,6 +356,13 @@ mod tests {
         assert_eq!(say(None, None).await, spoken("af_sky 1.25: It is green."));
         assert_eq!(say(Some("af_heart"), Some(9.0)).await, spoken("af_heart 2: It is green."));
         assert_eq!(in_memory(&lab), 2);
+        // One that broke is started again by the next sentence.
+        let e = lab.local.say(BREAKS, None, None).await.unwrap_err();
+        assert!(e.message.contains("answers with an error"), "{e:?}");
+        assert_eq!(in_memory(&lab), 1);
+        assert_eq!(say(None, None).await, spoken("af_sky 1.25: It is green."));
+        assert!(lab.local.say("", None, None).await.is_err());
+        assert_eq!(in_memory(&lab), 2, "a text that makes no sense is not its fault");
         let view = lab.local.voice_view().await;
         assert_eq!((view["listens"].as_str(), view["reads"].as_str()), (Some("listens"), Some("reads")), "{view}");
         assert!(view["engine"]["state"] == "ready" && view["models"][0]["here"] == true, "{view}");
