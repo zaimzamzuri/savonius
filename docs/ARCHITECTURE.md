@@ -76,7 +76,7 @@ The models never change. What grows is a notebook beside them ([why](decisions/0
 The app holds the session, never the model ([why](decisions/0031-long-work-with-changing-models.md)).
 
 1. **`card.rs` writes the handover card** out of the app's own records: the goal, the plan, decisions, what was done, changed files, what failed. It goes to a model that takes over, and it stands in for steps that had to make room.
-2. **`context.rs` puts the first steps away** when the memory of the model gets full. `results.rs` opens every earlier result again, whole.
+2. **`agent.rs` puts the first steps away** when it gets tight, after a model has written down what the job needs from them. `context.rs` shows as many new results whole as there is room for, and the others wait until they are asked for again. `results.rs` opens every earlier result.
 3. **Another model comes in between two steps.** `runs.rs` takes the wish, `router.rs` looks whether the new one has the room and the tools, and `form.rs` rewrites the steps if its server refuses them as they are.
 4. **`tools/mirror.rs` sees what programs have changed.** `toolbox/back.rs` works out what going back would do to each file, and does it.
 5. **`warm.rs` knows what a local model has read already** and puts what is new at the end, so that it reads nothing twice ([why](decisions/0032-read-once-at-home.md)).

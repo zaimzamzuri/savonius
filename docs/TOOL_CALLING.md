@@ -39,6 +39,8 @@ After a crash, a call that was only requested can still be done. One that was ru
 
 `read_result` belongs to no group. It comes along whenever a tool is offered whose results can be long, and reads on in any earlier result of the conversation: from a line on, or the lines with some words.
 
+When a model asks for several things at once and they do not fit into its memory together, it gets the first ones whole. In the place of the others it reads that they have to wait, and with which tool it gets them. Asking again for these does not count as going in circles.
+
 The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
 
 ## The browser

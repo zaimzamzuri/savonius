@@ -10,7 +10,7 @@ use crate::gateway::Order;
 use crate::library::{Hit, overview};
 use crate::live::{POINTED, in_words};
 use crate::projects::Project;
-use crate::results::{only_a_part, part};
+use crate::results::{has_to_wait, not_shown, only_a_part, part};
 use crate::router::Job;
 use crate::shelf::Shelf;
 use crate::toolbox::{Helper, Offer, Scope, Work};
@@ -180,12 +180,13 @@ impl Desk {
     pub fn card(
         &self,
         turn: &[Message],
+        upto: usize,
         run_id: Option<&str>,
         task_id: Option<&str>,
         found: &str,
         most: u32,
     ) -> Result<String> {
-        let card = Card::of(turn, &self.toolbox.lines(run_id, task_id)?);
+        let card = Card::of(&turn[..upto], &turn[upto..], &self.toolbox.lines(run_id, task_id)?);
         let texts = &self.words().texts;
         let found = if found.is_empty() { String::new() } else { texts.fill("found", &[("text", found)]) };
         Ok(texts.fill("handover", &[("card", &card.words(most.min(CARD))), ("found", &found)]))
@@ -201,7 +202,7 @@ impl Desk {
         if upto == start {
             return Ok(turn);
         }
-        let text = self.card(&turn[..upto], run_id, None, "", room / 4)?;
+        let text = self.card(&turn, upto, run_id, None, "", room / 4)?;
         Ok(with_card(&turn, &Folded { upto, text, ..Default::default() }))
     }
 
@@ -411,13 +412,48 @@ pub fn fold_at(turn: &[Message], start: usize, room: u32) -> usize {
     at
 }
 
-/// The results of the newest step, when they alone are too much. All of them get shorter until they fit.
-pub fn squeeze(turn: &mut [Message], room: u32) {
+/// The results of the newest step, when they alone are too much. As many as fit are shown whole, and the others wait until
+/// they are asked for again. Scraps of all of them would be worse: models take what they see for the whole, and make up the
+/// rest. Only one that does not even fit alone gets shorter. Returns the calls whose results wait.
+pub fn squeeze(turn: &mut [Message], room: u32) -> Vec<String> {
+    let mut waiting: Vec<(usize, Message)> = Vec::new();
+    if weight(turn) > room {
+        for (i, m) in turn.iter_mut().enumerate() {
+            let note = not_shown(m.tool_name.as_deref().unwrap_or_default(), m.kept_as.as_deref());
+            if can_wait(m, note.len()) {
+                let note = Message { parts: vec![Part::Text { text: note }], ..m.clone() };
+                waiting.push((i, std::mem::replace(m, note)));
+            }
+        }
+    }
+    waiting.retain_mut(|(i, m)| {
+        std::mem::swap(&mut turn[*i], m);
+        let too_much = weight(turn) > room;
+        if too_much {
+            std::mem::swap(&mut turn[*i], m);
+        }
+        too_much
+    });
+    let shown = |m: &Message| m.role == Role::Tool && !has_to_wait(m) && m.text().len() > 500;
+    if !waiting.is_empty() && !turn.iter().any(shown) {
+        let (i, first) = waiting.remove(0);
+        turn[i] = first;
+    }
     let mut most = 32_000;
     while most > 500 && weight(turn) > room {
         most /= 2;
         turn.iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, most));
     }
+    waiting.into_iter().filter_map(|(_, m)| m.tool_call_id).collect()
+}
+
+/// Whether this result can be had again without doing anything twice. For a short one it is not worth the trouble.
+fn can_wait(m: &Message, note: usize) -> bool {
+    let only_looks = |name: &String| {
+        tools::spec(name).is_some_and(|s| matches!(s.side_effect, SideEffect::None | SideEffect::ReadOnly))
+    };
+    let again = m.kept_as.is_some() || m.tool_name.as_ref().is_some_and(only_looks);
+    m.role == Role::Tool && again && !has_to_wait(m) && m.text().len() > 2 * note
 }
 
 /// Every tool call has to be followed by its result, or providers refuse the whole conversation.
@@ -446,37 +482,16 @@ pub fn mend(messages: Vec<Message>) -> Vec<Message> {
     out
 }
 
-/// Makes room in the running work: older results first, then all but the newest, then the conversation before it. As early
-/// as it can, because allowances are counted in tokens.
-pub fn tighten(before: &mut Vec<Message>, turn: &mut [Message], room: u32) {
-    if weight(before) + weight(turn) <= room / 2 {
-        return;
-    }
-    shorten_old(turn, 2, OLD_RESULT);
-    if weight(before) + weight(turn) > room {
-        shorten_old(turn, 1, 400);
-    }
-    drop_old(before, room.saturating_sub(weight(turn)));
-}
-
-/// The same for a model that keeps what it has read as long as nothing changes in front of it. Here everything that can go
-/// goes at once, until no more than `goal` is left, so that many steps can follow without another change.
-pub fn cut(before: &mut Vec<Message>, turn: &mut [Message], goal: u32) {
-    if weight(before) + weight(turn) > goal {
-        shorten_old(turn, 2, OLD_RESULT);
-        drop_old(before, goal.saturating_sub(weight(turn)));
-    }
-}
-
-/// Shortens what the tools said before the newest steps, of which so many stay as they are.
-fn shorten_old(turn: &mut [Message], newest: usize, most: usize) {
+/// Shortens what the tools said before the newest two steps. What stood in the middle is lost by that without anybody
+/// noticing, so it is only for when nobody can make notes of it.
+pub fn shorten_old(turn: &mut [Message]) {
     let asks: Vec<usize> = turn.iter().enumerate().filter(|(_, m)| !m.tool_calls.is_empty()).map(|(i, _)| i).collect();
-    let upto = if asks.len() > newest { asks[asks.len() - newest] } else { 0 };
-    turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, most));
+    let upto = if asks.len() > 2 { asks[asks.len() - 2] } else { 0 };
+    turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, OLD_RESULT));
 }
 
 /// Takes away the oldest turns until the rest fits. Whole turns, so that no result is left without its call.
-fn drop_old(before: &mut Vec<Message>, room: u32) {
+pub fn drop_old(before: &mut Vec<Message>, room: u32) {
     while weight(before) > room && !before.is_empty() {
         let next = before.iter().skip(1).position(|m| m.role == Role::User).map_or(before.len(), |i| i + 1);
         before.drain(..next);

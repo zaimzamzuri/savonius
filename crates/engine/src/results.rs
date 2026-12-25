@@ -5,6 +5,7 @@ use crate::crew::Crew;
 use crate::toolbox::{FROM_OUTSIDE, Offer, Scope};
 use domain::chat::{Message, Role};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use store::{Result, optional, params};
 use tools::{Access, Category, Failure, SideEffect};
 
@@ -29,6 +30,30 @@ pub fn only_a_part(kept_as: Option<&str>) -> String {
         None => "Use the tool again if you need more of it.".into(),
     };
     format!("\n[This is only a part. {how}]")
+}
+
+/// How the words begin that stand in for a result for which there was no room at all.
+const WAITS: &str = "[Not shown yet, ";
+
+/// Says that a result has to wait until there is room for it, and how to get it then.
+pub fn not_shown(tool: &str, kept_as: Option<&str>) -> String {
+    let how = match kept_as {
+        Some(name) => format!("Then read this one: {READ_ON} with the id {name}."),
+        None => format!("Then use {tool} for this one once more."),
+    };
+    format!(
+        "{WAITS}because there was no room for it beside the other results. Write down now what you need from those, because they go when the next ones come. {how}]"
+    )
+}
+
+pub fn has_to_wait(m: &Message) -> bool {
+    m.role == Role::Tool && m.text().starts_with(WAITS)
+}
+
+/// The calls among these for whose results there was no room, with the names under which some of them are kept.
+pub fn waiting(steps: &[Message]) -> HashMap<&str, Option<&str>> {
+    let waits = steps.iter().filter(|m| has_to_wait(m));
+    waits.filter_map(|m| Some((m.tool_call_id.as_deref()?, m.kept_as.as_deref()))).collect()
 }
 
 pub fn offer() -> Offer {

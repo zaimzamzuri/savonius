@@ -31,42 +31,61 @@ fn a_call_without_a_result_gets_one() {
 }
 
 #[test]
-fn old_results_give_way_first() {
+fn old_results_get_shorter_and_old_turns_go_whole() {
     let long = "word ".repeat(4_000);
-    let mut before = vec![Message::user("old question"), Message::assistant(&long)];
     let mut turn = vec![Message::user("now")];
     for id in ["1", "2", "3"] {
         turn.push(asks(&[id]));
         turn.push(Message::tool(&call(id), &long));
     }
-    let (b, t) = (before.clone(), turn.clone());
-    tighten(&mut before, &mut turn, 100_000);
-    assert_eq!((&before, &turn), (&b, &t), "nothing happens while there is room");
-    tighten(&mut before, &mut turn, 30_000);
-    assert!(turn[2].text().len() < 2_000 && turn[2].text().contains("only a part"));
-    assert!(turn[4].text() == long && turn[6].text() == long && before.len() == 2);
-    tighten(&mut before, &mut turn, 6_000);
-    assert!(before.is_empty() && turn[4].text().len() < 700 && turn[6].text() == long, "the newest result stays whole");
+    let before = turn.clone();
+    shorten_old(&mut turn[..5]);
+    assert_eq!(turn, before, "two steps stay as they are");
+    shorten_old(&mut turn);
+    assert!(turn[2].text().len() < 2_000 && turn[2].text().contains("only a part") && turn[3..] == before[3..]);
+
+    let said = [Message::user("old"), Message::assistant(&long), Message::user("newer"), Message::assistant("Yes.")];
+    let mut left = said.to_vec();
+    drop_old(&mut left, weight(&said));
+    assert_eq!(left, said, "nothing happens while there is room");
+    drop_old(&mut left, weight(&said) - 1);
+    assert_eq!(left, said[2..], "the oldest turn went, and only that");
 }
 
 #[test]
-fn for_a_model_with_a_good_memory_everything_that_can_go_goes_at_once() {
-    let long = "word ".repeat(4_000);
-    let before = [Message::user("old"), Message::assistant(&long), Message::user("newer"), Message::assistant("Yes.")];
-    let (mut before, mut turn) = (before.to_vec(), vec![Message::user("now")]);
-    for id in ["1", "2", "3"] {
-        turn.push(asks(&[id]));
-        turn.push(Message::tool(&call(id), &long));
-    }
-    let (b, t) = (before.clone(), turn.clone());
-    let all = weight(&before) + weight(&turn);
-    cut(&mut before, &mut turn, all);
-    assert_eq!((&before, &turn), (&b, &t), "nothing happens while there is room");
-    cut(&mut before, &mut turn, all - 1);
-    assert!(turn[2].text().len() < 2_000 && turn[4].text() == long && before.len() == 4);
-    let goal = weight(&turn) + 100;
-    cut(&mut before, &mut turn, goal);
-    assert_eq!(before, b[2..], "the oldest turn went, and only that");
+fn only_what_can_be_had_again_has_to_wait() {
+    let result = |id: &str, name: &str| {
+        Message::tool(&ToolCall { name: name.into(), ..call(id) }, format!("{id}: {}", "word ".repeat(2_000)))
+    };
+    let start = [
+        asks(&["1", "2", "3", "4"]),
+        result("1", "run_command"),
+        result("2", "read_file"),
+        Message { kept_as: Some("abcd1234".into()), ..result("3", "run_command") },
+        Message::tool(&call("4"), "Short."),
+    ];
+    let (all, one) = (weight(&start), weight(&start[1..2]));
+    let mut turn = start.to_vec();
+    assert!(squeeze(&mut turn, all).is_empty() && turn == start, "there is room for everything");
+    assert_eq!(squeeze(&mut turn, all - one + 200), ["3"]);
+    assert_eq!((&turn[..3], &turn[4]), (&start[..3], &start[4]), "the others are as they were");
+    assert!(turn[3].text().contains("read_result with the id abcd1234"), "{}", turn[3].text());
+    assert_eq!(squeeze(&mut turn, all - 2 * one + 200), ["2"], "and nothing is told twice");
+    assert!(turn[2].text().contains("use read_file for this one once more"), "{}", turn[2].text());
+    assert_eq!(turn[1], start[1], "nobody could do this again only to read it");
+    // Even that one alone is too much now.
+    assert!(squeeze(&mut turn, 900).is_empty() && turn[1].text().contains("left out here") && weight(&turn) <= 900);
+
+    // What nobody can do again only to read it is shown, although it came last.
+    let start = [asks(&["1", "2"]), result("1", "read_file"), result("2", "run_command")];
+    let mut turn = start.to_vec();
+    assert_eq!(squeeze(&mut turn, weight(&start) - one / 2), ["1"]);
+    assert_eq!(turn[2], start[2]);
+
+    // Something is always shown, however little room there is.
+    let mut turn = vec![asks(&["1", "2"]), result("1", "read_file"), result("2", "read_file")];
+    assert_eq!(squeeze(&mut turn, 700), ["2"]);
+    assert!(turn[1].text().starts_with("1: word") && turn[1].text().contains("only a part"));
 }
 
 #[tokio::test]

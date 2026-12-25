@@ -2,11 +2,12 @@
 //! The app reads it out of the steps and its own ledger, so it is right after every step, after a crash, and at the moment
 //! another model takes over.
 
-use domain::chat::{Message, Part, Role};
+use crate::results::{READ_ON, waiting};
+use domain::chat::{Message, Part, Role, ToolCall};
 use domain::tokens::estimate_text;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tools::short;
 
 /// The tool with which a model keeps its plan.
@@ -54,6 +55,8 @@ pub struct Card {
     pub done: Vec<String>,
     pub files: Vec<String>,
     pub looked: Vec<String>,
+    /// There was no room for what came of it, and nobody has asked for it again.
+    pub unseen: Vec<String>,
     pub failed: Vec<String>,
 }
 
@@ -67,10 +70,12 @@ pub struct Folded {
     pub text: String,
     /// What a model wrote down about these steps.
     pub found: String,
+    /// The last time nobody could write anything down. So nothing more is put away until there is no other way.
+    pub silent: bool,
 }
 
 /// The words of a message without what the app has added to them, such as places in the project.
-fn own_words(m: &Message) -> String {
+pub fn own_words(m: &Message) -> String {
     m.parts.iter().find_map(|p| if let Part::Text { text } = p { Some(text.clone()) } else { None }).unwrap_or_default()
 }
 
@@ -104,27 +109,42 @@ pub fn finished(plan: &[Step]) -> usize {
 }
 
 impl Card {
-    /// Of these messages, which begin with the question. `lines`: the ledger, also with calls of other messages.
-    pub fn of(turn: &[Message], lines: &[Line]) -> Self {
+    /// Of these messages, which begin with the question. `later`: those after them, which the model can still see itself.
+    /// `lines`: the ledger, also with calls of other messages.
+    pub fn of(turn: &[Message], later: &[Message], lines: &[Line]) -> Self {
         let mut said = turn.iter().filter(|m| m.role == Role::User).map(own_words).filter(|t| !t.trim().is_empty());
         let mut card = Self { goal: said.next().map(|t| short(&t, 600)).unwrap_or_default(), ..Default::default() };
         card.said = said.map(|t| short(&t, 400)).collect();
         card.plan = plan_in(turn);
         let known: HashMap<&str, &Line> = lines.iter().map(|l| (l.call_id.as_str(), l)).collect();
-        for call in turn.iter().flat_map(|m| &m.tool_calls) {
+        fn calls(of: &[Message]) -> impl Iterator<Item = &ToolCall> {
+            of.iter().flat_map(|m| &m.tool_calls)
+        }
+        let opened = calls(turn).chain(calls(later)).filter(|c| c.name == READ_ON);
+        let opened: HashSet<String> = opened.filter_map(|c| id_in(&c.arguments)).collect();
+        let mut waits = waiting(turn);
+        waits.retain(|_, name| !name.is_some_and(|n| opened.contains(n)));
+        for call in calls(turn) {
             if call.name == PLAN {
                 let args: Value = serde_json::from_str(&call.arguments).unwrap_or_default();
                 let new = args["decisions"].as_array().into_iter().flatten().filter_map(Value::as_str);
                 new.for_each(|d| add(&mut card.decisions, short(d, 300)));
             } else if let Some(line) = known.get(call.id.as_str()) {
-                card.take(line);
+                card.take(line, waits.get(call.id.as_str()).copied());
             }
         }
+        // What was asked for once more stands there, or a word that it still has to wait.
+        let again: HashSet<String> = calls(later).filter_map(|c| Some(known.get(c.id.as_str())?.what())).collect();
+        card.unseen.retain(|w| !again.contains(w) && !card.looked.contains(w));
         card
     }
 
-    fn take(&mut self, line: &Line) {
-        let what = if line.summary.is_empty() { line.tool.replace('_', " ") } else { short(&line.summary, 200) };
+    /// `waits`: there was no room for what came of it. It is kept under this name, or can be asked for again.
+    fn take(&mut self, line: &Line, waits: Option<Option<&str>>) {
+        let mut what = line.what();
+        if let Some(Some(name)) = waits {
+            what = format!("{what} ({READ_ON} with the id {name} shows what came of it)");
+        }
         match line.status.as_str() {
             "SUCCEEDED" if line.undone => self.done.push(format!("{what} (the user took this back)")),
             "SUCCEEDED" => {
@@ -133,6 +153,7 @@ impl Card {
                 let given = line.tool.starts_with("delegate") || line.tool == "review_result";
                 match line.exit_code.filter(|c| *c != 0) {
                     Some(code) => self.done.push(format!("{what}: it failed with the code {code}")),
+                    None if only_looked && !given && waits.is_some() => add(&mut self.unseen, what),
                     None if only_looked && !given => add(&mut self.looked, what),
                     None => self.done.push(what),
                 }
@@ -145,7 +166,7 @@ impl Card {
     }
 
     pub fn is_empty(&self) -> bool {
-        let lists = [&self.said, &self.decisions, &self.done, &self.looked, &self.failed];
+        let lists = [&self.said, &self.decisions, &self.done, &self.looked, &self.unseen, &self.failed];
         self.plan.is_empty() && lists.iter().all(|l| l.is_empty())
     }
 
@@ -172,10 +193,22 @@ impl Card {
             list("Done, in this order", &self.done, keep),
             row("Files changed", &self.files, keep),
             row("Looked at", &self.looked, keep),
+            row("Asked for, but not shown yet, because there was no room", &self.unseen, keep),
             list("Did not work", &self.failed, keep),
         ];
         parts.into_iter().flatten().collect::<Vec<_>>().join("\n")
     }
+}
+
+impl Line {
+    fn what(&self) -> String {
+        if self.summary.is_empty() { self.tool.replace('_', " ") } else { short(&self.summary, 200) }
+    }
+}
+
+fn id_in(arguments: &str) -> Option<String> {
+    let args: Value = serde_json::from_str(arguments).ok()?;
+    args["id"].as_str().map(str::to_string)
 }
 
 /// The newest entries, and a word about the others.
@@ -204,7 +237,7 @@ fn add(list: &mut Vec<String>, new: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use domain::chat::ToolCall;
+    use crate::results::not_shown;
     use serde_json::json;
 
     fn call(id: &str, name: &str, args: Value) -> ToolCall {
@@ -262,7 +295,7 @@ mod tests {
             Line { undone: true, ..line("g", "write_file", "changes_files", "SUCCEEDED", "Write bad.py") },
             line("z", "write_file", "changes_files", "SUCCEEDED", "Write from another run"),
         ];
-        let card = Card::of(&turn, &lines);
+        let card = Card::of(&turn, &[], &lines);
         assert_eq!((card.goal.as_str(), card.said.as_slice()), ("Build a shop", &["Use blue.".to_string()][..]));
         assert_eq!(finished(&card.plan), 1);
         assert_eq!(card.decisions.len(), 1, "the same decision is kept once");
@@ -278,8 +311,55 @@ mod tests {
         }
         assert!(!text.contains("another run") && !text.contains("hints"));
         // Only the beginning, as it is when the first steps are put away.
-        let early = Card::of(&turn[..3], &lines);
+        let early = Card::of(&turn[..3], &turn[3..], &lines);
         assert!(early.done.is_empty() && early.plan[0].state == State::Doing && early.said.is_empty());
+    }
+
+    /// A model that reads "looked at" does not look again. So what nobody has seen must not stand there.
+    #[test]
+    fn what_had_to_wait_was_not_looked_at() {
+        let read = |id: &str| call(id, "read_file", json!({}));
+        let shown = |id: &str| Message::tool(&read(id), "All of it.");
+        let waits = |id: &str, name: Option<&str>| Message {
+            kept_as: name.map(str::to_string),
+            ..Message::tool(&read(id), not_shown("read_file", name))
+        };
+        let turn = vec![
+            Message::user("Read them all"),
+            asks(vec![read("a1"), read("b1"), read("c1"), read("d1"), call("t", "run_tests", json!({}))]),
+            shown("a1"),
+            waits("b1", None),
+            waits("c1", None),
+            waits("d1", None),
+            waits("t", Some("k1")),
+            asks(vec![read("b2"), read("c2")]),
+            shown("b2"),
+            waits("c2", None),
+            asks(vec![read("c3")]),
+            shown("c3"),
+        ];
+        let of = |id: &str| {
+            let name = id[..1].to_string();
+            line(id, "read_file", "read_only", "SUCCEEDED", &format!("Read {name}.txt"))
+        };
+        let mut lines = ["a1", "b1", "c1", "d1", "b2", "c2", "c3"].map(of).to_vec();
+        lines.push(line("t", "run_tests", "runs_programs", "SUCCEEDED", "Run the tests"));
+        let card = Card::of(&turn[..7], &turn[7..], &lines);
+        assert_eq!(card.looked, ["Read a.txt"]);
+        assert_eq!(card.unseen, ["Read d.txt"], "the other two were asked for once more");
+        assert_eq!(card.done, ["Run the tests (read_result with the id k1 shows what came of it)"]);
+        assert!(card.words(2_000).contains("not shown yet, because there was no room: Read d.txt"));
+        let card = Card::of(&turn[..10], &turn[10..], &lines);
+        assert_eq!(
+            (card.looked, card.unseen),
+            (vec!["Read a.txt".into(), "Read b.txt".into()], vec!["Read d.txt".into()])
+        );
+        let card = Card::of(&turn, &[], &lines);
+        assert_eq!(card.looked, ["Read a.txt", "Read b.txt", "Read c.txt"]);
+        // Whoever has read on in it has seen it.
+        let mut turn = turn;
+        turn.push(asks(vec![call("r", READ_ON, json!({ "id": "k1" }))]));
+        assert_eq!(Card::of(&turn, &[], &lines).done, ["Run the tests"]);
     }
 
     #[test]

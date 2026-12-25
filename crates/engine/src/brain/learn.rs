@@ -291,7 +291,7 @@ impl Desk {
             out.push_str(&format!("User: {}\n\n", middle_cut(m.text().trim(), 3_000)));
         }
         if messages.iter().any(|m| !m.tool_calls.is_empty()) {
-            let card = Card { said: vec![], ..Card::of(&messages, &self.toolbox.lines(run, None)?) };
+            let card = Card { said: vec![], ..Card::of(&messages, &[], &self.toolbox.lines(run, None)?) };
             if !card.is_empty() {
                 out.push_str(&format!("What the assistant did, from the books of the app:\n{}\n\n", card.words(900)));
             }

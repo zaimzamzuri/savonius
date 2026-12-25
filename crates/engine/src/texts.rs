@@ -104,6 +104,7 @@ mod tests {
             "taken_back",
             "put_away",
             "put_away_here",
+            "fewer_notes",
             "last_step",
             "go_on",
             "keep_going",

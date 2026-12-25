@@ -14,6 +14,7 @@ It remembers, and it stays with long work.
 - **Change the model in the middle.** Pick another one while a job is running, and it takes over at the next step. It gets everything it has to know: the goal, the decisions, what is done and what comes next. The app checks beforehand whether the new one can take it.
 - **Go back to any step.** One click puts the files back as they were before a step or a question, and the chat as well if you want. You see beforehand what happens to each file. Changes made by commands and Git count too, and you can take the going back itself back.
 - **How full is its memory?** The small ring beside the microphone shows it. When it gets full, the oldest part goes along as a summary, and the model can still look up everything in it.
+- **Long jobs keep their facts.** When a job gets longer than the memory of the model, its first steps make room. Before that a model writes down what the job needs from them, and these notes stay word for word until the end.
 - **Long results to the end.** When a file or the output of a command is too long, a model can now read on in it instead of doing the same thing again.
 - **Less waiting with models on your PC.** What such a model has read, it need not read again with the next question. A recorded job of 40 steps took 16 to 39 % less reading, and a long chat 82 % less.
 - **Fewer useless hits.** Words such as "where" and "which" no longer lead the search in a project astray.

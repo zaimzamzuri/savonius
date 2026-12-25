@@ -5,8 +5,8 @@
 //! a card that says how far everything is. Work that gets longer than a model can hold keeps going the same way: its first
 //! steps are put away, and the card stands in for them.
 
-use crate::card::{Card, Folded, Step, finished, plan_in, question};
-use crate::context::{cut, fold_at, squeeze, tighten, weight, with_card};
+use crate::card::{Card, Folded, Step, finished, own_words, plan_in, question};
+use crate::context::{drop_old, fold_at, shorten_old, squeeze, weight, with_card};
 use crate::crew::waits;
 use crate::desk::Desk;
 use crate::gateway::{Answer, Order, Sink};
@@ -14,6 +14,7 @@ use crate::halfway::{is_answer, left_open, settled, with_questions};
 use crate::kits::MORE;
 use crate::priors::rewrites;
 use crate::registry::Which;
+use crate::results::{has_to_wait, waiting};
 use crate::router::{Handover, Job};
 use crate::toolbox::{Done, Offer, Scope};
 use domain::chat::{ChatRequest, Finish, Message, Part, Role, ToolCall, ToolChoice};
@@ -263,6 +264,13 @@ impl Guard {
         ))
     }
 
+    /// There was no room for the result, so it has to be asked for once more.
+    fn not_shown(&mut self, call: &ToolCall) {
+        if let Some(count) = self.seen.get_mut(&Self::key(call)) {
+            *count = count.saturating_sub(1);
+        }
+    }
+
     fn after(&mut self, done: &Done, changed: bool) {
         if done.ok() && changed {
             // The world is different now, so asking the same again makes sense.
@@ -297,12 +305,20 @@ fn left_for(room: u32, fixed: u32, fill: f64) -> u32 {
     ((room as f64 * fill) as u32).min(room.saturating_sub(fixed + room / 20)).max(500)
 }
 
-/// How much of the room is still used after the work of a model with a good memory was cut. All that is left has to be read
-/// again, so the next time should be far away.
+/// How much of the room is still used after the first steps were put away. All that is left has to be read again, so the next
+/// time should be far away.
 const AFTER_A_CUT: f64 = 0.6;
+/// Up to so many tokens nothing is put away only to save some.
+const ROOMY: u32 = 8_000;
 
-/// How long it may take to have a model write something down before the next step.
+/// How long it may take to have a model write something down before the next step. On the user's own computers it takes
+/// longer to read, and to stop there would make all of that be for nothing.
 const NOTES_IN: Duration = Duration::from_secs(90);
+const NOTES_AT_HOME: Duration = Duration::from_secs(240);
+/// Tokens somebody else reads at most to write them.
+const READS: u32 = 16_000;
+/// Tokens that all notes about one job may take together.
+const NOTES: u32 = 3_000;
 
 /// Small models sometimes write a call down as text when no tool may be used. Every format has other marks for that, but
 /// the name of the tool always follows one directly, which it does not do in a sentence.
@@ -441,7 +457,10 @@ impl Agent<'_> {
                 begins: &request,
                 last: sent.as_ref().filter(|s| s.0 == *id).map(|s| &s.1),
             });
-            self.fit(&mut b, most_now, home).await.map_err(own)?;
+            let waiting = self.fit(&mut b, most_now, home).await.map_err(own)?;
+            pace.tools += waiting.len() as u32;
+            let calls = b.turn.iter().flat_map(|m| &m.tool_calls);
+            calls.filter(|c| waiting.contains(&c.id)).for_each(|c| guard.not_shown(c));
             let ask = |open: &[Step]| {
                 let steps: Vec<String> = open.iter().map(|s| format!("- {}", s.text)).collect();
                 desk.words().texts.fill("keep_going", &[("steps", &steps.join("\n"))])
@@ -569,7 +588,7 @@ impl Agent<'_> {
     fn handover(&self, b: &Brief, from: Option<&str>) -> store::Result<Option<Handover>> {
         let Some(from) = from.filter(|_| b.turn.len() > question(&b.turn)) else { return Ok(None) };
         let lines = self.desk.toolbox.lines(b.scope.run_id.as_deref(), b.scope.task_id.as_deref())?;
-        let card = Card::of(&b.turn, &lines);
+        let card = Card::of(&b.turn, &[], &lines);
         if card.is_empty() {
             return Ok(None);
         }
@@ -577,53 +596,66 @@ impl Agent<'_> {
         Ok(Some(Handover { from: from.into(), text }))
     }
 
-    /// Makes the work fit into `room` tokens. First what the tools said gets shorter, then the conversation before it goes,
-    /// and then the first steps, for which a card stands in. The newest step always stays.
+    /// Makes the work fit into `room` tokens. When it gets tight, the first steps are put away as a whole: a card and notes
+    /// stand in for them. Then the oldest part of the conversation before goes. The newest step always stays. Returns its calls
+    /// for whose results there was no room.
     ///
     /// `home`: the next step is done by a model on one of the user's own computers. Reading is slow there, but what such a
-    /// model has read it keeps, as long as nothing in front of it changes. So nothing does while there is room.
-    async fn fit(&self, b: &mut Brief, room: u32, home: Option<Home<'_>>) -> store::Result<()> {
+    /// model has read it keeps, as long as nothing in front of it changes. So nothing does while there is room. Anywhere else
+    /// every step costs all of it once more, so there it gets tight at half of the room.
+    async fn fit(&self, b: &mut Brief, room: u32, home: Option<Home<'_>>) -> store::Result<Vec<String>> {
         let asked = question(&b.turn);
         let first = b.folded.upto.max(asked);
-        let size = |b: &Brief| weight(&b.before) + weight(&b.turn[first..]);
+        let before = |b: &Brief| weight(&b.before);
+        let steps = |b: &Brief| weight(&b.turn[first..]);
         let left = |b: &Brief| room.saturating_sub(weight(&b.turn[..asked]) + estimate_text(&b.folded.text));
-        let goal = |b: &Brief| if home.is_some() { (f64::from(left(b)) * AFTER_A_CUT) as u32 } else { left(b) };
+        let enough = |b: &Brief| if home.is_some() { left(b) } else { left(b).min((left(b) / 2).max(ROOMY)) };
+        // The steps get at least half of it, however long the conversation before them is.
+        let share = |b: &Brief, all: u32| all - before(b).min(all / 2);
+        let fits = |b: &Brief| before(b) + steps(b) <= left(b);
+        let tight = |b: &Brief| !fits(b) || (home.is_none() && steps(b) > share(b, enough(b)));
         let most = self.desk.settings.get().context.summarize_above;
         let knows = |w: &Whole| home.filter(|h| h.id == w.by);
-        let stays = b.whole.as_ref().is_none_or(|w| knows(w).is_some() && weight(&b.before) <= most);
-        if home.is_some() && size(b) <= left(b) && stays {
-            return Ok(());
+        let stays = b.whole.as_ref().is_none_or(|w| knows(w).is_some() && before(b) <= most);
+        if stays && !tight(b) {
+            return Ok(vec![]);
         }
+        let goal = |b: &Brief| (f64::from(enough(b)) * AFTER_A_CUT) as u32;
         if let Some(whole) = b.whole.take() {
             let home = knows(&whole);
             let room = match home {
                 Some(_) => goal(b).min(most) / 2,
-                None => goal(b).saturating_sub(weight(&b.turn[first..])),
+                None => left(b).saturating_sub(steps(b)),
             };
             self.begin_anew(b, whole.parts, room, home).await?;
         }
-        let (left, goal) = (left(b), goal(b));
-        if home.is_some() {
-            cut(&mut b.before, &mut b.turn[first..], goal);
-        } else {
-            tighten(&mut b.before, &mut b.turn[first..], left);
+        let goal = goal(b);
+        if if home.is_some() { before(b) + steps(b) <= goal } else { !tight(b) } {
+            return Ok(vec![]);
         }
-        if size(b) <= goal {
-            return Ok(());
+        if b.folded.silent && fits(b) {
+            shorten_old(&mut b.turn[first..]);
+            return Ok(vec![]);
         }
-        // More goes than has to, or it would all begin again with the next step.
-        let head = weight(&b.turn[..asked]);
-        let upto = fold_at(&b.turn, first, (room / 2).saturating_sub(head));
+        let upto = fold_at(&b.turn, first, share(b, goal));
         if upto > first {
             let found = self.put_away(b, first, upto, home).await?;
+            if found.is_none() && home.is_none() && fits(b) {
+                b.folded.silent = true;
+                shorten_old(&mut b.turn[first..]);
+                return Ok(vec![]);
+            }
+            let found = self.all_notes(b, found.unwrap_or_default(), (room / 4).min(NOTES)).await;
             let (run, task) = (b.scope.run_id.as_deref(), b.scope.task_id.as_deref());
-            let text = self.desk.card(&b.turn[..upto], run, task, &found, room / 6)?;
-            b.folded = Folded { upto, text, found };
+            let text = self.desk.card(&b.turn, upto, run, task, &found, room / 6)?;
+            b.folded = Folded { upto, text, found, silent: false };
             self.diary.fold(&b.folded)?;
         }
-        let left = room.saturating_sub(head + estimate_text(&b.folded.text));
-        squeeze(&mut b.turn[b.folded.upto.max(asked)..], left);
-        Ok(())
+        let left = left(b);
+        let steps = weight(&b.turn[upto..]);
+        drop_old(&mut b.before, if home.is_some() { goal.min(left) } else { left }.saturating_sub(steps));
+        let left = left.saturating_sub(before(b));
+        Ok(squeeze(&mut b.turn[upto..], left))
     }
 
     /// Tells a conversation anew that was there in full, in so many tokens. A model that has all of it in front of it sums
@@ -664,9 +696,15 @@ impl Agent<'_> {
         Ok(view.is_some_and(|v| !rewrites(&v.route.family)))
     }
 
-    /// Has a model write down what the steps found out that are about to go. The card is right without it, so nothing is
-    /// lost when it does not work out.
-    async fn put_away(&self, b: &Brief, from: usize, upto: usize, home: Option<Home<'_>>) -> store::Result<String> {
+    /// Has a model write down what the steps found out that are about to go. None: it did not work out. The card is right
+    /// without it.
+    async fn put_away(
+        &self,
+        b: &Brief,
+        from: usize,
+        upto: usize,
+        home: Option<Home<'_>>,
+    ) -> store::Result<Option<String>> {
         let note = |reason: &str| self.tell(&b.scope, RunEvent::Loading { reason: reason.into() });
         note("Putting the first steps away, to make room for the next ones.");
         let mut found = match home.and_then(|h| Some((h.id, h.last?))) {
@@ -677,7 +715,28 @@ impl Agent<'_> {
             found = self.ask_somebody_else(b, from, upto).await;
         }
         note("");
-        Ok(found.ok().filter(|t| !t.is_empty()).unwrap_or_else(|| b.folded.found.clone()))
+        Ok(found.ok().filter(|t| !t.is_empty()))
+    }
+
+    /// The notes from before, and these below them. A model that had to copy the old ones each time would lose some sooner or
+    /// later. So they are only written anew when all of them take more than `most` tokens.
+    async fn all_notes(&self, b: &Brief, new: String, most: u32) -> String {
+        let old = &b.folded.found;
+        let known: HashSet<&str> = old.lines().map(str::trim).collect();
+        let new: Vec<&str> = new.lines().filter(|l| l.trim().is_empty() || !known.contains(l.trim())).collect();
+        let all = [old.trim(), new.join("\n").trim()].join("\n").trim().to_string();
+        if estimate_text(&all) <= most {
+            return all;
+        }
+        let words = (most / 2).to_string();
+        let system = self.desk.words().texts.fill("fewer_notes", &[("goal", &goal_of(b)), ("words", &words)]);
+        let request = ChatRequest {
+            messages: vec![Message::system(system), Message::user(&all)],
+            max_output_tokens: Some(most),
+            ..Default::default()
+        };
+        let fewer = self.write_down(b, request, b.job.small(), None).await;
+        fewer.ok().filter(|t| !t.is_empty()).unwrap_or_else(|| middle_cut(&all, most as usize * 4))
     }
 
     /// Asks the model that has `all` in front of it to write something down about that. It only has to read this one line.
@@ -700,36 +759,45 @@ impl Agent<'_> {
         Ok(if calls_in_words(&text, &tools) { String::new() } else { text })
     }
 
-    /// The same by a small model that knows nothing of it. It gets the steps in short.
+    /// The same by a small model that knows nothing of it. It is told what the job is, and it gets the steps in full if there
+    /// is room for that, because what matters can stand in the middle of a result.
     async fn ask_somebody_else(&self, b: &Brief, from: usize, upto: usize) -> Result<String, ErrorKind> {
-        let (desk, before) = (self.desk, &b.folded.found);
-        let mut text = if before.is_empty() { String::new() } else { format!("Notes from before:\n{before}\n\n") };
-        for m in &b.turn[from..upto] {
-            let words = m.text();
-            let said = middle_cut(words.trim(), 1_500);
-            match m.role {
-                Role::Tool => {
-                    text.push_str(&format!("{} said: {said}\n\n", m.tool_name.as_deref().unwrap_or("The tool")))
-                }
-                Role::User => text.push_str(&format!("The user: {said}\n\n")),
-                _ if !said.is_empty() => text.push_str(&format!("The assistant: {said}\n\n")),
-                _ => {}
-            }
-            for c in &m.tool_calls {
-                text.push_str(&format!("The assistant used {} with {}\n", c.name, short(&c.arguments, 300)));
-            }
-        }
         let job = b.job.small();
-        let Ok(Some(room)) = desk.router.room(&job, false, false) else { return Ok(String::new()) };
+        let Ok(Some(room)) = self.desk.router.room(&job, false, false) else { return Ok(String::new()) };
+        let system = self.desk.words().texts.fill("put_away", &[("goal", &goal_of(b))]);
+        let room = room.min(READS).saturating_sub(estimate_text(&system));
+        let steps = self.steps(b, from, upto);
+        let mut most = 24_000;
+        let text = loop {
+            let text = in_words(&b.folded.found, &steps, most);
+            if estimate_text(&text) <= room {
+                break text;
+            }
+            if most < 400 {
+                break middle_cut(&text, room as usize * 2);
+            }
+            most /= 2;
+        };
         let request = ChatRequest {
-            messages: vec![
-                Message::system(desk.words().texts.fill("put_away", &[])),
-                Message::user(middle_cut(&text, (room as usize).min(16_000) * 2)),
-            ],
+            messages: vec![Message::system(system), Message::user(text)],
             max_output_tokens: Some(900),
             ..Default::default()
         };
         self.write_down(b, request, job, None).await
+    }
+
+    /// These steps, with what the tools said as it was before it got shorter to make room.
+    fn steps(&self, b: &Brief, from: usize, upto: usize) -> Vec<Message> {
+        let mut steps = b.turn[from..upto].to_vec();
+        let calls: Vec<ToolCall> = steps.iter().flat_map(|m| m.tool_calls.clone()).collect();
+        for m in steps.iter_mut().filter(|m| m.role == Role::Tool && !has_to_wait(m)) {
+            let Some(call) = calls.iter().find(|c| Some(&c.id) == m.tool_call_id.as_ref()) else { continue };
+            let known = self.desk.toolbox.recall(call, &b.scope).ok().flatten();
+            if let Some(done) = known.filter(|d| d.text.len() > m.text().len()) {
+                m.parts = vec![Part::Text { text: done.text }];
+            }
+        }
+        steps
     }
 
     /// One quiet request beside the work. When its time is over, what is there by then counts.
@@ -750,13 +818,26 @@ impl Agent<'_> {
         order.cancel = b.scope.cancel.child_token();
         let (cancel, over) = (order.cancel.clone(), CancellationToken::new());
         let _bell = over.clone().drop_guard();
+        let at_home = Arc::new(AtomicBool::new(false));
+        let near = at_home.clone();
         tokio::spawn(async move {
+            let time = async {
+                tokio::time::sleep(NOTES_IN).await;
+                if near.load(Ordering::Relaxed) {
+                    tokio::time::sleep(NOTES_AT_HOME - NOTES_IN).await;
+                }
+            };
             tokio::select! {
                 _ = over.cancelled() => {}
-                _ = tokio::time::sleep(NOTES_IN) => cancel.cancel(),
+                _ = time => cancel.cancel(),
             }
         });
-        match self.desk.gateway.ask(order, &|_| {}).await {
+        let watch = |event: RunEvent| {
+            if let RunEvent::RouteSelected { route_id, .. } = event {
+                at_home.store(self.desk.is_own(&route_id).unwrap_or(false), Ordering::Relaxed);
+            }
+        };
+        match self.desk.gateway.ask(order, &watch).await {
             Ok(answer) => {
                 let usage = answer.response.usage;
                 let tokens = usage.input_tokens.unwrap_or(0) + usage.output_tokens.unwrap_or(0);
@@ -948,6 +1029,38 @@ impl Agent<'_> {
     fn warn(&self, scope: &Scope, code: &str, message: &str) {
         self.tell(scope, RunEvent::Warning { code: code.into(), message: message.into() });
     }
+}
+
+/// What the user wants, for somebody who only writes notes about the way there.
+fn goal_of(b: &Brief) -> String {
+    let said: Vec<String> = b.turn[..question(&b.turn)].iter().map(own_words).collect();
+    middle_cut(&said.join("\n"), 3_000)
+}
+
+/// Steps of an agent for somebody who was not there. No result is longer than `most` letters.
+fn in_words(before: &str, steps: &[Message], most: usize) -> String {
+    let mut text = match before {
+        "" => String::new(),
+        notes => format!("Notes from before:\n{notes}\n\nThe steps after them:\n"),
+    };
+    // Nothing about what nobody has seen, or somebody writes down that there is nothing in it.
+    let waits = waiting(steps);
+    for m in steps.iter().filter(|m| !has_to_wait(m)) {
+        let words = m.text();
+        let said = middle_cut(words.trim(), most);
+        match m.role {
+            Role::Tool => {
+                text.push_str(&format!("{} said: {said}\n\n", m.tool_name.as_deref().unwrap_or("The tool")));
+            }
+            Role::User => text.push_str(&format!("The user: {said}\n\n")),
+            _ if !said.is_empty() => text.push_str(&format!("The assistant: {said}\n\n")),
+            _ => {}
+        }
+        for c in m.tool_calls.iter().filter(|c| !waits.contains_key(c.id.as_str())) {
+            text.push_str(&format!("The assistant used {} with {}\n", c.name, short(&c.arguments, 300)));
+        }
+    }
+    text
 }
 
 /// The result as the model gets it.

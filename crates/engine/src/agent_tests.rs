@@ -383,7 +383,7 @@ async fn work_that_gets_longer_than_the_model_can_hold_goes_on_with_a_card() {
     // The card stands in the question, so what a request begins with stays the same from step to step.
     let first = |b: &Value| b["messages"][1]["content"].as_str().unwrap().to_string();
     let changes = steps.windows(2).filter(|w| first(w[0]) != first(w[1])).count();
-    assert!((1..=6).contains(&changes), "{changes}");
+    assert!((1..=9).contains(&changes), "{changes}");
     let notes = seen.len() - steps.len();
     assert_eq!(notes, changes, "each time once");
     assert!(out.folded.upto > 10 && out.folded.found == "Every file has only words in it.");
@@ -400,21 +400,193 @@ async fn work_that_gets_longer_than_the_model_can_hold_goes_on_with_a_card() {
     assert_eq!((first(&again), results_in(&again)), (first(steps.last().unwrap()), results_in(steps.last().unwrap())));
 }
 
-#[tokio::test]
-async fn one_step_that_is_too_much_gets_shorter() {
+/// A project with these files, and a model that asks for all of them at once, and then for the ones it has not seen whole.
+async fn asks_for_all(files: &[(String, String)]) -> (Lab, Scope, Arc<Mutex<Vec<String>>>) {
     let (lab, scope) = long_work(14_000, 0).await;
-    let all: Vec<(String, String)> =
-        (0..8).map(|i| (format!("big{i}.txt"), format!("Start {i}. {}End {i}.", "word ".repeat(4_000)))).collect();
-    all.iter().for_each(|(name, text)| std::fs::write(lab.folder.join("project").join(name), text).unwrap());
-    let calls = all.iter().map(|(name, _)| ("read_file".to_string(), json!({ "path": name }).to_string())).collect();
-    lab.mock("open").will("alpha", [Reply::Tools(calls), Reply::Text("Read.".into())]);
-    let out = work(&lab, brief(&lab, scope, "Read the big ones")).await;
-    assert_eq!(out.report.unwrap().text, "Read.");
-    let last = lab.mock("open").seen().last().unwrap().body.clone();
-    assert!(results_in(&last) == 8 && said(&last).contains("Start 7.") && said(&last).contains("only a part"));
+    files.iter().for_each(|(name, text)| std::fs::write(lab.folder.join("project").join(name), text).unwrap());
+    let all: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
+    let whole: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = whole.clone();
+    lab.mock("open").thinks(move |body| {
+        if body["tools"].is_null() {
+            return Some(Reply::Text("Noted.".into()));
+        }
+        let mut seen = seen.lock().unwrap();
+        for m in body["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "tool") {
+            let text = m["content"].as_str().unwrap();
+            let whole = |name: &str| text.contains(&format!("Start {name}.")) && text.contains(&format!("End {name}."));
+            for name in all.iter().filter(|n| whole(n) && !text.contains("left out here")) {
+                if !seen.contains(name) {
+                    seen.push(name.clone());
+                }
+            }
+        }
+        let open: Vec<&String> = all.iter().filter(|name| !seen.contains(name)).collect();
+        let read = |name: &&String| ("read_file".to_string(), json!({ "path": name }).to_string());
+        Some(if open.is_empty() { Reply::Text("Read.".into()) } else { Reply::Tools(open.iter().map(read).collect()) })
+    });
+    (lab, scope, whole)
+}
+
+#[tokio::test]
+async fn when_a_step_brings_too_much_the_first_results_come_whole_and_the_others_wait() {
+    let file =
+        |i: usize| (format!("big{i}.txt"), format!("Start big{i}.txt. {}End big{i}.txt.", "word ".repeat(3_500)));
+    let all: Vec<(String, String)> = (0..8).map(file).collect();
+    let (lab, scope, whole) = asks_for_all(&all).await;
+    let report = work(&lab, brief(&lab, scope, "Read the big ones")).await.report.unwrap();
+    // Asking again for what was not shown is neither going in circles nor a reason to come to an end.
+    assert_eq!((report.text.as_str(), report.limited.as_deref()), ("Read.", None));
+    assert!(report.tool_calls > 20, "{}", report.tool_calls);
+    let names: Vec<String> = all.into_iter().map(|f| f.0).collect();
+    assert_eq!(*whole.lock().unwrap(), names, "each of them once, and in this order");
+    let seen = lab.mock("open").seen();
+    let (steps, notes): (Vec<_>, Vec<_>) =
+        seen.iter().filter(|s| s.path.contains("chat")).partition(|s| !s.body["tools"].is_null());
+    for text in steps.iter().map(|s| said(&s.body)) {
+        assert!(!text.contains("left out here"), "nobody gets scraps");
+        assert!(!text.contains("Asked for, but not shown"), "the newest step asked for all of them again");
+    }
+    // Whoever only hears of a file without seeing it writes down that there is nothing in it.
+    assert!(!notes.is_empty());
+    for text in notes.iter().map(|n| said(&n.body)) {
+        let unseen = names.iter().filter(|n| text.contains(n.as_str()) && !text.contains(&format!("Start {n}")));
+        assert_eq!(unseen.count(), 0, "{}", text.replace("word ", ""));
+        assert!(!text.contains("Not shown yet"));
+    }
 }
 
 /// The whole job by what was done so far: two files are read, one is written, one is read again.
+#[tokio::test]
+async fn notes_are_made_from_whole_results_and_for_the_job() {
+    every_number_is_noted_once(14_000, false).await;
+    // Here it gets tight long before the memory is full.
+    every_number_is_noted_once(40_000, false).await;
+}
+
+#[tokio::test]
+async fn what_a_model_copies_from_the_notes_before_does_not_stand_there_twice() {
+    every_number_is_noted_once(14_000, true).await;
+}
+
+/// `copies`: the model writes the notes from before down again each time, although it should not.
+async fn every_number_is_noted_once(context: u32, copies: bool) {
+    const FILES: usize = 24;
+    let (lab, scope) = long_work(context, 0).await;
+    let number = |i: usize| format!("The number of file {i} is {}.", 100 + i * 7);
+    for i in 0..FILES {
+        let words = "word ".repeat(500);
+        let text = format!("This is file {i}. {words}{} {words}", number(i));
+        std::fs::write(lab.folder.join("project").join(format!("f{i}.txt")), text).unwrap();
+    }
+    lab.mock("open").thinks(move |body| {
+        let text = said(body);
+        let steps = text.split_once("The steps after them:").filter(|_| !copies).map_or(text.as_str(), |(_, new)| new);
+        let there: Vec<String> = (0..FILES).map(number).filter(|n| steps.contains(n)).collect();
+        Some(if body["tools"].is_null() { Reply::Text(there.join("\n")) } else { next_file(body, FILES) })
+    });
+    let mut b = brief(&lab, scope, "Which number does each file have?");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    work(&lab, b).await.report.unwrap();
+    let seen = lab.mock("open").seen();
+    let (steps, notes): (Vec<_>, Vec<_>) =
+        seen.iter().filter(|s| s.path.contains("chat")).partition(|s| !s.body["tools"].is_null());
+    // Each number stands in the middle of its file, and every one of them is still there at the end, once.
+    let last = said(&steps.last().unwrap().body);
+    let gone: Vec<String> = (0..FILES).map(number).filter(|n| last.matches(n.as_str()).count() != 1).collect();
+    assert!(gone.is_empty() && notes.len() > 1, "{gone:?}, {} notes", notes.len());
+    assert!(notes.iter().all(|n| said(&n.body).contains("Which number does each file have?")));
+    assert!(steps.iter().all(|s| !said(&s.body).contains("only a part")), "nothing is cut without a word about it");
+}
+
+#[tokio::test]
+async fn long_notes_are_made_shorter_now_and_then() {
+    let found = long_notes(Reply::Text("All of it in short.".into())).await;
+    assert!(found.starts_with("All of it in short."), "{found}");
+}
+
+#[tokio::test]
+async fn long_notes_do_not_grow_for_ever_when_nobody_makes_them_shorter() {
+    let found = long_notes(Reply::error(400, "No.")).await;
+    assert!(found.contains("number 0:") && found.contains("left out here"), "{found}");
+    assert!(estimate_text(&found) < 4_000, "{}", estimate_text(&found));
+}
+
+/// Only when all of the notes together are too long is a model asked to write them anew. What is there at the end of a job
+/// with many of them, when it says this.
+async fn long_notes(says: Reply) -> String {
+    const FILES: usize = 40;
+    let (lab, scope) = long_work(14_000, FILES).await;
+    let count = AtomicU32::new(0);
+    lab.mock("open").thinks(move |b| {
+        let text = said(b);
+        Some(match b["tools"].is_null() {
+            false => next_file(b, FILES),
+            true if text.contains("too long") => says.clone(),
+            true => {
+                let n = count.fetch_add(1, Ordering::Relaxed);
+                Reply::Text(format!("- A long line, number {n}: {}", "note ".repeat(300)))
+            }
+        })
+    });
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    let out = work(&lab, b).await;
+    assert_eq!(out.report.unwrap().text, "I have read them all.");
+    let seen = lab.mock("open").seen();
+    let shorter: Vec<String> = seen.iter().map(|s| said(&s.body)).filter(|t| t.contains("too long")).collect();
+    let notes = seen.iter().filter(|s| s.path.contains("chat") && s.body["tools"].is_null()).count();
+    assert!(!shorter.is_empty() && shorter.len() < notes / 2, "{} of {notes}", shorter.len());
+    assert!(shorter.iter().all(|t| t.contains("Read all the files") && t.contains("A long line")));
+    out.folded.found
+}
+
+#[tokio::test]
+async fn after_a_long_conversation_steps_are_not_put_away_one_by_one() {
+    const FILES: usize = 30;
+    let (lab, scope) = long_work(40_000, FILES).await;
+    lab.mock("open")
+        .thinks(|b| Some(if b["tools"].is_null() { Reply::Text("Only words.".into()) } else { next_file(b, FILES) }));
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    b.before = (0..10)
+        .flat_map(|i| [Message::user(format!("Question {i}")), Message::assistant("long ".repeat(1_500))])
+        .collect();
+    let out = work(&lab, b).await;
+    assert_eq!(out.report.unwrap().text, "I have read them all.");
+    let seen = lab.mock("open").seen();
+    let notes = seen.iter().filter(|s| s.path.contains("chat") && s.body["tools"].is_null()).count();
+    assert!((2..=8).contains(&notes), "{notes} times for {FILES} steps");
+    let last = said(&seen.last().unwrap().body);
+    assert!(last.contains("Question 9") && last.contains("This is file 29.") && last.contains("Only words."));
+}
+
+/// Nobody has an allowance left for the small work: then the steps stay as long as there is room, only shorter.
+#[tokio::test]
+async fn without_notes_the_steps_stay_as_long_as_they_can() {
+    const FILES: usize = 26;
+    let (lab, scope) = long_work(40_000, FILES).await;
+    lab.mock("open")
+        .thinks(|b| Some(if b["tools"].is_null() { Reply::error(400, "Not today.") } else { next_file(b, FILES) }));
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    let out = work(&lab, b).await;
+    assert_eq!(out.report.unwrap().text, "I have read them all.");
+    assert_eq!(out.folded, Folded::default(), "nothing was put away");
+    let seen = lab.mock("open").seen();
+    let last = &seen.last().unwrap().body;
+    assert_eq!((results_in(last), said(last).contains("This is file 0.")), (FILES, true));
+    let whole = last["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool" && !m["content"].to_string().contains("only a part"))
+        .count();
+    assert!((2..FILES).contains(&whole), "{whole} of them are whole");
+    let asked = seen.iter().filter(|s| s.path.contains("chat") && s.body["tools"].is_null()).count();
+    assert!((1..=2).contains(&asked), "asked {asked} times in vain");
+}
+
 fn job_step(body: &Value) -> Reply {
     match results_in(body) {
         0 => tool("read_file", json!({ "path": "a.txt" })),
