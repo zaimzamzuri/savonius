@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/bots", "crates/engine", "crates/api", "crates/pages", "crates/cli", "apps/desktop/src-tauri"]
+members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/bots", "crates/link", "crates/engine", "crates/api", "crates/pages", "crates/cli", "apps/desktop/src-tauri"]
 # The desktop window needs the system's own web view and is built when it is packed: cargo build -p desktop
-default-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/bots", "crates/engine", "crates/api", "crates/pages", "crates/cli"]
+default-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/bots", "crates/link", "crates/engine", "crates/api", "crates/pages", "crates/cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,7 @@ tools = { path = "crates/tools" }
 mcp = { path = "crates/mcp" }
 local = { path = "crates/local" }
 bots = { path = "crates/bots" }
+link = { path = "crates/link" }
 engine = { path = "crates/engine" }
 mock = { path = "crates/mock" }
 api = { path = "crates/api" }

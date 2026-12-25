@@ -68,7 +68,7 @@ impl ErrorKind {
             Self::StreamInterrupted => "The answer was cut off half way.",
             Self::InvalidToolCall => "The model asked for a tool in a way that cannot be run.",
             Self::EmptyAnswer => "The model wrote nothing. Ask again, or choose another model.",
-            Self::LocalModelFailed => "The model on this computer did not start. The page This PC says more.",
+            Self::LocalModelFailed => "The model on your own computer did not start. The page My PCs says more.",
             Self::Refused => "The model or the provider declined to answer this.",
             Self::Cancelled => "Stopped.",
             Self::UnknownProviderError => "The provider reported an error this app does not know.",
