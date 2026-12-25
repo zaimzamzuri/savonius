@@ -1,6 +1,7 @@
 //! Stand-ins for the servers of Telegram and Discord. They answer as the documentation says, keep what they were asked, and
 //! never reach the internet.
 
+use crate::discord::number_at;
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
@@ -9,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -32,6 +33,10 @@ impl Calls {
 
     fn of(&self, method: &str) -> Vec<Value> {
         self.all.lock().unwrap().iter().filter(|(m, _)| m == method).map(|(_, b)| b.clone()).collect()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        self.all.lock().unwrap().iter().map(|(m, b)| format!("{m} {b}")).collect()
     }
 
     /// Waits until there are so many of them.
@@ -83,6 +88,7 @@ struct There {
     files: Mutex<HashMap<String, Vec<u8>>>,
     about: Mutex<String>,
     no_topics: Mutex<bool>,
+    slow: Mutex<Option<(String, Duration)>>,
 }
 
 #[derive(Clone)]
@@ -115,6 +121,11 @@ impl Telegram {
     /// The next `times` calls of this kind are answered with this.
     pub fn refuse(&self, method: &str, code: u16, words: &str, times: usize) {
         self.there.refusals.lock().unwrap().push(Refusal { method: method.into(), code, words: words.into(), times });
+    }
+
+    /// From now on every call of this kind takes so long.
+    pub fn slow(&self, method: &str, time: Duration) {
+        *self.there.slow.lock().unwrap() = Some((method.into(), time));
     }
 
     pub fn describe(&self, words: &str) {
@@ -152,7 +163,6 @@ impl Telegram {
         let mut whole = json!({
             "from": { "id": OWNER, "is_bot": false, "first_name": "Tea", "last_name": "Drinker" },
             "chat": { "id": OWNER, "type": "private" },
-            "date": 1_798_000_000,
         });
         let number = {
             let mut next = self.there.next.lock().unwrap();
@@ -160,6 +170,7 @@ impl Telegram {
             next.1
         };
         whole["message_id"] = number.into();
+        whole["date"] = (an_hour_ago() / 1_000 + number * 10).into();
         for (name, value) in message.as_object().unwrap() {
             whole[name] = value.clone();
         }
@@ -189,6 +200,15 @@ impl Telegram {
     }
 }
 
+/// Messages come ten seconds after each other, unless they say something else.
+fn an_hour_ago() -> i64 {
+    static AT: LazyLock<i64> = LazyLock::new(|| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+        now.as_millis() as i64 - 3_600_000
+    });
+    *AT
+}
+
 fn no(code: u16, words: &str) -> Response {
     let mut body = json!({ "ok": false, "error_code": code, "description": words });
     if let Some(after) = words.split("retry after ").nth(1) {
@@ -204,6 +224,10 @@ async fn asked(State(there): State<Arc<There>>, Path((bot, method)): Path<(Strin
     let body = serde_json::from_slice(&body).unwrap_or_else(|_| json!({ "form": String::from_utf8_lossy(&body) }));
     if method != "getUpdates" {
         there.calls.add(&method, body.clone());
+    }
+    let slow = there.slow.lock().unwrap().clone();
+    if let Some((_, time)) = slow.filter(|s| s.0 == method) {
+        tokio::time::sleep(time).await;
     }
     if let Some((code, words)) = refused(&there.refusals, &method) {
         return no(code, &words);
@@ -323,7 +347,7 @@ impl Discord {
             line,
             line_address: format!("ws://{}", socket.local_addr().unwrap()),
             messages: Mutex::default(),
-            next: Mutex::new(1000),
+            next: Mutex::new(number_at(an_hour_ago())),
             files: Mutex::default(),
             team: Mutex::new(false),
             turns: Mutex::new((usize::MAX, 0.0, 0)),
@@ -344,6 +368,11 @@ impl Discord {
     /// Requests by their method and path, and what was said on the line: "line 2" is the beginning, "line 1" a beat.
     pub fn calls(&self, what: &str) -> Vec<Value> {
         self.there.calls.of(what)
+    }
+
+    /// All of them, in their order.
+    pub fn all(&self) -> Vec<String> {
+        self.there.calls.lines()
     }
 
     pub async fn until(&self, what: &str, n: usize) -> Vec<Value> {
@@ -397,7 +426,7 @@ impl Discord {
 
     fn number(&self) -> i64 {
         let mut next = self.there.next.lock().unwrap();
-        *next += 1;
+        *next += 10_000 << 22;
         *next
     }
 

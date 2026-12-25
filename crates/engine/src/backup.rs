@@ -515,7 +515,7 @@ fn place(data: &Path, part: &Path) -> Result<()> {
 /// A few things are known better by the state of today, and forgetting them would cost the user something: what is used of
 /// the allowances, that a provider took money, that only free models may be used, what was forbidden since, and which yes
 /// was taken back. The models on this computer and the program that runs them are no part of a copy, so what is known about
-/// them stays too.
+/// them stays too. So does who may reach the app from elsewhere, and what a bot has read and said already.
 fn learn(new: &Db, today: &Path) -> Result<()> {
     new.read(|c| Ok(c.execute("ATTACH DATABASE ?1 AS today", [today.to_string_lossy()])?))?;
     let done = new.write(|tx| {
@@ -555,6 +555,22 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
              DELETE FROM main.permissions WHERE decision = 'allow' AND id NOT IN (SELECT id FROM today.permissions WHERE decision = 'allow');
              DELETE FROM main.api_keys;
              INSERT INTO main.api_keys SELECT * FROM today.api_keys;
+             DELETE FROM main.devices;
+             INSERT INTO main.devices SELECT * FROM today.devices;
+             DELETE FROM main.bot_letters;
+             DELETE FROM main.bot_answers;
+             DELETE FROM main.bots;
+             INSERT INTO main.bots SELECT * FROM today.bots;
+             INSERT INTO main.bot_letters
+               SELECT service, id, place, what_json, sent_at, came_at, (SELECT c.id FROM main.conversations c WHERE c.id = l.conversation_id), begun
+               FROM today.bot_letters l;
+             INSERT INTO main.bot_answers
+               SELECT run_id, service, place, open, note, min(upto, (SELECT coalesce(max(n), 0) FROM main.messages)), told_at, parts, created_at
+               FROM today.bot_answers WHERE run_id IN (SELECT id FROM main.runs);
+             UPDATE main.bot_chats AS b SET current = 0
+               WHERE EXISTS (SELECT 1 FROM today.bot_chats t WHERE t.service = b.service AND t.bot_id = b.bot_id AND t.place = b.place);
+             INSERT OR REPLACE INTO main.bot_chats
+               SELECT * FROM today.bot_chats WHERE conversation_id IN (SELECT id FROM main.conversations);
              UPDATE main.mcp_servers AS s SET enabled = 0, approved_at = NULL, approved_hash = NULL
                WHERE NOT EXISTS (SELECT 1 FROM today.mcp_servers t WHERE t.id = s.id AND t.approved_hash IS s.approved_hash);
              UPDATE main.projects AS p SET permission_mode = (SELECT t.permission_mode FROM today.projects t WHERE t.id = p.id)
@@ -567,6 +583,8 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
         let before = then.clone();
         then.cost.strict_free |= now.cost.strict_free;
         then.tools.hosts.retain(|h| now.tools.hosts.contains(h));
+        then.away.remote &= now.away.remote;
+        then.away.projects.retain(|p| now.away.projects.contains(p));
         if then != before {
             let text = serde_json::to_string(&then)?;
             tx.execute("UPDATE main.settings SET value_json = ?1 WHERE key = 'settings'", [text])?;

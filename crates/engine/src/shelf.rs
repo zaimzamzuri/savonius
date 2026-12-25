@@ -30,6 +30,33 @@ pub struct Owner {
     pub task_id: Option<String>,
 }
 
+/// What kind of file it is. Its name says it better than the program that sent it.
+pub fn kind_of(name: &str, said: &str) -> String {
+    let end = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    let known = match end.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "json" => "application/json",
+        "csv" => "text/csv",
+        "md" => "text/markdown",
+        "html" | "htm" => "text/html",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        _ => "",
+    };
+    match (known, said) {
+        ("", "" | "application/octet-stream") => "text/plain".into(),
+        ("", said) => said.chars().filter(|c| c.is_ascii_graphic()).take(100).collect(),
+        (known, _) => known.into(),
+    }
+}
+
 #[derive(Clone)]
 pub struct Shelf {
     db: Arc<Db>,

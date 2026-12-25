@@ -12,7 +12,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use engine::chats::ConversationInput;
 use engine::runs::{Ask, Run, RunFilter};
-use engine::shelf::Owner;
+use engine::shelf::{Owner, kind_of};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -178,32 +178,6 @@ fn may_show(mime: &str) -> bool {
             | "audio/webm"
             | "application/pdf"
     )
-}
-
-fn kind_of(name: &str, said: &str) -> String {
-    let end = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    let known = match end.as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "pdf" => "application/pdf",
-        "mp3" => "audio/mpeg",
-        "wav" => "audio/wav",
-        "json" => "application/json",
-        "csv" => "text/csv",
-        "md" => "text/markdown",
-        "html" | "htm" => "text/html",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        _ => "",
-    };
-    match (known, said) {
-        ("", "" | "application/octet-stream") => "text/plain".into(),
-        ("", said) => said.chars().filter(|c| c.is_ascii_graphic()).take(100).collect(),
-        (known, _) => known.into(),
-    }
 }
 
 async fn upload(

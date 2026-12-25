@@ -12,6 +12,7 @@ use std::time::Duration;
 const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_init", include_str!("../../../migrations/0001_init.sql")),
     ("0002_local", include_str!("../../../migrations/0002_local.sql")),
+    ("0003_away", include_str!("../../../migrations/0003_away.sql")),
 ];
 
 pub struct Db {

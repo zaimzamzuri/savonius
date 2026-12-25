@@ -75,6 +75,8 @@ pub struct StandIn {
     pub voices: Option<Vec<VoiceModel>>,
     /// Gives a helper with administrator rights without asking anybody.
     pub admin: Option<crate::admin::Start>,
+    /// Where bots are instead of Telegram and Discord.
+    pub bots: Option<crate::away::Addresses>,
 }
 
 /// Hears what is done before a model can answer.

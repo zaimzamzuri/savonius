@@ -197,10 +197,21 @@ impl Approvals {
         Ok(())
     }
 
+    /// An open question as a messenger may show it: only what is also written down. False: that is not all of it.
+    pub fn from_afar(&self, id: &str) -> Result<(Approval, bool)> {
+        let kept = self.kept_at(id)?;
+        let all =
+            self.waiting().get(id).is_some_and(|o| Question { hide: vec![], ..o.question.clone() } == kept.question);
+        Ok((kept, all))
+    }
+
     /// An answer that came through a messenger. It counts once, and a no always does.
     pub fn resolve_from_afar(&self, id: &str, yes: bool) -> Result<()> {
-        if yes && self.get(id)?.question.in_app {
-            return Err(Error::other("This one needs your yes in the app itself."));
+        if yes {
+            let (a, all) = self.from_afar(id)?;
+            if a.state == "pending" && (a.question.in_app || !all) {
+                return Err(Error::other("This one needs your yes in the app itself."));
+            }
         }
         self.resolve(id, Verdict { yes, ..Default::default() })
     }
@@ -304,11 +315,15 @@ impl Approvals {
         })
     }
 
-    pub fn get(&self, id: &str) -> Result<Approval> {
+    fn kept_at(&self, id: &str) -> Result<Approval> {
         let found = self.db.read(|c| {
             store::optional(c.prepare_cached("SELECT * FROM approvals WHERE id = ?1")?.query_row([id], read))
         })?;
-        let mut found = found.ok_or_else(|| Error::other("This question is no longer there."))?;
+        found.ok_or_else(|| Error::other("This question is no longer there."))
+    }
+
+    pub fn get(&self, id: &str) -> Result<Approval> {
+        let mut found = self.kept_at(id)?;
         self.whole(&mut found);
         Ok(found)
     }

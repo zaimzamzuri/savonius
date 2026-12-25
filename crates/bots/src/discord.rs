@@ -486,6 +486,19 @@ fn number(value: &Value) -> Option<i64> {
     value.as_str()?.parse().ok()
 }
 
+/// Every number at Discord begins with the time it was given out: milliseconds since the start of 2015.
+const BEGAN: i64 = 1_420_070_400_000;
+
+/// When something with this number was made.
+pub fn time_of(number: i64) -> i64 {
+    (number >> 22) + BEGAN
+}
+
+/// The first number of this moment.
+pub fn number_at(time: i64) -> i64 {
+    (time - BEGAN).max(0) << 22
+}
+
 fn person(user: &Value) -> Person {
     let name = user["global_name"].as_str().or(user["username"].as_str()).unwrap_or("");
     Person { id: user["id"].as_str().unwrap_or("").into(), name: name.into() }
@@ -526,7 +539,8 @@ fn written(data: &Value) -> Option<Letter> {
         What::Words { text: answering(before, words.into()), files, group: None, press: None }
     };
     let place = Place { chat: data["channel_id"].as_str()?.into(), topic: None };
-    Some(Letter { id: number(&data["id"])?, from, place, what })
+    let id = number(&data["id"])?;
+    Some(Letter { id, from, place, sent: time_of(id), what })
 }
 
 /// A command from the list, or a button.
@@ -550,7 +564,8 @@ fn chosen(data: &Value) -> Option<Letter> {
         _ => return None,
     };
     let place = Place { chat: data["channel_id"].as_str()?.into(), topic: None };
-    Some(Letter { id: number(&data["id"])?, from: person(&data["user"]), place, what })
+    let id = number(&data["id"])?;
+    Some(Letter { id, from: person(&data["user"]), place, sent: time_of(id), what })
 }
 
 #[cfg(test)]
@@ -611,6 +626,9 @@ mod tests {
             (&json!("new"), &json!([1]), &json!("text"))
         );
         assert_eq!(list[1]["options"], json!([]));
+        // This one is explained in Discord's documentation.
+        assert_eq!(time_of(175_928_847_299_117_063), 1_462_015_105_796);
+        assert_eq!(time_of(number_at(1_462_015_105_796)), 1_462_015_105_796);
         // An app that belongs to a team: its owner counts, not the team.
         there.team(true);
         assert_eq!(bot.me().await.unwrap().owner, Person { id: "4711".into(), name: "Tea Drinker".into() });

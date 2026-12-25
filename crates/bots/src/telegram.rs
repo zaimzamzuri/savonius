@@ -334,17 +334,19 @@ fn letter(update: &Value) -> Option<Letter> {
             message: message["message_id"].as_i64()?,
             press: press["id"].as_str()?.into(),
         };
-        return Some(Letter { id, from: person(&press["from"])?, place: place(message)?, what });
+        return Some(Letter { id, from: person(&press["from"])?, place: place(message)?, sent: 0, what });
     }
     if let Some(stop) = update.get("stopped_message_generation") {
         let place = place(stop)?;
         // A private chat has the number of the person.
         let from = Person { id: place.chat.clone(), name: String::new() };
-        return Some(Letter { id, from, place, what: What::Stopped });
+        let draft = stop["draft_id"].as_i64().unwrap_or(0);
+        return Some(Letter { id, from, place, sent: 0, what: What::Stopped { draft } });
     }
     let message = update.get("message")?;
     let what = if let Some(topic) = message.get("forum_topic_created") {
-        What::Topic { unnamed: topic["is_name_implicit"] == true }
+        let name = topic["name"].as_str().unwrap_or("").into();
+        What::Topic { name, unnamed: topic["is_name_implicit"] == true }
     } else {
         let (words, files) = (words(message), files(message));
         if words.is_empty() && files.is_empty() {
@@ -357,7 +359,8 @@ fn letter(update: &Value) -> Option<Letter> {
             What::Words { text: answered(message, words), files, group, press: None }
         }
     };
-    Some(Letter { id, from: person(&message["from"])?, place: place(message)?, what })
+    let sent = message["date"].as_i64().unwrap_or(0) * 1_000;
+    Some(Letter { id, from: person(&message["from"])?, place: place(message)?, sent, what })
 }
 
 /// The words of a message, whatever kind of text it is.
@@ -514,6 +517,7 @@ mod tests {
         let (all, last) = bot.letters(None, 0).await.unwrap();
         assert!(all.iter().all(|l| l.from.id == "4711" && l.place.chat == "4711"));
         assert!(all[0].from.name == "Tea Drinker" && last == Some(all.last().unwrap().id));
+        assert_eq!(all[1].sent - all[0].sent, 10_000);
         let texts: Vec<&str> = all
             .iter()
             .filter_map(|l| match &l.what {
@@ -537,9 +541,10 @@ mod tests {
         let What::Words { files, .. } = &all[4].what else { panic!() };
         assert_eq!((files[0].name.as_str(), files[0].size), ("plan.pdf", 5));
         assert_eq!(all[5].what, What::Other);
-        assert_eq!((all[6].what.clone(), all[6].place.topic), (What::Topic { unnamed: true }, Some(8)));
+        let topic = What::Topic { name: "Tea".into(), unnamed: true };
+        assert_eq!((all[6].what.clone(), all[6].place.topic), (topic, Some(8)));
         assert!(matches!(&all[7].what, What::Pressed { button, message: 44, .. } if button == "yes:1"));
-        assert_eq!(all[8].what, What::Stopped);
+        assert_eq!(all[8].what, What::Stopped { draft: 3 });
         assert_eq!(all.len(), 9);
 
         // What was read does not come again, and something new comes at once.

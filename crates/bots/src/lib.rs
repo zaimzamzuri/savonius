@@ -64,6 +64,8 @@ pub struct Letter {
     pub id: i64,
     pub from: Person,
     pub place: Place,
+    /// When it was sent, in milliseconds.
+    pub sent: i64,
     pub what: What,
 }
 
@@ -79,10 +81,10 @@ pub enum What {
     },
     /// One of the app's own buttons.
     Pressed { button: String, message: i64, press: String },
-    /// The button that stops an answer.
-    Stopped,
+    /// The button that stops an answer which is still being written.
+    Stopped { draft: i64 },
     /// A topic was opened by hand. `unnamed`: its name is only a guess, and the app may give it a better one.
-    Topic { unnamed: bool },
+    Topic { name: String, unnamed: bool },
     /// Something without words, such as a sticker.
     Other,
 }

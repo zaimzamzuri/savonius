@@ -185,7 +185,7 @@ impl<'a> Reader<'a> {
             CodeBlockKind::Indented => String::new(),
         };
         let mut text = String::new();
-        while let Some(event) = self.events.next() {
+        for event in self.events.by_ref() {
             match event {
                 Event::Text(t) => text.push_str(&t),
                 Event::End(TagEnd::CodeBlock) => break,

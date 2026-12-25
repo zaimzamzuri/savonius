@@ -7,7 +7,7 @@
 use crate::projects::ProjectSettings;
 use crate::registry::{PRACTICE, THIS_PC};
 use crate::servers::Config;
-use crate::settings::{Agents, Data, Settings, Tools};
+use crate::settings::{Agents, Away, Data, Settings, Tools};
 use domain::cost::AccountFacts;
 use domain::ids::{is_plain, new_id};
 use domain::task::{RunStatus, TaskStatus};
@@ -32,6 +32,10 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         for table in ["messages", "memories", "document_chunks"] {
             tx.execute(&format!("INSERT INTO {table}_fts({table}_fts) VALUES ('rebuild')"), [])?;
         }
+        // Whoever could reach the app there cannot reach it here.
+        let bots = tx.execute("DELETE FROM bots", [])?;
+        let devices = tx.execute("DELETE FROM devices", [])?;
+        tx.execute_batch("DELETE FROM bot_letters; DELETE FROM bot_answers; DELETE FROM bot_chats;")?;
         // Rows that belong together get new names one after the other.
         tx.pragma_update(None, "defer_foreign_keys", true)?;
         names(tx)?;
@@ -63,6 +67,8 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         let keys = tx.execute("DELETE FROM api_keys WHERE revoked_at IS NULL", [])?;
         tx.execute("DELETE FROM api_keys", [])?;
         say(keys, "A key for another program no longer works.", "{n} keys for other programs no longer work.");
+        say(bots, "A bot was left out. Connect it here if you want to use it.", "{n} bots were left out. Connect them here if you want to use them.");
+        say(devices, "One device has to sign in again.", "{n} devices have to sign in again.");
         say(work(tx, at)?, "One unfinished job was ended.", "{n} unfinished jobs were ended.");
         // Files here may be others. The index is made again when it is needed.
         tx.execute("DELETE FROM documents", [])?;
@@ -122,6 +128,8 @@ fn mix(mut then: Settings, today: &Settings) -> Settings {
             instructions: then.data.instructions,
             ..today.data.clone()
         },
+        // A project in the file can have the name of one here, and nobody said that a messenger may read that one.
+        away: Away { projects: vec![], ..today.away.clone() },
         // All others stay as they are here, and so does whatever is added to the settings one day.
         ..today.clone()
     }

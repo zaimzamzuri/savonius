@@ -5,6 +5,9 @@ pub mod admin;
 mod admin_tests;
 pub mod agent;
 pub mod approvals;
+pub mod away;
+#[cfg(test)]
+mod away_tests;
 pub mod backup;
 pub mod bench;
 pub mod chats;

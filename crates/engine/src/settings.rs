@@ -277,6 +277,28 @@ impl Default for Voice {
     }
 }
 
+/// The app from elsewhere: through a bot, or on another device.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Away {
+    /// Projects that chats with a bot may work in. Telegram and Discord can read those chats, so at first there are none.
+    pub projects: Vec<String>,
+    /// The mode of a chat that begins there. None: the same as in the app.
+    pub mode: Option<Mode>,
+    /// The name of the model stands below each answer.
+    pub show_model: bool,
+    /// The app itself is there for the user's other devices, through Tailscale.
+    pub remote: bool,
+    /// The port of its address there.
+    pub port: u16,
+}
+
+impl Default for Away {
+    fn default() -> Self {
+        Self { projects: vec![], mode: None, show_model: true, remote: false, port: 7443 }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Api {
@@ -398,6 +420,7 @@ pub struct Settings {
     pub bench: Bench,
     pub local: Local,
     pub voice: Voice,
+    pub away: Away,
     pub api: Api,
     pub look: Look,
     pub desktop: Desktop,
@@ -465,6 +488,13 @@ impl Settings {
         within("The speed of the voice", self.voice.speed, SLOWEST, FASTEST)?;
         if !matches!(self.voice.aloud.as_str(), "speaking" | "always" | "never") {
             return Err("Answers are read aloud while you are \"speaking\", \"always\" or \"never\".".into());
+        }
+        within("The port for your other devices", self.away.port as f64, 1024.0, 65535.0)?;
+        if matches!(self.away.port, 8443 | 10_000) {
+            return Err(
+                "The ports 8443 and 10000 can be opened to the whole internet with Tailscale. Choose another one."
+                    .into(),
+            );
         }
         within("The port", self.api.port as f64, 1024.0, 65535.0)?;
         within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;

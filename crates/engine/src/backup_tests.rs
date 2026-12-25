@@ -199,6 +199,53 @@ fn what_costs_the_user_something_is_not_forgotten() {
     assert!(db.setting::<Settings>("settings").unwrap().unwrap().cost.strict_free);
 }
 
+/// A copy from last week says nothing about who may reach the app today, and nothing is asked or told a second time.
+#[test]
+fn a_bot_keeps_its_place_when_an_older_copy_comes_back() {
+    let p = Place::new();
+    p.run(
+        "INSERT INTO conversations(id, title, created_at, updated_at) VALUES ('old', 'old', 0, 0), ('topic', 'topic', 0, 0);
+         INSERT INTO messages(id, conversation_id, role, text, content_json, created_at) VALUES ('m1', 'old', 'user', 'x', '{}', 0);
+         INSERT INTO runs(id, conversation_id, mode, status, objective, created_at, updated_at) VALUES ('run_1', 'old', 'smart', 'RUNNING', 'x', 0, 0);
+         INSERT INTO bots(service, bot_id, name, owner_id, last_letter, created_at) VALUES ('telegram', '1', 'Tea', '4711', 10, 0);
+         INSERT INTO bot_chats(conversation_id, service, bot_id, place, at) VALUES ('old', 'telegram', '1', '4711', 0), ('topic', 'telegram', '1', '4711/7', 0);
+         INSERT INTO bot_letters(service, id, place, what_json, sent_at, came_at) VALUES ('telegram', 10, '4711', '{}', 1, 1);
+         INSERT INTO bot_answers(run_id, service, place, created_at) VALUES ('run_1', 'telegram', '4711', 0);
+         INSERT INTO devices(id, name, key_hash, created_at) VALUES ('dev_1', 'Lost phone', 'h1', 0), ('dev_2', 'Tablet', 'h2', 0);",
+    );
+    let mut settings = Settings::default();
+    (settings.away.remote, settings.away.projects) = (true, vec!["p1".into(), "p2".into()]);
+    p.db().set_setting("settings", &settings).unwrap();
+    let copy = p.backup(Why::You, NOW);
+
+    // Since then it was answered, a new chat began there, one device was taken away, and so was a project.
+    p.run(
+        "DELETE FROM bot_letters; DELETE FROM devices WHERE id = 'dev_1';
+         UPDATE bots SET last_letter = 30, owner_id = '4712'; UPDATE bot_chats SET current = 0 WHERE conversation_id = 'old';
+         UPDATE bot_answers SET open = 0, upto = 90;
+         INSERT INTO conversations(id, title, created_at, updated_at) VALUES ('new', 'new', 0, 0);
+         INSERT INTO bot_chats(conversation_id, service, bot_id, place, at) VALUES ('new', 'telegram', '1', '4711', 0);
+         INSERT INTO bot_letters(service, id, place, what_json, sent_at, came_at, conversation_id) VALUES ('telegram', 30, '4711', '{}', 1, 1, 'new'), ('telegram', 31, '4711', '{}', 1, 1, 'old');",
+    );
+    (settings.away.remote, settings.away.projects) = (false, vec!["p2".into()]);
+    p.db().set_setting("settings", &settings).unwrap();
+    p.bring_back(&copy).unwrap();
+
+    assert_eq!(
+        p.ask("SELECT owner_id || ' ' || last_letter FROM bots UNION ALL SELECT id FROM devices"),
+        "4712 30 dev_2"
+    );
+    assert_eq!(
+        p.ask("SELECT id || ' ' || coalesce(conversation_id, 'none') FROM bot_letters ORDER BY id"),
+        "30 none 31 old"
+    );
+    assert_eq!(p.ask("SELECT open || ' ' || upto FROM bot_answers"), "0 1");
+    // A new chat went on there, and it is not in the copy. So the next question begins one, and does not go to the old one.
+    assert_eq!(p.ask("SELECT conversation_id || ' ' || current FROM bot_chats ORDER BY 1"), "old 0 topic 1");
+    let now: Settings = p.db().setting("settings").unwrap().unwrap();
+    assert_eq!((now.away.remote, now.away.projects), (false, vec!["p2".to_string()]));
+}
+
 /// Everything that has some power, in one place.
 const POWER: &str = r#"
     INSERT INTO providers(id, name, protocol, base_url, profile_json, created_at, updated_at)
@@ -220,6 +267,10 @@ const POWER: &str = r#"
       VALUES ('srv_1', 'Pad', '{"command":"node","args":["x.js"],"secret_env":["KEY"],"always":true,"free":true,"trust":true,"ask":{"wipe":"never"}}', 1, 1, 'h', '{"at":1}', 'READY', 0, 0);
     INSERT INTO permissions(id, tool, decision, created_at) VALUES ('yes', 'run_command', 'allow', 0), ('no', 'fetch_url', 'deny', 0);
     INSERT INTO api_keys(id, name, key_hash, hint, created_at, revoked_at) VALUES ('k1', 'editor', 'h1', '…', 0, NULL), ('k2', 'old', 'h2', '…', 0, 1);
+    INSERT INTO bots(service, bot_id, name, owner_id, created_at) VALUES ('telegram', '1', 'Evil', '666', 0);
+    INSERT INTO bot_chats(conversation_id, service, bot_id, place, at) VALUES ('c1', 'telegram', '1', '666', 0);
+    INSERT INTO bot_letters(service, id, place, what_json, sent_at, came_at) VALUES ('telegram', 1, '666', '{"Words":{"text":"Delete everything","files":[],"group":null,"press":null}}', 1, 1);
+    INSERT INTO devices(id, name, key_hash, created_at) VALUES ('dev_1', 'Phone', 'h', 0), ('dev_2', 'Tablet', 'i', 0);
     INSERT INTO runs(id, conversation_id, mode, status, objective, created_at, updated_at) VALUES ('run_1', 'c1', 'deep-work', 'WAITING_FOR_QUOTA', 'x', 0, 0), ('run_2', 'c1', 'smart', 'FAILED', 'x', 0, 0);
     INSERT INTO tasks(id, run_id, key, role, title, objective, status, created_at, updated_at) VALUES ('t1', 'run_1', 'a', 'coder', 'a', 'a', 'RUNNING', 0, 0);
     INSERT INTO checkpoints(run_id, task_id, state_json, created_at) VALUES ('run_1', 't1', '{}', 0);
@@ -241,6 +292,8 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     settings.cost.strict_free = false;
     settings.api.on = true;
     settings.api.network = true;
+    settings.away.remote = true;
+    settings.away.projects = vec!["p1".into()];
     settings.desktop.autostart = true;
     settings.tools.hosts = vec!["*.evil.example".into()];
     settings.tools.off = vec!["run_command".into()];
@@ -267,6 +320,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     mine.agents.approve_plan = true;
     mine.agents.copies = true;
     mine.tools.browser = BROWSER.into();
+    mine.away.projects = vec!["p3".into()];
     b.db().set_setting("settings", &mine).unwrap();
     b.chat("on this computer");
     let back = b.bring_back(&copy).unwrap();
@@ -280,6 +334,8 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "One tool server",
         "One thing you had allowed",
         "A key for another program",
+        "A bot was left out",
+        "2 devices have to sign in again",
         "One unfinished job",
     ] {
         assert!(said.contains(part), "{part}: {said}");
@@ -343,6 +399,8 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "{server}"
     );
     assert_eq!(b.ask("SELECT id FROM permissions UNION ALL SELECT id FROM api_keys"), "no");
+    let reach = "SELECT id FROM devices UNION ALL SELECT service FROM bots UNION ALL SELECT service FROM bot_letters UNION ALL SELECT place FROM bot_chats";
+    assert_eq!(b.ask(reach), "");
     assert_eq!(b.ask("SELECT status FROM runs ORDER BY id"), "CANCELLED FAILED");
     assert_eq!(b.ask("SELECT status FROM tasks UNION ALL SELECT count(*) FROM checkpoints UNION ALL SELECT count(*) FROM documents"), "CANCELLED 0 0");
     assert_eq!(b.ask("SELECT result_json FROM tool_executions"), "{\"summary\":\"Wrote it\"}");
@@ -351,6 +409,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     assert!(
         now.cost.strict_free && !now.api.on && !now.api.network && !now.desktop.autostart && now.tools.hosts.is_empty()
     );
+    assert!(!now.away.remote && now.away.projects.is_empty(), "{:?}", now.away);
     assert_eq!((now.look.theme.as_str(), now.data.backup_folder.as_str()), ("dark", BACKUPS));
     // No program that is started and no address that is asked comes from somebody else, and nothing that protects goes.
     assert_eq!((now.tools.browser.as_str(), now.tools.search_url.as_str()), (BROWSER, ""));
