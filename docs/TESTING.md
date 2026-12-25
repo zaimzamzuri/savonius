@@ -19,6 +19,7 @@ npm test                                          the logic of the window
 - **Administrator rights** are acted out by a helper inside the test. One test, only on Windows, starts the real program as its own helper, just without the question of Windows. That question needs a person, see below.
 - **New versions** are offered by a small server of the test, with a note that is signed by a key made only for tests.
 - **The browser of agents** is tried with the Edge or Chrome of the computer, on pages that the test serves itself. `TEST_BROWSER` names another one. Without any, these tests say so and end.
+- **The live view** is tried in the same way: its pictures point by point, the mouse, the keys, a finger, and clicks in the very moment in which a picture is made. What a browser rarely does, such as never answering, is tried with a browser that is none.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -35,6 +36,7 @@ npm test                                          the logic of the window
 | Administrator rights | `tools/admin.rs`, `engine/admin_tests.rs`, `cli/tests/admin.rs` |
 | New versions | `api/update.rs`, `api/tests/doors.rs` |
 | Tools | next to each tool in `tools/src`, `tools/browser/tests.rs`, `engine/toolbox_tests.rs`, `engine/agent_tests.rs` |
+| The live view | `tools/browser/view_tests.rs`, `tools/browser/site.rs`, `engine/live_tests.rs`, `api/tests/doors.rs`, `src/lib/pane.test.ts` and `src/lib/beside.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |

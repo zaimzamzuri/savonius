@@ -59,6 +59,8 @@ The description of a tool costs tokens with every request, so a model gets only 
 - **Pictures are for you.** They appear in the chat and are kept with the run. Models get the text, also those that could see.
 - **Errors of the page's scripts** can be read, which helps when a model looks for a fault in your own site.
 - **A page of a program on your computer** opens once you have listed it under Settings > Tools, for example `localhost:3000`. Pages from the internet still cannot reach that program.
+- **The pages of the project itself** need no server and no entry in a list. The app shows its folder to its own browsers under a name of its own, such as `http://tea-shop.localhost/`, and models are told this address. Opening it asks as for any other site, because the page can load and send things on the internet. Using it afterwards does not ask, because there is nobody behind its buttons. Hidden files and files that usually hold passwords are not shown.
+- **You can look on.** While an agent has a page open, the [live view](GUIDE.md#the-live-view) shows it.
 - A page stays on its site. Another site has to be opened with `browser_open`, and that asks again. Other programs, passkeys, downloads, uploads, the camera, the microphone, the clipboard and your location are refused.
 
 Which browser is used stands under Settings > Tools > *Browser for agents*. Without one, these tools are not offered to models.
@@ -87,7 +89,8 @@ What the mode of a project means, for calls without a rule of yours:
 | Delete | no | asks | asks | asks |
 | Commit, merge | no | asks | asks | asks |
 | Open a web page | asks | asks | asks | asks |
-| Press a button on a web page, type a password, or anything else that could send or change something there | asks every time | asks every time | asks every time | asks every time |
+| Press a button on a page of the project itself, once it is open | yes | yes | yes | yes |
+| Press a button on any other web page, type a password, or anything else that could send or change something there | asks every time | asks every time | asks every time | asks every time |
 
 - A question can be answered for this one time, for the conversation, the project or everywhere. A yes that is kept covers exactly what you saw: this one command with every word of it, in this folder, or this one site. "cargo test" says nothing about "cargo test --all" ([why](decisions/0015-what-a-yes-covers.md)).
 - To allow more at once, write a rule yourself under *Tools > What is allowed*: "npm run *" covers every script of the project, and for tools that change files "src/" covers everything in that folder.

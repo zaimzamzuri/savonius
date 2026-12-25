@@ -1,6 +1,6 @@
 # Status
 
-Updated on 25 December 2026, for the versions 0.2.0 and 0.3.0, which are not released yet.
+Updated on 25 December 2026, for the versions 0.2.0, 0.3.0 and 0.4.0, which are not released yet. Version 0.4.0 is in the making: the live view is there, talking and listening are not.
 
 **In one sentence:** models on your own PC work with the real llama.cpp, but the providers in the cloud were only tested against stand-ins and never with a real account, so the app must not be called "fully integrated" yet.
 
@@ -25,6 +25,7 @@ Updated on 25 December 2026, for the versions 0.2.0 and 0.3.0, which are not rel
 | 14 Web search with a free account | Tavily, with its monthly allowance counted. **Implemented, awaiting credentials** |
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
 | 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **Built and tested without Windows so far.** Windows' own question was not tried yet |
+| 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried with Chrome on a Mac so far**, not yet on Windows |
 
 ## Packaging and release
 
@@ -96,6 +97,7 @@ No fault is known that is not fixed. These limits are:
 - Version 0.1.0 cannot update itself. Everybody installs 0.2.0 once by hand.
 - The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
+- The live view has no sound, no downloads, no files for a page, and no pickers for dates and colours. A screen reader is told only the title of the page.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 

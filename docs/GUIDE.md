@@ -73,6 +73,22 @@ Set *Sensitivity* to "Not for training" or "Private" if the text in this folder 
 
 **Taking changes back:** open the steps above the answer in the chat, or the job under *Agent runs*, and press *Take this change back*.
 
+## The live view
+
+The button with the small window, above the messages, opens a page beside the chat: the one your agents build, or any other.
+
+1. **Choose the project** below the message, or open a chat that has one. If an agent has started a program there, you see its page. Otherwise you see the pages in the folder, without any server.
+2. **Use it** like any browser. When files change, it loads itself again.
+3. **Point at something.** Press the button with the arrow, click on a part of the page, and write what should be different. *Esc* stops pointing.
+
+- **The address** can be `localhost:3000`, a page of the project such as `about.html`, or a site on the internet. The small arrow beside it lists what there is to see in this project.
+- **The size of a phone** is one click away. The page then gets a finger instead of a mouse.
+- **While an agent has a page open,** you see that one and can look on. At the top you choose between its page and yours. If the view is closed, a dot on its button tells you.
+- **With the keyboard:** what you type goes to the page. *F6* leaves it, *F5* loads it again, and *Alt* with an arrow goes back and forward.
+- **It does not load again by itself?** Your own program may need that, or it is switched off under Settings > Tools > *Load the live view again by itself*.
+
+It is a browser of its own that starts empty, so you are signed in nowhere. When you close the view, whatever was in it is gone. What it cannot do: sound, downloads, files that a page asks for, and the pickers for dates and colours. A date can be typed.
+
 ## Deep Work
 
 Describe the goal as you would to a colleague, and what "done" means. The agents work in a copy of your project, so your files stay as they are until the work is finished and checked. Then you get one question with all changes in view. If you say no, the result is kept for a week, and you can look at it again.
@@ -148,6 +164,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | A model on this PC does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
 | A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
+| "Nothing answers at localhost:3000" in the live view | The program behind the page is not running. Ask the agent to start it. The page comes by itself once it answers. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |
 | Something else | Settings > About shows the log. It has no keys in it, and your words only if you switched that on. |

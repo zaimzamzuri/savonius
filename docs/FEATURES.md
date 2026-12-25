@@ -92,6 +92,17 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **What every model should know.** Write once who you are and how you like your answers. It goes along with every question.
 - **Long chats stay affordable.** Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.
 
+## A live view beside the chat
+
+- **See it grow.** The page your agents build stands beside the chat and shows each change a moment after it was made.
+- **It really works.** Click, type, scroll, choose from lists and go back, as in any browser, with text as sharp as there.
+- **Point and say.** Click on a part of the page, write "make this green", and the agent knows which part you mean and where it comes from.
+- **No server needed.** Plain pages are shown straight from your folder. If an agent starts a program such as a dev server, its page is found by itself.
+- **PC or phone.** One click shows how the page looks and feels at the size of a phone.
+- **Watch your agents.** While an agent tries out a page, you see what it sees, step by step.
+- **Any address.** Type `localhost:3000`, a file of your project, or a site on the internet.
+- **A browser of its own.** It is not your everyday browser, and agents cannot use it. When you close the view, everything in it is forgotten.
+
 ## Deep Work: a team for big jobs
 
 - **A plan first.** A strong model splits the goal into tasks and says which depends on which. If you like, it waits for your yes before the work starts.

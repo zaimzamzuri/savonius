@@ -60,6 +60,17 @@ What the app cannot see: a script behind an ordinary link that shows no sign of 
 
 **Web search.** With Tavily, the words that are searched for go there, and nothing else of the chat. A model chooses these words, so they can give away what a project is about. Tavily keeps them and may use parts of them to get better, says [its privacy policy](https://www.tavily.com/privacy). So a project marked "Not for training" or "Private" never searches there. It can only use a SearXNG server of your own.
 
+## The live view
+
+The page beside the chat runs in a hidden browser of its own. The window of the app only shows its picture and sends your mouse and your keys there, so no page ever runs beside the app itself ([why](decisions/0024-a-live-view.md)).
+
+- **It is yours.** No agent can use this page or read what you do on it. Only what you point at goes into the chat: its name, place, words, look and HTML, without what stands in fields.
+- **It starts empty** and has nothing of your everyday browser. When the view is closed, it is deleted with everything that was in it.
+- **The way out is the same as for agents.** A page from the internet can reach neither your computer nor your network. A page on your computer can reach the other programs there, as in any browser, but no other device in your network that you did not list. If you were on the internet with it, the next page of this computer gets a new browser.
+- **Pages from your folder** are shown only to the browsers of this app. There is no port that somebody else could use. Hidden files and files that usually hold passwords are refused.
+
+**What you should know:** a page of your project runs whatever agents have written into it, as soon as it is shown and again after each change. Like any page, it can load things from the internet and also send something there, and nobody asks you about that. If this is not fine for a project, leave the live view closed there. Or switch off Settings > Tools > *Load the live view again by itself*, and look at the changes before you load the page.
+
 ## Administrator rights
 
 The app does not have them, unless you started it as administrator yourself. When a command needs them, Windows asks you with its own box, and a small helper of the app gets them ([why](decisions/0023-administrator-rights-for-one-chat.md)).
@@ -126,6 +137,7 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 - Your questions and what belongs to them, to the provider that answers.
 - Every six hours the public model lists and limits of the providers you connected.
 - What you or a model with your permission fetches from the web, and what tool servers do that you added.
+- What the pages load and send that you open in the live view.
 - The words a model searches for, to Tavily or to your own search server, if you set one up.
 - What you look for on the page *This PC*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
 - Once a day the question whether there is a new version, to GitHub.

@@ -2,6 +2,16 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.0, not released yet
+
+See what is being built, while it is built.
+
+- **A live view beside the chat.** The page your agents work on, as it is right now. Click in it, type and scroll as in any browser. It finds the program that an agent started, or shows the pages in your folder without any server.
+- **Point at it.** Click on a button, a picture or a heading in the page, and say what should be different. The agent gets its name, its place, its look and its file, so you need not describe where it is.
+- **It keeps up.** When files change, the page loads itself again, and it waits while you are typing in it. Switch that off under *Settings > Tools*.
+- **As on a phone.** One click shows the page at the size of a phone, with a finger instead of a mouse.
+- **Watch an agent at work.** While an agent tries out a page, you see what it sees.
+
 ## 0.3.0, not released yet
 
 Administrator rights, for the work that cannot be done without them.

@@ -72,6 +72,17 @@ llama.cpp has one fixed version for each version of the app ([config/llama.toml]
 
 The app itself runs with the rights of the user. For a chat that needs more, `tools/admin.rs` starts the same program once more, through the box in which Windows asks the user. This helper only runs what the app names and sends back the outcome, over a pipe that nobody else can use. `engine/admin.rs` knows which chat has one, and ends it. More in [Tools](TOOL_CALLING.md#administrator-rights) and [Security](SECURITY.md#administrator-rights).
 
+## The page beside the chat
+
+It runs in a hidden browser, and the window shows a picture of it ([why](decisions/0024-a-live-view.md)).
+
+1. **`engine/live.rs` decides which page it is:** that of an agent who has one open, or the user's own. For the user's own it knows the programs that run in the project and the pages in its folder, and it loads the page again when files have changed.
+2. **`tools/browser/view.rs` makes the pictures** while something changes, and a sharp one as soon as the page rests. The other way it takes the mouse, the keys and the finger to the page.
+3. **`tools/browser/site.rs` shows a project from its folder,** without a server and without a port. It is reached only through the gate, which is the one way out of every browser of this app.
+4. **`api/window/live.rs` sends it all to the window** as one long answer with pictures and news in it. When nobody reads it any more, the browser is closed.
+
+What the user points at is kept like a file and becomes text for the model.
+
 ## Deep Work
 
 1. A strong model writes a plan: tasks with a role, a goal and what they depend on. A plan that does not hold together is sent back with the reasons.
