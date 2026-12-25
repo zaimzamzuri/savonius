@@ -12,6 +12,7 @@ mod runs;
 mod servers;
 pub mod tools;
 mod update;
+mod voice;
 
 use crate::app::App;
 use crate::oops::Oops;
@@ -40,6 +41,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(servers::routes())
         .merge(bench::routes())
         .merge(update::routes())
+        .merge(voice::routes())
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
 }
 

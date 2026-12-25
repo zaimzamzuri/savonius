@@ -1414,6 +1414,66 @@ async fn a_model_on_this_computer_answers() {
     assert_eq!(h.get("/state").await["accounts"], 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_said_becomes_text_and_an_answer_is_read_aloud() {
+    use local::machine::{GIB, Machine, Memory};
+    use local::pretend::spoken;
+    let folder = folder();
+    let place = folder.join("models").join("maker").join("Voice-GGUF");
+    std::fs::create_dir_all(&place).unwrap();
+    let model = |id: &str, does: &str, speakers: Value| {
+        let files = [format!("{id}.gguf"), format!("mmproj-{id}.gguf")];
+        files.iter().for_each(|f| std::fs::write(place.join(f), "two").unwrap());
+        let files = files.map(|path| json!({ "path": path, "size": 3, "sha256": "" }));
+        let known = json!({
+            "id": id, "does": does, "name": id, "about": "", "repo": "maker/Voice-GGUF", "revision": "1", "licence": "apache-2.0",
+            "languages": ["en", "ms"], "files": files, "memory": 9, "speed": true, "speakers": speakers,
+        });
+        serde_json::from_value(known).unwrap()
+    };
+    let voices =
+        vec![model("ear", "listen", json!([])), model("mouth", "read", json!([{ "id": "heart", "name": "Heart" }]))];
+    let machine = |_: usize| Machine { memory: Memory { total: 32 * GIB, free: 20 * GIB }, ..Default::default() };
+    let stand_in = StandIn {
+        program: Some(local::pretend::program("play", local::pretend::BY_NAME)),
+        machine: Some(Arc::new(machine)),
+        voices: Some(voices),
+        ..Default::default()
+    };
+    let h = House::on(folder, stand_in).await;
+    let mut view = h.get("/voice").await;
+    for _ in 0..500 {
+        if view["models"][1]["here"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        view = h.get("/voice").await;
+    }
+    assert_eq!((view["listens"].as_str(), view["reads"].as_str()), (Some("ear"), Some("mouth")), "{view}");
+    assert!(view["models"][0]["here"] == true && view["models"][1]["speakers"][0]["name"] == "Heart", "{view}");
+    assert_eq!(h.call(Method::POST, "/voice/wake", Some(json!({ "does": "listen" }))).await.0, 204);
+    assert_eq!(h.call(Method::POST, "/voice/setup", Some(json!({ "models": ["ear", "mouth"] }))).await.0, 204);
+    assert_eq!(h.get("/local").await["downloads"], json!([]), "everything is here already");
+
+    let send = async |path: &str, kind: &str, body: Vec<u8>| {
+        let ask = h.client.post(format!("{}/api{path}", h.address)).bearer_auth(&h.app.token);
+        ask.header("content-type", kind).body(body).send().await.unwrap()
+    };
+    let heard = send("/voice/hear", "audio/wav", spoken("Make it green.")).await;
+    assert_eq!(heard.json::<Value>().await.unwrap(), json!({ "text": "Make it green." }));
+    let wrong = send("/voice/hear", "audio/wav", b"a video".to_vec()).await;
+    assert_eq!(wrong.status(), 400);
+    assert!(wrong.json::<Value>().await.unwrap()["error"]["message"].as_str().unwrap().contains("recording"));
+
+    let line = json!({ "text": "It is green." }).to_string().into_bytes();
+    let read = send("/voice/say", "application/json", line).await;
+    assert_eq!(read.headers()["content-type"], "audio/wav");
+    assert_eq!(read.bytes().await.unwrap(), spoken("heart 1: It is green."));
+    assert!(!h.refused(Method::POST, "/voice/say", json!({ "text": " " })).await.is_empty());
+    let wrong = json!({ "voice": { "speed": 7 } });
+    assert!(h.refused(Method::PATCH, "/settings", wrong).await.contains("speed"));
+}
+
 /// A website with a new version of an app that exists only here. Its note was signed by a key that is only for this test.
 /// Windows says yes to everything here.
 fn says_yes() -> StandIn {
