@@ -57,7 +57,7 @@ async fn state(State(app): Here, far: From) -> Answer<Json<Value>> {
         "brand": brand(), "version": VERSION, "now": desk.clock.now(), "started_at": app.started_at,
         "settings": &*settings, "defaults": Settings::default(), "ui": desk.db.setting::<Value>("ui")?.unwrap_or(json!({})),
         // Another device shows the window in a browser, whatever this computer does.
-        "desktop": app.shell.is_desktop() && far.is_none(), "far": far.is_some(), "data": desk.data,
+        "desktop": app.shell.is_desktop() && far.is_none(), "far": far.is_some(), "reached": app.is_reached(), "data": desk.data,
         "practice": practice,
         // The models on this computer are there as long as one is in the folder.
         "accounts": accounts.iter().filter(|a| a.id != PRACTICE && desk.registry.profile(&a.provider_id).is_ok()).count(),

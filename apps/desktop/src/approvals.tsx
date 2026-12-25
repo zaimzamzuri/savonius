@@ -2,7 +2,7 @@
 
 import { ChevronRight, ShieldAlert, ShieldQuestion } from "lucide-react";
 import { type ComponentProps, useState } from "react";
-import { post } from "./lib/api";
+import { far, post } from "./lib/api";
 import { plural } from "./lib/format";
 import { Code } from "./lib/highlight";
 import { go, usePlace } from "./lib/route";
@@ -134,15 +134,18 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
   options.push(["everywhere", "Always and everywhere"]);
   return (
     <section aria-label="Question" className={cx("flex flex-col gap-2.5 rounded-xl border border-warn/50 bg-panel p-3.5 shadow-card", className)}>
-      <header className="flex items-start gap-2.5">
-        <Glyph size={18} aria-hidden className="mt-0.5 shrink-0 text-warn" />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[0.95rem] wrap-anywhere">{a.title}</h3>
-          {a.summary && !listed && !(given ? a.summary.startsWith(a.title) : a.summary === a.title) && <p className="text-sm wrap-anywhere whitespace-pre-wrap text-soft">{a.summary}</p>}
-        </div>
-      </header>
-      <Details a={a} />
-      {a.why && <p className={admin ? "text-sm font-medium" : "text-[0.8125rem] text-faint"}>{a.why}</p>}
+      {/* Where there is little room, only this scrolls. The answers stay in sight. */}
+      <div className="-m-1 flex min-h-0 flex-col gap-2.5 overflow-y-auto p-1 *:shrink-0">
+        <header className="flex items-start gap-2.5">
+          <Glyph size={18} aria-hidden className="mt-0.5 shrink-0 text-warn" />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[0.95rem] wrap-anywhere">{a.title}</h3>
+            {a.summary && !listed && !(given ? a.summary.startsWith(a.title) : a.summary === a.title) && <p className="text-sm wrap-anywhere whitespace-pre-wrap text-soft">{a.summary}</p>}
+          </div>
+        </header>
+        <Details a={a} />
+        {a.why && <p className={admin ? "text-sm font-medium" : "text-[0.8125rem] text-faint"}>{a.why}</p>}
+      </div>
       {refusing && <Input autoFocus placeholder="What should it do instead? (You can leave this empty)" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void answer(false)} />}
       <div className="flex flex-wrap items-center gap-2">
         {refusing ? (
@@ -157,7 +160,7 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
         ) : (
           <>
             <Button kind="main" small busy={busy} onClick={() => answer(true)}>
-              {a.tool === "plan" ? "Start" : a.details?.windows_asks === true ? "Allow, then Windows asks" : "Allow"}
+              {a.tool === "plan" ? "Start" : a.details?.windows_asks === true ? (far ? "Allow, then Windows asks on the PC" : "Allow, then Windows asks") : "Allow"}
             </Button>
             <Button small onClick={() => setRefusing(true)}>
               No
@@ -177,14 +180,37 @@ export function ApprovalCard({ a, className }: { a: Approval; className?: string
   );
 }
 
-export function Approvals({ state }: { state: State }) {
+/** The questions that the open page does not show itself. */
+function useElsewhere(state: State) {
   const { page, parts } = usePlace();
-  const elsewhere = state.approvals.filter((a) => !((page === "chat" && a.conversation_id && parts[1] === a.conversation_id) || (page === "runs" && a.run_id && parts[1] === a.run_id)));
+  return state.approvals.filter((a) => !((page === "chat" && a.conversation_id && parts[1] === a.conversation_id) || (page === "runs" && a.run_id && parts[1] === a.run_id)));
+}
+const whereOf = (a: Approval) => (a.conversation_id ? `/chat/${a.conversation_id}` : a.run_id ? `/runs/${a.run_id}` : null);
+
+/** On a phone a question would cover the page it is on. There it is one line below the page, which leads to where it stands in full. */
+export function Asked({ state }: { state: State }) {
+  const elsewhere = useElsewhere(state).filter(whereOf);
   if (!elsewhere.length) return null;
   const a = elsewhere[0];
   return (
-    <div className="fixed right-4 bottom-4 z-20 w-105 max-w-[90vw]">
-      <ApprovalCard key={a.id} a={a} className="shadow-pop" />
+    <button type="button" aria-label={`Question: ${a.title}`} className="hidden shrink-0 items-center gap-2.5 border-t border-line bg-warn-tint px-4 py-2 text-left text-sm tight:flex" onClick={() => go(whereOf(a)!)}>
+      <ShieldQuestion size={17} aria-hidden className="shrink-0 text-warn" />
+      <span className="min-w-0 flex-1 gap-2 sm:flex sm:items-baseline">
+        <span className="block truncate font-medium">{a.title}</span>
+        <span className="block truncate text-[0.8125rem] text-soft">{elsewhere.length > 1 ? `${elsewhere.length} questions wait for your answer` : "An agent waits for your answer"}</span>
+      </span>
+      <ChevronRight size={16} aria-hidden className="shrink-0 text-faint" />
+    </button>
+  );
+}
+
+export function Approvals({ state }: { state: State }) {
+  const elsewhere = useElsewhere(state);
+  if (!elsewhere.length) return null;
+  const a = elsewhere[0];
+  return (
+    <div className={cx("fixed right-4 bottom-4 z-20 w-105 max-w-[90vw]", elsewhere.some(whereOf) && "tight:hidden")}>
+      <ApprovalCard key={a.id} a={a} className="max-h-[calc(100dvh-8rem)] shadow-pop" />
       <div className="mt-1.5 flex justify-end gap-3 text-[0.8125rem]">
         {elsewhere.length > 1 && <span className="rounded-md bg-raised px-2 py-0.5 text-soft">{elsewhere.length - 1} more</span>}
         {a.conversation_id && (

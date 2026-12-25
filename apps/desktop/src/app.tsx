@@ -1,17 +1,19 @@
 import {
-  Activity, Bot, Boxes, CircleArrowUp, Cpu, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Wrench,
+  Activity, Bot, Boxes, CircleArrowUp, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
 } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
-import { Approvals } from "./approvals";
+import { Approvals, Asked } from "./approvals";
+import { Enter } from "./enter";
 import { Leaving } from "./leaving";
 import { Palette } from "./palette";
+import { far } from "./lib/api";
 import { moment } from "./lib/format";
 import { connection, returning } from "./lib/live";
 import { useAppState } from "./lib/state";
-import { usePlace } from "./lib/route";
+import { go, usePlace } from "./lib/route";
 import type { State } from "./lib/types";
 import { UpdateBar, useUpdate } from "./update";
-import { AskHost, Button, Dialog, Empty, Link, Loading, TipHost, ToastHost, Trouble, cx, toast } from "./ui";
+import { AskHost, Button, Dialog, Empty, Link, Loading, Menu, Pop, TipHost, ToastHost, Trouble, cx, toast } from "./ui";
 import { Rotor } from "./ui/rotor";
 import { Safe } from "./ui/safe";
 import { Chat } from "./pages/chat";
@@ -22,6 +24,7 @@ const Runs = lazy(() => import("./pages/runs"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
 const ThisPc = lazy(() => import("./pages/local"));
+const Away = lazy(() => import("./pages/away"));
 const Tools = lazy(() => import("./pages/tools"));
 const Playground = lazy(() => import("./pages/playground"));
 const Benchmarks = lazy(() => import("./pages/benchmarks"));
@@ -35,6 +38,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
   { id: "this-pc", name: "This PC", icon: Cpu },
+  { id: "away", name: "On the go", icon: Smartphone },
   { id: "tools", name: "Tools", icon: Wrench },
   { id: "playground", name: "Playground", icon: SlidersHorizontal },
   { id: "benchmarks", name: "Benchmarks", icon: FlaskConical },
@@ -98,37 +102,65 @@ function useQuietMenu(on: boolean | undefined) {
   }, [on]);
 }
 
-function Rail({ state, page }: { state: State; page: string }) {
-  const waiting = state.approvals.length;
+const tab = (on: boolean) =>
+  cx(
+    "relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.72rem] no-underline transition-colors in-data-[density=compact]:py-1",
+    on ? "bg-tint font-medium text-accent" : "text-soft hover:bg-sunken hover:text-text",
+  );
+
+function PageLink({ to: { id, name, icon: Glyph }, page, waiting, className }: { to: (typeof PAGES)[number]; page: string; waiting: number; className?: string }) {
+  const on = page === id;
   return (
-    <nav aria-label="Pages" className="flex w-19 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line px-1.5 py-2.5 [scrollbar-width:none]">
+    <Link to={`/${id}`} aria-current={on ? "page" : undefined} className={cx(tab(on), className)}>
+      <Glyph size={18} strokeWidth={on ? 2.1 : 1.8} aria-hidden />
+      {name}
+      {id === "runs" && waiting > 0 && (
+        <span className="absolute top-0.5 right-3 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 text-[0.65rem] font-semibold text-panel">
+          <span className="sr-only">Questions for you: </span>
+          {waiting}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+function Rail({ state, page }: { state: State; page: string }) {
+  return (
+    <nav aria-label="Pages" className="flex w-19 shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line px-1.5 py-2.5 [scrollbar-width:none] max-sm:hidden">
       <Link to="/chat" aria-label={`${state.brand.name}: new conversation`} data-tip={state.at_work ? "At work. A click starts a new conversation." : "New conversation"} className="mb-1.5 rounded-xl p-2 text-text hover:bg-sunken">
         <Rotor size={30} turning={state.at_work > 0} />
       </Link>
-      {PAGES.map(({ id, name, icon: Glyph }) => {
-        const on = page === id;
-        return (
-          <Link
-            key={id}
-            to={`/${id}`}
-            aria-current={on ? "page" : undefined}
-            className={cx(
-              "relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.72rem] no-underline transition-colors in-data-[density=compact]:py-1",
-              on ? "bg-tint font-medium text-accent" : "text-soft hover:bg-sunken hover:text-text",
-              id === "settings" && "mt-auto",
-            )}
-          >
-            <Glyph size={18} strokeWidth={on ? 2.1 : 1.8} aria-hidden />
-            {name}
-            {id === "runs" && waiting > 0 && (
-              <span className="absolute top-0.5 right-3 grid h-4 min-w-4 place-items-center rounded-full bg-warn px-1 text-[0.65rem] font-semibold text-panel">
-                <span className="sr-only">Questions for you: </span>
-                {waiting}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+      {PAGES.map((p) => (
+        <PageLink key={p.id} to={p} page={page} waiting={state.approvals.length} className={p.id === "settings" ? "mt-auto" : undefined} />
+      ))}
+    </nav>
+  );
+}
+
+/** On a phone the pages stand below, where the thumb is: the first ones, and a menu with the others. */
+const FIRST = 4;
+function Bar({ state, page }: { state: State; page: string }) {
+  const others = PAGES.slice(FIRST);
+  const on = others.some((p) => p.id === page);
+  return (
+    <nav aria-label="Pages" className="flex shrink-0 gap-0.5 border-t border-line px-1.5 py-1 sm:hidden">
+      {PAGES.slice(0, FIRST).map((p) => (
+        <PageLink key={p.id} to={p} page={page} waiting={state.approvals.length} />
+      ))}
+      <Pop
+        role="menu"
+        side="top"
+        align="end"
+        label="More pages"
+        trigger={(p) => (
+          <button type="button" className={tab(on)} {...p}>
+            <Ellipsis size={18} strokeWidth={on ? 2.1 : 1.8} aria-hidden />
+            More
+          </button>
+        )}
+      >
+        {(close) => <Menu close={close} items={others.map((p) => ({ label: p.name, icon: p.icon, checked: p.id === page, pick: () => go(`/${p.id}`) }))} />}
+      </Pop>
     </nav>
   );
 }
@@ -147,6 +179,8 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Providers state={state} />;
     case "this-pc":
       return <ThisPc state={state} />;
+    case "away":
+      return <Away state={state} />;
     case "tools":
       return <Tools state={state} />;
     case "playground":
@@ -206,7 +240,9 @@ export function App() {
       </Middle>
     );
   if (line === "stranger" || error?.status === 401)
-    return (
+    return far ? (
+      <Enter />
+    ) : (
       <Middle>
         <Empty icon={Plug} title="This window belongs to an earlier start">
           The app was started again and has a new address. Open it once more from the app itself or from the command line.
@@ -216,9 +252,9 @@ export function App() {
   if (!state) return <Middle>{error ? <Trouble error={error} retry={reload} /> : <Loading />}</Middle>;
   return (
     <>
-      <div className="flex h-full">
+      <div className="flex h-full max-sm:flex-col">
         <Rail state={state} page={page} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {late && line === "lost" && (
             <div role="alert" className="flex items-center justify-center gap-2 bg-warn-tint px-4 py-1.5 text-sm">
               <Activity size={15} aria-hidden className="text-warn" />
@@ -238,7 +274,9 @@ export function App() {
               </Safe>
             </Suspense>
           </div>
+          <Asked state={state} />
         </div>
+        <Bar state={state} page={page} />
       </div>
       <Approvals state={state} />
       <Palette />

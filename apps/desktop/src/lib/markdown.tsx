@@ -4,7 +4,7 @@
 import { type Token, type Tokens, lexer } from "marked";
 import { type ReactNode, memo, useMemo } from "react";
 import { CopyButton, cx } from "../ui";
-import { post } from "./api";
+import { far, post } from "./api";
 import { Code } from "./highlight";
 
 /** Opens a web page outside of the app, in the user's own browser. */
@@ -19,6 +19,8 @@ export function Outside({ href, children, className }: { href: string; children:
       data-tip={href}
       className={className}
       onClick={(e) => {
+        // On another device it opens there, as every link does.
+        if (far) return;
         e.preventDefault();
         // In the desktop app there is no other tab, so the engine asks Windows to open the page.
         post("/system/open", { what: "url", url: href }).catch(() => open(href, "_blank", "noreferrer,noopener"));

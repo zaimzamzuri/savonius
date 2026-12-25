@@ -552,6 +552,7 @@ export interface Settings {
     reduce_motion: boolean; send_with: "enter" | "ctrl_enter"; show_thinking: boolean; start_mode: Mode;
   };
   desktop: { stay: boolean; call: boolean; autostart: boolean; terminal: boolean; look_for_updates: boolean };
+  away: { projects: string[]; mode: Mode | null; show_model: boolean; remote: boolean; port: number };
   data: { practice: boolean; keep_chat_days: number; keep_run_days: number; keep_log_days: number; log_level: "error" | "warn" | "info" | "debug"; log_words: boolean; instructions: string; backup_every_days: number; keep_backups: number; backup_folder: string };
 }
 export interface Backup {
@@ -891,6 +892,55 @@ export interface LiveState {
   starting: boolean;
   trouble: string | null;
 }
+/** A picture for a camera. */
+export interface Dots {
+  size: number;
+  path: string;
+}
+/** A code that lets somebody in once. */
+export interface Code {
+  text: string;
+  link: string | null;
+  picture: Dots | null;
+  until: number;
+  /** It was tried too often. */
+  lost: boolean;
+}
+export interface BotView {
+  name: string;
+  handle: string;
+  /** The end of its token. */
+  hint: string;
+  owner: string | null;
+  /** The bot can write to its owner. */
+  reached: boolean;
+  chats: number;
+  link: string;
+  open: boolean;
+  topics: boolean;
+  /** Others can add it to their servers. */
+  public: boolean;
+  trouble: string | null;
+  code: Code | null;
+}
+export type Way =
+  | { state: "off" | "missing" | "signed_out" | "stopped" | "no_names" | "starting" }
+  | { state: "no_https"; link: string }
+  | { state: "open"; address: string; problem: string | null }
+  | { state: "trouble"; why: string };
+export interface Device {
+  id: string;
+  name: string;
+  created_at: number;
+  seen_at: number | null;
+  this: boolean;
+}
+export interface AwayView {
+  bots: { telegram: BotView | null; discord: BotView | null };
+  way: Way;
+  devices: Device[];
+  code: Code | null;
+}
 export interface State {
   brand: { name: string; slug: string; tagline: string; about: string; identifier: string; website: string; source: string; licence: string };
   version: string;
@@ -900,6 +950,10 @@ export interface State {
   defaults: Settings;
   ui: Record<string, unknown>;
   desktop: boolean;
+  /** This window is on another device of the user. */
+  far: boolean;
+  /** Somebody may ask from elsewhere at any time, through a bot or from another device. */
+  reached: boolean;
   data: string;
   practice: boolean;
   accounts: number;
@@ -908,6 +962,8 @@ export interface State {
   /** Administrator rights. "always": the app itself was started with them. "none": not on this system. */
   admin: { here: "ask" | "always" | "none"; on: { conversation_id: string; since: number }[]; asks: string | null };
   at_work: number;
+  /** What would stop if the app was closed now, and what waits to go on by itself. */
+  unfinished: number;
   /** The chats in which an agent has a page open. */
   live: string[];
   problems: string[];

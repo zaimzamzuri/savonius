@@ -4,7 +4,7 @@ mod tailscale;
 
 use super::*;
 use reqwest::header::{COOKIE, HOST, ORIGIN, SET_COOKIE};
-use tailscale::{LINK, NAME, Stage};
+use tailscale::{LINK, NAME, PLAY, Stage};
 
 const ADDRESS: &str = "https://tea-pc.tail1a2b.ts.net:7443";
 
@@ -12,7 +12,7 @@ impl House {
     async fn with_tailscale() -> (Self, Stage) {
         let folder = folder();
         let stage = Stage::new(&folder);
-        let stand_in = StandIn { tailscale: Some(stage.program()), ..Default::default() };
+        let stand_in = StandIn { tailscale: Some(stage.program(&PLAY)), ..Default::default() };
         (Self::on(folder, stand_in).await, stage)
     }
 
@@ -337,6 +337,10 @@ async fn a_bot_is_connected_by_its_token_and_taken_away_again() {
     h.post("/away/telegram/code", json!({})).await;
     let away = h.get("/away").await;
     assert!(away["bots"]["telegram"]["code"]["link"].as_str().unwrap().contains("?start="), "{away}");
+    assert!(
+        away["bots"]["telegram"]["code"]["picture"]["size"].as_u64().unwrap() > 20,
+        "a phone reads it from the screen: {away}"
+    );
     assert!(!away.to_string().contains(TELEGRAM));
     assert!(!h.refused(Method::POST, "/away/discord/hello", json!({})).await.is_empty());
 

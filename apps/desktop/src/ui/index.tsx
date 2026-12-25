@@ -150,17 +150,18 @@ export function Select<T extends string>({ value, options, onPick, className, ..
 
 export function Switch({ on, onChange, label, note, disabled, hideLabel }: { on: boolean; onChange: (on: boolean) => void; label: string; note?: ReactNode; disabled?: boolean; hideLabel?: boolean }) {
   return (
-    <label className={cx("flex items-start gap-3", disabled && "opacity-60")}>
+    <label className="flex items-start gap-3">
       <input type="checkbox" role="switch" className="peer sr-only" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={hideLabel ? label : undefined} />
       <span
         aria-hidden
-        className="mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border border-faint bg-sunken p-0.5 transition-colors peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>i]:size-3.5 [&>i]:rounded-full [&>i]:bg-soft [&>i]:transition-transform peer-checked:[&>i]:translate-x-4 peer-checked:[&>i]:bg-on"
+        className="mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border border-faint bg-sunken p-0.5 transition-colors peer-disabled:opacity-60 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>i]:size-3.5 [&>i]:rounded-full [&>i]:bg-soft [&>i]:transition-transform peer-checked:[&>i]:translate-x-4 peer-checked:[&>i]:bg-on"
       >
         <i />
       </span>
       {!hideLabel && (
         <span className="min-w-0">
-          <span className="block text-sm">{label}</span>
+          {/* The note often says why it cannot be changed, so it stays as easy to read as before. */}
+          <span className={cx("block text-sm", disabled && "text-soft")}>{label}</span>
           {note && <span className="block text-[0.8125rem] text-faint">{note}</span>}
         </span>
       )}
@@ -461,7 +462,7 @@ export function ToastHost() {
   }, [all]);
   return (
     <div ref={box} popover="manual" role="status" aria-live="polite" className="fixed top-14 right-3 bg-transparent shadow-none">
-      <div className="flex w-88 flex-col gap-2 p-1">
+      <div className="flex w-88 max-w-[calc(100vw-1.5rem)] flex-col gap-2 p-1">
         {all.map((t) => (
           <div key={t.id} className="flex animate-in items-start gap-2.5 rounded-xl bg-raised px-3.5 py-2.5 text-sm shadow-pop">
             {t.kind === "bad" ? <AlertTriangle size={16} className="mt-0.5 shrink-0 text-bad" /> : <Check size={16} className="mt-0.5 shrink-0 text-good" />}
@@ -486,9 +487,10 @@ const TONES = {
 export function Notice({ tone = "info", children, action, className }: { tone?: keyof typeof TONES; children: ReactNode; action?: ReactNode; className?: string }) {
   const Glyph = tone === "info" || tone === "good" ? Info : AlertTriangle;
   return (
-    <div className={cx("flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm", TONES[tone], className)}>
+    // Where the words would become a narrow column beside the buttons, these go below.
+    <div className={cx("flex flex-wrap items-start justify-end gap-x-2.5 gap-y-2 rounded-xl px-3.5 py-2.5 text-sm", TONES[tone], className)}>
       <Glyph size={16} aria-hidden className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1 wrap-anywhere">{children}</div>
+      <div className="min-w-0 shrink grow basis-48 wrap-anywhere">{children}</div>
       {action}
     </div>
   );
@@ -578,9 +580,9 @@ export function Card({ children, className }: { children: ReactNode; className?:
 export function Page({ title, about, actions, children, wide }: { title: string; about?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   return (
     <main className="min-w-0 flex-1 overflow-y-auto">
-      <div className={cx("mx-auto flex flex-col gap-5 px-7 pt-6 pb-14", wide ? "max-w-[92rem]" : "max-w-5xl")}>
+      <div className={cx("mx-auto flex flex-col gap-5 px-4 pt-5 pb-14 sm:px-7 sm:pt-6", wide ? "max-w-[92rem]" : "max-w-5xl")}>
         <header className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 shrink grow basis-60">
             <h1 className="text-2xl">{title}</h1>
             {about && <p className="mt-1 max-w-2xl text-sm text-soft">{about}</p>}
           </div>
@@ -606,8 +608,14 @@ export function Fold({ title, children, open = false, note }: { title: ReactNode
 }
 
 export function Tabs<T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  // On a phone the row can be longer than the screen. The chosen one is always in sight.
+  useLayoutEffect(() => {
+    const chosen = row.current?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (chosen) row.current!.scrollLeft = chosen.offsetLeft - (row.current!.clientWidth - chosen.offsetWidth) / 2;
+  }, [value]);
   return (
-    <div role="tablist" className="flex gap-5 border-b border-line">
+    <div ref={row} role="tablist" className="relative flex gap-5 overflow-x-auto shadow-[inset_0_-1px_var(--line)] [scrollbar-width:none]">
       {options.map(([id, text]) => (
         <button
           key={id}
@@ -615,7 +623,7 @@ export function Tabs<T extends string>({ value, options, onPick }: { value: T; o
           role="tab"
           aria-selected={id === value}
           onClick={() => onPick(id)}
-          className={cx("-mb-px h-9 border-b-2 text-sm transition-colors", id === value ? "border-accent font-medium" : "border-transparent text-soft hover:text-text")}
+          className={cx("h-9 shrink-0 border-b-2 text-sm whitespace-nowrap transition-colors", id === value ? "border-accent font-medium" : "border-transparent text-soft hover:text-text")}
         >
           {text}
         </button>
@@ -658,10 +666,13 @@ export function TipHost() {
       watch.observe(el, { attributeFilter: ["data-tip"] });
       timer = window.setTimeout(put, wait);
     };
-    const over = (e: Event) => show(e.target, 450);
+    const over = (e: PointerEvent) => e.pointerType !== "touch" && show(e.target, 450);
+    // A finger cannot rest on something. It taps, and what does nothing else then says its word.
+    const tap = (e: PointerEvent) => e.pointerType === "touch" && e.target instanceof Element && !e.target.closest("button, a, label, summary") && show(e.target, 0);
     const focus = (e: Event) => e.target instanceof Element && e.target.matches(":focus-visible") && show(e.target, 100);
     const key = (e: globalThis.KeyboardEvent) => e.key === "Escape" && hide();
-    document.addEventListener("mouseover", over);
+    document.addEventListener("pointerover", over);
+    document.addEventListener("pointerup", tap);
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", hide);
     document.addEventListener("pointerdown", hide, true);
@@ -669,7 +680,8 @@ export function TipHost() {
     addEventListener("scroll", hide, true);
     return () => {
       hide();
-      document.removeEventListener("mouseover", over);
+      document.removeEventListener("pointerover", over);
+      document.removeEventListener("pointerup", tap);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", hide);
       document.removeEventListener("pointerdown", hide, true);

@@ -1,7 +1,13 @@
 // The way to the engine. The address the window was opened with carries a token behind the "#", which is never sent
 // to a server by itself. It is taken out of the address at once and goes along with every call.
+//
+// On another device of the user there is no such token. Its browser keeps a key that no page can read, and shows it to
+// get a token whenever there is none that still counts.
 
-export const token = (() => {
+/** This page is on another device of the user, and not on the PC where the app runs. */
+export const far = document.documentElement.dataset.door === "away";
+
+let token = (() => {
   const given = location.hash.slice(1);
   if (/^[\w-]{20,}$/.test(given)) {
     sessionStorage.setItem("token", given);
@@ -9,6 +15,22 @@ export const token = (() => {
   }
   return sessionStorage.getItem("token") ?? "";
 })();
+const take = (answer: { token: string }) => {
+  token = answer.token;
+  sessionStorage.setItem("token", token);
+};
+
+let entering: Promise<boolean> | null = null;
+const enterAgain = () =>
+  (entering ??= fetch("/api/enter/again", { method: "POST" })
+    .then(async (answer) => {
+      if (answer.ok) take(await answer.json());
+      return answer.ok;
+    })
+    .catch(() => false)
+    .finally(() => (entering = null)));
+/** Signs this device in, with the code that the PC shows. */
+export const enter = async (code: string, name: string) => take(await post<{ token: string }>("/enter", { code, name }));
 
 /** Something went wrong, in words for a person, with what to do next. */
 export class Problem extends Error {
@@ -33,7 +55,7 @@ export function atKey(e: unknown): Problem {
 }
 
 export async function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
-  const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = {};
   let data: BodyInit | undefined;
   if (body instanceof Blob) {
     data = body;
@@ -42,9 +64,11 @@ export async function send(method: string, path: string, body?: unknown, signal?
     data = JSON.stringify(body);
     headers["content-type"] = "application/json";
   }
+  const ask = () => fetch(`/api${path}`, { method, headers: { ...headers, authorization: `Bearer ${token}` }, body: data, signal });
   let answer: Response;
   try {
-    answer = await fetch(`/api${path}`, { method, headers, body: data, signal });
+    answer = await ask();
+    if (answer.status === 401 && far && (await enterAgain())) answer = await ask();
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new Problem("offline", "The app's engine does not answer.", "It may have been closed. Start the app again.");

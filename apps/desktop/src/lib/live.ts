@@ -2,7 +2,7 @@
 // that were just written, the tools that are running, the tasks of a team.
 
 import { useSyncExternalStore } from "react";
-import { lines, token } from "./api";
+import { Problem, lines, send } from "./api";
 import { store, touch } from "./data";
 import type { ExecutionStatus, LiveEvent, RunStatus, TaskStatus } from "./types";
 
@@ -256,13 +256,8 @@ export async function listen() {
   for (;;) {
     line = new AbortController();
     try {
-      const path = last ? `/api/events?after=${last}` : "/api/events?running=true";
-      const answer = await fetch(path, { headers: { authorization: `Bearer ${token}` }, signal: line.signal });
-      if (answer.status === 401) {
-        connection.set("stranger");
-        return;
-      }
-      for await (const { event, data } of lines(answer)) {
+      const path = last ? `/events?after=${last}` : "/events?running=true";
+      for await (const { event, data } of lines(await send("GET", path, undefined, line.signal))) {
         if (event === "hello") {
           const hello = data as { last: number; reset: boolean };
           if (hello.reset || connection.get() === "lost") touch("*");
@@ -280,7 +275,8 @@ export async function listen() {
           handle(e);
         }
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof Problem && e.status === 401) return connection.set("stranger");
       // The engine was closed or the computer slept. It is tried again below.
     }
     if (line.signal.aborted) {

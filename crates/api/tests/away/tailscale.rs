@@ -31,14 +31,22 @@ impl Stage {
     pub fn leads_to(&self) -> Option<String> {
         served(&self.0).map(|s| s["to"].as_str().unwrap().to_string())
     }
-    pub fn program(&self) -> Program {
-        let test = ["--exact", "away::tailscale::play", "--ignored", "--nocapture", "--test-threads=1", "--"];
+    /// `before`: the arguments with which this program plays the part.
+    pub fn program(&self, before: &[&str]) -> Program {
         Program {
             exe: std::env::current_exe().unwrap(),
-            before: test.map(Into::into).to_vec(),
+            before: before.iter().map(Into::into).chain(["--".into()]).collect(),
             set: vec![(FOLDER.into(), self.0.to_string_lossy().into_owned())],
         }
     }
+}
+
+/// Not a test: the others start it.
+pub const PLAY: [&str; 5] = ["--exact", "away::tailscale::play", "--ignored", "--nocapture", "--test-threads=1"];
+#[test]
+#[ignore = "started by another test"]
+fn play() {
+    part();
 }
 
 /// What a command that still runs has asked for. Its service forgets it as soon as the command is gone.
@@ -48,10 +56,8 @@ fn served(folder: &Path) -> Option<Value> {
     Some(all)
 }
 
-/// Not a test, but the part itself.
-#[test]
-#[ignore = "started by another test"]
-fn play() {
+/// Plays it, if the program was started for that.
+pub fn part() {
     let Ok(folder) = std::env::var(FOLDER).map(PathBuf::from) else { return };
     let read = |what: &str| std::fs::read_to_string(folder.join(what)).unwrap_or_default();
     let end = |code: i32| -> ! { std::process::exit(code) };

@@ -58,7 +58,13 @@ async fn view(State(app): Here, far: From) -> Answer<Json<Value>> {
         let text = format!("{}-{}", &c.text[..4], &c.text[4..]);
         json!({ "text": text, "until": c.until, "lost": c.is_lost(), "picture": link.as_deref().and_then(picture), "link": link })
     });
-    Ok(Json(json!({ "bots": app.away.state()?, "way": way, "devices": devices, "code": code })))
+    let mut bots = app.away.state()?;
+    if let Some(code) = bots.pointer_mut("/telegram/code").and_then(Value::as_object_mut) {
+        // Most people have Telegram on their telephone and not on this computer.
+        let drawn = code["link"].as_str().and_then(picture);
+        code.insert("picture".into(), json!(drawn));
+    }
+    Ok(Json(json!({ "bots": bots, "way": way, "devices": devices, "code": code })))
 }
 
 /// A QR code as the path of a drawing, with the white edge that cameras need.

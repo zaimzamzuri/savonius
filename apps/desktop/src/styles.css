@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Nothing can be hovered with a finger, so what usually waits for the mouse is always there. */
+@custom-variant touch {
+  @media (hover: none), (pointer: coarse) {
+    @slot;
+  }
+}
+/* A phone, held either way. The window on the PC is never as small as this. The same as in lib/screen.ts. */
+@custom-variant tight {
+  @media (width < 40rem), (height < 30rem) {
+    @slot;
+  }
+}
+
 @theme inline {
   --color-*: initial;
   --color-bg: var(--bg);
@@ -66,6 +79,8 @@
   --shade: light-dark(rgb(19 32 28 / 0.2), rgb(0 0 0 / 0.65));
   --shade-soft: light-dark(rgb(19 32 28 / 0.06), rgb(0 0 0 / 0.25));
   font-size: var(--size, 15px);
+  /* A finger needs a little more room than a mouse. */
+  @media (pointer: coarse) { font-size: calc(var(--size, 15px) * 1.07); }
 }
 /* A colour of the user's own. By day it is made dark enough to read, most of all a strong green, which looks lighter than
    its number says. By night it is made light enough. */
@@ -104,6 +119,8 @@
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
   dialog { color: inherit; }
+  /* An iPhone zooms into fields with smaller letters, and does not go back by itself. */
+  @media (pointer: coarse) { input, select, textarea { font-size: max(1rem, 16px) !important; } }
   dialog::backdrop { background: light-dark(rgb(19 32 28 / 0.35), rgb(0 0 0 / 0.6)); }
   a { color: var(--accent); text-underline-offset: 2px; }
   table { border-collapse: collapse; }
@@ -168,6 +185,7 @@
 
 @utility field {
   width: 100%;
+  max-width: 100%;
   border-radius: 0.5rem;
   border: 1px solid var(--strong);
   background: var(--panel);

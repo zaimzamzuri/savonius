@@ -67,7 +67,7 @@ pub fn help(service: Service, topics: bool) -> Vec<Block> {
         words(&format!("Write a question, or send a picture or a file. {chats}")),
         words(&list),
         words(&format!(
-            "Before something is changed or a program runs, you are asked here. Deleting and other risky things need your yes in the app itself. {} can read what is written here.",
+            "When something needs your yes, you are asked here. Deleting and other risky things need it in the app itself. {} can read what is written here.",
             service.name()
         )),
     ]

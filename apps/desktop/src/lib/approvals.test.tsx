@@ -22,6 +22,19 @@ test("a long line goes on below, so that nothing is out of sight on the right", 
   for (const box of boxes) expect(box).toContain("whitespace-pre-wrap");
 });
 
+test("the answers stay in sight, however much there is to read", () => {
+  const html = card({ tool: "write_file", why: "Changes a file in the project.", details: { diff: "+one\n".repeat(500) } });
+  // What scrolls ends before the buttons begin.
+  const parts = html.slice(html.indexOf(" overflow-y-auto")).split(/(?=<\/?div)/);
+  let open = 1;
+  const after = parts.findIndex((p, i) => i > 0 && (open += p.startsWith("</") ? -1 : 1) === 0);
+  const [scrolls, stays] = [parts.slice(0, after).join(""), parts.slice(after).join("")];
+  expect(scrolls).toContain("Changes a file in the project.");
+  expect(scrolls).not.toContain("<button");
+  expect(stays).toMatch(/Allow.*No/s);
+  expect(html.match(/^<section[^>]*>/)![0], "the card itself does not scroll").not.toContain("overflow");
+});
+
 test("a program that stays is said to outlive the job", () => {
   expect(card({ tool: "run_command", details: { line: "npm run dev", background: true } })).toContain("keeps running after this job");
 });
