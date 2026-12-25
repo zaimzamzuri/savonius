@@ -8,6 +8,7 @@ pub mod copy;
 mod data;
 mod docs;
 mod files;
+pub mod firewall;
 mod git;
 mod job;
 mod network;

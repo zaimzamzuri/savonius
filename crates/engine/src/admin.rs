@@ -11,7 +11,9 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use store::Db;
+use tokio_util::sync::CancellationToken;
 use tools::admin::{Getting, Helper, Rights};
+use tools::process::{Finished, Launch, execute};
 use tools::{Failure, Result};
 
 pub type Starting = Pin<Box<dyn Future<Output = Result<Helper>> + Send>>;
@@ -153,6 +155,28 @@ impl Admin {
             }
         });
         Ok(helper)
+    }
+
+    /// Runs what the app itself needs, one after the other, outside of any conversation. Windows asks once, and the
+    /// rights end with the last of them.
+    pub async fn once(&self, work: &[Launch]) -> Result<Vec<Finished>> {
+        let helper = match &self.start {
+            Some(start) => {
+                let _turn = self.turn.lock().await;
+                Some(start().await?)
+            }
+            None if tools::admin::has_rights() => None,
+            None => return Err(Failure::refused("Administrator rights only exist on Windows.")),
+        };
+        let cancel = CancellationToken::new();
+        let mut done = Vec::new();
+        for launch in work {
+            done.push(match &helper {
+                Some(helper) => helper.run(launch, &cancel).await?,
+                None => execute(launch, &cancel).await?,
+            });
+        }
+        Ok(done)
     }
 
     /// Takes them away again. What still runs with them is stopped.

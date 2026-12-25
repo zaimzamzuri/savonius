@@ -47,6 +47,12 @@ jobs:
       - name: The desktop program
         if: ${{ !cancelled() }}
         run: cargo test --locked -p desktop
+      # Only here, because they need administrator rights. The first one changes the firewall and takes that back.
+      - name: Windows' firewall, and who keeps it awake
+        if: ${{ !cancelled() }}
+        run: |
+          cargo test --locked -p tools -- --ignored firewall
+          cargo test --locked -p desktop -- --ignored awake
       - name: Clippy
         if: ${{ !cancelled() }}
         run: |

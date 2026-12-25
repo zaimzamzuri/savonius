@@ -15,6 +15,7 @@ use std::time::Duration;
 use tools::Failure;
 use tools::admin::{Helper, NAME, serve};
 use tools::permission::{PermissionMode, Rule, Say};
+use tools::process::Launch;
 
 /// Windows and its question, played here. It counts how often it was asked, and says yes or no.
 fn windows(asked: &Arc<AtomicU32>, says_yes: bool) -> StandIn {
@@ -238,6 +239,41 @@ async fn they_end_with_the_chat_without_use_and_with_the_app() {
     a.until_ended().await;
     b.until_ended().await;
     assert!(lab.admin.view().on.is_empty() && lab.start_again().admin.view().on.is_empty());
+}
+
+#[tokio::test]
+async fn what_the_app_needs_itself_takes_one_question_and_leaves_no_rights_behind() {
+    let print = |word: &str| {
+        let order = echo(word);
+        let args: Vec<&str> = order["args"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        Launch::new(order["program"].as_str().unwrap().into(), &args, &std::env::temp_dir())
+    };
+    let (over, asked) = (Arc::new(tokio::sync::Notify::new()), Arc::<AtomicU32>::default());
+    let (ended, count) = (over.clone(), asked.clone());
+    let start = move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        let ended = ended.clone();
+        Box::pin(async move {
+            let (ours, theirs) = tokio::io::duplex(4096);
+            tokio::spawn(async move {
+                serve(theirs, true).await;
+                ended.notify_one();
+            });
+            Helper::over(ours, None).await
+        }) as crate::admin::Starting
+    };
+    let lab = Lab::built(Arc::new(SystemClock), StandIn { admin: Some(Arc::new(start)), ..Default::default() });
+    let done = lab.admin.once(&[print("one"), print("two")]).await.unwrap();
+    let said: Vec<_> = done.iter().map(|f| (f.code, f.output.trim())).collect();
+    assert_eq!((said, asked.load(Ordering::SeqCst)), (vec![(Some(0), "one"), (Some(0), "two")], 1));
+    tokio::time::timeout(Duration::from_secs(5), over.notified()).await.expect("the rights are still there");
+    assert!(lab.admin.view().on.is_empty(), "no chat has got them by this");
+
+    let no = self::lab(false).0.admin.once(&[print("one")]).await.err().unwrap();
+    assert!(no.message.contains("got no yes"), "{no:?}");
+    // Windows itself is never asked by a test.
+    #[cfg(not(windows))]
+    assert!(Lab::empty().admin.once(&[print("one")]).await.is_err());
 }
 
 #[tokio::test]
