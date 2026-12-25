@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const SMALL: &str = "small:q4_k_m";
+pub(super) const SMALL: &str = "small:q4_k_m";
 const OTHER: &str = "other:q4_k_m";
 
 /// Not a test: the others start this program once more with this name, and then it plays llama.cpp.
@@ -29,7 +29,7 @@ fn play() {
 }
 
 /// A computer with room for so many models at a time.
-fn stand_in(room: usize) -> StandIn {
+pub(super) fn stand_in(room: usize) -> StandIn {
     let machine = move |loaded: usize| Machine {
         system: "windows-x64".into(),
         cards: vec![Card {
@@ -49,7 +49,7 @@ fn stand_in(room: usize) -> StandIn {
     }
 }
 
-fn sample(name: &str) -> Sample {
+pub(super) fn sample(name: &str) -> Sample {
     Sample::model(name).number("llama.context_length", 65_536)
 }
 
@@ -64,7 +64,11 @@ async fn lab(names: &[&str], room: usize) -> Lab {
 }
 
 /// Asks the models with these names and no others. Gives back what was said before the answer as well.
-async fn ask(desk: &Desk, text: &str, only: &[&str]) -> (std::result::Result<Answer, ProviderError>, Vec<String>) {
+pub(super) async fn ask(
+    desk: &Desk,
+    text: &str,
+    only: &[&str],
+) -> (std::result::Result<Answer, ProviderError>, Vec<String>) {
     let heard = Mutex::new(vec![]);
     let request = ChatRequest { messages: vec![Message::user(text)], ..Default::default() };
     let only = only.iter().map(|id| if id.starts_with("acc") { id.to_string() } else { format!("{THIS_PC}:{id}") });
@@ -82,13 +86,13 @@ fn text(answer: std::result::Result<Answer, ProviderError>) -> String {
     answer.unwrap().response.message.text()
 }
 
-fn awake(desk: &Desk) -> Vec<String> {
+pub(super) fn awake(desk: &Desk) -> Vec<String> {
     let mut all: Vec<String> = desk.registry.home().awake.into_iter().collect();
     all.sort();
     all
 }
 
-async fn until(what: &str, done: impl Fn() -> bool) {
+pub(super) async fn until(what: &str, done: impl Fn() -> bool) {
     for _ in 0..3_000 {
         if done() {
             return;
@@ -98,7 +102,7 @@ async fn until(what: &str, done: impl Fn() -> bool) {
     panic!("it never came to this: {what}");
 }
 
-async fn shown(desk: &Desk, id: &str) -> Value {
+pub(super) async fn shown(desk: &Desk, id: &str) -> Value {
     let all = desk.local.view().await;
     all["models"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("{all}")).clone()
 }
@@ -257,13 +261,13 @@ async fn a_question_that_is_stopped_stops_the_loading() {
 // What comes from the internet ---------------------------------------------------------------------
 
 /// Answers like Hugging Face for one model with these files. They only come while `open` says so.
-struct Faces {
-    address: String,
-    open: Arc<AtomicBool>,
+pub(super) struct Faces {
+    pub(super) address: String,
+    pub(super) open: Arc<AtomicBool>,
 }
 
 impl Faces {
-    async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
+    pub(super) async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
         let folder = local::sample::folder();
         let sum = |bytes: &[u8]| {
             std::fs::write(folder.join("one"), bytes).unwrap();

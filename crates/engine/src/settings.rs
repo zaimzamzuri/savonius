@@ -1,5 +1,6 @@
 //! Everything the user can change. Each value has a default, and one that makes no sense is refused with a reason.
 
+use crate::local_models::{FASTEST, SLOWEST};
 use domain::cost::CostPolicy;
 use domain::task::Mode;
 use serde::{Deserialize, Serialize};
@@ -243,6 +244,39 @@ impl Default for Local {
     }
 }
 
+/// Speaking and listening in the chat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    /// The model that writes down what is said, and the one that reads aloud, by their ids in config/voice.toml. Empty: the
+    /// one that is here.
+    pub listens: String,
+    pub reads: String,
+    /// The language that is spoken, as a code such as "ms". Empty: the model finds it out.
+    pub language: String,
+    /// The voice that reads. Empty: the first one of the model.
+    pub speaker: String,
+    pub speed: f64,
+    /// When answers are read aloud: "speaking" (while the microphone is on), "always" or "never".
+    pub aloud: String,
+    /// The name of the microphone. Empty: the one that Windows uses.
+    pub microphone: String,
+}
+
+impl Default for Voice {
+    fn default() -> Self {
+        Self {
+            listens: String::new(),
+            reads: String::new(),
+            language: String::new(),
+            speaker: String::new(),
+            speed: 1.0,
+            aloud: "speaking".into(),
+            microphone: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Api {
@@ -363,6 +397,7 @@ pub struct Settings {
     pub tools: Tools,
     pub bench: Bench,
     pub local: Local,
+    pub voice: Voice,
     pub api: Api,
     pub look: Look,
     pub desktop: Desktop,
@@ -426,6 +461,10 @@ impl Settings {
         within("Minutes for Optimize", self.local.optimize_minutes as f64, 2.0, 120.0)?;
         if !self.local.folder.is_empty() && !std::path::Path::new(&self.local.folder).is_absolute() {
             return Err("The folder for models is written in full, like D:\\Models.".into());
+        }
+        within("The speed of the voice", self.voice.speed, SLOWEST, FASTEST)?;
+        if !matches!(self.voice.aloud.as_str(), "speaking" | "always" | "never") {
+            return Err("Answers are read aloud while you are \"speaking\", \"always\" or \"never\".".into());
         }
         within("The port", self.api.port as f64, 1024.0, 65535.0)?;
         within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;
@@ -524,6 +563,8 @@ mod tests {
         assert!(shared.change(|s| s.look.density = "huge".into()).is_err());
         assert!(shared.change(|s| s.routing.own_computers = "often".into()).is_err());
         assert!(shared.change(|s| s.local.folder = "Models".into()).is_err());
+        assert!(shared.change(|s| s.voice.speed = 9.0).is_err());
+        assert!(shared.change(|s| s.voice.aloud = "loudly".into()).is_err());
         assert_eq!(*shared.get(), Settings::default());
     }
 

@@ -9,6 +9,7 @@ use local::huggingface::{Found, Remote, Repo};
 use local::library::below;
 use local::program::{Build, Installed};
 use local::server::{self, Program};
+use local::voice::VoiceModel;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -310,11 +311,17 @@ impl LocalModels {
     pub async fn order(self: &Arc<Self>, wish: &Wish) -> Result<Download> {
         let helps = |p: &Pick| -> Vec<Remote> { p.eyes.iter().chain(&p.helper).cloned().collect() };
         let has = |p: &Pick, path: &String| p.files.iter().chain(&helps(p)).any(|f| f.path == *path);
-        // The list of this app names exact files. Everything else is looked up once more, so that nothing comes from the page.
+        // The lists of this app name exact files. Everything else is looked up once more, so that nothing comes from the page.
         let pick = self.picks.iter().find(|p| p.repo == wish.repo && wish.files.iter().all(|f| has(p, f)));
-        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match pick {
-            Some(p) => (p.revision.clone(), p.files.clone(), helps(p)),
-            None => {
+        let of = |v: &VoiceModel| wish.files.iter().all(|f| v.files.iter().any(|known| known.path == *f));
+        let voice = self.voices.iter().find(|v| v.repo == wish.repo && of(v));
+        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, voice) {
+            (Some(p), _) => (p.revision.clone(), p.files.clone(), helps(p)),
+            (None, Some(v)) => {
+                let [model, sound] = v.files.clone();
+                (v.revision.clone(), vec![model], vec![sound])
+            }
+            (None, None) => {
                 let page = self.look_at(&wish.repo).await?;
                 if page.about.gated {
                     let why = "The owner of this model wants people to sign in first, so the app cannot bring it. Many models have copies by others that are open.";
@@ -325,8 +332,8 @@ impl LocalModels {
             }
         };
         let wanted = |f: &Remote| wish.files.contains(&f.path);
-        let name = match pick {
-            Some(p) => p.name.clone(),
+        let name = match pick.map(|p| &p.name).or(voice.map(|v| &v.name)) {
+            Some(name) => name.clone(),
             None => main.iter().find(|f| wanted(f)).map(|f| stem(&f.path)).unwrap_or_default(),
         };
         // The model itself comes last: once it is there, it has everything that belongs to it.

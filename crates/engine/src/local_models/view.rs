@@ -66,7 +66,7 @@ impl LocalModels {
         })
     }
 
-    fn engine_view(&self, s: &State, machine: &Machine) -> Value {
+    pub(super) fn engine_view(&self, s: &State, machine: &Machine) -> Value {
         let fitting: Vec<&str> = self.builds.fitting(machine).iter().map(|b| b.id.as_str()).collect();
         let choices = self.builds.builds.iter().map(|b| {
             json!({ "id": b.id, "name": b.name, "size": b.size(), "card": b.needs_card(), "fits": fitting.contains(&b.id.as_str()) })
@@ -98,6 +98,8 @@ impl LocalModels {
             Some(l) if l.is_busy() => "busy",
             Some(_) => "ready",
             None if s.leaving.contains(&m.id) => "leaving",
+            // It listens, or it reads aloud.
+            None if s.helpers.iter().flatten().any(|h| h.place == m.place()) => "ready",
             None => "off",
         };
         let engine = match &s.standing {
@@ -124,7 +126,7 @@ fn speed(a: &Active, done: u64) -> Option<u64> {
     (first <= done && seconds >= 2.0).then(|| ((done - first) as f64 / seconds) as u64)
 }
 
-fn download_view(d: &Download, active: Option<&Active>) -> Value {
+pub(super) fn download_view(d: &Download, active: Option<&Active>) -> Value {
     let mut out = json!(d);
     out["size"] = json!(d.size());
     if let Some(a) = active.filter(|a| a.id == d.id) {
