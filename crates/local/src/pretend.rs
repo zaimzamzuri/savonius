@@ -15,7 +15,7 @@ use std::time::Duration;
 const ROLE: &str = "PRETEND_LLAMA";
 /// In this role the name of the model's file says how it behaves: "small-damaged.gguf".
 pub const BY_NAME: &str = "by-name";
-/// A question with these words is answered late.
+/// A question with these words is answered late, and a text with them gets its numbers late.
 pub const SLOWLY: &str = "take your time";
 
 /// These words are read without an end, unless the seed is another one than 1.
@@ -118,6 +118,7 @@ async fn serve(role: String, args: Vec<String>) {
         .route("/v1/chat/completions", post(chat))
         .route("/v1/audio/transcriptions", post(hear))
         .route("/tts", post(read))
+        .route("/v1/embeddings", post(mean))
         .with_state(stage.clone());
     say("load_tensors: offloaded 20/33 layers to GPU");
     say("load_tensors:   CPU_Mapped model buffer size =    40.00 MiB");
@@ -216,6 +217,51 @@ async fn read(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
     let speed = ask["speed"].as_f64().unwrap_or(1.0);
     let words = format!("{voice} {speed}: {text}");
     ([(CONTENT_TYPE, "audio/wav")], spoken(&words)).into_response()
+}
+
+/// Which words the stand-in takes for the same. A text means the groups that its words belong to.
+const ALIKE: [&[&str]; 8] = [
+    &["shop", "store", "kedai", "laden", "branch"],
+    &["tests", "test", "check", "checks", "broke"],
+    &["invoice", "invoices", "bill", "bills", "billing", "pay"],
+    &["colour", "colours", "blue", "red", "green", "paint"],
+    &["daughter", "girl", "child", "nur"],
+    &["cookie", "login", "signed", "password", "getsession"],
+    &["ship", "parcel", "deliver", "delivery"],
+    &["tea", "drink", "teh"],
+];
+/// A word that counts as so many tokens that the app's guess is wrong.
+pub const MANY_TOKENS: &str = " \u{1f375}\u{1f375}\u{1f375}\u{1f375}";
+
+async fn mean(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<Value>) -> Response {
+    if !knows_key(&s, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let input: Vec<&str> = ask["input"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let tokens = |t: &str| t.split_whitespace().count() + t.matches('\u{1f375}').count() * 20;
+    if let Some(many) = input.iter().map(|t| tokens(t)).find(|n| *n > 2_048) {
+        let why =
+            format!("request ({many} tokens) exceeds the available context size (2048 tokens), try increasing it");
+        let error = json!({ "error": { "code": 400, "message": why, "type": "exceed_context_size_error" } });
+        return (StatusCode::BAD_REQUEST, Json(error)).into_response();
+    }
+    if input.iter().any(|t| t.contains(SLOWLY)) {
+        tokio::time::sleep(Duration::from_millis(2_500)).await;
+    }
+    let numbers = |text: &str| {
+        let text = text.split_once("Query:").map_or(text, |(_, q)| q).to_lowercase();
+        let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).collect();
+        let mut out: Vec<f64> =
+            ALIKE.iter().map(|g| if g.iter().any(|w| words.contains(w)) { 1.0 } else { 0.0 }).collect();
+        // Something is always there, or a text without such words would mean nothing at all.
+        out.push(0.2);
+        out
+    };
+    let data =
+        input.iter().enumerate().map(|(at, t)| json!({ "object": "embedding", "index": at, "embedding": numbers(t) }));
+    // The order is not promised.
+    let data: Vec<Value> = data.collect::<Vec<_>>().into_iter().rev().collect();
+    Json(json!({ "object": "list", "data": data, "usage": { "prompt_tokens": 9, "total_tokens": 9 } })).into_response()
 }
 
 /// Speeds that follow from the arguments in a simple way, so that a test can know what has to come out.

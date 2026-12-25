@@ -2,18 +2,22 @@
 //! something. It ends when nobody needed it for a while, or when another model needs the room.
 
 mod files;
+mod meaning;
 mod optimize;
 #[cfg(test)]
 mod real;
+mod small;
 #[cfg(test)]
 mod tests;
 mod view;
 mod voice;
 
 pub use files::Wish;
+pub use local::small::Does;
 pub use local::tune::Goal;
 pub use local::tuning::Tuning;
-pub use local::voice::Does;
+#[cfg(test)]
+pub(crate) use meaning::tests as finding;
 pub(crate) use voice::{FASTEST, SLOWEST};
 
 use crate::hub::Hub;
@@ -33,13 +37,14 @@ use local::machine::Machine;
 use local::program::Builds;
 use local::server::{self, Abilities, Program, Running, Taken};
 use local::size_words;
+use local::small::SmallModel;
 use local::tune::Outcome;
 use local::tuning;
-use local::voice::VoiceModel;
 use optimize::Optimizing;
 use providers::profile::ListedModel;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use small::Helper;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -49,7 +54,6 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tools::{Failure, FailureKind, Result};
-use voice::Helper;
 
 /// The page may show numbers about free memory that are this old. Before a model is loaded they are always read anew.
 const FRESH: Duration = Duration::from_secs(4);
@@ -71,8 +75,8 @@ pub struct StandIn {
     pub home: Option<String>,
     /// The llama.cpp that has to be installed first. None: the program above is simply there.
     pub builds: Option<Builds>,
-    /// Smaller files in the place of the models for speech.
-    pub voices: Option<Vec<VoiceModel>>,
+    /// Smaller files in the place of the small models that listen, speak and find.
+    pub small: Option<Vec<SmallModel>>,
     /// Gives a helper with administrator rights without asking anybody.
     pub admin: Option<crate::admin::Start>,
     /// Where bots are instead of Telegram and Discord.
@@ -220,10 +224,10 @@ struct State {
     problems: HashMap<String, String>,
     active: Option<Active>,
     optimizing: Option<Optimizing>,
-    /// The models for speech whose files are here.
-    voices: HashSet<String>,
-    /// What listens and what reads aloud, in the order of `Does`.
-    helpers: [Option<Arc<Helper>>; 2],
+    /// The small models whose files are here.
+    small: HashSet<String>,
+    /// Those that are in memory, in the order of `Does`.
+    helpers: [Option<Arc<Helper>>; 3],
 }
 
 /// What the rest of the app was told last.
@@ -244,7 +248,7 @@ pub struct LocalModels {
     data: PathBuf,
     builds: Builds,
     picks: Vec<Pick>,
-    voices: Vec<VoiceModel>,
+    small: Vec<SmallModel>,
     fetch: Fetch,
     faces: HuggingFace,
     stand_in: StandIn,
@@ -255,8 +259,8 @@ pub struct LocalModels {
     books: Mutex<()>,
     /// Models are loaded one after the other, and none while Optimize measures one.
     gate: tokio::sync::Mutex<()>,
-    /// Held while the one that listens, or the one that reads aloud, is started.
-    wakes: [tokio::sync::Mutex<()>; 2],
+    /// Held while a small model is started, in the order of `Does`.
+    wakes: [tokio::sync::Mutex<()>; 3],
     looking: tokio::sync::Mutex<()>,
     closed: CancellationToken,
 }
@@ -330,9 +334,9 @@ impl LocalModels {
         let state = State { kept: remembered(&db)?, ..Default::default() };
         let out = Self {
             picks: Pick::list().map_err(store::Error::Other)?,
-            voices: match &stand_in.voices {
+            small: match &stand_in.small {
                 Some(small) => small.clone(),
-                None => VoiceModel::list().map_err(store::Error::Other)?,
+                None => SmallModel::list().map_err(store::Error::Other)?,
             },
             db,
             clock,
@@ -395,13 +399,13 @@ impl LocalModels {
         let _alone = self.looking.lock().await;
         let (me, folder) = (self.clone(), self.folder());
         let work = tokio::task::spawn_blocking(move || {
-            let voices = me.voices.iter().filter(|v| v.is_here(&folder)).map(|v| v.id.clone()).collect();
-            (me.library.list(&folder), voices)
+            let small = me.small.iter().filter(|v| v.is_here(&folder)).map(|v| v.id.clone()).collect();
+            (me.library.list(&folder), small)
         });
         match work.await {
-            Ok((models, voices)) => {
+            Ok((models, small)) => {
                 let mut s = self.state();
-                (s.models, s.voices) = (models, voices);
+                (s.models, s.small) = (models, small);
             }
             Err(e) => tracing::error!("the folder for models could not be read: {e}"),
         }
@@ -666,7 +670,7 @@ impl LocalModels {
         let kept = self.kept(model);
         let need = kept.need(model);
         if kept.tuning.uses_card() {
-            self.hush(|h| h.card && h.is_idle(voice::NEEDED)).await;
+            self.hush(|h| h.card && h.is_idle(small::NEEDED)).await;
         }
         let machine = self.make_room(need, &kept.tuning, anyway, true, told).await?;
         told(&format!("Loading {} into memory.", model.title()));
@@ -750,7 +754,7 @@ impl LocalModels {
         loop {
             let machine = self.machine(true).await;
             let tight = matches!(fit::start(need, tuning, &machine, false), Start::Tight(..));
-            // What listens or reads aloud is back within seconds, so it leaves before a model does.
+            // The small ones are back within seconds, so they leave before a model does.
             if tight && self.hush(|h| h.is_idle(Duration::ZERO)).await {
                 continue;
             }
@@ -959,9 +963,9 @@ impl LocalModels {
         if let Some(model) = loaded {
             self.retire(model);
         }
-        // Or it is the one that listens or reads aloud.
+        // Or it is one of the small ones.
         if let Ok(model) = self.model(id)
-            && self.speaks_from(model.place())
+            && self.helps_from(model.place())
         {
             let (me, place) = (self.clone(), model.place().to_string());
             tokio::spawn(async move { me.hush(|h| h.place == place).await });
@@ -1022,12 +1026,9 @@ impl LocalModels {
 
     /// In memory, on its way there, or on its way out.
     fn is_there(&self, id: &str) -> bool {
-        let speaks = self.model(id).is_ok_and(|m| self.speaks_from(m.place()));
+        let helps = self.model(id).is_ok_and(|m| self.helps_from(m.place()));
         let s = self.state();
-        speaks
-            || s.loaded.contains_key(id)
-            || s.leaving.iter().any(|m| m == id)
-            || s.starting.iter().any(|c| c.id == id)
+        helps || s.loaded.contains_key(id) || s.leaving.iter().any(|m| m == id) || s.starting.iter().any(|c| c.id == id)
     }
 
     /// The last lines that llama.cpp wrote about a model that is in memory.

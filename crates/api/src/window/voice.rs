@@ -1,5 +1,6 @@
 //! Speaking and listening. What the microphone heard comes in as a recording and goes back as words, and what is read aloud
-//! goes the other way. Neither is kept anywhere. The user can give both to another PC of theirs.
+//! goes the other way. Neither is kept anywhere. The user can give both to another PC of theirs. The small model that finds by
+//! meaning is shown and brought in the same way.
 
 use super::Input;
 use crate::app::App;
@@ -18,6 +19,11 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 type Here = State<Arc<App>>;
+/// What a small model does, and the name under which the page reads which one it is.
+type Kinds = [(Does, &'static str)];
+
+const SPEECH: [(Does, &str); 2] = [(Does::Listen, "listens"), (Does::Read, "reads")];
+pub(super) const MEANING: [(Does, &str); 1] = [(Does::Find, "finds")];
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -37,19 +43,20 @@ fn work(does: Does) -> &'static str {
     match does {
         Does::Listen => Pcs::LISTEN,
         Does::Read => Pcs::READ,
+        Does::Find => Pcs::FIND,
     }
 }
 
 /// The models for it, and which of them are where they are used. Every change is told as an event "local".
 async fn view(State(app): Here) -> Json<Value> {
-    Json(whole_view(&app).await)
+    Json(models_for(&app, &SPEECH).await)
 }
 
-async fn whole_view(app: &App) -> Value {
+pub(super) async fn models_for(app: &App, kinds: &Kinds) -> Value {
     let how = app.desk.settings.get().voice.clone();
-    let here = app.desk.local.voice_view(&how).await;
+    let here = app.desk.local.small_view(&how).await;
     let mut out = json!({ "models": [], "engine": here["engine"], "places": {} });
-    for (does, used) in [(Does::Listen, "listens"), (Does::Read, "reads")] {
+    for &(does, used) in kinds {
         let there = match elsewhere(app, does) {
             Some(pc) => app.desk.pcs.voice(&pc, "view", &json!({ "how": how })).await.ok().map(|v| (pc, v)),
             None => None,
@@ -75,25 +82,30 @@ struct Wanted {
     models: Vec<String>,
 }
 
-/// Brings what is missing to the PC that does it, llama.cpp as well.
 async fn set_up(State(app): Here, Input(w): Input<Wanted>) -> Answer<StatusCode> {
-    let view = whole_view(&app).await;
-    for does in [Does::Listen, Does::Read] {
+    bring(&app, &SPEECH, &w.models).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Brings what is missing to the PC that does it, llama.cpp as well.
+pub(super) async fn bring(app: &App, kinds: &Kinds, wanted: &[String]) -> Answer<()> {
+    let view = models_for(app, kinds).await;
+    for (n, &(does, _)) in kinds.iter().enumerate() {
         let of_kind = |id: &&String| {
             let model = view["models"].as_array().into_iter().flatten().find(|m| m["id"] == id.as_str());
             // One that nobody knows gets its answer from here.
-            model.map_or(matches!(does, Does::Listen), |m| m["does"] == json!(does))
+            model.map_or(n == 0, |m| m["does"] == json!(does))
         };
-        let models: Vec<String> = w.models.iter().filter(of_kind).cloned().collect();
-        if models.is_empty() && !w.models.is_empty() {
+        let models: Vec<String> = wanted.iter().filter(of_kind).cloned().collect();
+        if models.is_empty() && !wanted.is_empty() {
             continue;
         }
-        match elsewhere(&app, does) {
+        match elsewhere(app, does) {
             Some(pc) => drop(app.desk.pcs.voice(&pc, "setup", &json!({ "models": models })).await?),
-            None => app.desk.local.set_up_voice(&models).await?,
+            None => app.desk.local.set_up_small(&models).await?,
         }
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -106,7 +118,7 @@ async fn wake(State(app): Here, Input(w): Input<Wake>) -> Answer<StatusCode> {
     let how = app.desk.settings.get().voice.clone();
     match elsewhere(&app, w.does) {
         Some(pc) => drop(app.desk.pcs.voice(&pc, "wake", &json!({ "does": w.does, "how": how })).await?),
-        None => app.desk.local.wake_voice(w.does, &how).await?,
+        None => app.desk.local.wake_small(w.does, &how).await?,
     }
     Ok(StatusCode::NO_CONTENT)
 }

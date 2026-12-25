@@ -354,6 +354,8 @@ impl Default for Api {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
+    /// Turning texts into numbers, so that they are found by their meaning.
+    pub const FIND: &str = "find";
     /// "system", "light" or "dark".
     pub theme: String,
     pub accent: String,
@@ -541,7 +543,7 @@ impl Settings {
         }
         for (work, who) in &self.pcs.work {
             let known = TaskKind::ALL.iter().any(|k| k.as_str() == work);
-            if !known && ![Pcs::SMALL, Pcs::LISTEN, Pcs::READ].contains(&work.as_str()) {
+            if !known && ![Pcs::SMALL, Pcs::LISTEN, Pcs::READ, Pcs::FIND].contains(&work.as_str()) {
                 return Err(format!("There is no kind of work called \"{work}\"."));
             }
             if !is_own_pc(who.split(':').next().unwrap_or_default()) {

@@ -1517,7 +1517,7 @@ async fn what_is_said_becomes_text_and_an_answer_is_read_aloud() {
     let stand_in = StandIn {
         program: Some(local::pretend::program("play", local::pretend::BY_NAME)),
         machine: Some(Arc::new(machine)),
-        voices: Some(voices),
+        small: Some(voices),
         ..Default::default()
     };
     let h = House::on(folder, stand_in).await;

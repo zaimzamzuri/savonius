@@ -9,7 +9,7 @@ use local::huggingface::{Found, Remote, Repo};
 use local::library::below;
 use local::program::{Build, Installed};
 use local::server::{self, Program};
-use local::voice::VoiceModel;
+use local::small::SmallModel;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -313,13 +313,14 @@ impl LocalModels {
         let has = |p: &Pick, path: &String| p.files.iter().chain(&helps(p)).any(|f| f.path == *path);
         // The lists of this app name exact files. Everything else is looked up once more, so that nothing comes from the page.
         let pick = self.picks.iter().find(|p| p.repo == wish.repo && wish.files.iter().all(|f| has(p, f)));
-        let of = |v: &VoiceModel| wish.files.iter().all(|f| v.files.iter().any(|known| known.path == *f));
-        let voice = self.voices.iter().find(|v| v.repo == wish.repo && of(v));
-        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, voice) {
+        let of = |v: &SmallModel| wish.files.iter().all(|f| v.files.iter().any(|known| known.path == *f));
+        let small = self.small.iter().find(|v| v.repo == wish.repo && of(v));
+        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, small) {
             (Some(p), _) => (p.revision.clone(), p.files.clone(), helps(p)),
             (None, Some(v)) => {
-                let [model, sound] = v.files.clone();
-                (v.revision.clone(), vec![model], vec![sound])
+                let mut model = v.files.clone();
+                let sound = model.split_off(1);
+                (v.revision.clone(), model, sound)
             }
             (None, None) => {
                 let page = self.look_at(&wish.repo).await?;
@@ -332,7 +333,7 @@ impl LocalModels {
             }
         };
         let wanted = |f: &Remote| wish.files.contains(&f.path);
-        let name = match pick.map(|p| &p.name).or(voice.map(|v| &v.name)) {
+        let name = match pick.map(|p| &p.name).or(small.map(|v| &v.name)) {
             Some(name) => name.clone(),
             None => main.iter().find(|f| wanted(f)).map(|f| stem(&f.path)).unwrap_or_default(),
         };

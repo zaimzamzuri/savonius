@@ -41,7 +41,7 @@ The note is signed with the secrets `UPDATE_KEY` and `UPDATE_KEY_PASSWORD` of th
 ## Conventions
 
 - The name of the product stands only in [config/brand.json](config/brand.json). Crates are named after what they do.
-- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp, the recommended models and those for speech.
+- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp, the recommended models and the small ones for speech and for finding by meaning.
 - Few dependencies. Comments say why, not what. No numbers without a source.
 - Words for users: plain English, short, and always what to do next.
 - Every fault that is fixed gets a test that would have caught it.

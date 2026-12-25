@@ -1,5 +1,5 @@
 //! Models that run on this computer: what the computer has, where the models come from, how each of them runs best, and the
-//! program that runs them. Some answer, others listen or read aloud. Which of them answers a question is decided elsewhere;
+//! program that runs them. Some answer, others listen, read aloud or find. Which of them answers a question is decided elsewhere;
 //! this knows nothing about accounts and routes.
 
 pub mod advice;
@@ -9,6 +9,7 @@ pub mod gguf;
 pub mod huggingface;
 pub mod library;
 pub mod machine;
+pub mod meaning;
 #[cfg(any(test, feature = "pretend"))]
 #[doc(hidden)]
 pub mod pretend;
@@ -16,6 +17,7 @@ pub mod program;
 #[doc(hidden)]
 pub mod sample;
 pub mod server;
+pub mod small;
 pub mod speed;
 pub mod tune;
 pub mod tuning;

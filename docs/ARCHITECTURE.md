@@ -85,7 +85,7 @@ The same app runs there, and what it needs for that is a fourth door ([why](deci
 
 ## Speaking and listening
 
-The window records and plays, and models on this computer do the rest ([why](decisions/0025-speaking-and-listening.md)). Which ones there are stands in [config/voice.toml](../config/voice.toml).
+The window records and plays, and models on this computer do the rest ([why](decisions/0025-speaking-and-listening.md)). Which ones there are stands in [config/small-models.toml](../config/small-models.toml).
 
 1. **`lib/ear.ts` finds out where somebody speaks.** While they do, it has the whole phrase written down again and again, because a word is often clear only from the next. After a pause the phrase is complete.
 2. **`engine/local_models/voice.rs` keeps the two models:** each in a `llama-server` of its own. They start when somebody wants to speak, stay beside the model that answers, and leave when nobody has needed them for a while or when a model that answers needs the room.

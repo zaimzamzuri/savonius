@@ -98,7 +98,7 @@ impl LocalModels {
             Some(l) if l.is_busy() => "busy",
             Some(_) => "ready",
             None if s.leaving.contains(&m.id) => "leaving",
-            // It listens, or it reads aloud.
+            // It is one of the small ones.
             None if s.helpers.iter().flatten().any(|h| h.place == m.place()) => "ready",
             None => "off",
         };

@@ -16,6 +16,7 @@ use domain::ids::{new_id, new_secret};
 use domain::redact::Redactor;
 use link::{Found, Identity, Keeper, Key, Sign, Trouble, Tunnel, tidy};
 use local::machine::Machine;
+use local::meaning::Numbers;
 use providers::profile::{ListedModel, OTHER_PC, THIS_PC};
 use reqwest::{Client, Method, Response, Url};
 use serde::{Deserialize, Serialize};
@@ -32,7 +33,7 @@ use way::Lines;
 
 /// Raised whenever something changes in what two computers tell each other, and that includes what the page about the
 /// models of a computer shows.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// How long a code holds, and how often it can be tried. It has 60 random bits.
 const CODE: i64 = 10 * MINUTE;
@@ -741,6 +742,20 @@ impl Pcs {
         let body = json!({ "text": text, "how": how }).to_string().into_bytes();
         let sound = self.ask(id, "/voice/say", "application/json", body).await?.bytes().await;
         Ok(sound.map_err(|e| Failure::failed(e.to_string()))?.to_vec())
+    }
+
+    /// Turns texts into numbers there, so that they are found by their meaning. The first word is the model.
+    pub async fn numbers(&self, id: &str, texts: &[String]) -> Result<(String, Vec<Numbers>)> {
+        let body = json!({ "texts": texts }).to_string().into_bytes();
+        let answer = self.ask(id, "/meaning", "application/json", body).await?.bytes().await;
+        let answer: Value =
+            serde_json::from_slice(&answer.map_err(|e| Failure::failed(e.to_string()))?).unwrap_or_default();
+        let numbers = answer["numbers"].as_array().into_iter().flatten().map(|n| Numbers::from_text(n.as_str()?));
+        let numbers: Option<Vec<Numbers>> = numbers.collect();
+        match (answer["model"].as_str(), numbers) {
+            (Some(model), Some(numbers)) if numbers.len() == texts.len() => Ok((model.to_string(), numbers)),
+            _ => Err(Failure::failed("The other PC sent no numbers.")),
+        }
     }
 
     /// For the rest of it: what there is, bringing what is missing, getting ready.

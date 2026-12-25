@@ -170,6 +170,7 @@ fn routes(app: &Arc<App>) -> Router {
         .route("/voice/wake", post(wake_voice))
         .route("/voice/hear", post(hear))
         .route("/voice/say", post(say))
+        .route("/meaning", post(meaning))
         .merge(window::local::everywhere())
         .fallback(async || Oops::missing("The app on this PC does not know that."))
         .layer(DefaultBodyLimit::max(window::MOST))
@@ -390,7 +391,7 @@ struct Speech {
 }
 
 async fn voice(State(app): Here, Input(s): Input<Speech>) -> Json<Value> {
-    Json(app.desk.local.voice_view(&s.how).await)
+    Json(app.desk.local.small_view(&s.how).await)
 }
 
 #[derive(Deserialize)]
@@ -399,7 +400,7 @@ struct SetUp {
 }
 
 async fn set_up_voice(State(app): Here, Input(s): Input<SetUp>) -> Answer<StatusCode> {
-    app.desk.local.set_up_voice(&s.models).await?;
+    app.desk.local.set_up_small(&s.models).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -410,7 +411,7 @@ struct Wake {
 }
 
 async fn wake_voice(State(app): Here, Input(w): Input<Wake>) -> Answer<StatusCode> {
-    app.desk.local.wake_voice(w.does, &w.how).await?;
+    app.desk.local.wake_small(w.does, &w.how).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -434,4 +435,16 @@ struct Say {
 async fn say(State(app): Here, Input(s): Input<Say>) -> Answer<Response> {
     let sound = app.desk.local.say(&s.text, &s.how).await?;
     Ok(([(CONTENT_TYPE, "audio/wav")], sound).into_response())
+}
+
+#[derive(Deserialize)]
+struct Texts {
+    texts: Vec<String>,
+}
+
+/// What texts mean, as numbers.
+async fn meaning(State(app): Here, Input(t): Input<Texts>) -> Answer<Json<Value>> {
+    let (model, numbers) = app.desk.local.numbers(&t.texts).await?;
+    let numbers: Vec<String> = numbers.iter().map(|n| n.to_text()).collect();
+    Ok(Json(json!({ "model": model, "numbers": numbers })))
 }

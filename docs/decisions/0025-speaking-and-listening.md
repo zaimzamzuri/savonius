@@ -6,7 +6,7 @@
 
 **Decision.**
 
-- llama.cpp does both, so nothing new has to be installed ([decision 18](0018-models-on-this-computer.md)). Two small models stand beside the one that answers: one writes down what is said, one reads aloud. [config/voice.toml](../../config/voice.toml) names them, with their exact state.
+- llama.cpp does both, so nothing new has to be installed ([decision 18](0018-models-on-this-computer.md)). Two small models stand beside the one that answers: one writes down what is said, one reads aloud. [config/small-models.toml](../../config/small-models.toml) names them, with their exact state.
 - They work on the processor, so that the graphics card stays free for the model that answers. Only VoxCPM2, which speaks 30 languages, needs the card. It is loaded before the model that answers, and that one takes what is left.
 - The window finds out where somebody speaks and has the whole phrase written down again and again: the first time after 1.3 seconds, and then for each 0.7 seconds that are new. The model reads a phrase as a whole and gives no words before its end. In this way the first words are there early, and the last ones are right.
 - The words stand in the message, and only the user sends it. What they change belongs to them, and speaking goes on behind it.
