@@ -6,7 +6,7 @@ mod openai;
 
 use crate::app::{App, held};
 use crate::door::bearer;
-use crate::events::Lines;
+use crate::events::{ALIVE, Lines};
 use crate::keys::{Format, Key};
 use crate::oops::{kind_name, status_of};
 use axum::body::Bytes;
@@ -29,6 +29,7 @@ use domain::task::{Mode, RunStatus};
 use domain::tokens::estimate_request;
 use engine::chats::{ConversationInput, Origin};
 use engine::gateway::{Answer, Order};
+use engine::hub::{Item, Listener};
 use engine::projects::Project;
 use engine::registry::Which;
 use engine::router::Job;
@@ -368,10 +369,10 @@ impl Reply {
             Format::Anthropic => anthropic::text(self, text),
         }
     }
-    async fn alive(&self, lines: &Lines) -> bool {
+    fn alive(&self) -> String {
         match self.format {
-            Format::OpenAi => lines.alive().await,
-            Format::Anthropic => lines.send(anthropic::alive()).await,
+            Format::OpenAi => ALIVE.into(),
+            Format::Anthropic => anthropic::alive(),
         }
     }
     fn error(&self, status: StatusCode, code: &str, message: &str) -> String {
@@ -622,11 +623,38 @@ async fn plain(
                     lines.send(last).await;
                     return;
                 }
-                _ = tokio::time::sleep(Duration::from_secs(10)) => { reply.alive(&lines).await; }
+                _ = tokio::time::sleep(Duration::from_secs(10)) => { lines.send(reply.alive()).await; }
             }
         }
     });
     response
+}
+
+/// What a program that reads along has not got yet.
+#[derive(Default)]
+struct Waiting {
+    out: String,
+    /// Something was said before this step. It gets a paragraph of its own then.
+    said: bool,
+    gap: bool,
+}
+
+impl Waiting {
+    /// Only what the run itself says counts, and not its helpers.
+    fn hear(&mut self, item: &Item, run_id: &str, reply: &mut Reply) {
+        if item.envelope.run_id != run_id || item.envelope.task_id.is_some() {
+            return;
+        }
+        match &item.envelope.event {
+            RunEvent::MessageStarted { .. } => self.gap = self.said,
+            RunEvent::TextDelta { text } if reply.stream && !text.is_empty() => {
+                let gap = if std::mem::take(&mut self.gap) { "\n\n" } else { "" };
+                self.out.push_str(&reply.text(&format!("{gap}{text}")));
+                self.said = true;
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Work for a team, several opinions, or one agent with tools. It is a run like any other, and can be seen in the app.
@@ -697,8 +725,8 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
             },
         })
     };
-    // Watching starts first, so that nothing the run does is missed.
-    let mut watch = desk.hub.watch(None);
+    // Listening starts first, so that nothing the run does is missed.
+    let mut hub = Listener::new(&desk.hub);
     let run = match start() {
         Ok(run) => run,
         Err(e) => return fail(e),
@@ -707,82 +735,77 @@ async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut repl
     let (tell, told) = tokio::sync::oneshot::channel::<Response>();
     let stream = reply.stream;
     tokio::spawn(async move {
-        let mut lines = stream.then_some(lines);
-        if let Some(l) = &lines {
-            l.send(reply.begin()).await;
-        }
         let mut tell = Some(tell);
-        // Something was said before this step. It gets a paragraph of its own then.
-        let (mut said, mut gap) = (false, false);
-        loop {
+        let mut waiting = Waiting::default();
+        if stream {
+            waiting.out.push_str(&reply.begin());
+        }
+        let now = loop {
             let gone = async {
-                match (&lines, &mut tell) {
-                    (Some(l), _) => l.closed().await,
-                    (None, Some(t)) => t.closed().await,
-                    _ => std::future::pending().await,
+                match &mut tell {
+                    _ if stream => lines.closed().await,
+                    Some(t) => t.closed().await,
+                    None => std::future::pending().await,
                 }
             };
-            let next = tokio::select! {
+            let heard = tokio::select! {
                 _ = gone => {
-                    // Whoever asked has gone. A team may have done a lot by then, so it can still be resumed in the app.
+                    // Nobody waits for it any more.
                     let _ = app.runs.stop(&run.id);
                     return;
                 }
-                next = tokio::time::timeout(Duration::from_secs(10), watch.next.recv()) => next,
+                _ = lines.flush(&mut waiting.out), if !waiting.out.is_empty() => continue,
+                heard = tokio::time::timeout(Duration::from_secs(10), hub.next()) => heard,
             };
-            match next {
-                Err(_) => {
-                    if let Some(l) = &lines {
-                        reply.alive(l).await;
+            match heard {
+                Err(_) if stream => waiting.out.push_str(&reply.alive()),
+                Err(_) => {}
+                Ok(item) => {
+                    waiting.hear(&item, &run.id, &mut reply);
+                    use RunEvent::{TextDelta, Thinking, ToolArgumentDelta};
+                    if matches!(item.envelope.event, TextDelta { .. } | Thinking { .. } | ToolArgumentDelta { .. }) {
+                        continue;
                     }
                 }
-                Ok(Ok(item)) if item.envelope.run_id == run.id && item.envelope.task_id.is_none() => {
-                    match (&lines, &item.envelope.event) {
-                        (_, RunEvent::MessageStarted { .. }) => gap = said,
-                        (Some(l), RunEvent::TextDelta { text }) if !text.is_empty() => {
-                            let gap = if std::mem::take(&mut gap) { "\n\n" } else { "" };
-                            l.send(reply.text(&format!("{gap}{text}"))).await;
-                            said = true;
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
             }
+            // Asked before the state, because a run leaves this list only after its last state is written.
+            let at_work = app.runs.detail(&run.id).is_ok_and(|d| d["at_work"] == true);
             let Ok(now) = app.runs.get(&run.id) else { return };
-            if now.status.is_active() || (!now.status.is_final() && now.status != RunStatus::WaitingForQuota) {
-                continue;
+            if !at_work && (now.status.is_final() || now.status == RunStatus::WaitingForQuota) {
+                break now;
             }
-            if app.runs.detail(&run.id).is_ok_and(|d| d["at_work"] == true) {
-                continue;
-            }
-            let last = desk_answer(&app, &now.conversation_id.unwrap_or_default(), &run.id);
-            let good = matches!(now.status, RunStatus::Completed | RunStatus::PartiallyCompleted);
-            let why = now.error.unwrap_or_else(|| {
-                "The free allowances are used up. The work goes on in the app when they are back.".into()
+        };
+        // It has said everything by now, but not all of it may have been heard.
+        while let Some(item) = hub.ready() {
+            waiting.hear(&item, &run.id, &mut reply);
+        }
+        let last = desk_answer(&app, &now.conversation_id.unwrap_or_default(), &run.id);
+        let good = matches!(now.status, RunStatus::Completed | RunStatus::PartiallyCompleted);
+        let why = now.error.unwrap_or_else(|| {
+            "The free allowances are used up. The work goes on in the app when they are back.".into()
+        });
+        let info = json!({ "run_id": run.id, "status": now.status, "result": now.result });
+        // A run asks many models. What they used together is on the Usage page and not said here.
+        let usage = Usage::default();
+        let failed = |why: &str| (StatusCode::SERVICE_UNAVAILABLE, "run_failed", why.to_string());
+        let bad = match () {
+            _ if !good => Some(failed(&why)),
+            _ if stream && hub.lost => Some(failed(
+                "This computer was too busy, so a part of the answer is missing here. All of it is in the app.",
+            )),
+            _ => None,
+        };
+        if stream {
+            let end = match &bad {
+                None => reply.end(&last, &[], Finish::Stop, &usage),
+                Some((status, code, why)) => reply.error(*status, code, why),
+            };
+            lines.send(waiting.out + &end).await;
+        } else if let Some(tell) = tell {
+            let _ = tell.send(match bad {
+                None => reply.whole(&last, &[], Finish::Stop, &usage, info),
+                Some((status, code, why)) => format.fault(status, code, why),
             });
-            let info = json!({ "run_id": run.id, "status": now.status, "result": now.result });
-            // A run asks many models. What they used together is on the Usage page and not said here.
-            let usage = Usage::default();
-            match lines.take() {
-                Some(l) if good => {
-                    l.send(reply.end(&last, &[], Finish::Stop, &usage)).await;
-                }
-                Some(l) => {
-                    l.send(reply.error(StatusCode::SERVICE_UNAVAILABLE, "run_failed", &why)).await;
-                }
-                None => {
-                    let answer = if good {
-                        reply.whole(&last, &[], Finish::Stop, &usage, info)
-                    } else {
-                        format.fault(StatusCode::SERVICE_UNAVAILABLE, "run_failed", why)
-                    };
-                    if let Some(tell) = tell.take() {
-                        let _ = tell.send(answer);
-                    }
-                }
-            }
-            return;
         }
     });
     if stream {

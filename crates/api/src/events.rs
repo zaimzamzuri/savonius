@@ -15,6 +15,9 @@ use std::time::Duration;
 use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::mpsc;
 
+/// A sign of life that every reader ignores.
+pub const ALIVE: &str = ": still here\n\n";
+
 /// Lines for a stream of events, written by one task and sent by the server.
 pub struct Lines {
     out: mpsc::Sender<Bytes>,
@@ -36,9 +39,11 @@ impl Lines {
     pub async fn send(&self, text: String) -> bool {
         self.out.send(Bytes::from(text)).await.is_ok()
     }
-    /// A sign of life that every reader ignores.
-    pub async fn alive(&self) -> bool {
-        self.send(": still here\n\n".into()).await
+    /// Sends all of it as soon as there is room. Whoever reads slowly gets it in larger pieces, and nobody waits for that.
+    pub async fn flush(&self, waiting: &mut String) {
+        if let Ok(room) = self.out.reserve().await {
+            room.send(Bytes::from(std::mem::take(waiting)));
+        }
     }
     pub async fn closed(&self) {
         self.out.closed().await
@@ -82,7 +87,7 @@ pub async fn all(State(app): State<Arc<App>>, Query(q): Query<After>) -> Respons
             };
             let mut text = String::new();
             match next {
-                Err(_) => text.push_str(": still here\n\n"),
+                Err(_) => text.push_str(ALIVE),
                 Ok(Ok(item)) if item.id > last => {
                     last = item.id;
                     text.push_str(&line(&item));

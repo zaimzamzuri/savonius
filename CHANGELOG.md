@@ -25,6 +25,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 - A model can read on in a long attached file with later questions too, not only with the first one.
 - Programs that let the app do a longer piece of work and read along get a blank line between its steps. The texts ran together before.
 - When another model takes over in the middle of a job, it gets the earlier steps in the form that its family reads. Mistral, Llama, Kimi and gpt-oss each want them differently, and could refuse the whole conversation before.
+- They also get every word of it. When a program read slowly, the end of a long answer could be missing.
 - Every model gets all instructions when a program sends them in several parts. gpt-oss and MiniMax left one out without a word, and Qwen 3.5 refused the request.
 - An API that belongs to a private project keeps to its privacy in every request. When a program brought its own tools or named a model, any free provider could get the text before.
 

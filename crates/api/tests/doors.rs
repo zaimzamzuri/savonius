@@ -805,6 +805,48 @@ async fn other_programs_can_ask_for_several_opinions_and_for_work_in_a_project()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_slow_program_gets_every_word_of_the_apps_own_work() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0"), model("glm-5.3", "0")])).await;
+    let long: Vec<String> = (0..9_000).map(|n| format!("word{n}")).collect();
+    let long = long.join(" ");
+    let answer = long.clone();
+    mock.thinks(move |_| Some(Reply::Text(answer.clone())));
+    let (address, key) = h.public(json!({})).await;
+    let team =
+        json!({ "model": "orchestrator/consensus", "messages": [{ "role": "user", "content": "Hi" }], "stream": true });
+    // Something else happens in the app all the time.
+    let hub = h.app.desk.hub.clone();
+    let other = tokio::spawn(async move {
+        loop {
+            hub.changed("projects");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    });
+    // One takes breaks at the beginning, as a program does that shows something on a slow screen. The other is quick.
+    for breaks in [8, 0] {
+        let ask = h.client.post(format!("{address}/chat/completions")).bearer_auth(&key).json(&team);
+        let mut r = ask.send().await.unwrap();
+        let mut all = Vec::new();
+        for n in 0.. {
+            let Some(piece) = r.chunk().await.unwrap() else { break };
+            all.extend_from_slice(&piece);
+            if n < breaks {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+        let all = String::from_utf8(all).unwrap();
+        let pieces = all.lines().filter_map(|l| serde_json::from_str::<Value>(l.strip_prefix("data: ")?).ok());
+        let said: String =
+            pieces.filter_map(|p| p["choices"][0]["delta"]["content"].as_str().map(str::to_string)).collect();
+        let (there, wanted) = (said.split(' ').count(), long.split(' ').count());
+        assert!(said == long, "with {breaks} breaks: {there} of {wanted} words");
+        assert!(all.ends_with("data: [DONE]\n\n"));
+    }
+    other.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_key_keeps_to_the_privacy_of_its_project() {
     let h = House::new().await;
     let root = h.folder.join("work");

@@ -7,6 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use store::{Db, Result, params};
 use tokio::sync::broadcast;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 /// So many events are kept for a window that lost its connection for a moment.
 const KEPT: usize = 20_000;
@@ -39,6 +40,64 @@ pub struct Watch {
     /// Too much was missed. The watcher has to load everything again.
     pub reset: bool,
     pub last: u64,
+}
+
+/// Hears everything from now on, one after the other, also when it was busy with something else for a while.
+pub struct Listener {
+    hub: Arc<Hub>,
+    missed: VecDeque<Arc<Item>>,
+    next: broadcast::Receiver<Arc<Item>>,
+    last: u64,
+    /// It was so far behind that the hub does not remember all of it any more.
+    pub lost: bool,
+}
+
+impl Listener {
+    pub fn new(hub: &Arc<Hub>) -> Self {
+        let watch = hub.watch(None);
+        Self { hub: hub.clone(), missed: VecDeque::new(), next: watch.next, last: watch.last, lost: false }
+    }
+
+    /// What has happened already. None: nothing new.
+    pub fn ready(&mut self) -> Option<Arc<Item>> {
+        loop {
+            let item = match self.missed.pop_front() {
+                Some(item) => item,
+                None => match self.next.try_recv() {
+                    Ok(item) => item,
+                    Err(TryRecvError::Lagged(_)) => {
+                        self.catch_up();
+                        continue;
+                    }
+                    Err(_) => return None,
+                },
+            };
+            self.last = item.id;
+            return Some(item);
+        }
+    }
+
+    pub async fn next(&mut self) -> Arc<Item> {
+        loop {
+            if let Some(item) = self.ready() {
+                return item;
+            }
+            match self.next.recv().await {
+                Ok(item) => self.missed.push_back(item),
+                Err(RecvError::Lagged(_)) => self.catch_up(),
+                // The hub is still there, because this holds it.
+                Err(RecvError::Closed) => std::future::pending().await,
+            }
+        }
+    }
+
+    fn catch_up(&mut self) {
+        let watch = self.hub.watch(Some(self.last));
+        (self.missed, self.next) = (watch.missed.into(), watch.next);
+        if watch.reset {
+            (self.lost, self.last) = (true, watch.last);
+        }
+    }
 }
 
 impl Hub {
@@ -195,6 +254,36 @@ mod tests {
         hub.forget("r");
         hub.publish("r", None, RunEvent::RunCancelled {});
         assert_eq!(hub.history("r", 3).unwrap()[0].seq, 4, "the count goes on where it was");
+    }
+
+    #[tokio::test]
+    async fn whoever_was_busy_still_hears_everything() {
+        let hub = Arc::new(hub());
+        let mut listener = Listener::new(&hub);
+        assert!(listener.ready().is_none());
+        let heard = |i: Arc<Item>| match &i.envelope.event {
+            RunEvent::TextDelta { text } => text.parse::<usize>().unwrap(),
+            e => panic!("{e:?}"),
+        };
+        for n in 0..10_000 {
+            hub.publish("r", None, word(&n.to_string()));
+        }
+        for n in 0..6_000 {
+            let next = tokio::time::timeout(std::time::Duration::from_secs(5), listener.next()).await;
+            assert_eq!(next.map(heard), Ok(n));
+        }
+        hub.publish("r", None, word("10000"));
+        for n in 6_000..=10_000 {
+            assert_eq!(listener.ready().map(heard), Some(n));
+        }
+        assert!(listener.ready().is_none() && !listener.lost);
+
+        for n in 0..=KEPT {
+            hub.publish("r", None, word(&n.to_string()));
+        }
+        assert!(listener.ready().is_none() && listener.lost, "nobody remembers that much, and it says so");
+        hub.publish("r", None, word("7"));
+        assert_eq!(listener.ready().map(heard), Some(7));
     }
 
     #[test]
