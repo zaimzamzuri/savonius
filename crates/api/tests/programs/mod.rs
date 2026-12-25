@@ -242,6 +242,78 @@ async fn no_program_reaches_a_website() {
     let h = House::new().await;
     let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
     let d = h.programs(json!({})).await;
+/// Most programs send the whole conversation with every request. The app keeps nothing of it, and nothing gets mixed up.
+#[tokio::test(flavor = "multi_thread")]
+async fn programs_that_send_everything_each_time_hear_nothing_of_each_other() {
+    let h = House::new().await;
+    let mock = h.connect("groq", json!([model("gpt-oss-120b", "0")])).await;
+    mock.thinks(|body| {
+        let said = body["messages"].as_array().unwrap().iter().filter_map(|m| m["content"].as_str());
+        let said = said.collect::<Vec<_>>().join("|");
+        Some(Reply::Late(Duration::from_millis(30), Box::new(Reply::Text(format!("I heard: {said}")))))
+    });
+    let one = h.programs(json!({})).await;
+    let two = one.other(&h).await;
+    let ask = async |d: &Desk, word: &str| {
+        let history = json!([{ "role": "user", "content": format!("{word} 1") }, { "role": "assistant", "content": format!("{word} 2") },
+            { "role": "user", "content": format!("{word} 3") }]);
+        let (_, _, body) = d.chat(json!({ "messages": history })).await;
+        let heard = body["choices"][0]["message"]["content"].as_str().unwrap_or_else(|| panic!("{body}")).to_string();
+        assert_eq!(heard, format!("I heard: {word} 1|{word} 2|{word} 3"));
+    };
+    for _ in 0..3 {
+        tokio::join!(ask(&one, "tea"), ask(&one, "coffee"), ask(&two, "cocoa"), ask(&two, "milk"));
+    }
+    assert_eq!(mock.seen().len(), 12);
+    let kept: Vec<Value> =
+        h.get("/keys").await.as_array().unwrap().iter().map(|k| k["kept"]["answers"].clone()).collect();
+    assert_eq!((kept, h.get("/conversations").await), (vec![json!(0), json!(0)], json!([])));
+}
+
+/// The allowance belongs to the account. No new conversation, no other key and no new chat in the app brings a new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_conversation_brings_no_new_allowance() {
+    let h = House::new().await;
+    let connect = async |id: &str, a_day: &str| {
+        let mock = Mock::start(Duration::ZERO).await.unwrap();
+        mock.stage().models = Some(json!({ "data": [model("gpt-oss-120b", "0")] }));
+        mock.thinks(|_| Some(Reply::Text("Yes.".into())));
+        let text = profile(id, &mock.base_url()).replace("limit = 100", a_day);
+        h.post("/profiles", json!({ "text": text })).await;
+        let key = json!({ "provider_id": id, "key": "a-good-key-123", "funded": false });
+        assert_eq!(h.post("/providers/connect", key).await["account"]["status"], "WORKING");
+        mock
+    };
+    let mock = connect("groq", "limit = 2").await;
+    h.set(json!({ "routing": { "max_wait_seconds": 0 } })).await;
+    let d = h.programs(json!({})).await;
+    let other = d.other(&h).await;
+    let ask = async |d: &Desk, name: Option<&str>| {
+        let headers: Vec<(&str, &str)> = name.iter().map(|n| ("x-conversation-id", *n)).collect();
+        got(d.with_headers("/chat/completions", &headers, json!({ "messages": hi() })).await).await
+    };
+    assert_eq!((ask(&d, Some("tea")).await.0, ask(&d, Some("tea")).await.0), (200, 200));
+    for (who, name) in [(&d, Some("tea")), (&d, Some("coffee")), (&d, None), (&other, Some("tea")), (&other, None)] {
+        let no = ask(who, name).await;
+        assert_eq!((wrong(&no).0, wrong(&no).1), (429, "free_entitlement_unavailable"), "{name:?}: {}", no.2);
+    }
+    let run = h.post("/ask", json!({ "text": "Hi", "mode": "instant" })).await;
+    let id = run["id"].as_str().unwrap();
+    for _ in 0..500 {
+        if h.get(&format!("/runs/{id}")).await["at_work"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(h.get(&format!("/runs/{id}")).await["run"]["status"], "WAITING_FOR_QUOTA");
+    assert_eq!(mock.seen().len(), 2, "whoever has nothing left is not even asked");
+
+    // Another account with an allowance of its own may answer.
+    let second = connect("cerebras", "limit = 1").await;
+    assert_eq!((ask(&d, Some("coffee")).await.0, ask(&d, Some("coffee")).await.0), (200, 429));
+    assert_eq!((mock.seen().len(), second.seen().len()), (2, 1));
+}
+
     let names = |list: &Value| -> Vec<String> {
         let all = list["data"].as_array().unwrap().iter();
         all.filter_map(|m| m["id"].as_str().filter(|i| i.starts_with("web/")).map(str::to_string)).collect()
