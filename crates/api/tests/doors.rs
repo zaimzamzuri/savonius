@@ -1,6 +1,7 @@
 //! The whole app from outside, through its doors, with providers that run on this computer.
 
 mod away;
+mod pcs;
 
 use api::app::Plain;
 use api::update::Source;
@@ -90,6 +91,10 @@ impl House {
 
     /// Ends the app and starts it again on the same data. `between` happens while it is closed.
     async fn again(&mut self, between: impl FnOnce(&std::path::Path)) {
+        self.again_with(StandIn::default(), between).await;
+    }
+
+    async fn again_with(&mut self, stand_in: StandIn, between: impl FnOnce(&std::path::Path)) {
         self.app.close();
         // Something has to stand in its place, so that the last part of it can go. Then its lock is given back.
         let other = folder();
@@ -103,7 +108,7 @@ impl House {
         drop(old);
         between(&self.folder);
         for _ in 0..200 {
-            match start(&self.folder, &self.secrets).await {
+            match start_with(&self.folder, &self.secrets, stand_in.clone()).await {
                 Ok(app) => {
                     std::mem::replace(&mut self.app, app).close();
                     let address = api::open(&self.app, Arc::new(Paper), 0).await.unwrap();
@@ -141,6 +146,11 @@ impl House {
         let (status, answer) = self.call(method, path, Some(body)).await;
         assert!(status.is_client_error() || status.is_server_error(), "{path}: {status} {answer}");
         answer["error"]["message"].as_str().unwrap_or_default().to_string()
+    }
+
+    async fn set(&self, change: Value) {
+        let (status, answer) = self.call(Method::PATCH, "/settings", Some(change)).await;
+        assert!(status.is_success(), "{answer}");
     }
 
     /// Waits until a run has come to an end, and returns it.
@@ -1408,7 +1418,7 @@ async fn a_model_on_this_computer_answers() {
     let change = json!({ "id": id, "tuning": { "context": 16_384 } });
     assert_eq!(h.call(Method::PATCH, "/local/models", Some(change)).await.0, 204);
     assert_eq!(h.get("/local").await["models"][0]["context"], 16_384);
-    assert!(h.refused(Method::DELETE, "/accounts/this-pc", json!({})).await.contains("This PC"));
+    assert!(h.refused(Method::DELETE, "/accounts/this-pc", json!({})).await.contains("My PCs"));
     let wrong = json!({ "local": { "folder": "models" } });
     assert!(!h.refused(Method::PATCH, "/settings", wrong).await.is_empty());
     h.post("/local/models/delete", json!({ "id": id })).await;

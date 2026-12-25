@@ -16,11 +16,6 @@ impl House {
         (Self::on(folder, stand_in).await, stage)
     }
 
-    async fn set(&self, change: Value) {
-        let (status, answer) = self.call(Method::PATCH, "/settings", Some(change)).await;
-        assert!(status.is_success(), "{answer}");
-    }
-
     /// Waits until the way for other devices stands like this.
     async fn way(&self, state: &str) -> Value {
         let mut way = Value::Null;
@@ -271,6 +266,9 @@ async fn a_device_can_do_what_the_window_can_but_not_lock_itself_out() {
     for (method, path, body) in [
         (Method::PATCH, "/settings", json!({ "away": { "remote": false } })),
         (Method::PATCH, "/settings", json!({ "away": { "port": 7444 } })),
+        (Method::PATCH, "/settings", json!({ "pcs": { "help": true } })),
+        (Method::POST, "/pcs/code", json!({})),
+        (Method::POST, "/pcs/firewall", json!({})),
         (Method::POST, "/away/devices/code", json!({})),
         (Method::POST, "/system/open", json!({ "what": "data" })),
         (Method::POST, "/system/folder", json!({})),
@@ -334,6 +332,10 @@ async fn a_bot_is_connected_by_its_token_and_taken_away_again() {
     let (status, bots) = h.call(Method::PUT, "/away/bots/telegram", Some(token(&format!(" {TELEGRAM}\n")))).await;
     assert_eq!((status.as_u16(), bots["telegram"]["owner"].is_null()), (200, true), "{bots}");
     assert!(h.app.is_reached());
+    // That could be for years, so the PC only stays awake for it when the user wants that.
+    assert!(!h.app.has_to_stay_awake());
+    h.set(json!({ "away": { "awake": true } })).await;
+    assert!(h.app.has_to_stay_awake());
     h.post("/away/telegram/code", json!({})).await;
     let away = h.get("/away").await;
     assert!(away["bots"]["telegram"]["code"]["link"].as_str().unwrap().contains("?start="), "{away}");
@@ -346,4 +348,5 @@ async fn a_bot_is_connected_by_its_token_and_taken_away_again() {
 
     assert_eq!(h.call(Method::DELETE, "/away/bots/telegram", None).await.0, 204);
     assert!(h.get("/away").await["bots"]["telegram"].is_null() && !h.app.is_reached());
+    assert!(!h.app.has_to_stay_awake());
 }

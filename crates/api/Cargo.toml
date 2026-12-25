@@ -10,6 +10,7 @@ base64.workspace = true
 domain.workspace = true
 engine.workspace = true
 futures-util.workspace = true
+link.workspace = true
 local.workspace = true
 minisign-verify.workspace = true
 mock.workspace = true

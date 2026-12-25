@@ -1,7 +1,7 @@
-//! The three doors. The window's door has a new address and a new token at every start and is only on this computer.
+//! Three of the four doors. The window's door has a new address and a new token at every start and is only on this computer.
 //! The second one is for the user's other programs. It is closed until the user opens it, and it asks for a key.
 //! The third one is for the user's other devices. It is closed too, only their own network leads to it, and every device
-//! has to be let in once from here.
+//! has to be let in once from here. The fourth one is in helping.rs.
 
 use crate::app::App;
 use crate::oops::{Answer, Oops};
@@ -54,10 +54,11 @@ pub struct Far(pub String);
 
 /// Says no to another device, for what only makes sense in front of this computer.
 pub fn only_here(far: Option<axum::Extension<Far>>, why: &str) -> Answer<()> {
-    match far {
-        Some(_) => Err(Oops::new(StatusCode::CONFLICT, "only_here", why)),
-        None => Ok(()),
-    }
+    if far.is_some() { Err(not_from_there(why)) } else { Ok(()) }
+}
+
+pub fn not_from_there(why: &str) -> Oops {
+    Oops::new(StatusCode::CONFLICT, "only_here", why)
 }
 
 /// Everything comes from the app itself. No script of another origin can run, and nobody can put the window in a frame.
@@ -194,8 +195,8 @@ async fn guard_devices(State(inside): State<Arc<Inside>>, mut request: Request, 
     response
 }
 
-/// Some answers go on for as long as the page is open. They end when its device is no longer let in.
-fn until(over: CancellationToken, response: Response) -> Response {
+/// Some answers go on for as long as somebody listens. They end when that one is no longer let in.
+pub fn until(over: CancellationToken, response: Response) -> Response {
     if response.body().size_hint().exact().is_some() {
         return response;
     }

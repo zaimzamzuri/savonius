@@ -2,6 +2,7 @@
 
 use crate::devices::Devices;
 use crate::door::{Pages, PublicDoor};
+use crate::helping::{self, Helping};
 use crate::keys::Keys;
 use crate::tailnet::{self, Tailnet};
 use crate::update::{Source, Updates};
@@ -27,6 +28,7 @@ use futures_util::future::{BoxFuture, join_all};
 use local::server::Program;
 use mock::Mock;
 use providers::own::{Service, same_place};
+use providers::profile::is_own_pc;
 use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{File, TryLockError};
@@ -68,6 +70,8 @@ pub trait Shell: Send + Sync {
     }
     /// The settings changed, and some of them are about the frame around the window.
     fn dress(&self, _settings: &Settings) {}
+    /// Whether the computer has to stay awake from now on, although nobody touches it.
+    fn stay_awake(&self, _yes: bool) {}
 }
 
 /// For the command line, where the window is a page in the browser.
@@ -122,6 +126,8 @@ pub struct App {
     pub devices: Devices,
     pub tailnet: Tailnet,
     pub(crate) tailscale: Option<Program>,
+    /// This computer, when it runs models for another one of the user.
+    pub helping: Helping,
     /// What the window is made of, as soon as it has a door.
     pub(crate) pages: OnceLock<Arc<dyn Pages>>,
     pub updates: Updates,
@@ -187,6 +193,7 @@ impl App {
         let user_agent = format!("{}/{VERSION}", brand().slug);
         let updates = Updates::new(updates, &data, db.clone(), &user_agent).map_err(StartError::Failed)?;
         let (bots, tailscale) = (stand_in.bots.take().unwrap_or_default(), stand_in.tailscale.take());
+        let helping = Helping::new().map_err(|e| StartError::Failed(e.to_string()))?;
         let desk = Arc::new(Desk::new(Outfit {
             db: db.clone(),
             clock: clock.clone(),
@@ -210,6 +217,7 @@ impl App {
             devices: Devices::new(db.clone(), clock.clone()),
             tailnet: Tailnet::default(),
             tailscale,
+            helping,
             pages: OnceLock::new(),
             keys: Keys::new(db, clock.clone()),
             token: new_secret(""),
@@ -240,9 +248,13 @@ impl App {
             Some(Err(why)) => app.trouble(why.clone()),
             None => {}
         }
+        if let Err(e) = app.desk.pcs.start().await {
+            app.trouble(format!("Your other PCs cannot be used right now: {e}"));
+        }
         app.follow_settings().await;
         app.away.start();
         tokio::spawn(keep_house(app.clone()));
+        tokio::spawn(stay_awake(app.clone()));
         Ok(app)
     }
 
@@ -256,6 +268,7 @@ impl App {
         log::set_level(if settings.data.log_words && level != "debug" { "info" } else { level });
         door::follow(self, &settings.api).await;
         tailnet::follow(self, &settings.away).await;
+        helping::follow(self, &settings.pcs).await;
         self.shell.dress(&settings);
     }
 
@@ -332,7 +345,9 @@ impl App {
     pub async fn back_up_if_due(self: &Arc<Self>) -> bool {
         let days = self.desk.settings.get().data.backup_every_days;
         let nothing = self.count("SELECT count(*) FROM conversations") == Some(0)
-            && self.count("SELECT count(*) FROM provider_accounts WHERE id NOT IN ('practice', 'this-pc')") == Some(0);
+            && self.count(
+                "SELECT count(*) FROM provider_accounts WHERE id NOT IN ('practice', 'this-pc') AND id NOT GLOB 'pc_*'",
+            ) == Some(0);
         if days == 0 || nothing {
             return false;
         }
@@ -361,10 +376,13 @@ impl App {
 
     /// Asks a provider for its models and limits again.
     pub async fn refresh(self: &Arc<Self>, account_id: &str) -> Result<RefreshReport, ProviderError> {
-        if account_id == THIS_PC {
-            self.desk.local.look().await;
+        if is_own_pc(account_id) {
+            match account_id {
+                THIS_PC => self.desk.local.look().await,
+                _ => self.desk.pcs.nudge(),
+            }
             let all = self.desk.registry.routes(Which::NotPaid).map_err(own)?;
-            let models = all.iter().filter(|v| v.route.account_id == THIS_PC).count();
+            let models = all.iter().filter(|v| v.route.account_id == account_id).count();
             return Ok(RefreshReport { models, free: models, ..Default::default() });
         }
         held(&self.asked).insert(account_id.into(), self.desk.clock.now());
@@ -512,8 +530,8 @@ impl App {
         let accounts = self.desk.registry.accounts().unwrap_or_default();
         accounts
             .into_iter()
-            // What is on this computer, the app sees when it changes.
-            .filter(|a| a.id != THIS_PC)
+            // What is on the user's computers, the app hears when it changes.
+            .filter(|a| !is_own_pc(&a.id))
             .filter(|a| a.id != PRACTICE && a.status != "FAILED" && self.desk.registry.is_on(&a.provider_id))
             // One that failed is asked again sooner.
             .filter(|a| {
@@ -530,18 +548,37 @@ impl App {
     }
 
     /// Jobs that are at work, or that go on by themselves as soon as their allowance is back. Tests count as one, and so does
-    /// what is being brought here or tried out for the models on this computer.
+    /// what is being brought here or tried out for the models on this computer, and what one of them writes for another PC.
     pub fn unfinished(&self) -> usize {
         let goes_on = self.desk.settings.get().agents.go_on;
         let open = RunFilter { open: true, limit: Some(200), ..Default::default() };
         let waiting = |r: &&engine::runs::Run| r.status == RunStatus::WaitingForQuota && goes_on;
         let waiting = self.runs.list(&open).map_or(0, |all| all.iter().filter(waiting).count());
-        self.runs.at_work() + waiting + usize::from(self.bench.at_work()) + usize::from(self.desk.local.at_work())
+        let others = [self.bench.at_work(), self.desk.local.at_work(), self.helping.at_work()];
+        self.runs.at_work() + waiting + others.into_iter().filter(|at_work| *at_work).count()
     }
 
     /// Somebody may ask from elsewhere at any time. That ends with the app, even if nothing is at work now.
     pub fn is_reached(&self) -> bool {
-        self.away.is_on() || self.tailnet.is_on()
+        self.away.is_on() || self.tailnet.is_on() || (self.helping.port().is_some() && self.desk.pcs.main().is_some())
+    }
+
+    /// Whether the computer must not fall asleep now. It would do that in the middle of an answer or a test, because Windows
+    /// does not notice what the processor does.
+    pub fn has_to_stay_awake(&self) -> bool {
+        let settings = self.desk.settings.get();
+        let busy = || {
+            let others = [self.bench.at_work(), self.desk.local.at_work(), self.helping.at_work()];
+            // A question of another program is not older than this. The table can be long.
+            let recent = self.desk.clock.now() - HOUR;
+            let asked =
+                format!("SELECT count(*) FROM model_requests WHERE status = 'running' AND created_at > {recent}");
+            self.runs.at_work() > 0 || others.contains(&true) || self.count(&asked) != Some(0)
+        };
+        let main = || self.desk.pcs.main().is_some_and(|(_, there)| there);
+        (settings.pcs.awake && self.helping.port().is_some() && main())
+            || (settings.away.awake && (self.away.is_on() || self.tailnet.is_on()))
+            || (settings.desktop.awake && busy())
     }
 
     fn count(&self, sql: &str) -> Option<i64> {
@@ -559,6 +596,9 @@ impl App {
         }
         if self.desk.local.has_to_finish() {
             out.push("local");
+        }
+        if self.helping.at_work() {
+            out.push("helping");
         }
         // Questions of other programs, for example.
         if out.is_empty() && self.count("SELECT count(*) FROM model_requests WHERE status = 'running'") != Some(0) {
@@ -585,6 +625,7 @@ impl App {
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
         self.desk.local.close();
+        self.desk.pcs.close();
         self.desk.admin.close();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             // They get a moment to finish. Whatever is left ends with this program.
@@ -619,6 +660,25 @@ pub fn usual_folder() -> PathBuf {
     base.unwrap_or_default().join(&brand().identifier).join("data")
 }
 
+/// Tells the program around the app when the computer may fall asleep and when not. The shortest time after which it does
+/// that is a minute.
+async fn stay_awake(app: Arc<App>) {
+    let mut now = false;
+    loop {
+        let needed = app.has_to_stay_awake();
+        if needed != now {
+            tracing::debug!("the computer has to stay awake: {needed}");
+            app.shell.stay_awake(needed);
+            now = needed;
+        }
+        tokio::select! {
+            () = app.stop.cancelled() => break,
+            () = tokio::time::sleep(Duration::from_secs(10)) => {}
+        }
+    }
+    app.shell.stay_awake(false);
+}
+
 /// Everything that has to be done now and then.
 async fn keep_house(app: Arc<App>) {
     if let Ok(Some(times)) = app.desk.db.setting::<HashMap<String, i64>>("asked") {
@@ -626,8 +686,9 @@ async fn keep_house(app: Arc<App>) {
     }
     let known = app.desk.registry.account(THIS_PC).is_ok();
     app.desk.local.look().await;
-    // Only the first model here ends the practice. Whoever switches it on again after that wants to have it.
-    let mut first_here = !(known && app.desk.local.is_ready());
+    // Only the first model on a computer of the user ends the practice. Whoever switches it on again after that wants to
+    // have it.
+    let mut first_here = !(known && app.desk.local.is_ready() || app.desk.pcs.had_models());
     let (mut swept, mut copied) = (0, 0);
     loop {
         let quietly = |what: &str, result: store::Result<usize>| match result {
@@ -642,7 +703,7 @@ async fn keep_house(app: Arc<App>) {
         }
         app.desk.local.tidy();
         app.desk.admin.tidy();
-        if first_here && app.desk.local.is_ready() {
+        if first_here && (app.desk.local.is_ready() || app.desk.pcs.is_ready()) {
             first_here = false;
             quietly("practice", app.end_practice().await.map(|()| 0));
         }
@@ -682,6 +743,7 @@ async fn keep_house(app: Arc<App>) {
         }
         tokio::select! {
             _ = app.stop.cancelled() => return,
+            _ = app.desk.pcs.came.notified() => {}
             _ = tokio::time::sleep(Duration::from_secs(15)) => {}
         }
     }

@@ -20,6 +20,7 @@ use engine::router::Job;
 use engine::usage;
 use providers::Profile;
 use providers::own::{Service, is_from_form};
+use providers::profile::is_own_pc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -286,9 +287,9 @@ async fn remove_account(State(app): Here, Path(id): Path<String>) -> Answer<Stat
     if id == engine::registry::PRACTICE {
         return Err(Oops::bad("Practice is switched on and off in the settings."));
     }
-    if id == engine::registry::THIS_PC {
+    if is_own_pc(&id) {
         return Err(Oops::bad(
-            "These are the models on this computer. Delete them on the page This PC, or switch this provider off to leave them alone.",
+            "These are the models on one of your PCs. Look after them on the page My PCs, or switch this provider off to leave them alone.",
         ));
     }
     app.desk.registry.remove_account(&id)?;

@@ -1,4 +1,5 @@
-//! The page This PC: the program that runs models here, the models in the folder, and what is still on its way.
+//! What the page My PCs asks about this computer: the program that runs models here, the models in the folder, and what is
+//! still on its way. When this computer helps another one, that one asks the same.
 
 use super::{Input, Words};
 use crate::app::App;
@@ -18,6 +19,11 @@ const DONE: StatusCode = StatusCode::NO_CONTENT;
 
 // The names of models hold signs that mean something in an address, so they stand in the body.
 pub fn routes() -> Router<Arc<App>> {
+    everywhere().route("/local/models", patch(change))
+}
+
+/// What works in the same way for the main PC, when this one helps another.
+pub fn everywhere() -> Router<Arc<App>> {
     Router::new()
         .route("/local", get(view))
         .route("/local/look", post(look))
@@ -29,7 +35,6 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/local/downloads/{id}", delete(give_up))
         .route("/local/downloads/{id}/stop", post(stop_download))
         .route("/local/downloads/{id}/resume", post(resume_download))
-        .route("/local/models", patch(change))
         .route("/local/models/start", post(start))
         .route("/local/models/stop", post(stop))
         .route("/local/models/delete", post(remove))
@@ -121,9 +126,9 @@ struct One {
 }
 
 #[derive(Deserialize)]
-struct Change {
-    id: String,
-    tuning: Tuning,
+pub struct Change {
+    pub id: String,
+    pub tuning: Tuning,
 }
 
 async fn change(State(app): Here, Input(c): Input<Change>) -> Answer<StatusCode> {

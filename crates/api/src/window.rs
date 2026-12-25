@@ -6,7 +6,8 @@ mod backups;
 mod bench;
 mod chat;
 mod live;
-mod local;
+pub mod local;
+mod pcs;
 mod place;
 mod projects;
 mod runs;
@@ -25,6 +26,11 @@ use axum::routing::{get, post};
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 
+pub use place::change as change_settings;
+
+/// The longest message that is read.
+pub const MOST: usize = 64 * 1024 * 1024;
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/events", get(events::all))
@@ -35,6 +41,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(backups::routes())
         .merge(accounts::routes())
         .merge(local::routes())
+        .merge(pcs::routes())
         .merge(chat::routes())
         .merge(live::routes())
         .merge(projects::routes())
@@ -44,7 +51,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(bench::routes())
         .merge(update::routes())
         .merge(voice::routes())
-        .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(DefaultBodyLimit::max(MOST))
 }
 
 /// A body in JSON, with an error in our own shape when it does not fit.

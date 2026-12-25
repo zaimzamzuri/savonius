@@ -2,7 +2,7 @@
 
 use super::{Input, Words};
 use crate::app::App;
-use crate::door::{Far, only_here};
+use crate::door::{Far, not_from_there, only_here};
 use crate::keys::KeyInput;
 use crate::log;
 use crate::oops::{Answer, Oops};
@@ -94,13 +94,22 @@ fn merge(into: &mut Value, change: &Value, usual: &Value) {
 }
 
 async fn change_settings(State(app): Here, far: From, Input(change): Input<Value>) -> Answer<Json<Value>> {
+    self::change(&app, &change, far.is_some()).await?;
+    Ok(settings(State(app)).await)
+}
+
+/// Changes what is given. `far`: somebody who does not sit in front of this computer asks for it.
+pub async fn change(app: &Arc<App>, change: &Value, far: bool) -> Answer<()> {
     let before = app.desk.settings.get();
     let mut value = json!(&*before);
-    merge(&mut value, &change, &json!(Settings::default()));
+    merge(&mut value, change, &json!(Settings::default()));
     let new: Settings =
         serde_json::from_value(value).map_err(|e| Oops::bad(format!("This setting cannot be used: {e}")))?;
-    if (new.away.remote, new.away.port) != (before.away.remote, before.away.port) {
-        only_here(far, "Change this on the PC itself. From here you would lock yourself out.")?;
+    if far && (new.away.remote, new.away.port) != (before.away.remote, before.away.port) {
+        return Err(not_from_there("Change this on the PC itself. From here you would lock yourself out."));
+    }
+    if far && (new.pcs.help, new.pcs.port) != (before.pcs.help, before.pcs.port) {
+        return Err(not_from_there("Change this on the PC itself. Windows may ask something there."));
     }
     let browser = &new.tools.browser;
     if *browser != app.desk.settings.get().tools.browser
@@ -124,7 +133,7 @@ async fn change_settings(State(app): Here, far: From, Input(change): Input<Value
     }
     app.desk.hub.changed("settings");
     app.desk.hub.changed("state");
-    Ok(settings(State(app)).await)
+    Ok(())
 }
 
 /// What the window remembers about itself, such as which panels are open. The engine has no use for it.
