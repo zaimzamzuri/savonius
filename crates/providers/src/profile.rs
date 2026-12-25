@@ -608,10 +608,31 @@ pub fn built_in_text(id: &str) -> Option<&'static str> {
 /// This computer, among the providers and among the accounts.
 pub const THIS_PC: &str = "this-pc";
 
+/// The names of the user's other computers begin like this, and no others do.
+pub const OTHER_PC: &str = "pc_";
+
+/// This computer or another one of the user's that runs models for it.
+pub fn is_own_pc(id: &str) -> bool {
+    id == THIS_PC || id.starts_with(OTHER_PC)
+}
+
 /// This computer as a provider, with the models that are in the user's folder now.
 pub fn this_pc(models: Vec<ListedModel>) -> Result<Profile, String> {
     let own = Profile::parse(include_str!("../../../config/providers/this-pc.toml"))?;
     Ok(Profile { model: models, ..own })
+}
+
+/// Another computer of the user. It runs its models in the same way, so all the rest is the same too.
+pub fn other_pc(id: &str, name: &str, models: Vec<ListedModel>) -> Result<Profile, String> {
+    let here = this_pc(models)?;
+    let note = format!("Your text goes to {name} and nowhere else. Nobody on the way can read it.");
+    Ok(Profile {
+        id: id.into(),
+        name: name.into(),
+        summary: format!("Models that run on {name}, another PC of yours. They need no account and no internet."),
+        privacy: Privacy { note: Some(note), ..here.privacy },
+        ..here
+    })
 }
 
 /// The provider that runs inside the app. `base_url` is where it listens this time.
@@ -632,6 +653,15 @@ mod tests {
         assert!(!p.simulated && p.discovery.path.is_none() && p.listed("small:q4_0").is_some());
         assert_eq!((p.privacy.keeps_data, p.privacy.trains_on_data), (Some(false), Some(false)));
         assert!(!built_in().iter().any(|p| p.id == THIS_PC), "it is only there when there are models");
+        let other = other_pc("pc_1", "BEDROOM-PC", p.model.clone()).unwrap();
+        other.check().unwrap();
+        assert_eq!((other.name.as_str(), other.class, &other.model), ("BEDROOM-PC", CostClass::OwnComputer, &p.model));
+        assert!(
+            other.privacy.note.as_ref().is_some_and(|n| n.contains("BEDROOM-PC"))
+                && !p.privacy.note.unwrap().contains("BEDROOM")
+        );
+        assert_eq!((other.privacy.keeps_data, other.privacy.trains_on_data), (Some(false), Some(false)));
+        assert!(is_own_pc(THIS_PC) && is_own_pc("pc_1") && !is_own_pc("groq") && !is_own_pc("pc-shop"));
     }
 
     #[test]

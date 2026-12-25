@@ -8,6 +8,7 @@ use crate::hub::Hub;
 use crate::kits::Kits;
 use crate::library::Library;
 use crate::local_models::{LocalModels, StandIn};
+use crate::pcs::Pcs;
 use crate::projects::Projects;
 use crate::quota::Quotas;
 use crate::registry::Registry;
@@ -61,6 +62,7 @@ pub struct Desk {
     pub quotas: Arc<Quotas>,
     pub registry: Arc<Registry>,
     pub local: Arc<LocalModels>,
+    pub pcs: Arc<Pcs>,
     pub router: Arc<Router>,
     pub gateway: Arc<Gateway>,
     pub hub: Arc<Hub>,
@@ -94,7 +96,7 @@ impl Desk {
             Some(data.clone()),
         )?);
         let hub = Arc::new(Hub::new(db.clone(), clock.clone()));
-        let admin = stand_in.admin.clone();
+        let (admin, nearby) = (stand_in.admin.clone(), stand_in.pcs.clone());
         let admin = Arc::new(Admin::new(db.clone(), clock.clone(), settings.clone(), hub.clone(), admin));
         let local = Arc::new(LocalModels::new(
             db.clone(),
@@ -106,6 +108,17 @@ impl Desk {
             data.clone(),
             &user_agent,
             stand_in,
+        )?);
+        let pcs = Arc::new(Pcs::new(
+            db.clone(),
+            clock.clone(),
+            settings.clone(),
+            redactor.clone(),
+            hub.clone(),
+            registry.clone(),
+            local.clone(),
+            secrets.clone(),
+            nearby,
         )?);
         let router =
             Arc::new(Router::new(db.clone(), clock.clone(), settings.clone(), registry.clone(), quotas.clone()));
@@ -119,6 +132,7 @@ impl Desk {
             redactor.clone(),
             client,
             local.clone(),
+            pcs.clone(),
         ));
         let approvals = Arc::new(Approvals::new(db.clone(), clock.clone(), hub.clone(), redactor.clone()));
         let shelf = Shelf::new(db.clone(), clock.clone(), &data);
@@ -171,6 +185,7 @@ impl Desk {
             quotas,
             registry,
             local,
+            pcs,
             router,
             gateway,
             hub,

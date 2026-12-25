@@ -16,7 +16,9 @@ use domain::route::{ModelRoute, RouteStatus};
 use domain::tokens::Calibration;
 use providers::catalogue::{Entry, LiveNumbers};
 use providers::own::{self, Service, Way};
-use providers::profile::{Auth, FreeProof, ListedModel, Profile, built_in, practice, this_pc};
+use providers::profile::{
+    Auth, FreeProof, ListedModel, OTHER_PC, Profile, built_in, is_own_pc, other_pc, practice, this_pc,
+};
 use providers::{AccountState, Client, Endpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -169,15 +171,19 @@ struct Surroundings {
     skip: Option<String>,
     /// Why no model on this computer can be asked right now.
     busy: Option<String>,
+    /// Why this computer cannot be asked at all, and nobody knows until when.
+    off: Option<String>,
 }
 
-/// What the models on this computer are doing.
+/// What the models on one of the user's own computers are doing.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Home {
     /// Those that are in memory.
     pub awake: HashSet<String>,
     /// Why nobody may ask any of them for now.
     pub busy: Option<String>,
+    /// Why the computer cannot be reached.
+    pub off: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -187,7 +193,7 @@ pub struct RouteView {
     pub state: RouteState,
     pub note: Option<String>,
     pub first_seen_at: i64,
-    /// A model on this computer that has to be loaded into memory before it can answer.
+    /// A model on one of the user's computers that has to be loaded into memory before it can answer.
     pub asleep: bool,
     /// Names of other models that the user accepted as answers of this one.
     #[serde(skip)]
@@ -251,7 +257,8 @@ pub struct Registry {
     /// Accounts whose list has to be read again before their prices count as proven. It is also in the database, for
     /// the case that the app is closed before that.
     stale: Mutex<HashSet<String>>,
-    home: RwLock<Home>,
+    /// By computer.
+    homes: RwLock<HashMap<String, Home>>,
 }
 
 const READ_AGAIN: &str = "read_again";
@@ -284,7 +291,7 @@ impl Registry {
             problems: RwLock::default(),
             own: RwLock::default(),
             stale,
-            home: RwLock::default(),
+            homes: RwLock::default(),
         };
         registry.load_profiles()?;
         for account in registry.accounts()? {
@@ -338,13 +345,13 @@ impl Registry {
         })?;
         {
             let mut profiles = self.profiles.write().unwrap_or_else(|e| e.into_inner());
-            // These two come and go with what runs here.
-            let here = [PRACTICE, THIS_PC].map(|id| profiles.remove(id));
-            *profiles = found.into_iter().map(|(id, p)| (id, Arc::new(p))).collect();
-            profiles.extend(here.into_iter().flatten().map(|p| (p.id.clone(), p)));
+            // These come and go with what runs here and on the user's other computers.
+            let mut now: BTreeMap<_, _> = found.into_iter().map(|(id, p)| (id, Arc::new(p))).collect();
+            now.extend(std::mem::take(&mut *profiles).into_iter().filter(|(id, _)| id == PRACTICE || is_own_pc(id)));
+            *profiles = now;
         }
         *self.problems.write().unwrap_or_else(|e| e.into_inner()) = problems;
-        for account in self.accounts()?.iter().filter(|a| a.id != PRACTICE && a.id != THIS_PC) {
+        for account in self.accounts()?.iter().filter(|a| a.id != PRACTICE && !is_own_pc(&a.id)) {
             let (Ok(now), Some(old)) = (self.profile(&account.provider_id), before.get(&account.provider_id)) else {
                 continue;
             };
@@ -473,10 +480,20 @@ impl Registry {
         self.profiles.write().unwrap_or_else(|e| e.into_inner()).remove(PRACTICE);
     }
 
-    /// The models in the user's folder, as they are now. Without any, this computer is no provider.
+    /// The models in the user's folder, as they are now.
     pub fn set_this_pc(&self, models: Vec<ListedModel>) -> Result<()> {
-        let profile = this_pc(models).map_err(Error::Other)?;
-        if profile.model.is_empty() && self.account(THIS_PC).is_err() {
+        self.set_own_pc(this_pc(models).map_err(Error::Other)?)
+    }
+
+    /// The models on another computer of the user, as it told them the last time.
+    pub fn set_other_pc(&self, id: &str, name: &str, models: Vec<ListedModel>) -> Result<()> {
+        self.set_own_pc(other_pc(id, name, models).map_err(Error::Other)?)
+    }
+
+    /// Without any models a computer is no provider.
+    fn set_own_pc(&self, profile: Profile) -> Result<()> {
+        let id = profile.id.clone();
+        if profile.model.is_empty() && self.account(&id).is_err() {
             return Ok(());
         }
         let now = self.clock.now();
@@ -485,28 +502,45 @@ impl Registry {
             save_provider(tx, &profile, now)?;
             tx.execute(
                 "INSERT INTO provider_accounts(id, provider_id, label, facts_json, status, created_at, updated_at)
-                 VALUES (?1, ?1, ?2, ?3, 'WORKING', ?4, ?4) ON CONFLICT(id) DO UPDATE SET facts_json = excluded.facts_json, status = 'WORKING', status_note = NULL",
-                params![THIS_PC, profile.name, facts, now],
+                 VALUES (?1, ?1, ?2, ?3, 'WORKING', ?4, ?4)
+                 ON CONFLICT(id) DO UPDATE SET label = excluded.label, facts_json = excluded.facts_json, status = 'WORKING', status_note = NULL",
+                params![id, profile.name, facts, now],
             )?;
             Ok(())
         })?;
         let models: Vec<Entry> = profile.model.iter().map(Entry::named).collect();
-        self.take_over(&profile, THIS_PC, None, &models, LiveNumbers::default())?;
+        self.take_over(&profile, &id, None, &models, LiveNumbers::default())?;
         let mut profiles = self.profiles.write().unwrap_or_else(|e| e.into_inner());
         if models.is_empty() {
-            profiles.remove(THIS_PC);
+            profiles.remove(&id);
         } else {
-            profiles.insert(THIS_PC.into(), Arc::new(profile));
+            profiles.insert(id, Arc::new(profile));
         }
         Ok(())
     }
 
-    pub fn home(&self) -> Home {
-        self.home.read().unwrap_or_else(|e| e.into_inner()).clone()
+    /// A computer of the user that no longer helps. What its models did stays in the books.
+    pub fn remove_other_pc(&self, id: &str) -> Result<()> {
+        if !id.starts_with(OTHER_PC) {
+            return Err(Error::other("This is not another PC of yours."));
+        }
+        self.db.write(|tx| {
+            tx.execute("DELETE FROM provider_accounts WHERE id = ?1", [id])?;
+            tx.execute("DELETE FROM providers WHERE id = ?1", [id])?;
+            Ok(())
+        })?;
+        self.profiles.write().unwrap_or_else(|e| e.into_inner()).remove(id);
+        self.homes.write().unwrap_or_else(|e| e.into_inner()).remove(id);
+        Ok(())
     }
 
-    pub fn set_home(&self, home: Home) {
-        *self.home.write().unwrap_or_else(|e| e.into_inner()) = home;
+    /// What one of the user's computers is doing.
+    pub fn home(&self, pc: &str) -> Home {
+        self.homes.read().unwrap_or_else(|e| e.into_inner()).get(pc).cloned().unwrap_or_default()
+    }
+
+    pub fn set_home(&self, pc: &str, home: Home) {
+        self.homes.write().unwrap_or_else(|e| e.into_inner()).insert(pc.into(), home);
     }
 
     // Accounts ---------------------------------------------------------------------------------
@@ -575,8 +609,8 @@ impl Registry {
     /// Adds an account. The key goes to the system's credential manager and nowhere else.
     pub fn connect(&self, provider_id: &str, input: &AccountInput) -> Result<Account> {
         let profile = self.profile(provider_id)?;
-        if provider_id == THIS_PC {
-            return Err(Error::other("The models of this computer need no account. They are on the page This PC."));
+        if is_own_pc(provider_id) {
+            return Err(Error::other("The models on your own PCs need no account. They are on the page My PCs."));
         }
         let key = input.key.as_deref().map(str::trim).filter(|k| !k.is_empty());
         if key.is_none() && profile.auth != Auth::None {
@@ -879,7 +913,7 @@ impl Registry {
         let accounts: HashMap<String, Account> = self.accounts()?.into_iter().map(|a| (a.id.clone(), a)).collect();
         let profiles = self.profiles.read().unwrap_or_else(|e| e.into_inner()).clone();
         let settings = self.settings.get();
-        let home = self.home();
+        let homes = self.homes.read().unwrap_or_else(|e| e.into_inner()).clone();
         let now = self.clock.now();
         let (free_only, one) = match which {
             Which::All => (false, None),
@@ -953,9 +987,9 @@ impl Registry {
                     around.account_status.clone_from(&account.status);
                     around.account_note.clone_from(&account.note);
                 }
-                let here = route.provider_id == THIS_PC;
-                let asleep = here && !home.awake.contains(&route.upstream_id);
-                around.busy = home.busy.clone().filter(|_| here);
+                let home = homes.get(&route.provider_id);
+                let asleep = is_own_pc(&route.provider_id) && !home.is_some_and(|h| h.awake.contains(&route.upstream_id));
+                (around.busy, around.off) = home.map(|h| (h.busy.clone(), h.off.clone())).unwrap_or_default();
                 Ok(RouteView { route, state, note: more.note, first_seen_at: r.get("first_seen_at")?, asleep, also_called: more.also_called, around })
             })?;
             Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -1175,8 +1209,8 @@ fn save_provider(tx: &store::Transaction, p: &Profile, now: i64) -> Result<()> {
 fn kept_for_the_app(p: &Profile) -> Option<&'static str> {
     if p.simulated || p.id == PRACTICE {
         Some("only the app itself has a practice provider")
-    } else if p.id == THIS_PC {
-        Some("\"this-pc\" is the name the app gives to this computer")
+    } else if is_own_pc(&p.id) {
+        Some("the app gives such names only to your own computers")
     } else {
         None
     }
@@ -1283,6 +1317,9 @@ fn judge_route(view: &RouteView, settings: &Settings, chooser: Chooser, now: i64
     // Half of the providers have a list that is open to everybody, so only the first question shows whether the key works.
     if around.account_status == "FAILED" {
         return because(RouteStatus::Blocked, around.account_note.as_deref().unwrap_or("The account does not work."));
+    }
+    if let Some(why) = &around.off {
+        return because(RouteStatus::Offline, why);
     }
     if let Some(why) = &around.busy {
         return Verdict { status: RouteStatus::Degraded, reasons: vec![why.clone()], later: true, at: None };

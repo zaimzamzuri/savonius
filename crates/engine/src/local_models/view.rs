@@ -1,4 +1,4 @@
-//! Everything the page This PC shows, in one piece.
+//! Everything the page My PCs shows about this computer, in one piece.
 
 use super::files::{Active, Download};
 use super::{LocalModels, Standing, State};

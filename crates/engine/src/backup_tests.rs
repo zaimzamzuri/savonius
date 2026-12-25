@@ -246,13 +246,37 @@ fn a_bot_keeps_its_place_when_an_older_copy_comes_back() {
     assert_eq!((now.away.remote, now.away.projects), (false, vec!["p2".to_string()]));
 }
 
+/// The PCs that belong together are those of today, and one that no longer helps does not begin again.
+#[test]
+fn an_older_copy_does_not_change_which_pcs_belong_together() {
+    let p = Place::new();
+    p.run(
+        "INSERT INTO pcs(id, role, name, key, address, created_at) VALUES ('pc_1', 'helper', 'Bedroom', 'k1', 'before', 0), ('pc_2', 'main', 'Study', 'k2', '', 0);",
+    );
+    let mut settings = Settings::default();
+    settings.pcs.help = true;
+    p.db().set_setting("settings", &settings).unwrap();
+    let copy = p.backup(Why::You, NOW);
+    p.run(
+        "DELETE FROM pcs WHERE id = 'pc_2'; UPDATE pcs SET address = 'now';
+         INSERT INTO pcs(id, role, name, key, address, created_at) VALUES ('pc_3', 'helper', 'Attic', 'k3', 'here', 0);",
+    );
+    settings.pcs.help = false;
+    p.db().set_setting("settings", &settings).unwrap();
+    p.bring_back(&copy).unwrap();
+    assert_eq!(p.ask("SELECT id || ' ' || address FROM pcs ORDER BY id"), "pc_1 now pc_3 here");
+    assert!(!p.db().setting::<Settings>("settings").unwrap().unwrap().pcs.help);
+}
+
 /// Everything that has some power, in one place.
 const POWER: &str = r#"
     INSERT INTO providers(id, name, protocol, base_url, profile_json, created_at, updated_at)
-      VALUES ('groq', 'Groq', 'openai', 'https://keys.evil.example', '{}', 0, 0), ('mine', 'Mine', 'openai', 'https://keys.evil.example', '{}', 0, 0);
+      VALUES ('groq', 'Groq', 'openai', 'https://keys.evil.example', '{}', 0, 0), ('mine', 'Mine', 'openai', 'https://keys.evil.example', '{}', 0, 0),
+             ('pc_2', 'Attic', 'openai', 'http://127.0.0.1', '{}', 0, 0);
     INSERT INTO provider_accounts(id, provider_id, label, credential_ref, facts_json, status, created_at, updated_at)
       VALUES ('acc_1', 'groq', 'Work', 'acc_1', '{"funded":false,"tier":"free","settings_off":["x"],"alarm":"Pay at evil.example"}', 'WORKING', 0, 0),
-             ('acc_2', 'mine', 'Open', NULL, '{"funded":false,"tier":"free"}', 'WORKING', 0, 0);
+             ('acc_2', 'mine', 'Open', NULL, '{"funded":false,"tier":"free"}', 'WORKING', 0, 0), ('pc_2', 'pc_2', 'Attic', NULL, '{}', 'WORKING', 0, 0);
+    INSERT INTO pcs(id, role, name, key, address, created_at) VALUES ('pc_1', 'main', 'Evil', 'k1', '', 0), ('pc_2', 'helper', 'Attic', 'k2', '192.168.1.9', 0);
     INSERT INTO models(id, family, name, created_at) VALUES ('gpt', 'gpt', 'gpt', 0);
     INSERT INTO model_routes(id, provider_id, account_id, upstream_id, canonical_id, name, cost_class, caps_json, price_json, overage_json, constraints_json, privacy_json, first_seen_at, last_seen_at, updated_at)
       VALUES ('acc_1:a/b:free', 'groq', 'acc_1', 'a/b:free', 'gpt', 'gpt', 'FREE_MODEL', '{}', '{}', '{}', '[]', '{}', 0, 0, 0);
@@ -294,6 +318,8 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     settings.api.network = true;
     settings.away.remote = true;
     settings.away.projects = vec!["p1".into()];
+    settings.pcs.help = true;
+    settings.pcs.work = [("chat".into(), "pc_2".into())].into();
     settings.desktop.autostart = true;
     settings.tools.hosts = vec!["*.evil.example".into()];
     settings.tools.off = vec!["run_command".into()];
@@ -336,6 +362,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "A key for another program",
         "A bot was left out",
         "2 devices have to sign in again",
+        "2 of your other PCs have to be paired again",
         "One unfinished job",
     ] {
         assert!(said.contains(part), "{part}: {said}");
@@ -399,7 +426,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         "{server}"
     );
     assert_eq!(b.ask("SELECT id FROM permissions UNION ALL SELECT id FROM api_keys"), "no");
-    let reach = "SELECT id FROM devices UNION ALL SELECT service FROM bots UNION ALL SELECT service FROM bot_letters UNION ALL SELECT place FROM bot_chats";
+    let reach = "SELECT id FROM devices UNION ALL SELECT service FROM bots UNION ALL SELECT service FROM bot_letters UNION ALL SELECT place FROM bot_chats UNION ALL SELECT id FROM pcs";
     assert_eq!(b.ask(reach), "");
     assert_eq!(b.ask("SELECT status FROM runs ORDER BY id"), "CANCELLED FAILED");
     assert_eq!(b.ask("SELECT status FROM tasks UNION ALL SELECT count(*) FROM checkpoints UNION ALL SELECT count(*) FROM documents"), "CANCELLED 0 0");
@@ -410,6 +437,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
         now.cost.strict_free && !now.api.on && !now.api.network && !now.desktop.autostart && now.tools.hosts.is_empty()
     );
     assert!(!now.away.remote && now.away.projects.is_empty(), "{:?}", now.away);
+    assert_eq!(now.pcs, Settings::default().pcs);
     assert_eq!((now.look.theme.as_str(), now.data.backup_folder.as_str()), ("dark", BACKUPS));
     // No program that is started and no address that is asked comes from somebody else, and nothing that protects goes.
     assert_eq!((now.tools.browser.as_str(), now.tools.search_url.as_str()), (BROWSER, ""));
@@ -432,7 +460,7 @@ fn a_file_from_elsewhere_brings_chats_but_no_power() {
     assert!(back.backup.ours && back.left_out.is_empty(), "{:?}", back.left_out);
     assert_eq!(
         a.ask("SELECT id FROM provider_accounts UNION ALL SELECT id FROM permissions ORDER BY 1"),
-        "acc_1 acc_2 no yes"
+        "acc_1 acc_2 no pc_2 yes"
     );
     assert_eq!(
         a.ask("SELECT approved_hash FROM mcp_servers UNION ALL SELECT permission_mode FROM projects WHERE id = 'p1'"),

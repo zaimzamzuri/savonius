@@ -3,7 +3,8 @@ use crate::registry::Home;
 use crate::testkit::{DAILY, Lab, listed};
 use domain::caps::Capabilities;
 use domain::chat::{Message, ToolSpec};
-use providers::profile::ListedModel;
+use domain::route::ModelRoute;
+use providers::profile::{ListedModel, THIS_PC};
 use serde_json::json;
 
 fn ask(text: &str) -> ChatRequest {
@@ -274,7 +275,18 @@ fn home(lab: &Lab, awake: &[&str], busy: Option<&str>) {
     let model = |id: &str| ListedModel { id: id.into(), free: true, caps: caps.clone(), ..Default::default() };
     lab.registry.set_this_pc(vec![model(LARGE), model(SMALL)]).unwrap();
     let awake = awake.iter().map(|id| id.to_string()).collect();
-    lab.registry.set_home(Home { awake, busy: busy.map(str::to_string) });
+    lab.registry.set_home(THIS_PC, Home { awake, busy: busy.map(str::to_string), off: None });
+}
+
+const BEDROOM: &str = "pc_1";
+
+/// The same two models on another computer.
+fn bedroom(lab: &Lab, awake: &[&str], off: Option<&str>) {
+    home(lab, awake, None);
+    let all: Vec<_> = lab.registry.profile(THIS_PC).unwrap().model.clone();
+    lab.registry.set_other_pc(BEDROOM, "BEDROOM", all).unwrap();
+    let home = Home { off: off.map(str::to_string), ..lab.registry.home(THIS_PC) };
+    lab.registry.set_home(BEDROOM, home);
 }
 
 fn own_computers(lab: &Lab, when: &str) {
@@ -312,6 +324,78 @@ async fn own_computers_take_over_when_the_cloud_cannot() {
     assert!(d.candidates.is_empty() && reason(&d, SMALL).contains("when you pick them"), "{:?}", d.rejected);
     let picked = Job { pinned: Some(format!("this-pc:{LARGE}")), ..Default::default() };
     assert_eq!(names(&lab.router.decide(&r, &picked).unwrap()), [LARGE]);
+}
+
+#[tokio::test]
+async fn the_user_says_who_does_what() {
+    let mut lab = Lab::empty();
+    lab.add("one", DAILY, "", vec![listed("deepseek-v4.1-flash", 200_000, ALL)]).await;
+    let cloud = lab.route_id("one", "deepseek-v4.1-flash");
+    bedroom(&lab, &[SMALL], None);
+    home(&lab, &[], None);
+    let work = |kind: &str, who: &str| {
+        lab.settings.change(|s| s.pcs.work = [(kind.to_string(), who.to_string())].into()).unwrap();
+    };
+    let ids = |job: &Job| -> Vec<String> {
+        let d = lab.router.decide(&ask("x"), job).unwrap();
+        d.candidates.iter().map(|c| c.view.route.id.clone()).collect()
+    };
+    let there = |model: &str| format!("{BEDROOM}:{model}");
+    let elsewhere = [cloud.clone()];
+    let review = Job { kind: TaskKind::Review, ..Default::default() };
+    assert_eq!(ids(&review), elsewhere);
+
+    // All of a computer, whatever else is said about own computers.
+    work("review", BEDROOM);
+    own_computers(&lab, "never");
+    let d = lab.router.decide(&ask("x"), &review).unwrap();
+    assert!(d.candidates[0].why.starts_with("You chose it for this."), "{}", d.candidates[0].why);
+    assert_eq!(ids(&review), [there(SMALL), there(LARGE), cloud.clone()], "the one in memory first, and others after");
+    assert!(lab.router.room(&review, true, false).unwrap().unwrap() < 16_000, "it has to fit there");
+    // One model on it, even when that has to be loaded first.
+    work("review", &there(LARGE));
+    assert_eq!(ids(&review), [there(LARGE), cloud.clone()]);
+    // Other work does not go there, and somebody who names a model gets that one.
+    assert_eq!(ids(&Job { kind: TaskKind::Coding, ..Default::default() }), elsewhere);
+    assert_eq!(ids(&Job { only: elsewhere.to_vec(), ..review.clone() }), elsewhere);
+    assert_eq!(ids(&Job { pinned: Some(there(SMALL)), ..review.clone() }), [there(SMALL)]);
+
+    // Small work is a kind of its own.
+    let title = Job { background: true, complexity: Complexity::Low, ..review.clone() };
+    assert_eq!(ids(&title), elsewhere);
+    work("small", &there(LARGE));
+    assert_eq!((ids(&title), ids(&review)), (vec![there(LARGE), cloud.clone()], elsewhere.to_vec()));
+
+    // It is away: the page says why, and the others do it.
+    work("review", BEDROOM);
+    bedroom(&lab, &[SMALL], Some("BEDROOM does not answer."));
+    let d = lab.router.decide(&ask("x"), &review).unwrap();
+    assert_eq!(ids(&review), elsewhere);
+    let no = d.rejected.iter().find(|r| r.route_id == there(SMALL)).unwrap();
+    assert!(no.reasons.join(" ").contains("BEDROOM does not answer.") && !no.later, "{no:?}");
+    assert!(lab.router.room(&review, true, false).unwrap().unwrap() > 100_000);
+}
+
+#[tokio::test]
+async fn work_spreads_over_the_users_computers() {
+    let lab = Lab::empty();
+    bedroom(&lab, &[SMALL], None);
+    let first = || {
+        let d = lab.router.decide(&ask("x"), &Job::default()).unwrap();
+        d.candidates[0].view.route.clone()
+    };
+    let hold = |route: &ModelRoute| lab.quotas.try_hold(route, &Need::tokens(1, 1), "x", 60_000).unwrap().unwrap();
+    let one = first();
+    let held = hold(&one);
+    let two = first();
+    assert!(one.provider_id != two.provider_id && one.upstream_id == SMALL && two.upstream_id == SMALL);
+    // Both are at work, so it is as before. The first one that is done is asked next.
+    let other = hold(&two);
+    assert_eq!(first().id, one.id);
+    lab.quotas.settle(&other, crate::quota::Outcome::Used(&Default::default())).unwrap();
+    assert_eq!(first().id, two.id);
+    lab.quotas.settle(&held, crate::quota::Outcome::Used(&Default::default())).unwrap();
+    assert_eq!(first().id, one.id);
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@ use crate::classify::classify;
 use crate::priors::prior;
 use crate::quota::{Level, Quotas, Refusal, amount};
 use crate::registry::{Registry, RouteView, Which};
-use crate::settings::{Settings, Shared};
+use crate::settings::{Pcs, Settings, Shared};
 use domain::caps::{Modality, Requirements};
 use domain::chat::{ChatRequest, Part};
 use domain::clock::{DAY, MINUTE, SharedClock, local_time};
@@ -248,8 +248,13 @@ impl Router {
         let real = views.iter().any(|v| !v.route.simulated);
         // Somebody asked for exactly this, so lists and habits do not count.
         let named = job.pinned.is_some() || !job.only.is_empty();
+        // The user said who does this kind of work.
+        let work = if job.background { Pcs::SMALL } else { job.kind.as_str() };
+        let place = settings.pcs.work.get(work).filter(|_| !named);
         let guess = estimate_request(request);
         let (records, evidence) = (self.records()?, self.evidence()?);
+        let under_way = self.quotas.under_way()?;
+        let mut by_wish: Vec<Candidate> = Vec::new();
         // Fine routes that something speaks against. They are used when nothing else is left.
         let mut second_choice: Vec<Candidate> = Vec::new();
         // The user's own computers, unless they are compared with everything else.
@@ -288,12 +293,13 @@ impl Router {
                 lasting = true;
             }
             let own = route.class == CostClass::OwnComputer;
-            if own && !named && when_home == "never" {
+            let chosen = place.is_some_and(|p| *p == route.provider_id || *p == route.id);
+            if own && !named && !chosen && when_home == "never" {
                 no.reasons
                     .push("Your own computers only answer when you pick them (Settings > Choosing models).".into());
                 lasting = true;
             }
-            if view.asleep && job.background {
+            if view.asleep && job.background && !chosen {
                 no.reasons.push("Not loaded into memory for such a small task.".into());
                 lasting = true;
             }
@@ -337,7 +343,14 @@ impl Router {
                 continue;
             }
             let record = records.get(&route.id).copied().unwrap_or_default();
+            let writes = under_way.get(&route.account_id).copied().unwrap_or(0);
             let mut candidate = score(view, job, &settings, input, max_output, need, &levels, record, &evidence);
+            if own && writes > 0 {
+                // Work that goes on at the same time spreads over the user's computers by this.
+                let points = -0.15 * f64::from(writes.min(3));
+                candidate.score += points;
+                candidate.notes.push(Note { text: "Another answer is being written there.".into(), points });
+            }
             let route = &candidate.view.route;
             if let Some(place) = on_list_of(&job.prefer, route).or_else(|| on_list_of(&settings.routing.prefer, route))
             {
@@ -354,7 +367,10 @@ impl Router {
             let low =
                 levels.iter().filter(|l| !l.window.is_short()).filter_map(Level::fraction_left).fold(1.0, f64::min)
                     <= settings.routing.reserve;
-            if scarce && job.background {
+            if chosen {
+                candidate.why = format!("You chose it for this. {}", candidate.why);
+                by_wish.push(candidate);
+            } else if scarce && job.background {
                 out.rejected.push(Rejected { reasons: vec!["Saved for harder tasks.".into()], ..no });
             } else if scarce && low && job.complexity != Complexity::High && !named {
                 candidate.why = format!(
@@ -371,7 +387,7 @@ impl Router {
                 out.candidates.push(candidate);
             }
         }
-        for list in [&mut out.candidates, &mut at_home, &mut second_choice] {
+        for list in [&mut by_wish, &mut out.candidates, &mut at_home, &mut second_choice] {
             list.sort_by(|a, b| b.score.total_cmp(&a.score).then_with(|| a.view.route.id.cmp(&b.view.route.id)));
         }
         let kept_back = |list: Vec<Candidate>, why: &str| -> Vec<Rejected> {
@@ -405,10 +421,13 @@ impl Router {
         } else {
             out.rejected.extend(kept_back(second_choice, "Kept back: other models can do this as well."));
         }
+        // Everybody else takes over when it cannot do it.
+        out.candidates.splice(0..0, by_wish);
         Ok(out)
     }
 
     /// The longest request, in tokens as this app guesses them, that one of the free models could take for such a job.
+    /// Where the user has said who does it, that one counts, or it would be passed over as soon as the text is longer.
     /// Models that have to rest for longer only count when no other could take it now. None: no model could, however
     /// short it is.
     pub fn room(&self, job: &Job, tools: bool, pictures: bool) -> Result<Option<u32>> {
@@ -421,18 +440,21 @@ impl Router {
         };
         let real = views.iter().any(|v| !v.route.simulated);
         let named = job.pinned.is_some() || !job.only.is_empty();
-        let (mut now, mut home, mut later) = (None, None, None);
+        let work = if job.background { Pcs::SMALL } else { job.kind.as_str() };
+        let place = settings.pcs.work.get(work).filter(|_| !named);
+        let (mut wish, mut now, mut home, mut later) = (None, None, None, None);
         for view in views.iter().filter(|v| job.only.is_empty() || job.only.contains(&v.route.id)) {
             let route = &view.route;
             let own = route.class == CostClass::OwnComputer;
+            let chosen = place.is_some_and(|p| *p == route.provider_id || *p == route.id);
             let chooser = if job.pinned.is_some() { Chooser::Person } else { Chooser::Router };
             let verdict = self.registry.verdict(view, chooser);
             let out = (!verdict.reasons.is_empty() && !verdict.later)
                 || job.exclude.contains(&route.id)
-                || (view.asleep && job.background)
+                || (view.asleep && job.background && !chosen)
                 || (!named
                     && (route.simulated && real
-                        || own && when_home == "never"
+                        || own && !chosen && when_home == "never"
                         || on_list_of(&settings.routing.avoid, route).is_some()
                         || on_list_of(&job.avoid, route).is_some()))
                 || job.sensitivity.refuses(&route.privacy).is_some()
@@ -458,12 +480,13 @@ impl Router {
             let rests = rests || (verdict.later && verdict.at.is_none_or(|at| at > soon));
             let most = match () {
                 _ if rests => &mut later,
+                _ if chosen => &mut wish,
                 _ if own && when_home == "last" => &mut home,
                 _ => &mut now,
             };
             *most = (*most).max(Some((room as f64 / measure) as u32));
         }
-        Ok(now.or(home).or(later))
+        Ok(wish.or(now).or(home).or(later))
     }
 
     /// The last two weeks, without what says nothing about the route: used-up allowances, bad requests, the Stop button.

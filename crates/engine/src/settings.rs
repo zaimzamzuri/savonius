@@ -2,7 +2,8 @@
 
 use crate::local_models::{FASTEST, SLOWEST};
 use domain::cost::CostPolicy;
-use domain::task::Mode;
+use domain::task::{Mode, TaskKind};
+use providers::profile::is_own_pc;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
@@ -291,12 +292,44 @@ pub struct Away {
     pub remote: bool,
     /// The port of its address there.
     pub port: u16,
+    /// This computer does not fall asleep as long as somebody can come in from elsewhere.
+    pub awake: bool,
 }
 
 impl Default for Away {
     fn default() -> Self {
-        Self { projects: vec![], mode: None, show_model: true, remote: false, port: 7443 }
+        Self { projects: vec![], mode: None, show_model: true, remote: false, port: 7443, awake: false }
     }
+}
+
+/// The user's own computers together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pcs {
+    /// This one runs models for another one.
+    pub help: bool,
+    /// What it is called on the others. Empty: as Windows calls it.
+    pub name: String,
+    /// The port where it is called.
+    pub port: u16,
+    /// It does not fall asleep as long as the main one is connected.
+    pub awake: bool,
+    /// Who does what: a kind of work, and the computer or the model on one that gets it. What is not in here goes
+    /// wherever it is done best.
+    pub work: BTreeMap<String, String>,
+}
+
+impl Default for Pcs {
+    fn default() -> Self {
+        Self { help: false, name: String::new(), port: link::PORT, awake: true, work: BTreeMap::new() }
+    }
+}
+
+impl Pcs {
+    /// Small work in between: summaries of what is too long to be read whole.
+    pub const SMALL: &str = "small";
+    pub const LISTEN: &str = "listen";
+    pub const READ: &str = "read";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -359,11 +392,13 @@ pub struct Desktop {
     pub terminal: bool,
     /// Once a day the app asks whether there is a new version of it. Nothing is installed without a click.
     pub look_for_updates: bool,
+    /// The computer does not fall asleep while the app is at work.
+    pub awake: bool,
 }
 
 impl Default for Desktop {
     fn default() -> Self {
-        Self { stay: false, call: true, autostart: false, terminal: false, look_for_updates: true }
+        Self { stay: false, call: true, autostart: false, terminal: false, look_for_updates: true, awake: true }
     }
 }
 
@@ -421,6 +456,7 @@ pub struct Settings {
     pub local: Local,
     pub voice: Voice,
     pub away: Away,
+    pub pcs: Pcs,
     pub api: Api,
     pub look: Look,
     pub desktop: Desktop,
@@ -495,6 +531,19 @@ impl Settings {
                 "The ports 8443 and 10000 can be opened to the whole internet with Tailscale. Choose another one."
                     .into(),
             );
+        }
+        within("The port of this PC for your other PCs", self.pcs.port as f64, 1024.0, 65535.0)?;
+        if self.pcs.name.chars().count() > 60 || self.pcs.name.contains(char::is_control) {
+            return Err("The name of this PC may have up to 60 letters.".into());
+        }
+        for (work, who) in &self.pcs.work {
+            let known = TaskKind::ALL.iter().any(|k| k.as_str() == work);
+            if !known && ![Pcs::SMALL, Pcs::LISTEN, Pcs::READ].contains(&work.as_str()) {
+                return Err(format!("There is no kind of work called \"{work}\"."));
+            }
+            if !is_own_pc(who.split(':').next().unwrap_or_default()) {
+                return Err("Work can only be given to one of your own PCs.".into());
+            }
         }
         within("The port", self.api.port as f64, 1024.0, 65535.0)?;
         within("Requests a minute for the local API", self.api.requests_per_minute as f64, 1.0, 10_000.0)?;
@@ -579,6 +628,8 @@ mod tests {
         let db = Arc::new(Db::memory().unwrap());
         let shared = Shared::load(db.clone()).unwrap();
         shared.change(|s| s.look.theme = "dark".into()).unwrap();
+        let work = [("review", "pc_1"), ("small", "this-pc"), ("coding", "pc_1:small:q4_0"), ("listen", "pc_2")];
+        shared.change(|s| s.pcs.work = work.map(|(a, b)| (a.into(), b.into())).into()).unwrap();
         assert_eq!(Shared::load(db).unwrap().get().look.theme, "dark");
     }
 
@@ -595,6 +646,9 @@ mod tests {
         assert!(shared.change(|s| s.local.folder = "Models".into()).is_err());
         assert!(shared.change(|s| s.voice.speed = 9.0).is_err());
         assert!(shared.change(|s| s.voice.aloud = "loudly".into()).is_err());
+        let give = |work: &str, who: &str| shared.change(|s| s.pcs.work = [(work.into(), who.into())].into());
+        assert!(give("review", "groq").is_err() && give("cooking", "this-pc").is_err() && give("review", "").is_err());
+        assert!(shared.change(|s| s.pcs.name = "x".repeat(61)).is_err());
         assert_eq!(*shared.get(), Settings::default());
     }
 

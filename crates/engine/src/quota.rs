@@ -8,6 +8,7 @@ use domain::ids::new_id;
 use domain::quota::{Constraint, LimitSource, Metric, Need, QuotaReport, Window};
 use domain::route::ModelRoute;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::sync::Arc;
 use store::{Connection, Db, Result, Row, Transaction, optional, params};
 
@@ -425,6 +426,19 @@ impl Quotas {
     pub fn levels(&self, route: &ModelRoute) -> Result<Vec<Level>> {
         let now = self.clock.now();
         self.db.read(|c| Self::buckets(route).iter().map(|b| Ok(Self::level(c, b, now)?.0)).collect())
+    }
+
+    /// How many requests are at work now, by account.
+    pub fn under_way(&self) -> Result<HashMap<String, u32>> {
+        let now = self.clock.now();
+        self.db.read(|c| {
+            let mut s = c.prepare_cached(
+                "SELECT b.account_id, count(DISTINCT r.reservation_id) FROM quota_reservations r JOIN quota_buckets b ON b.id = r.bucket_id
+                 WHERE r.state = 'held' AND r.expires_at > ?1 GROUP BY b.account_id",
+            )?;
+            let rows = s.query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<std::result::Result<_, _>>()?)
+        })
     }
 
     /// Holds of programs that crashed count as used, because the provider may well have done the work.

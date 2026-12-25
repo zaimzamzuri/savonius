@@ -12,7 +12,7 @@ use domain::cost::AccountFacts;
 use domain::ids::{is_plain, new_id};
 use domain::task::{RunStatus, TaskStatus};
 use providers::Profile;
-use providers::profile::built_in;
+use providers::profile::{built_in, is_own_pc};
 use serde_json::{Value, json};
 use std::path::Path;
 use store::{Db, Error, Result, Transaction, optional, params};
@@ -35,6 +35,7 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         // Whoever could reach the app there cannot reach it here.
         let bots = tx.execute("DELETE FROM bots", [])?;
         let devices = tx.execute("DELETE FROM devices", [])?;
+        let pcs = tx.execute("DELETE FROM pcs", [])?;
         tx.execute_batch("DELETE FROM bot_letters; DELETE FROM bot_answers; DELETE FROM bot_chats;")?;
         // Rows that belong together get new names one after the other.
         tx.pragma_update(None, "defer_foreign_keys", true)?;
@@ -69,6 +70,7 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         say(keys, "A key for another program no longer works.", "{n} keys for other programs no longer work.");
         say(bots, "A bot was left out. Connect it here if you want to use it.", "{n} bots were left out. Connect them here if you want to use them.");
         say(devices, "One device has to sign in again.", "{n} devices have to sign in again.");
+        say(pcs, "One of your other PCs has to be paired again.", "{n} of your other PCs have to be paired again.");
         say(work(tx, at)?, "One unfinished job was ended.", "{n} unfinished jobs were ended.");
         // Files here may be others. The index is made again when it is needed.
         tx.execute("DELETE FROM documents", [])?;
@@ -130,6 +132,7 @@ fn mix(mut then: Settings, today: &Settings) -> Settings {
         },
         // A project in the file can have the name of one here, and nobody said that a messenger may read that one.
         away: Away { projects: vec![], ..today.away.clone() },
+        pcs: today.pcs.clone(),
         // All others stay as they are here, and so does whatever is added to the settings one day.
         ..today.clone()
     }
@@ -156,9 +159,11 @@ fn accounts(tx: &Transaction, strangers: &[Profile], at: i64) -> Result<usize> {
         "DELETE FROM model_routes; DELETE FROM quota_buckets; CREATE TEMP TABLE moved(old TEXT PRIMARY KEY, new TEXT NOT NULL);
          DELETE FROM local_models; DELETE FROM local_downloads;",
     )?;
-    // The models on the other computer are not here. The app looks into the folder of this one when it starts.
-    tx.execute("DELETE FROM provider_accounts WHERE id = ?1", [THIS_PC])?;
-    tx.execute("DELETE FROM providers WHERE id = ?1", [THIS_PC])?;
+    // The models on the computer it comes from are not here, and neither are those on others that helped it. The app looks
+    // into the folder of this one when it starts.
+    for table in ["provider_accounts", "providers"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE id = ?1 OR id GLOB 'pc_*'"), [THIS_PC])?;
+    }
     let all: Vec<(String, String, bool)> = {
         let mut s = tx.prepare("SELECT id, facts_json, credential_ref IS NOT NULL FROM provider_accounts")?;
         s.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?
@@ -292,7 +297,7 @@ fn providers_of(files: &Path) -> Result<(Vec<Profile>, Vec<String>)> {
         let path = entry.path();
         let profile = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| Profile::parse(&t));
         match profile {
-            Ok(p) if !ours.contains(&p.id) && !p.simulated && ![PRACTICE, THIS_PC].contains(&p.id.as_str()) => {
+            Ok(p) if !ours.contains(&p.id) && !p.simulated && p.id != PRACTICE && !is_own_pc(&p.id) => {
                 strangers.push(p);
             }
             other => {

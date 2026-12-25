@@ -79,6 +79,8 @@ pub struct StandIn {
     pub bots: Option<crate::away::Addresses>,
     /// Runs instead of the command of Tailscale.
     pub tailscale: Option<Program>,
+    /// The user's other computers, all of them on this one.
+    pub pcs: Option<crate::pcs::Nearby>,
 }
 
 /// Hears what is done before a model can answer.
@@ -176,6 +178,10 @@ pub struct Ready {
 }
 
 impl Ready {
+    /// Waits until the model is gone, and says why.
+    pub async fn end(&self) -> String {
+        self.model.running.end().await.unwrap_or_else(|| "The model was stopped.".into())
+    }
     /// Why the model is gone in the middle of an answer, if it is.
     pub async fn why_it_ended(&self) -> Option<String> {
         tokio::time::timeout(Duration::from_secs(2), self.model.running.end()).await.ok().flatten()
@@ -421,7 +427,7 @@ impl LocalModels {
 
     fn model(&self, id: &str) -> Result<Model> {
         let found = self.state().models.iter().find(|m| m.id == id).cloned();
-        let gone = "This model is no longer in the folder for models. The page This PC shows which ones are there.";
+        let gone = "This model is no longer in the folder for models. The page My PCs shows which ones are there.";
         found.ok_or_else(|| Failure::new(FailureKind::NotFound, gone))
     }
 
@@ -476,10 +482,10 @@ impl LocalModels {
                     o.title
                 )
             });
-            (self.listed(&s), Home { awake, busy })
+            (self.listed(&s), Home { awake, busy, off: None })
         };
         if said.home != home {
-            self.registry.set_home(home.clone());
+            self.registry.set_home(THIS_PC, home.clone());
             self.hub.changed("models");
             said.home = home;
         }
@@ -493,6 +499,17 @@ impl LocalModels {
             self.hub.changed("state");
         }
         self.hub.changed("local");
+    }
+
+    /// What another computer of the user has to know about the models here: which there are, which are in memory, and the one
+    /// that Optimize is trying out.
+    pub fn offers(&self) -> (Vec<ListedModel>, HashSet<String>, Option<String>) {
+        let (models, awake) = {
+            let said = lock(&self.said);
+            (said.models.clone(), said.home.awake.clone())
+        };
+        let trying = self.state().optimizing.as_ref().map(|o| o.title.clone());
+        (models, awake, trying)
     }
 
     /// The models as a provider would list them.
@@ -758,7 +775,7 @@ impl LocalModels {
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
                 (Start::Tight(needs, free), _) if !anyway => {
-                    let less = if waits { ", let the model remember less (page This PC)" } else { "" };
+                    let less = if waits { ", let the model remember less (page My PCs)" } else { "" };
                     return Err(Failure::failed(format!(
                         "There is not enough free memory: this model needs about {}, and {} are free right now. Close other programs{less}, or choose a smaller one.",
                         size_words(needs),
@@ -874,7 +891,7 @@ impl LocalModels {
         self.not_now()?;
         if self.has_downloads() {
             return Err(Failure::refused(
-                "A model is still on its way into the folder of now. Wait for it, or give it up on the page This PC, and then change the folder.",
+                "A model is still on its way into the folder of now. Wait for it, or give it up on the page My PCs, and then change the folder.",
             ));
         }
         if to.is_empty() {
@@ -949,6 +966,15 @@ impl LocalModels {
             let (me, place) = (self.clone(), model.place().to_string());
             tokio::spawn(async move { me.hush(|h| h.place == place).await });
         }
+    }
+
+    /// The same as `change`, for the main PC that this one helps. Options in the words of llama.cpp can name files on this
+    /// computer, so from there they can only be taken away.
+    pub fn change_from_there(self: &Arc<Self>, id: &str, tuning: Tuning) -> Result<()> {
+        if !tuning.extra.is_empty() && tuning.extra != self.kept(&self.model(id)?).tuning.extra {
+            return Err(Failure::refused("More options of llama-server are only set on that PC itself."));
+        }
+        self.change(id, tuning)
     }
 
     /// New settings for a model. If it is in memory it leaves, and the next question loads it with them.
@@ -1026,8 +1052,8 @@ impl LocalModels {
 }
 
 const MISSING: &str =
-    "llama.cpp, the program that runs models here, is not installed yet. One click on the page This PC does that.";
-const OLD: &str = "llama.cpp has to be brought up to date first. One click on the page This PC does that.";
+    "llama.cpp, the program that runs models here, is not installed yet. One click on the page My PCs does that.";
+const OLD: &str = "llama.cpp has to be brought up to date first. One click on the page My PCs does that.";
 
 /// The page shows that a model is being loaded for as long as this lives.
 struct Sign<'a> {

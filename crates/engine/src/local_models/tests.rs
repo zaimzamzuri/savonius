@@ -87,7 +87,7 @@ fn text(answer: std::result::Result<Answer, ProviderError>) -> String {
 }
 
 pub(super) fn awake(desk: &Desk) -> Vec<String> {
-    let mut all: Vec<String> = desk.registry.home().awake.into_iter().collect();
+    let mut all: Vec<String> = desk.registry.home(THIS_PC).awake.into_iter().collect();
     all.sort();
     all
 }
@@ -482,7 +482,7 @@ async fn optimize_keeps_what_helps_here() {
     let lab = lab(&["Small"], 1).await;
     ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
     lab.local.optimize(SMALL, Goal::Balanced).unwrap();
-    assert!(lab.registry.home().busy.is_some_and(|b| b.contains("Small Q4_K_M")));
+    assert!(lab.registry.home(THIS_PC).busy.is_some_and(|b| b.contains("Small Q4_K_M")));
     assert!(lab.local.optimize(SMALL, Goal::Balanced).unwrap_err().message.contains("Optimize"));
     assert!(ask(&lab, "Hello", &[SMALL]).await.0.unwrap_err().message.contains("Optimize"));
     until("Optimize is done", || !lab.local.at_work()).await;
@@ -497,7 +497,7 @@ async fn optimize_keeps_what_helps_here() {
         (now["tuned_here"].as_bool(), now["state"].as_str(), now["context"].as_u64()),
         (Some(true), Some("off"), Some(65_536))
     );
-    assert!(lab.registry.home().busy.is_none());
+    assert!(lab.registry.home(THIS_PC).busy.is_none());
     assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.");
     assert_eq!(shown(&lab, SMALL).await["abilities"]["context"], 65_536);
 }

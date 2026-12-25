@@ -4,6 +4,7 @@
 
 use super::view::download_view;
 use super::{Engine, LocalModels, SETTLES, Standing, Wish, lock, patience, stopped};
+use crate::settings::Voice as Wishes;
 use domain::redact::Redactor;
 use local::fit::Need;
 use local::machine::{GIB, Machine};
@@ -46,13 +47,12 @@ impl Drop for Helper {
 }
 
 impl LocalModels {
-    /// The one from the settings, as soon as it is here. Until then, or without a choice: the first one that is here, or else
+    /// The one that is wished for, as soon as it is here. Until then, or without a choice: the first one that is here, or else
     /// the one that the app suggests.
-    fn voice_model(&self, does: Does) -> Option<&VoiceModel> {
-        let settings = self.settings.get();
+    fn voice_model(&self, does: Does, how: &Wishes) -> Option<&VoiceModel> {
         let wish = match does {
-            Does::Listen => &settings.voice.listens,
-            Does::Read => &settings.voice.reads,
+            Does::Listen => &how.listens,
+            Does::Read => &how.reads,
         };
         let here = self.state().voices.clone();
         let kind = || self.voices.iter().filter(|v| v.does == does);
@@ -62,10 +62,10 @@ impl LocalModels {
     }
 
     /// Gives what listens or reads aloud, and starts it first if it has to be.
-    async fn helper(self: &Arc<Self>, does: Does) -> Result<Arc<Helper>> {
+    async fn helper(self: &Arc<Self>, does: Does, how: &Wishes) -> Result<Arc<Helper>> {
         let at = does as usize;
         let _alone = self.wakes[at].lock().await;
-        let model = self.voice_model(does).ok_or_else(|| Failure::failed("There is no model for speech."))?;
+        let model = self.voice_model(does, how).ok_or_else(|| Failure::failed("There is no model for speech."))?;
         let now = self.state().helpers[at].clone();
         if let Some(helper) = now.filter(|h| h.id == model.id && h.voice.running.alive()) {
             helper.used();
@@ -173,28 +173,26 @@ impl LocalModels {
     }
 
     /// Gets it ready, so that the first words need not wait for it.
-    pub async fn wake_voice(self: &Arc<Self>, does: Does) -> Result<()> {
-        self.helper(does).await.map(|_| ())
+    pub async fn wake_voice(self: &Arc<Self>, does: Does, how: &Wishes) -> Result<()> {
+        self.helper(does, how).await.map(|_| ())
     }
 
     /// Writes down what somebody says. Nothing comes back for noise and for silence.
-    pub async fn hear(self: &Arc<Self>, sound: &[u8]) -> Result<String> {
-        let helper = self.helper(Does::Listen).await?;
+    pub async fn hear(self: &Arc<Self>, sound: &[u8], how: &Wishes) -> Result<String> {
+        let helper = self.helper(Does::Listen, how).await?;
         let _turn = helper.turn.lock().await;
-        let wish = self.settings.get().voice.language.clone();
-        let knows = self.voices.iter().any(|v| v.id == helper.id && v.languages.contains(&wish));
-        let out = helper.voice.hear(sound, if knows { &wish } else { "" }).await;
+        let knows = self.voices.iter().any(|v| v.id == helper.id && v.languages.contains(&how.language));
+        let out = helper.voice.hear(sound, if knows { &how.language } else { "" }).await;
         self.done_with(&helper, out).await
     }
 
-    /// Reads one or two sentences aloud, as a WAV file. Without a voice and a speed it takes those from the settings.
-    pub async fn say(self: &Arc<Self>, text: &str, speaker: Option<&str>, speed: Option<f64>) -> Result<Vec<u8>> {
-        let helper = self.helper(Does::Read).await?;
+    /// Reads one or two sentences aloud, as a WAV file.
+    pub async fn say(self: &Arc<Self>, text: &str, how: &Wishes) -> Result<Vec<u8>> {
+        let helper = self.helper(Does::Read, how).await?;
         let _turn = helper.turn.lock().await;
-        let usual = self.settings.get().voice.clone();
         let model = self.voices.iter().find(|v| v.id == helper.id);
-        let speaker = model.and_then(|m| m.speaker(speaker.unwrap_or(&usual.speaker))).map(|s| s.id.as_str());
-        let speed = speed.unwrap_or(usual.speed).clamp(SLOWEST, FASTEST);
+        let speaker = model.and_then(|m| m.speaker(&how.speaker)).map(|s| s.id.as_str());
+        let speed = how.speed.clamp(SLOWEST, FASTEST);
         let speed = if model.is_some_and(|m| m.speed) { speed } else { 1.0 };
         let out = helper.voice.say(text, speaker.unwrap_or_default(), speed).await;
         self.done_with(&helper, out).await
@@ -235,10 +233,10 @@ impl LocalModels {
     }
 
     /// What there is for speech, what of it is here, and which of it is used.
-    pub async fn voice_view(&self) -> Value {
+    pub async fn voice_view(&self, how: &Wishes) -> Value {
         let ready = matches!(self.state().standing, Standing::Ready(_));
         let machine = self.machine(false).await;
-        let used = [Does::Listen, Does::Read].map(|does| self.voice_model(does).map(|m| m.id.clone()));
+        let used = [Does::Listen, Does::Read].map(|does| self.voice_model(does, how).map(|m| m.id.clone()));
         let downloads = self.downloads().unwrap_or_default();
         let s = self.state();
         let models = self.voices.iter().map(|v| {
@@ -340,6 +338,10 @@ mod tests {
         StandIn { machine: Some(Arc::new(machine)), ..stand_in(1) }
     }
 
+    fn how(lab: &Lab) -> Wishes {
+        lab.settings.get().voice.clone()
+    }
+
     fn in_memory(lab: &Lab) -> usize {
         lab.local.state().helpers.iter().flatten().count()
     }
@@ -348,7 +350,7 @@ mod tests {
     async fn they_come_when_somebody_speaks_and_leave_again() {
         let lab = speaking(computer(|_| 16 * GIB)).await;
         assert_eq!(in_memory(&lab), 0);
-        let hear = async |words: &str| lab.local.hear(&spoken(words)).await.unwrap();
+        let hear = async |words: &str| lab.local.hear(&spoken(words), &how(&lab)).await.unwrap();
         assert_eq!(hear("Make it green.").await, "Make it green.");
         lab.settings.change(|s| s.voice.language = "ms".into()).unwrap();
         assert_eq!(hear("Jadikan hijau.").await, "Jadikan hijau. (ms)");
@@ -356,20 +358,25 @@ mod tests {
         assert_eq!(hear("Hello").await, "Hello", "the model does not know that language, so it finds out itself");
         assert_eq!(in_memory(&lab), 1);
 
-        let say = async |speaker, speed| lab.local.say("It is green.", speaker, speed).await.unwrap();
+        let say = async |speaker: Option<&str>, speed: Option<f64>| {
+            let mut how = how(&lab);
+            how.speaker = speaker.map_or(how.speaker, str::to_string);
+            how.speed = speed.unwrap_or(how.speed);
+            lab.local.say("It is green.", &how).await.unwrap()
+        };
         assert_eq!(say(None, None).await, spoken("af_heart 1: It is green."));
         lab.settings.change(|s| (s.voice.speaker, s.voice.speed) = ("af_sky".into(), 1.25)).unwrap();
         assert_eq!(say(None, None).await, spoken("af_sky 1.25: It is green."));
         assert_eq!(say(Some("af_heart"), Some(9.0)).await, spoken("af_heart 2: It is green."));
         assert_eq!(in_memory(&lab), 2);
         // One that broke is started again by the next sentence.
-        let e = lab.local.say(BREAKS, None, None).await.unwrap_err();
+        let e = lab.local.say(BREAKS, &how(&lab)).await.unwrap_err();
         assert!(e.message.contains("answers with an error"), "{e:?}");
         assert_eq!(in_memory(&lab), 1);
         assert_eq!(say(None, None).await, spoken("af_sky 1.25: It is green."));
-        assert!(lab.local.say("", None, None).await.is_err());
+        assert!(lab.local.say("", &how(&lab)).await.is_err());
         assert_eq!(in_memory(&lab), 2, "a text that makes no sense is not its fault");
-        let view = lab.local.voice_view().await;
+        let view = lab.local.voice_view(&how(&lab)).await;
         assert_eq!((view["listens"].as_str(), view["reads"].as_str()), (Some("listens"), Some("reads")), "{view}");
         assert!(view["engine"]["state"] == "ready" && view["models"][0]["here"] == true, "{view}");
 
@@ -393,14 +400,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn nothing_speaks_while_optimize_measures() {
         let lab = speaking(computer(|_| 16 * GIB)).await;
-        lab.local.hear(&spoken("Hello")).await.unwrap();
+        lab.local.hear(&spoken("Hello"), &how(&lab)).await.unwrap();
         lab.local.optimize(SMALL, Goal::Fastest).unwrap();
         until("it leaves the memory", || in_memory(&lab) == 0).await;
-        let e = lab.local.hear(&spoken("Hello")).await.unwrap_err();
+        let e = lab.local.hear(&spoken("Hello"), &how(&lab)).await.unwrap_err();
         assert!(e.message.contains("Optimize"), "{e:?}");
         lab.local.stop_optimizing();
         until("it stops", || !lab.local.at_work()).await;
-        assert_eq!(lab.local.hear(&spoken("Hello")).await.unwrap(), "Hello");
+        assert_eq!(lab.local.hear(&spoken("Hello"), &how(&lab)).await.unwrap(), "Hello");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -409,13 +416,13 @@ mod tests {
         let lab = speaking(computer(|there| if there == 0 { 8 * GIB } else { GIB })).await;
         let (answer, heard) = tokio::join!(ask(&lab, SLOWLY, &[SMALL]), async {
             until("it writes", || lab.local.loaded(SMALL).is_some_and(|m| m.is_busy())).await;
-            lab.local.say("Hello", None, None).await
+            lab.local.say("Hello", &how(&lab)).await
         });
         let e = heard.unwrap_err();
         assert!(e.message.contains("not enough free memory"), "{e:?}");
         assert_eq!(answer.0.unwrap().response.message.text(), "This is small:q4_k_m.");
 
-        lab.local.say("Hello", None, None).await.unwrap();
+        lab.local.say("Hello", &how(&lab)).await.unwrap();
         assert_eq!((in_memory(&lab), awake(&lab).len()), (1, 0), "a model without work leaves");
         ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
         assert_eq!((in_memory(&lab), awake(&lab).len()), (0, 1), "what read aloud leaves for the model that answers");
@@ -436,20 +443,20 @@ mod tests {
         let lab = with(4, |_| 4 * GIB).await;
         assert_eq!(large(&lab), Some(4 * GIB));
         lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
-        let e = lab.local.say("Hello", None, None).await.unwrap_err();
+        let e = lab.local.say("Hello", &how(&lab)).await.unwrap_err();
         assert!(e.message.contains("needs a graphics card with 4.0 GB"), "{e:?}");
-        assert_eq!(lab.local.voice_view().await["models"][2]["fits"], false);
+        assert_eq!(lab.local.voice_view(&how(&lab)).await["models"][2]["fits"], false);
 
         // Large enough, and a model that answers takes most of it.
         let lab = with(12, |there| if there == 0 { 11 * GIB } else { 2 * GIB }).await;
         lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
         let (answer, heard) = tokio::join!(ask(&lab, SLOWLY, &[SMALL]), async {
             until("it writes", || lab.local.loaded(SMALL).is_some_and(|m| m.is_busy())).await;
-            lab.local.say("Hello", None, None).await
+            lab.local.say("Hello", &how(&lab)).await
         });
         assert!(heard.unwrap_err().message.contains("free memory on the graphics card"));
         answer.0.unwrap();
-        lab.local.say("Hello", None, None).await.unwrap();
+        lab.local.say("Hello", &how(&lab)).await.unwrap();
         assert_eq!((in_memory(&lab), awake(&lab).len()), (1, 0), "a model without work leaves");
         ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
         assert_eq!((in_memory(&lab), awake(&lab).len()), (1, 1), "the model takes what is left of the card");
@@ -460,7 +467,8 @@ mod tests {
         // They are never loaded at the same time.
         let lab = with(12, |there| if there == 0 { 11 * GIB } else { 5 * GIB }).await;
         lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
-        let (sound, (answer, heard)) = tokio::join!(lab.local.say("Hello", None, None), ask(&lab, "Hello", &[SMALL]));
+        let wish = how(&lab);
+        let (sound, (answer, heard)) = tokio::join!(lab.local.say("Hello", &wish), ask(&lab, "Hello", &[SMALL]));
         assert!(sound.is_ok() && answer.is_ok());
         assert_eq!(heard[0], "Small Q4_K_M is loaded as soon as another model is ready.");
         assert_eq!((in_memory(&lab), awake(&lab).len()), (1, 1));
@@ -477,7 +485,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_one_that_is_chosen_takes_over_when_it_is_here() {
         let lab = speaking(computer(|_| 16 * GIB)).await;
-        let reads = async || lab.local.voice_view().await["reads"].as_str().unwrap().to_string();
+        let reads = async || lab.local.voice_view(&how(&lab)).await["reads"].as_str().unwrap().to_string();
         assert_eq!(reads().await, "reads");
         lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
         assert_eq!(reads().await, "large");
@@ -499,7 +507,7 @@ mod tests {
         let stand_in =
             StandIn { home: Some(faces.address.clone()), voices: Some(vec![listens]), ..computer(|_| 16 * GIB) };
         let lab = Lab::built(Arc::new(SystemClock), stand_in);
-        let e = lab.local.hear(&spoken("Hello")).await.unwrap_err();
+        let e = lab.local.hear(&spoken("Hello"), &how(&lab)).await.unwrap_err();
         assert!(e.kind == FailureKind::NotFound && e.message.contains("not here yet"), "{e:?}");
         assert!(lab.local.set_up_voice(&["nobody".into()]).await.is_err());
 
@@ -509,7 +517,7 @@ mod tests {
         click().await;
         let d = lab.local.downloads().unwrap();
         assert_eq!((d.len(), d[0].name.as_str()), (1, "The listens"), "the second click changes nothing");
-        let view = lab.local.voice_view().await;
+        let view = lab.local.voice_view(&how(&lab)).await;
         assert_eq!(
             (view["models"][0]["here"].as_bool(), view["models"][0]["coming"]["state"].as_str()),
             (Some(false), Some("loading"))
@@ -519,7 +527,7 @@ mod tests {
         faces.open.store(true, Ordering::SeqCst);
         click().await;
         until("it is here", || !lab.local.has_downloads() && !lab.local.at_work()).await;
-        assert_eq!(lab.local.hear(&spoken("Make it green.")).await.unwrap(), "Make it green.");
+        assert_eq!(lab.local.hear(&spoken("Make it green."), &how(&lab)).await.unwrap(), "Make it green.");
 
         // It is no model that answers, and the page says what it is for.
         assert!(!lab.local.is_ready());
@@ -527,12 +535,12 @@ mod tests {
         let there = shown(&lab, &id).await;
         assert_eq!((there["state"].as_str(), there["facts"]["part"].as_str()), (Some("ready"), Some("listener")));
         assert!(there["problem"].as_str().unwrap().contains("microphone"), "{there}");
-        assert_eq!(lab.local.voice_view().await["models"][0]["file"], id.as_str());
+        assert_eq!(lab.local.voice_view(&how(&lab)).await["models"][0]["file"], id.as_str());
         let files = lab.local.voices[0].places().map(|p| below(&lab.local.folder(), &p));
         assert!(files.iter().all(|f| f.exists()));
         lab.local.delete(&id).await.unwrap();
         assert!(!files.iter().any(|f| f.exists()), "both files are gone");
-        let view = lab.local.voice_view().await;
+        let view = lab.local.voice_view(&how(&lab)).await;
         assert_eq!(
             (in_memory(&lab), &view["models"][0]["here"], &view["models"][0]["file"]),
             (0, &json!(false), &json!(null))

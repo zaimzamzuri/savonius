@@ -515,7 +515,8 @@ fn place(data: &Path, part: &Path) -> Result<()> {
 /// A few things are known better by the state of today, and forgetting them would cost the user something: what is used of
 /// the allowances, that a provider took money, that only free models may be used, what was forbidden since, and which yes
 /// was taken back. The models on this computer and the program that runs them are no part of a copy, so what is known about
-/// them stays too. So does who may reach the app from elsewhere, and what a bot has read and said already.
+/// them stays too. So does who may reach the app from elsewhere, which PCs help each other, and what a bot has read and
+/// said already.
 fn learn(new: &Db, today: &Path) -> Result<()> {
     new.read(|c| Ok(c.execute("ATTACH DATABASE ?1 AS today", [today.to_string_lossy()])?))?;
     let done = new.write(|tx| {
@@ -557,6 +558,8 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
              INSERT INTO main.api_keys SELECT * FROM today.api_keys;
              DELETE FROM main.devices;
              INSERT INTO main.devices SELECT * FROM today.devices;
+             DELETE FROM main.pcs;
+             INSERT INTO main.pcs SELECT * FROM today.pcs;
              DELETE FROM main.bot_letters;
              DELETE FROM main.bot_answers;
              DELETE FROM main.bots;
@@ -585,6 +588,7 @@ fn learn(new: &Db, today: &Path) -> Result<()> {
         then.tools.hosts.retain(|h| now.tools.hosts.contains(h));
         then.away.remote &= now.away.remote;
         then.away.projects.retain(|p| now.away.projects.contains(p));
+        then.pcs.help &= now.pcs.help;
         if then != before {
             let text = serde_json::to_string(&then)?;
             tx.execute("UPDATE main.settings SET value_json = ?1 WHERE key = 'settings'", [text])?;

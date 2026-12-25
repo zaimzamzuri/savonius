@@ -28,6 +28,7 @@ pub mod local_models;
 pub mod merge;
 pub mod modes;
 pub mod paste;
+pub mod pcs;
 pub mod priors;
 pub mod projects;
 pub mod quota;

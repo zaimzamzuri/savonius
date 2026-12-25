@@ -1,6 +1,7 @@
 //! Sends a request to the best free route and moves on to the next one when a route fails, as long as nothing was shown yet.
 
-use crate::local_models::LocalModels;
+use crate::local_models::{LocalModels, Ready};
+use crate::pcs::{Pcs, Turn};
 use crate::quota::{Hold, Outcome, Quotas};
 use crate::registry::{Registry, THIS_PC};
 use crate::router::{Candidate, Job, Router};
@@ -18,7 +19,7 @@ use domain::redact::Redactor;
 use domain::route::{ModelRoute, RouteStatus};
 use domain::task::{Complexity, Mode};
 use domain::tokens::{estimate_request, estimate_text};
-use providers::profile::Auth;
+use providers::profile::{Auth, is_own_pc};
 use providers::{Call, Client, Timeouts};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -93,11 +94,41 @@ struct Draft {
     usage: Usage,
     finish: Option<Finish>,
     model: Option<String>,
-    /// When a model on this computer was ready to begin. The time before that says nothing about its speed.
+    /// When a model on one of the user's computers was ready to begin. The time before that says nothing about its speed.
     begun: Option<i64>,
     first_at: Option<i64>,
     /// Something says that this was not free, or that the next one will not be.
     alert: Option<Alert>,
+}
+
+/// A turn at a model on one of the user's computers. It ends with this.
+enum AtHome {
+    Here(Ready),
+    There(Turn),
+}
+
+impl AtHome {
+    /// Where the model is asked, and with which key.
+    fn way(&self) -> (String, String) {
+        let (address, key) = match self {
+            Self::Here(ready) => (&ready.address, &ready.key),
+            Self::There(turn) => (&turn.address, &turn.key),
+        };
+        (format!("{address}/v1"), key.clone())
+    }
+    /// Another computer may vanish without a word. For one here the broken connection says enough.
+    async fn vanishes(&self) -> String {
+        match self {
+            Self::Here(_) => std::future::pending().await,
+            Self::There(turn) => turn.end().await,
+        }
+    }
+    async fn why_it_ended(&self) -> Option<String> {
+        match self {
+            Self::Here(ready) => ready.why_it_ended().await,
+            Self::There(turn) => turn.why_it_ended().await,
+        }
+    }
 }
 
 /// A request that brought no answer.
@@ -119,6 +150,7 @@ pub struct Gateway {
     redactor: Arc<Redactor>,
     client: Client,
     local: Arc<LocalModels>,
+    pcs: Arc<Pcs>,
 }
 
 impl Gateway {
@@ -132,8 +164,9 @@ impl Gateway {
         redactor: Arc<Redactor>,
         client: Client,
         local: Arc<LocalModels>,
+        pcs: Arc<Pcs>,
     ) -> Self {
-        Self { db, clock, settings, registry, quotas, router, redactor, client, local }
+        Self { db, clock, settings, registry, quotas, router, redactor, client, local, pcs }
     }
 
     pub async fn ask(&self, mut order: Order, sink: Sink<'_>) -> Result<Answer, ProviderError> {
@@ -248,7 +281,11 @@ impl Gateway {
         let request = prepare(&order.request, &order.job, candidate);
         let call =
             Call { endpoint: &endpoint, key: None, model: &route.upstream_id, request: &request, extra: &route.extra };
-        let to = if route.provider_id == THIS_PC { "llama.cpp on this computer" } else { endpoint.base_url.as_str() };
+        let to = match route.provider_id.as_str() {
+            THIS_PC => "llama.cpp on this computer".into(),
+            id if is_own_pc(id) => format!("llama.cpp on {}", route.provider_name),
+            _ => endpoint.base_url.clone(),
+        };
         Ok(json!({ "to": to, "model": route.upstream_id, "body": self.redactor.clean_json(&providers::body(&call)) }))
     }
 
@@ -395,7 +432,7 @@ impl Gateway {
         None
     }
 
-    /// Sends the request and has the answer read into `draft`. A model on this computer is loaded first.
+    /// Sends the request and has the answer read into `draft`. A model on one of the user's computers is loaded first.
     async fn receive(
         &self,
         order: &Order,
@@ -409,26 +446,43 @@ impl Gateway {
         let mut key = self.registry.key(&route.account_id).map_err(own)?;
         // Held until the answer is complete, so that the model stays in memory and has the time for it.
         let mut at_home = None;
-        if route.provider_id == THIS_PC {
+        if is_own_pc(&route.provider_id) {
             let said = AtomicBool::new(false);
             let told = |why: &str| {
                 said.store(true, Ordering::Relaxed);
                 sink(RunEvent::Loading { reason: why.into() });
             };
-            let ready = self.local.ready(&route.upstream_id, &order.cancel, &told).await?;
+            let model = &route.upstream_id;
+            let ready = match route.provider_id.as_str() {
+                THIS_PC => AtHome::Here(self.local.ready(model, &order.cancel, &told).await?),
+                pc => AtHome::There(self.pcs.ready(pc, model, &order.cancel, &told).await?),
+            };
             if said.into_inner() {
                 sink(RunEvent::Loading { reason: String::new() });
             }
-            endpoint.base_url = format!("{}/v1", ready.address);
+            let (address, its_key) = ready.way();
+            endpoint.base_url = address;
             endpoint.auth = Auth::Bearer;
-            key = Some(ready.key.clone());
+            key = Some(its_key);
             draft.begun = Some(self.clock.now());
             at_home = Some(ready);
         }
         let client = self.client.with_timeouts(self.timeouts(route));
         let call =
             Call { endpoint: &endpoint, key: key.as_deref(), model: &route.upstream_id, request, extra: &route.extra };
-        let result = self.read(&client, &call, route, &order.cancel, draft, sink).await;
+        let result = {
+            let gone = async {
+                match &at_home {
+                    Some(turn) => turn.vanishes().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                biased;
+                result = self.read(&client, &call, route, &order.cancel, draft, sink) => result,
+                why = gone => Err(ProviderError::new(ErrorKind::LocalModelFailed, why)),
+            }
+        };
         match (result, at_home) {
             (Err(e), Some(ready)) if e.kind.is_outage() => match ready.why_it_ended().await {
                 Some(message) => Err(ProviderError { kind: ErrorKind::LocalModelFailed, message, ..e }),
