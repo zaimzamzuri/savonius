@@ -163,7 +163,7 @@ export function whyNot(e: unknown, desktop: boolean): unknown {
           : "Allow it with the sign in the address bar of the browser, and then click on the microphone again.",
       );
     case "NotFoundError":
-      return problem("No microphone was found.", "Plug one in, or switch it on in the sound settings of Windows.");
+      return problem("No microphone was found.", "Plug one in, or switch it on in the sound settings.");
     case "NotReadableError":
       return problem("The microphone cannot be used right now.", "Another program may keep it for itself. Close that one, and then try again.");
     case "NotSupportedError":
@@ -187,6 +187,7 @@ class Speaker implements Loudspeaker<Spoken> {
 
   constructor() {
     this.volume.connect(this.context.destination);
+    this.rest(1000);
   }
   now = () => this.context.currentTime;
   open = async (file: ArrayBuffer) => {
@@ -211,13 +212,17 @@ class Speaker implements Loudspeaker<Spoken> {
     this.volume.gain.setTargetAtTime(on ? 0.15 : 1, this.now(), on ? 0.03 : 0.15);
   };
   stop = () => {
-    // A sound that breaks off at once ends with a click. While a context runs, Windows does not go to sleep.
+    // A sound that breaks off at once ends with a click.
     this.volume.gain.setTargetAtTime(0, this.now(), 0.015);
     for (const source of this.playing) source.stop(this.now() + 0.08);
     this.playing.clear();
-    clearTimeout(this.rests);
-    this.rests = window.setTimeout(() => void this.context.suspend(), 200);
+    this.rest(200);
   };
+  /** While a context runs, Windows does not go to sleep. */
+  private rest(after: number) {
+    clearTimeout(this.rests);
+    this.rests = window.setTimeout(() => void this.context.suspend(), after);
+  }
 }
 
 /** The model that reads, as far as the reading has to know it. */
@@ -252,8 +257,11 @@ export const readsAloud = (settings: Settings["voice"], v: VoiceView | undefined
  * that this one takes what is left there.
  */
 export function wakeReader(v: VoiceView) {
+  if (!ready(v, v.reads)) return;
+  // On an iPhone a page may begin to sound only within five seconds after a tap. The answer can take longer than that.
+  reader.prepare();
   // If it does not work, the first sentence says why.
-  if (ready(v, v.reads)) post("/voice/wake", { does: "read" }).catch(() => {});
+  post("/voice/wake", { does: "read" }).catch(() => {});
 }
 
 /** Reads the answer of a run while it is written. */

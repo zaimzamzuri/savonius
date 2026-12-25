@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { SetUpDialog } from "../pages/chat/voice";
 import { VoiceModels } from "../pages/voice";
 import { Problem } from "./api";
 import type { LocalDownload, LocalEngine, Settings, State, VoiceModel, VoiceView } from "./types";
-import { languages, readsAloud, whyNot } from "./voice";
+import { languages, readsAloud, wakeReader, whyNot } from "./voice";
 
 const MB = 1024 ** 2;
 const one = (id: string, does: VoiceModel["does"], size: number, more: Partial<VoiceModel> = {}): VoiceModel => ({
@@ -84,6 +84,30 @@ test("answers are read aloud only if that is wanted and possible", () => {
   expect(wish("always", undefined)).toBe(false);
   expect(wish("speaking", view({}, HERE)), "the microphone is off").toBe(false);
   expect(wish("never", view({}, HERE))).toBe(false);
+});
+
+test("the loudspeaker is there when the question is sent, and rests until there is an answer", () => {
+  vi.useFakeTimers();
+  const states: string[] = [];
+  class Context {
+    constructor() {
+      states.push("made");
+    }
+    createGain = () => ({ connect: () => {}, gain: {} });
+    suspend = () => states.push("rests");
+  }
+  vi.stubGlobal("AudioContext", Context);
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("There is no engine here.")));
+  wakeReader(view());
+  expect(states, "nothing can be read").toEqual([]);
+  wakeReader(view({}, HERE));
+  expect(states, "at once, because an iPhone allows it only shortly after a tap").toEqual(["made"]);
+  vi.advanceTimersByTime(2000);
+  wakeReader(view({}, HERE));
+  expect(states).toEqual(["made", "rests"]);
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 test("a refused microphone comes with the way to switch it on", () => {

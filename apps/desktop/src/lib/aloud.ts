@@ -78,6 +78,9 @@ export class Reader<S extends Sound> {
     private get: () => Loudspeaker<S>,
   ) {}
 
+  /** The loudspeaker, before there is something to read. */
+  prepare = () => (this.speaker ??= this.get());
+
   /** Reads an answer from its beginning. What comes back takes everything that is known of it so far. */
   begin(run: string, place: string): (messages: Message[], over: boolean) => void {
     this.stop();
@@ -140,7 +143,7 @@ export class Reader<S extends Sound> {
           }
         }
         this.to.changed({ run: job.run, place: job.place }, false);
-        const speaker = (this.speaker ??= this.get());
+        const speaker = this.prepare();
         const sound = await speaker.open(await this.to.say(piece.text, job.stopped.signal));
         while (!gone() && !job.said.length && this.to.talking()) await wait(0.1);
         if (gone()) return;
