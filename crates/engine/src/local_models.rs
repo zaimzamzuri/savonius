@@ -682,12 +682,23 @@ impl LocalModels {
 
     /// Waits until there is room for a model. Others leave for that, the one that was idle for longest first.
     async fn make_room(self: &Arc<Self>, need: Need, tuning: &Tuning, anyway: bool, told: Told<'_>) -> Result<Machine> {
+        let mut goes = None;
         loop {
             let machine = self.machine(true).await;
             let next = self.least_needed();
+            let leaves = |title: &str| told(&format!("{title} leaves the memory first, to make room."));
+            let out = self.state().leaving.first().cloned();
             match (fit::start(need, tuning, &machine, next.is_some()), next) {
+                // What it holds is free as soon as its last answer is written, so nobody else has to go for that.
+                (Start::MakeRoom | Start::Tight(..), _) if out.is_some() => {
+                    if goes != out {
+                        leaves(&out.iter().filter_map(|id| Some(self.model(id).ok()?.title())).collect::<String>());
+                        goes = out;
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
                 (Start::MakeRoom, Some(model)) => {
-                    told(&format!("{} leaves the memory first, to make room.", model.title));
+                    leaves(&model.title);
                     let _ = self.retire(model).await;
                     tokio::time::sleep(Duration::from_millis(200)).await;
                 }

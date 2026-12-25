@@ -151,6 +151,32 @@ async fn where_there_is_room_for_one_the_other_leaves() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_model_on_its_way_out_is_waited_for() {
+    let lab = lab(&["Small", "Other", "Third"], 2).await;
+    ask(&lab, "Hello", &[OTHER]).await.0.unwrap();
+    // New settings while it writes an answer, and the next step of the same work right after that.
+    let next = async |id: &'static str, change: bool| {
+        let writes = || lab.local.loaded(SMALL).is_some_and(|m| m.is_busy());
+        tokio::join!(ask(&lab, SLOWLY, &[SMALL]), async {
+            until("it writes", writes).await;
+            if change {
+                lab.local.change(SMALL, Tuning { context: Some(8_192), ..Default::default() }).unwrap();
+            } else {
+                lab.local.stop(SMALL);
+            }
+            ask(&lab, "Hello", &[id]).await
+        })
+    };
+    let (slow, (again, heard)) = next(SMALL, true).await;
+    assert_eq!([text(slow.0), text(again)], ["This is small:q4_k_m."; 2]);
+    assert_eq!(heard, ["Small Q4_K_M leaves the memory first, to make room.", "Loading Small Q4_K_M into memory.", ""]);
+    assert_eq!(awake(&lab), [OTHER, SMALL]);
+    let (slow, (third, _)) = next("third:q4_k_m", false).await;
+    assert_eq!((text(slow.0).as_str(), text(third).as_str()), ("This is small:q4_k_m.", "This is third:q4_k_m."));
+    assert_eq!(awake(&lab), [OTHER, "third:q4_k_m"], "nobody else had to go");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn where_there_is_room_for_two_both_stay() {
     let lab = lab(&["Small", "Other"], 2).await;
     let (one, two, three) =
