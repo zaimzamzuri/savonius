@@ -11,8 +11,8 @@ Built-in tools, tools of the engine and tools of MCP servers all pass the same g
 3. **Plan.** The tool says what it would do, for example which file it changes and how, without doing it.
 4. **Ledger.** The call is written down as `REQUESTED`, with a hash of its arguments. What would be typed into a field for a password is left out.
 5. **Permission.** Your rules and the mode of the project decide: go on, ask, or no.
-6. **Work.** With a time limit (120 seconds for a command) and a size limit (24 KB of output for the model). Longer output is kept as a file, and the model gets the beginning and the end.
-7. **Result.** Keys are hidden, text from outside is marked as information, also what a page says in an error, and the ledger gets the outcome.
+6. **Work.** With a time limit (120 seconds for a command) and a size limit (24 KB of output for the model). Keys are hidden before anything else happens with the output. If it is longer, it is kept as a file, and the model gets the beginning and the end.
+7. **Result.** Text from outside is marked as information, also what a page says in an error, and the ledger gets the outcome.
 
 Reading can happen side by side. Everything else waits for what came before it. When a model repeats the same call without anything having changed, it is told so, and after that it has to come to an end.
 

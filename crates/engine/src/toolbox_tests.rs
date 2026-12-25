@@ -379,3 +379,18 @@ async fn in_a_copy_files_change_without_a_question_but_programs_still_ask() {
         lab.toolbox.call(&call("run_command", json!({ "program": "node", "args": ["--version"] })), &scope).await;
     assert_eq!(done.status, ExecutionStatus::Denied);
 }
+
+#[tokio::test]
+async fn a_key_in_a_long_result_is_hidden_wherever_it_stands() {
+    let lab = Lab::empty();
+    let key = "own-key-of-the-user-0123456789";
+    // One after the other without a line break, so the cut goes through one of them.
+    let scope = lab.project(&[("a.txt", &format!("{key} ").repeat(4_000))], "READ_ONLY");
+    lab.redactor.learn(key);
+    let read = lab.toolbox.call(&call("read_file", json!({ "path": "a.txt" })), &scope).await;
+    let whole = lab.shelf.bytes(read.output.unwrap().artifact.as_deref().unwrap()).unwrap();
+    for text in [read.text, String::from_utf8(whole).unwrap()] {
+        let rest = ["own-key", "0123456789", "of-the-user"].into_iter().find(|p| text.contains(p));
+        assert!(text.contains("[hidden]") && rest.is_none(), "{rest:?} is still there");
+    }
+}

@@ -289,7 +289,7 @@ impl Toolbox {
         let done = match result {
             Ok((summary, output, note)) => {
                 said = self.redactor.clean(&note);
-                let mut text = told(&said, output.untrusted, &self.redactor.clean(&output.text));
+                let mut text = told(&said, output.untrusted, &output.text);
                 if let Some(artifact) = &output.artifact {
                     text.push_str(&format!("\n[The whole result is kept as {artifact}.]"));
                 }
@@ -427,9 +427,9 @@ impl Toolbox {
             work.await
         }
         .map_err(fail)?;
-        if helper.is_some() {
-            tools::limit(&mut output, &call.name, &ctx);
-        }
+        // Before it is cut or kept: nobody recognizes half a key.
+        output.text = self.redactor.clean(&output.text);
+        tools::limit(&mut output, &call.name, &ctx);
         if output.data.is_null() && !plan.details.is_null() {
             output.data = leave_out(&plan.details, &plan.hide);
         }

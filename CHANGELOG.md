@@ -21,6 +21,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 - The question about a program that stays in the background now says correctly when it ends: when you stop it, when you stop the job, or when the app closes. The end of the job alone does not stop it.
 - An idea from the start page no longer comes back into the message after you have sent it. And a file that takes long to read stays in the chat you gave it to.
 - *How this answer was made* opens and closes at the first press.
+- Keys are hidden in very long results of tools as well. When such a result was cut in the middle of a key, a part of it could be left, and the whole result that is kept on your PC was not cleaned.
 
 ## 0.1.0, 2026-12-24
 

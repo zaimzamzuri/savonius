@@ -273,7 +273,7 @@ pub async fn run(name: &str, args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Out
         return Err(Failure::new(FailureKind::Cancelled, "Stopped."));
     }
     let (args, plan, own) = (args.clone(), plan.clone(), ctx.clone());
-    let mut out = match name {
+    let out = match name {
         "list_directory" | "read_file" | "search_files" | "search_in_files" | "write_file" | "apply_patch"
         | "create_directory" | "move_file" | "delete_file" => {
             let name = name.to_string();
@@ -297,11 +297,10 @@ pub async fn run(name: &str, args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Out
         }
         _ => text::run(name, &args)?,
     };
-    limit(&mut out, name, ctx);
     Ok(out)
 }
 
-/// A long result is kept whole on disk, and the model gets its beginning and end.
+/// A long result is kept whole on disk, and the model gets its beginning and end. Keys have to be hidden before.
 pub fn limit(out: &mut Output, name: &str, ctx: &Ctx) {
     if out.text.len() <= ctx.max_output {
         return;
@@ -428,7 +427,8 @@ mod tests {
         ctx.max_output = 2_000;
         let args = json!({ "path": "big.txt" });
         let plan = plan("read_file", &args, &ctx).await.unwrap();
-        let out = run("read_file", &args, &plan, &ctx).await.unwrap();
+        let mut out = run("read_file", &args, &plan, &ctx).await.unwrap();
+        limit(&mut out, "read_file", &ctx);
         assert!(out.text.len() < 2_300 && out.text.contains("left out"));
         assert!(f.kept(out.artifact.as_deref().unwrap()).len() > 15_000);
     }
