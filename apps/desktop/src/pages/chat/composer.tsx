@@ -1,8 +1,9 @@
-import { ArrowUp, FileText, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Crosshair, FileText, Paperclip, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call, fileUrl, remove } from "../../lib/api";
 import { drafts } from "../../lib/drafts";
 import { size } from "../../lib/format";
+import { POINTED } from "../../lib/pane";
 import type { Artifact, Settings } from "../../lib/types";
 import { IconButton, TextArea, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
@@ -15,6 +16,17 @@ export function Picture({ id, alt, className }: { id: string; alt: string; class
     return () => void (on = false);
   }, [id]);
   return url ? <img src={url} alt={alt} className={className} /> : <span className={cx("inline-block bg-sunken", className)} />;
+}
+
+/** Something on a page that the user points at. It goes along with a question like a file, but there is nothing in it to open. */
+export function PointedAt({ name, children }: { name: string; children?: ReactNode }) {
+  return (
+    <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-lg bg-tint pr-1 pl-2.5 text-[0.8125rem]" data-tip="What you point at on the page">
+      <Crosshair size={15} aria-hidden className="shrink-0 text-accent" />
+      <span className={cx("max-w-72 min-w-0 truncate", !children && "pr-1.5")}>{name}</span>
+      {children}
+    </span>
+  );
 }
 
 interface Props {
@@ -75,11 +87,8 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
     >
       {(files.length > 0 || loading > 0) && (
         <ul className="flex flex-wrap gap-2 px-3 pt-3">
-          {files.map((f) => (
-            <li key={f.id} className="flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-1.5 text-[0.8125rem]">
-              {f.mime.startsWith("image/") && f.mime !== "image/svg+xml" ? <Picture id={f.id} alt="" className="size-8 rounded-md object-cover" /> : <FileText size={16} aria-hidden className="ml-1 text-faint" />}
-              <span className="max-w-44 truncate">{f.name}</span>
-              <span className="text-faint">{size(f.size)}</span>
+          {files.map((f) => {
+            const off = (
               <IconButton
                 small
                 icon={X}
@@ -89,8 +98,22 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
                   remove(`/files/${f.id}`).catch(() => {});
                 }}
               />
-            </li>
-          ))}
+            );
+            if (f.mime === POINTED)
+              return (
+                <li key={f.id} className="flex max-w-full">
+                  <PointedAt name={f.name}>{off}</PointedAt>
+                </li>
+              );
+            return (
+              <li key={f.id} className="flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-1.5 text-[0.8125rem]">
+                {f.mime.startsWith("image/") && f.mime !== "image/svg+xml" ? <Picture id={f.id} alt="" className="size-8 rounded-md object-cover" /> : <FileText size={16} aria-hidden className="ml-1 text-faint" />}
+                <span className="max-w-44 truncate">{f.name}</span>
+                <span className="text-faint">{size(f.size)}</span>
+                {off}
+              </li>
+            );
+          })}
           {loading > 0 && (
             <li className="flex items-center gap-2 px-2 text-[0.8125rem] text-faint">
               <Rotor size={15} turning /> Reading…
@@ -120,7 +143,7 @@ export function Composer({ place, busy, look, hint, onSend, onStop, children }: 
         }}
         className="border-0! bg-transparent! px-4! pt-3! pb-1! text-[0.9375rem]! outline-none!"
       />
-      <div className="flex items-center gap-0.5 px-2 pb-2">
+      <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
         <IconButton small icon={Paperclip} label="Add files or pictures" onClick={() => picker.current?.click()} />
         <input
           ref={picker}

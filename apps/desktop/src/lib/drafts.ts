@@ -24,5 +24,7 @@ export const drafts = {
   drop: (place: string, file: string) => change(place, { files: of(place).files.filter((f) => f.id !== file) }),
   /** An idea to begin with. */
   begin: (place: string, text: string) => change(place, { text, came: of(place).came + 1 }),
+  /** Something the user pointed at. */
+  point: (place: string, file: Artifact) => change(place, { files: [...of(place).files, file], came: of(place).came + 1 }),
   sent: (place: string) => change(place, { text: "", files: [] }),
 };

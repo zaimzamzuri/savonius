@@ -36,6 +36,6 @@ test("only what comes from beside the box takes the keyboard there", () => {
   drafts.drop("k", "one");
   drafts.sent("k");
   expect(drafts.of("k").came).toBe(before);
-  drafts.begin("k", "An idea");
+  drafts.point("k", file("two"));
   expect(drafts.of("k").came).toBe(before + 1);
 });

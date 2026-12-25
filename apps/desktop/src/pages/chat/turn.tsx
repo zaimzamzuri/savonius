@@ -5,12 +5,13 @@ import { post, save } from "../../lib/api";
 import { brief, time, until, when } from "../../lib/format";
 import { useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
+import { POINTED } from "../../lib/pane";
 import { go } from "../../lib/route";
 import type { Approval, Artifact, Conversation, OpenConversation, Part, Run, RunOptions, Step, Stored } from "../../lib/types";
 import { canResume, isActive, parseArgs } from "../../lib/words";
 import { Badge, Button, CopyButton, IconButton, Menu, Notice, Pop, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
-import { Picture } from "./composer";
+import { Picture, PointedAt } from "./composer";
 import { StepLine } from "./steps";
 import { Team } from "./team";
 
@@ -42,7 +43,7 @@ export function turnsOf(open: OpenConversation): TurnData[] {
 export const textOf = (parts: Part[]) => parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
 const KEPT = "artifact:";
 
-function Files({ parts }: { parts: Part[] }) {
+export function Files({ parts }: { parts: Part[] }) {
   const files = parts.filter((p) => p.type !== "text");
   if (!files.length) return null;
   return (
@@ -51,6 +52,7 @@ function Files({ parts }: { parts: Part[] }) {
         const id = p.data.startsWith(KEPT) ? p.data.slice(KEPT.length) : "";
         if (p.type === "image" && id) return <Picture key={i} id={id} alt="Picture you added" className="max-h-56 max-w-72 rounded-xl border border-line object-contain" />;
         const name = p.type === "file" ? p.name : p.type;
+        if (p.mime === POINTED) return <PointedAt key={i} name={name} />;
         return (
           <button key={i} type="button" onClick={() => attempt(() => save(`/files/${id}`, name))} className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[0.8125rem] hover:bg-sunken">
             <FileText size={15} aria-hidden className="text-faint" />

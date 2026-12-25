@@ -542,7 +542,7 @@ export interface Settings {
     run_requests: number; run_tokens: number; go_on: boolean;
   };
   context: { fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number };
-  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; off: string[]; admin_ask: boolean; admin_minutes: number };
+  tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
@@ -819,6 +819,45 @@ export interface RepoPage extends FoundRepo {
   usual: string | null;
 }
 
+/** A box of the page that waits for an answer. */
+export interface PageAsks {
+  kind: "alert" | "confirm" | "prompt";
+  text: string;
+  value: string;
+}
+/** The page beside the chat. */
+export interface LiveState {
+  id: string;
+  /** "own", or the id of an agent's page. */
+  page: string;
+  /** Null: there is no page. */
+  shown: {
+    url: string;
+    title: string;
+    loading: boolean;
+    size: { width: number; height: number };
+    asks: PageAsks | null;
+    /** Out on the internet, where a link of a page on this computer leads. */
+    leads: string | null;
+    /** Why the page is not there, and whether it may come by itself. */
+    trouble: string | null;
+    waits: boolean;
+    note: string | null;
+    /** It broke down. */
+    lost: boolean;
+    back: boolean;
+    forward: boolean;
+  } | null;
+  /** The file of the project behind the page. */
+  file: string | null;
+  /** The page is on this computer. */
+  local: boolean;
+  agents: { id: string; url: string; title: string }[];
+  /** What there is to see: programs that run, and pages in the folder, which have a file. */
+  places: { url: string; title: string; file: string | null }[];
+  starting: boolean;
+  trouble: string | null;
+}
 export interface State {
   brand: { name: string; slug: string; tagline: string; about: string; identifier: string; website: string; source: string; licence: string };
   version: string;
@@ -836,6 +875,8 @@ export interface State {
   /** Administrator rights. "always": the app itself was started with them. "none": not on this system. */
   admin: { here: "ask" | "always" | "none"; on: { conversation_id: string; since: number }[]; asks: string | null };
   at_work: number;
+  /** The chats in which an agent has a page open. */
+  live: string[];
   problems: string[];
   /** This start brought a backup back. */
   brought_back: (Backup & { left_out: string[] }) | null;

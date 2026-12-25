@@ -1,4 +1,4 @@
-import { ArrowDown, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, PanelRight, Scale, Users } from "lucide-react";
+import { AppWindow, ArrowDown, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, PanelRight, Scale, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { patch, post } from "../../lib/api";
 import { load, useData } from "../../lib/data";
@@ -13,6 +13,7 @@ import { Rights, RightsNote } from "./admin";
 import { Composer } from "./composer";
 import { Inspector } from "./inspector";
 import { ConversationList, conversationItems } from "./list";
+import { LiveView, memoryOf } from "./live";
 import { ModePicker, ModelPicker, ProjectPicker } from "./pickers";
 import { Turn, turnsOf } from "./turn";
 
@@ -68,6 +69,9 @@ function PracticeNote({ state }: { state: State }): ReactNode {
   );
 }
 
+/** What stands right of the chat: how an answer was made, or the page of the project. One of the two at a time. */
+type Beside = "made" | "live" | null;
+
 export function Chat({ state }: { state: State }) {
   const place = usePlace();
   const id = place.parts[1] ?? null;
@@ -75,7 +79,7 @@ export function Chat({ state }: { state: State }) {
   const look = state.settings.look;
   const ui = state.ui as { list?: boolean; inspector?: boolean; project?: string };
   const [showList, setShowList] = useState(ui.list ?? true);
-  const [showInspector, setShowInspector] = useState(ui.inspector ?? false);
+  const [beside, setBeside] = useState<Beside>(memoryOf(state).open ? "live" : ui.inspector ? "made" : null);
   const [filter, setFilter] = useState(ui.project ?? "all");
   const projects = useProjects().data;
 
@@ -142,7 +146,7 @@ export function Chat({ state }: { state: State }) {
   const inspecting = useRef<string | null>(null);
   const inspect = useCallback((r: string) => {
     setInspected(r);
-    setShowInspector(inspecting.current !== r);
+    setBeside(inspecting.current === r ? null : "made");
   }, []);
 
   // The page follows the answer while it is written, unless the reader has scrolled up to read something.
@@ -183,7 +187,7 @@ export function Chat({ state }: { state: State }) {
   }, [at, !!open]);
 
   const lastRun = turns.at(-1)?.run?.id ?? null;
-  inspecting.current = showInspector ? (inspected ?? lastRun) : null;
+  inspecting.current = beside === "made" ? (inspected ?? lastRun) : null;
   const busy = !!run;
   const waiting = state.approvals.filter((a) => a.conversation_id === id && id);
   const now = projects?.find((p) => p.id === project);
@@ -192,30 +196,47 @@ export function Chat({ state }: { state: State }) {
     setShowList(on);
     void rememberUi({ list: on });
   };
-  const panel = (on: boolean) => {
-    setShowInspector(on);
-    void rememberUi({ inspector: on });
+  const put = (what: Beside) => {
+    setBeside(what);
+    void rememberUi({ inspector: what === "made", live: { open: what === "live" } });
   };
+  const live = beside === "live";
+  // An agent of this chat has a page open.
+  const watched = !!id && state.live.includes(id);
   return (
     <div className="relative flex min-w-0 flex-1">
       {showList && (
-        <ConversationList
-          id={id}
-          project={filter}
-          onProject={(p) => {
-            setFilter(p);
-            void rememberUi({ project: p });
-          }}
-          onHide={() => list(false)}
-        />
+        // In a small window there is no room for three.
+        <div className={cx("contents", live && "max-lg:hidden")}>
+          <ConversationList
+            id={id}
+            project={filter}
+            onProject={(p) => {
+              setFilter(p);
+              void rememberUi({ project: p });
+            }}
+            onHide={() => list(false)}
+          />
+        </div>
       )}
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main className={cx("relative flex flex-1 flex-col", live ? "min-w-88" : "min-w-0")}>
         <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
-          {!showList && <IconButton small icon={PanelLeftOpen} label="Show the conversations" onClick={() => list(true)} />}
+          {(!showList || live) && (
+            <IconButton
+              small
+              icon={PanelLeftOpen}
+              label="Show the conversations"
+              className={showList ? "lg:hidden" : ""}
+              onClick={() => {
+                list(true);
+                if (live && innerWidth < 1024) put(null);
+              }}
+            />
+          )}
           <h1 className="min-w-0 truncate px-1.5 text-[0.95rem]">{conversation?.title ?? "New conversation"}</h1>
           {now && (
-            <Link to={`/projects/${now.id}`} className="flex shrink-0 items-center gap-1.5 rounded-md bg-sunken px-2 py-0.5 text-[0.8rem] text-soft no-underline hover:text-text">
-              <FolderOpen size={13} aria-hidden /> {now.name}
+            <Link to={`/projects/${now.id}`} className="flex max-w-2/5 shrink-0 items-center gap-1.5 rounded-md bg-sunken px-2 py-0.5 text-[0.8rem] text-soft no-underline hover:text-text">
+              <FolderOpen size={13} aria-hidden className="shrink-0" /> <span className="truncate">{now.name}</span>
             </Link>
           )}
           <span className="flex-1" />
@@ -225,7 +246,11 @@ export function Chat({ state }: { state: State }) {
               {(close) => <Menu close={close} items={conversationItems(conversation, true)} />}
             </Pop>
           )}
-          <IconButton small icon={PanelRight} label={showInspector ? "Hide how it was made" : "Show how it was made"} on={showInspector} onClick={() => panel(!showInspector)} />
+          <span className="relative flex">
+            <IconButton small icon={AppWindow} label={live ? "Hide the live view" : watched ? "An agent has a page open. Show the live view." : "Show the live view"} on={live} onClick={() => put(live ? null : "live")} />
+            {watched && !live && <span aria-hidden className="pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-bg" />}
+          </span>
+          <IconButton small icon={PanelRight} label={beside === "made" ? "Hide how it was made" : "Show how it was made"} on={beside === "made"} onClick={() => put(beside === "made" ? null : "made")} />
         </header>
         <div
           ref={scroller}
@@ -297,7 +322,17 @@ export function Chat({ state }: { state: State }) {
           </Composer>
         </div>
       </main>
-      {showInspector && <Inspector run={inspected ?? lastRun} onHide={() => panel(false)} />}
+      {beside === "made" && <Inspector run={inspected ?? lastRun} onHide={() => put(null)} />}
+      {live && (
+        <LiveView
+          state={state}
+          ready={!id || !!conversation}
+          conversation={id}
+          project={id ? (conversation?.project_id ?? null) : project}
+          onPoint={(what) => drafts.point(box, what)}
+          onHide={() => put(null)}
+        />
+      )}
     </div>
   );
 }

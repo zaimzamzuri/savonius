@@ -350,7 +350,8 @@ function ToolPart() {
       {words.every((w) => "web search tavily key free searches".includes(w)) && <WebSearch />}
       <Text path="tools.search_url" label="Your own search server" placeholder="https://…" note="The address of a SearXNG server, for example one on your own computer. It works beside Tavily or without it." />
       {state.settings.tools.search_url && <Pick path="tools.search_first" label="Search the web with" note="If the first one cannot answer, the other one is asked." options={[["tavily", "Tavily first"], ["own", "My own server first"]]} />}
-      <Text path="tools.browser" label="Browser for agents" placeholder={found ?? "C:\\…\\chrome.exe"} note="Empty: the first that is found. Edge, Chrome and browsers built like them work. Agents always get an empty profile that is deleted afterwards, never yours." />
+      <Text path="tools.browser" label="Browser for agents" placeholder={found ?? "C:\\…\\chrome.exe"} note="Empty: the first that is found. Edge, Chrome and browsers built like them work. The live view uses it too. Both get an empty profile that is deleted afterwards, never yours." />
+      <Toggle path="tools.live_reload" label="Load the live view again by itself" note="When files of the project have changed, and not while you type in it." />
       {state.admin.here !== "none" && (
         <>
           <Toggle path="tools.admin_ask" label="Agents may ask for administrator rights" note="When Windows refuses something without them. You see every such command and decide, and Windows asks you once for each chat. Off: only in a chat where you have switched them on yourself, with the shield above the messages." />
