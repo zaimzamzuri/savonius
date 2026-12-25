@@ -73,6 +73,11 @@ impl Redactor {
     pub fn clean_json(&self, value: &Value) -> Value {
         each(value, &|text| self.clean(text))
     }
+    /// Hides only the keys that the app itself keeps, in every text inside a JSON value. For conversations that have to stay
+    /// as they were otherwise.
+    pub fn own(&self, value: &Value) -> Value {
+        each(value, &|text| self.known(text).into_owned())
+    }
     /// For a question to the user. They have to see all of what they agree to, so only keys that the app itself keeps are
     /// hidden, and signs that hide or turn around what stands beside them are shown.
     pub fn ask(&self, text: &str) -> String {

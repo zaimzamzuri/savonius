@@ -142,6 +142,28 @@ impl ErrandStatus {
 }
 
 states!(
+    /// An answer that another program can pick up later or go on from. Once it has ended, it never changes.
+    AnswerStatus {
+    InProgress = "IN_PROGRESS",
+    Completed = "COMPLETED",
+    /// A limit cut it off.
+    Incomplete = "INCOMPLETE",
+    Failed = "FAILED",
+    Cancelled = "CANCELLED",
+    }
+);
+
+impl AnswerStatus {
+    pub fn may_become(self, next: Self) -> bool {
+        self == Self::InProgress && next != Self::InProgress
+    }
+    /// A conversation can go on from here.
+    pub fn has_words(self) -> bool {
+        matches!(self, Self::Completed | Self::Incomplete)
+    }
+}
+
+states!(
     /// Every operation a tool performs is written down before it starts, so a crash cannot make it run twice.
     ExecutionStatus {
     Requested = "REQUESTED",
@@ -283,6 +305,15 @@ mod tests {
             let may = now == ErrandStatus::Open && next != ErrandStatus::Open;
             assert_eq!(now.may_become(next), may, "{now} to {next}");
         }
+    }
+
+    #[test]
+    fn an_answer_for_a_program_ends_once() {
+        for (now, next) in AnswerStatus::ALL.iter().flat_map(|a| AnswerStatus::ALL.iter().map(move |b| (*a, *b))) {
+            let may = now == AnswerStatus::InProgress && next != AnswerStatus::InProgress;
+            assert_eq!(now.may_become(next), may, "{now} to {next}");
+        }
+        assert!(AnswerStatus::Incomplete.has_words() && !AnswerStatus::Failed.has_words());
     }
 
     #[test]

@@ -1,12 +1,15 @@
-//! The door for the user's other programs, in the two formats most of them speak: OpenAI's Chat Completions and
+//! The door for the user's other programs, in the formats most of them speak: OpenAI's Chat Completions and Responses, and
 //! Anthropic's Messages. The rules about money hold here as everywhere, and there is no way to switch them off from outside.
 
 mod anthropic;
 mod openai;
+mod reply;
+mod responses;
+mod work;
 
 use crate::app::{App, held};
 use crate::door::bearer;
-use crate::events::{ALIVE, Lines};
+use crate::events::Lines;
 use crate::keys::{Format, Key};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -17,29 +20,28 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use base64::Engine as _;
-use domain::chat::{ChatRequest, Finish, Message, Part, Role, ToolCall, Usage};
+use domain::chat::{ChatRequest, Message, Role};
 use domain::clock::{MINUTE, SECOND};
 use domain::cost::PriceVerdict;
 use domain::error::{ErrorKind, ProviderError};
 use domain::event::RunEvent;
-use domain::ids::new_id;
 use domain::names::model_name;
-use domain::task::{Mode, RunStatus};
+use domain::task::Mode;
 use domain::tokens::estimate_request;
-use engine::chats::{ConversationInput, Origin};
 use engine::gateway::{Answer, Order};
-use engine::hub::{Item, Listener};
 use engine::projects::Project;
 use engine::registry::Which;
 use engine::router::Job;
-use engine::runs::{Ask, Options};
-use engine::shelf::Owner;
 use engine::websites::{self, Website};
+use reply::{Done, Reply, Shape};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
+use work::Work;
+
+pub use work::settle_all;
 
 /// Names that stand for a way of working, not for a model.
 const VIRTUAL: &str = "orchestrator/";
@@ -47,6 +49,17 @@ const VIRTUAL: &str = "orchestrator/";
 const WEB: &str = "web/";
 /// Libraries wait so long before they ask again by themselves, and no longer.
 const PATIENCE: i64 = MINUTE;
+/// What only a single model can follow. The app's own work asks many, and a website goes by the settings the user has there.
+const OF_A_MODEL: &[&str] = &[
+    "max_completion_tokens",
+    "max_output_tokens",
+    "max_tokens",
+    "seed",
+    "stop",
+    "stop_sequences",
+    "temperature",
+    "top_p",
+];
 
 struct Inside {
     app: Arc<App>,
@@ -68,8 +81,11 @@ pub fn routes(app: Arc<App>, network: bool) -> Router {
         .route("/v1/chat/completions", post(chat))
         .route("/v1/messages", post(messages))
         .route("/v1/messages/count_tokens", post(count))
+        .route("/v1/responses", post(responses::respond))
+        .route("/v1/responses/{id}", get(responses::show).delete(responses::delete))
+        .route("/v1/responses/{id}/cancel", post(responses::cancel))
         .fallback(async |request: Request| {
-            let what = "This address has /v1/models, /v1/chat/completions and /v1/messages.";
+            let what = "This address has /v1/models, /v1/chat/completions, /v1/responses and /v1/messages.";
             Format::of(&request).no(No::new(StatusCode::NOT_FOUND, "not_found", what))
         })
         .with_state(app)
@@ -142,6 +158,16 @@ impl From<String> for No {
     }
 }
 
+impl From<store::Error> for No {
+    fn from(e: store::Error) -> Self {
+        match e {
+            store::Error::Other(why) => Self::wrong(why),
+            store::Error::Conflict(why) => Self::new(StatusCode::CONFLICT, "conversation_conflict", why),
+            e => Self::broken(e),
+        }
+    }
+}
+
 /// Whether the same request can go through in a moment, without anybody doing anything.
 fn passes(e: &ProviderError, now: i64) -> bool {
     use ErrorKind::*;
@@ -170,7 +196,10 @@ impl Format {
             Self::OpenAi => openai::fault(&no),
             Self::Anthropic => anthropic::fault(no.status, &no.message),
         };
-        (no.status, Json(body)).into_response()
+        let response = (no.status, Json(body)).into_response();
+        // The first of these stays as it is, nobody else comes for the second, and the third may have changed something.
+        let last = no.status == StatusCode::CONFLICT || matches!(no.code, "no_eligible_provider" | "run_failed");
+        if last { for_good(response) } else { response }
     }
 
     /// The error with the words by which programs notice that they have to shorten the conversation. Many look for nothing
@@ -412,39 +441,60 @@ fn yes_or_no(body: &Value, name: &str, usual: bool) -> Read<bool> {
     given(body, name).map_or(Ok(usual), read)
 }
 
-/// The names of the fields that have no effect here, so that nobody has to guess.
-fn without_effect(body: &Value, known: &[&str]) -> Option<HeaderValue> {
-    let fields = body.as_object().into_iter().flat_map(Map::iter);
+/// The names of the fields that have no effect here, so that nobody has to guess. `more`: such ones inside of others.
+fn without_effect(body: &Value, known: &[&str], way: &Way, more: &[&str]) -> Option<HeaderValue> {
+    let one_model = matches!(way, Way::Model { .. });
+    let idle = |name: &str, value: &Value| match known.contains(&name) {
+        true => !one_model && OF_A_MODEL.contains(&name) && (value.is_number() || !neutral(value)),
+        false => !neutral(value),
+    };
     let plain = |name: &str| name.len() <= 40 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b));
-    let names: Vec<&str> = fields
-        .filter(|(name, value)| !known.contains(&name.as_str()) && !neutral(value) && plain(name))
+    let names: Vec<&str> = body
+        .as_object()
+        .into_iter()
+        .flat_map(Map::iter)
+        .filter(|(name, value)| idle(name, value) && plain(name))
         .map(|(name, _)| name.as_str())
+        .chain(more.iter().copied())
         .take(20)
         .collect();
     if names.is_empty() { None } else { HeaderValue::from_str(&names.join(", ")).ok() }
 }
 
-/// The question, whichever format it came in.
-fn read(format: Format, headers: &HeaderMap, body: &[u8]) -> Read<(Value, ChatRequest)> {
+fn tell_ignored(mut response: Response, names: Option<HeaderValue>) -> Response {
+    if let Some(names) = names.filter(|_| response.status().is_success()) {
+        response.headers_mut().insert(HeaderName::from_static("x-ignored-fields"), names);
+    }
+    response
+}
+
+fn parsed(headers: &HeaderMap, body: &[u8]) -> Read<Value> {
     if headers.get(CONTENT_TYPE).is_some_and(|t| !t.to_str().unwrap_or("").contains("json")) {
         return Err(No::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "invalid_request", "Send JSON."));
     }
-    let body: Value =
-        serde_json::from_slice(body).map_err(|e| No::wrong(format!("The request is not valid JSON: {e}")))?;
+    serde_json::from_slice(body).map_err(|e| No::wrong(format!("The request is not valid JSON: {e}")))
+}
+
+/// The question, whichever of the two formats it came in that carry the whole conversation.
+fn read(format: Format, body: &Value) -> Read<ChatRequest> {
     let mut request = match format {
-        Format::OpenAi => openai::request(&body)?,
-        Format::Anthropic => anthropic::request(&body)?,
+        Format::OpenAi => openai::request(body)?,
+        Format::Anthropic => anthropic::request(body)?,
     };
     if request.messages.is_empty() {
         return Err(No::wrong("\"messages\" is empty.").at("messages"));
     }
-    // Some protocols want the tool's name next to its result, and only the call before it has that.
+    name_results(&mut request.messages);
+    Ok(request)
+}
+
+/// Some protocols want the tool's name next to its result, and only the call before it has that.
+fn name_results(messages: &mut [Message]) {
     let names: HashMap<String, String> =
-        request.messages.iter().flat_map(|m| &m.tool_calls).map(|c| (c.id.clone(), c.name.clone())).collect();
-    for m in request.messages.iter_mut().filter(|m| m.role == Role::Tool) {
+        messages.iter().flat_map(|m| &m.tool_calls).map(|c| (c.id.clone(), c.name.clone())).collect();
+    for m in messages.iter_mut().filter(|m| m.role == Role::Tool) {
         m.tool_name = m.tool_call_id.as_ref().and_then(|id| names.get(id).cloned());
     }
-    Ok((body, request))
 }
 
 /// What the name of a model means here.
@@ -486,7 +536,7 @@ fn wanted(app: &App, name: &str) -> Read<Wanted> {
             missing(format!("After \"{VIRTUAL}\" comes one of: {}.", all.join(", ")))
         });
     }
-    let views = app.desk.registry.routes(Which::All).map_err(No::broken)?;
+    let views = app.desk.registry.routes(Which::All)?;
     let known = model_name(name).canonical;
     let fits = |v: &&engine::registry::RouteView| {
         let r = &v.route;
@@ -523,13 +573,61 @@ pub fn check_model(app: &App, name: &str) -> Result<(), String> {
 /// Somebody has to carry the question, so no program can be answered while it waits.
 fn by_hand(site: &Website) -> No {
     let why = format!(
-        "The app never asks {} by itself: you take the question there and bring the answer back. No program can wait for that.",
+        "The app never asks {} by itself: you take the question there and bring the answer back. No program can wait for that. POST /v1/responses with \"background\": true hands the question in, and the program can look for the answer later.",
         site.name
     );
     No::new(StatusCode::CONFLICT, "intervention_required", why).at("model")
 }
 
 // Answering --------------------------------------------------------------------------------------
+
+/// How a request is answered.
+enum Way {
+    /// One request to one model.
+    Model {
+        mode: Mode,
+        only: Vec<String>,
+    },
+    /// A team, several opinions, or one agent with the tools of the app.
+    App(Mode),
+    ByHand(&'static Website),
+}
+
+struct Chosen {
+    /// As the answer calls the model.
+    name: String,
+    way: Way,
+    project: Option<Project>,
+}
+
+fn choose(app: &App, key: &Key, body: &Value, request: &ChatRequest) -> Read<Chosen> {
+    // The model that was chosen for the key counts, whatever the program calls the one it wants.
+    let named = body["model"].as_str().filter(|n| !n.is_empty());
+    let name = key.scopes.model.as_deref().or(named).unwrap_or("orchestrator/smart").to_string();
+    let wanted = wanted(app, &name).map_err(|no| {
+        let more = match &key.scopes.model {
+            Some(_) => {
+                " It was chosen for this key in the app under Settings > Other programs. Choose another one there."
+            }
+            None => "",
+        };
+        No { message: format!("{}{more}", no.message), ..no.at("model") }
+    })?;
+    // Also when a program brings its own tools or names the model, its questions are about the project of its key.
+    let project = key.scopes.project_id.as_deref().map(|p| app.desk.projects.get(p)).transpose();
+    let project = project.map_err(|e| {
+        No::wrong(format!("{e} Choose another one for this key in the app under Settings > Other programs."))
+    })?;
+    let way = match wanted {
+        Wanted::ByHand(site) => Way::ByHand(site),
+        Wanted::Mode(mode @ (Mode::DeepWork | Mode::Consensus)) => Way::App(mode),
+        // Work in a project needs the app's own tools. A program that brings tools of its own wants to use those.
+        Wanted::Mode(mode) if project.is_some() && request.tools.is_empty() => Way::App(mode),
+        Wanted::Mode(mode) => Way::Model { mode, only: vec![] },
+        Wanted::Routes(only) => Way::Model { mode: Mode::Smart, only },
+    };
+    Ok(Chosen { name, way, project })
+}
 
 /// The same conversation has the same beginning, whoever carries it on.
 fn beginning(request: &ChatRequest) -> String {
@@ -544,205 +642,58 @@ fn beginning(request: &ChatRequest) -> String {
     tools::hash(text.as_bytes())
 }
 
-/// One answer on its way out, in the format it was asked for.
-struct Reply {
-    format: Format,
-    id: String,
-    created: i64,
-    model: String,
-    stream: bool,
-    /// OpenAI's format tells the count of a stream only to those who want it.
-    with_usage: bool,
-    /// The program wants one call of a tool at a time. A model that wrote more gets its next turn after the first.
-    one_call: bool,
-    /// Our own count of the question.
-    asked: u32,
-    /// Anthropic's format numbers the blocks of an answer: which one it is at, and whether that is open.
-    block: usize,
-    open: bool,
-}
-
-impl Reply {
-    fn begin(&self) -> String {
-        match self.format {
-            Format::OpenAi => openai::begin(self),
-            Format::Anthropic => anthropic::begin(self),
-        }
-    }
-    fn text(&mut self, text: &str) -> String {
-        match self.format {
-            Format::OpenAi => openai::text(self, text),
-            Format::Anthropic => anthropic::text(self, text),
-        }
-    }
-    fn alive(&self) -> String {
-        match self.format {
-            Format::OpenAi => ALIVE.into(),
-            Format::Anthropic => anthropic::alive(),
-        }
-    }
-    fn error(&self, no: &No) -> String {
-        match self.format {
-            Format::OpenAi => openai::error(no),
-            Format::Anthropic => anthropic::error(no),
-        }
-    }
-    fn calls<'a>(&self, all: &'a [ToolCall]) -> &'a [ToolCall] {
-        if self.one_call { &all[..all.len().min(1)] } else { all }
-    }
-    fn end(&mut self, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage) -> String {
-        let calls = self.calls(calls);
-        match self.format {
-            Format::OpenAi => openai::end(self, text, calls, finish, usage),
-            Format::Anthropic => anthropic::end(self, text, calls, finish, usage),
-        }
-    }
-    fn whole(&self, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage, routing: Value) -> Response {
-        let calls = self.calls(calls);
-        let mut body = match self.format {
-            Format::OpenAi => openai::whole(self, text, calls, finish, usage),
-            Format::Anthropic => anthropic::whole(self, text, calls, finish, usage),
-        };
-        body["routing"] = routing;
-        Json(body).into_response()
-    }
-
-    /// The last pieces of a stream. Calls of tools go out only here, when they are whole: another route may have begun
-    /// one and failed. `all`: nothing was sent before.
-    fn last(&mut self, a: &Answer, all: bool) -> String {
-        let r = &a.response;
-        let text = r.message.text();
-        let mut out = String::new();
-        if all {
-            out.push_str(&self.begin());
-            if !text.is_empty() {
-                out.push_str(&self.text(&text));
-            }
-        }
-        out.push_str(&match &a.cut {
-            Some(cut) => self.error(&No::of(cut)),
-            None => self.end(&text, &r.message.tool_calls, r.finish, &r.usage),
-        });
-        out
-    }
-
-    #[cfg(test)]
-    fn test() -> Self {
-        Self {
-            format: Format::Anthropic,
-            id: "msg_1".into(),
-            created: 0,
-            model: "x".into(),
-            stream: true,
-            with_usage: false,
-            one_call: false,
-            asked: 5,
-            block: 0,
-            open: false,
-        }
-    }
-}
-
-/// A model that wants to say nothing about it has still answered, and both formats have a place for that. As an error, some
-/// libraries would ask again and again.
-fn declined(e: &ProviderError) -> bool {
-    e.kind == ErrorKind::Refused
-}
-
-fn routing(a: &Answer) -> Value {
-    json!({ "provider": a.route.provider_id, "model": a.route.upstream_id, "why": a.why["why"], "attempts": a.attempts, "simulated": a.route.simulated })
-}
-
 async fn chat(State(app): State<Arc<App>>, key: Extension<Key>, headers: HeaderMap, body: Bytes) -> Response {
-    ask(app, key.0, Format::OpenAi, &headers, &body).await
+    let answer = ask(app, key.0, Format::OpenAi, &headers, &body).await;
+    answer.unwrap_or_else(|no| Format::OpenAi.no(no))
 }
 
 async fn messages(State(app): State<Arc<App>>, key: Extension<Key>, headers: HeaderMap, body: Bytes) -> Response {
-    ask(app, key.0, Format::Anthropic, &headers, &body).await
+    let answer = ask(app, key.0, Format::Anthropic, &headers, &body).await;
+    answer.unwrap_or_else(|no| Format::Anthropic.no(no))
 }
 
 /// How long a question is, by our own careful guess. No model is asked for it.
 async fn count(headers: HeaderMap, body: Bytes) -> Response {
-    match read(Format::Anthropic, &headers, &body) {
-        Ok((_, request)) => Json(json!({ "input_tokens": estimate_request(&request) })).into_response(),
+    match parsed(&headers, &body).and_then(|body| read(Format::Anthropic, &body)) {
+        Ok(request) => Json(json!({ "input_tokens": estimate_request(&request) })).into_response(),
         Err(no) => Format::Anthropic.no(no),
     }
 }
 
-async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body: &[u8]) -> Response {
-    let (body, request) = match read(format, headers, body) {
-        Ok(both) => both,
-        Err(no) => return format.no(no),
-    };
-    let ignored = without_effect(&body, if format == Format::OpenAi { openai::KNOWN } else { anthropic::KNOWN });
-    let mut response = answer(app, key, format, &body, request).await;
-    if let Some(names) = ignored.filter(|_| response.status().is_success()) {
-        response.headers_mut().insert(HeaderName::from_static("x-ignored-fields"), names);
-    }
-    response
-}
-
-async fn answer(app: Arc<App>, key: Key, format: Format, body: &Value, request: ChatRequest) -> Response {
-    // The model that was chosen for the key counts, whatever the program calls the one it wants.
-    let named = body["model"].as_str().filter(|n| !n.is_empty());
-    let name = key.scopes.model.as_deref().or(named).unwrap_or("orchestrator/smart").to_string();
-    let wanted = match wanted(&app, &name) {
-        Ok(wanted) => wanted,
-        Err(no) => {
-            let more = match &key.scopes.model {
-                Some(_) => {
-                    " It was chosen for this key in the app under Settings > Other programs. Choose another one there."
-                }
-                None => "",
-            };
-            return format.no(No { message: format!("{}{more}", no.message), ..no.at("model") });
+async fn ask(app: Arc<App>, key: Key, format: Format, headers: &HeaderMap, body: &[u8]) -> Read<Response> {
+    let body = parsed(headers, body)?;
+    let request = read(format, &body)?;
+    let Chosen { name, way, project } = choose(&app, &key, &body, &request)?;
+    let (known, form, shape) = match format {
+        Format::OpenAi => {
+            let with_usage = body["stream_options"]["include_usage"] == true;
+            (openai::KNOWN, "response_format", Shape::Chat { with_usage })
         }
+        Format::Anthropic => (anthropic::KNOWN, "output_config", Shape::Messages(Default::default())),
     };
-    let reply = Reply {
-        format,
-        id: match format {
-            Format::OpenAi => new_id("chatcmpl"),
-            Format::Anthropic => new_id("msg"),
-        },
-        created: app.desk.clock.now() / 1_000,
-        model: name,
-        stream: body["stream"].as_bool().unwrap_or(false),
-        with_usage: body["stream_options"]["include_usage"].as_bool().unwrap_or(false),
-        one_call: body["parallel_tool_calls"] == false || body["tool_choice"]["disable_parallel_tool_use"] == true,
-        asked: estimate_request(&request),
-        block: 0,
-        open: false,
-    };
-    // Also when a program brings its own tools or names the model, its questions are about the project of its key.
-    let project = match key.scopes.project_id.as_deref().map(|p| app.desk.projects.get(p)).transpose() {
-        Ok(project) => project,
-        Err(e) => {
-            let why = format!("{e} Choose another one for this key in the app under Settings > Other programs.");
-            return format.no(No::wrong(why));
+    let ignored = without_effect(&body, known, &way, &[]);
+    let reply = Reply::new(&app, &key, shape, &name, &request, &body);
+    let response = match way {
+        Way::Model { mode, only } => plain(project, request, mode, only, reply).await,
+        Way::App(mode) => {
+            let work = Work { mode, site: None, request, after: None };
+            work.check("messages", form)?;
+            work::run(work, reply).await?
         }
+        Way::ByHand(site) => return Err(by_hand(site)),
     };
-    match wanted {
-        Wanted::ByHand(site) => for_good(format.no(by_hand(site))),
-        Wanted::Mode(mode @ (Mode::DeepWork | Mode::Consensus)) => run(app, key, request, mode, reply).await,
-        // Work in a project needs the app's own tools. A program that brings tools of its own wants to use those.
-        Wanted::Mode(mode) if key.scopes.project_id.is_some() && request.tools.is_empty() => {
-            run(app, key, request, mode, reply).await
-        }
-        Wanted::Mode(mode) => plain(app, project, request, mode, vec![], reply).await,
-        Wanted::Routes(only) => plain(app, project, request, Mode::Smart, only, reply).await,
-    }
+    Ok(tell_ignored(response, ignored))
 }
 
 /// One request to one model.
 async fn plain(
-    app: Arc<App>,
     project: Option<Project>,
     request: ChatRequest,
     mode: Mode,
     only: Vec<String>,
     mut reply: Reply,
 ) -> Response {
-    let format = reply.format;
+    let (app, format) = (reply.app.clone(), reply.format());
     let beginning = beginning(&request);
     let stay = held(&app.habits).get(&beginning).cloned();
     let mut job = Job { only, stay, ..Job::of(&request, mode) };
@@ -759,28 +710,28 @@ async fn plain(
         habits.insert(beginning.clone(), a.route.id.clone());
     };
     if !reply.stream {
-        return match app.ask(order).await {
+        let result = app.ask(order).await;
+        let now = app.desk.clock.now();
+        return match result {
             Ok(a) => {
                 remember(&app, &a);
                 if let Some(cut) = &a.cut {
-                    return format.refuse(cut, app.desk.clock.now());
+                    return format.refuse(cut, now);
                 }
-                let r = &a.response;
-                let mut response =
-                    reply.whole(&r.message.text(), &r.message.tool_calls, r.finish, &r.usage, routing(&a));
-                for (name, value) in
-                    [("x-route-provider", &a.route.provider_id), ("x-route-model", &a.route.upstream_id)]
-                {
-                    if let Ok(value) = HeaderValue::from_str(value) {
+                let from =
+                    [("x-route-provider", a.route.provider_id.clone()), ("x-route-model", a.route.upstream_id.clone())];
+                let mut response = reply.whole(a.into());
+                for (name, value) in from {
+                    if let Ok(value) = HeaderValue::from_str(&value) {
                         response.headers_mut().insert(HeaderName::from_static(name), value);
                     }
                 }
                 response
             }
-            Err(e) if declined(&e) => {
-                reply.whole("", &[], Finish::Refused, &Usage::default(), json!({ "why": e.message }))
-            }
-            Err(e) => format.refuse(&e, app.desk.clock.now()),
+            Err(e) => match Done::declined(&e) {
+                Some(done) => reply.whole(done),
+                None => format.refuse(&e, now),
+            },
         };
     }
     let (out, mut events) = mpsc::unbounded_channel::<RunEvent>();
@@ -808,22 +759,19 @@ async fn plain(
         }
     }
     if early.is_empty() && events.is_closed() && events.is_empty() {
-        match (&mut work).await {
-            Ok(Ok(a)) => {
-                remember(&app, &a);
-                let (lines, response) = Lines::new();
-                lines.send(reply.last(&a, true)).await;
-                return response;
-            }
-            Ok(Err(e)) if declined(&e) => {
-                let (lines, response) = Lines::new();
-                lines.send(reply.begin()).await;
-                lines.send(reply.end("", &[], Finish::Refused, &Usage::default())).await;
-                return response;
-            }
-            Ok(Err(e)) => return format.refuse(&e, app.desk.clock.now()),
-            Err(e) => return format.broken(e),
+        let result = match (&mut work).await {
+            Ok(result) => result,
+            Err(e) => return format.no(No::broken(e)),
+        };
+        match &result {
+            Ok(a) => remember(&app, a),
+            Err(e) if Done::declined(e).is_none() => return format.refuse(e, app.desk.clock.now()),
+            Err(_) => {}
         }
+        let (lines, response) = Lines::new();
+        lines.send(reply.begin()).await;
+        lines.send(reply.last(result)).await;
+        return response;
     }
     let (lines, response) = Lines::new();
     leaves.disarm();
@@ -850,13 +798,11 @@ async fn plain(
                             lines.send(reply.text(&text)).await;
                         }
                     }
+                    if let Ok(Ok(a)) = &result {
+                        remember(&app, a);
+                    }
                     let last = match result {
-                        Ok(Ok(a)) => {
-                            remember(&app, &a);
-                            reply.last(&a, false)
-                        }
-                        Ok(Err(e)) if declined(&e) => reply.end("", &[], Finish::Refused, &Usage::default()),
-                        Ok(Err(e)) => reply.error(&reply.format.explained(&e)),
+                        Ok(result) => reply.last(result),
                         Err(e) => reply.error(&No::broken(e)),
                     };
                     lines.send(last).await;
@@ -867,197 +813,4 @@ async fn plain(
         }
     });
     response
-}
-
-/// What a program that reads along has not got yet.
-#[derive(Default)]
-struct Waiting {
-    out: String,
-    /// Something was said before this step. It gets a paragraph of its own then.
-    said: bool,
-    gap: bool,
-}
-
-impl Waiting {
-    /// Only what the run itself says counts, and not its helpers.
-    fn hear(&mut self, item: &Item, run_id: &str, reply: &mut Reply) {
-        if item.envelope.run_id != run_id || item.envelope.task_id.is_some() {
-            return;
-        }
-        match &item.envelope.event {
-            RunEvent::MessageStarted { .. } => self.gap = self.said,
-            RunEvent::TextDelta { text } if reply.stream && !text.is_empty() => {
-                let gap = if std::mem::take(&mut self.gap) { "\n\n" } else { "" };
-                self.out.push_str(&reply.text(&format!("{gap}{text}")));
-                self.said = true;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Work for a team, several opinions, or one agent with tools. It is a run like any other, and can be seen in the app.
-async fn run(app: Arc<App>, key: Key, request: ChatRequest, mode: Mode, mut reply: Reply) -> Response {
-    let (desk, format) = (&app.desk, reply.format);
-    let fail = |e: store::Error| format.no(No::wrong(e.to_string()));
-    if !request.tools.is_empty() {
-        let why = format!(
-            "\"{VIRTUAL}{}\" does the work itself and cannot hand calls of your own tools back. Use \"{VIRTUAL}smart\" or \"{VIRTUAL}coding\" for that.",
-            mode.as_str()
-        );
-        return format.no(No::unsupported("tools", why));
-    }
-    let Some(at) = request.messages.iter().rposition(|m| m.role == Role::User) else {
-        return format.no(No::wrong("There is no question from the user.").at("messages"));
-    };
-    let start = || -> store::Result<engine::runs::Run> {
-        let input = ConversationInput {
-            title: Some(format!("{}: {}", key.name, engine::chats::title_of(&request.messages[at].text()))),
-            mode: Some(mode),
-            project_id: key.scopes.project_id.clone(),
-            // Out of the way of the user's own conversations.
-            archived: Some(true),
-            ..Default::default()
-        };
-        let id = desk.chats.create(&input)?.id;
-        desk.chats.change(&id, &input)?;
-        let mut rules = String::new();
-        for m in &request.messages[..at] {
-            match m.role {
-                Role::System => rules.push_str(&format!("{}\n", m.text())),
-                Role::User | Role::Assistant if !m.text().is_empty() => {
-                    desk.chats.add(&id, &Message { tool_calls: vec![], ..m.clone() }, &Origin::default())?;
-                }
-                _ => {}
-            }
-        }
-        let mut files = Vec::new();
-        for p in &request.messages[at].parts {
-            let (name, mime, data) = match p {
-                Part::Text { .. } => continue,
-                Part::Image { mime, data } => ("picture", mime, data),
-                Part::Audio { mime, data } => ("recording", mime, data),
-                Part::File { name, mime, data } => (name.as_str(), mime, data),
-            };
-            let bytes = base64::engine::general_purpose::STANDARD.decode(data).unwrap_or_default();
-            files.push(desk.shelf.add(&Owner::default(), name, mime, &bytes)?.id);
-        }
-        let mut text = request.messages[at].text();
-        if !rules.trim().is_empty() {
-            text = format!("{text}\n\nKeep to this:\n{}", rules.trim());
-        }
-        app.runs.ask(&Ask {
-            conversation_id: Some(id),
-            project_id: None,
-            text,
-            files,
-            mode: Some(mode),
-            options: Options {
-                alone: true,
-                // A key without a project is for answers.
-                no_tools: key.scopes.project_id.is_none(),
-                effort: request.reasoning_effort.clone(),
-                ..Default::default()
-            },
-            put_back: false,
-        })
-    };
-    let failed = |why: String| No::new(StatusCode::SERVICE_UNAVAILABLE, "run_failed", why);
-    // Listening starts first, so that nothing the run does is missed.
-    let mut hub = Listener::new(&desk.hub);
-    let run = match start() {
-        Ok(run) => run,
-        Err(e) => return fail(e),
-    };
-    let (lines, response) = Lines::new();
-    let (tell, told) = tokio::sync::oneshot::channel::<Response>();
-    let stream = reply.stream;
-    tokio::spawn(async move {
-        let mut tell = Some(tell);
-        let mut waiting = Waiting::default();
-        if stream {
-            waiting.out.push_str(&reply.begin());
-        }
-        let now = loop {
-            let gone = async {
-                match &mut tell {
-                    _ if stream => lines.closed().await,
-                    Some(t) => t.closed().await,
-                    None => std::future::pending().await,
-                }
-            };
-            let heard = tokio::select! {
-                _ = gone => {
-                    // Nobody waits for it any more.
-                    let _ = app.runs.stop(&run.id);
-                    return;
-                }
-                _ = lines.flush(&mut waiting.out), if !waiting.out.is_empty() => continue,
-                heard = tokio::time::timeout(Duration::from_secs(10), hub.next()) => heard,
-            };
-            match heard {
-                Err(_) if stream => waiting.out.push_str(&reply.alive()),
-                Err(_) => {}
-                Ok(item) => {
-                    waiting.hear(&item, &run.id, &mut reply);
-                    use RunEvent::{TextDelta, Thinking, ToolArgumentDelta};
-                    if matches!(item.envelope.event, TextDelta { .. } | Thinking { .. } | ToolArgumentDelta { .. }) {
-                        continue;
-                    }
-                }
-            }
-            // Asked before the state, because a run leaves this list only after its last state is written.
-            let at_work = app.runs.detail(&run.id).is_ok_and(|d| d["at_work"] == true);
-            let Ok(now) = app.runs.get(&run.id) else { return };
-            if !at_work && (now.status.is_final() || now.status == RunStatus::WaitingForQuota) {
-                break now;
-            }
-        };
-        // It has said everything by now, but not all of it may have been heard.
-        while let Some(item) = hub.ready() {
-            waiting.hear(&item, &run.id, &mut reply);
-        }
-        let last = desk_answer(&app, &now.conversation_id.unwrap_or_default(), &run.id);
-        let good = matches!(now.status, RunStatus::Completed | RunStatus::PartiallyCompleted);
-        let why = now.error.unwrap_or_else(|| {
-            "The free allowances are used up. The work goes on in the app when they are back.".into()
-        });
-        let info = json!({ "run_id": run.id, "status": now.status, "result": now.result });
-        // A run asks many models. What they used together is on the Usage page and not said here.
-        let usage = Usage::default();
-        let bad = match () {
-            _ if !good => Some(failed(why)),
-            _ if stream && hub.lost => Some(failed(
-                "This computer was too busy, so a part of the answer is missing here. All of it is in the app.".into(),
-            )),
-            _ => None,
-        };
-        if stream {
-            let end = match &bad {
-                None => reply.end(&last, &[], Finish::Stop, &usage),
-                Some(no) => reply.error(no),
-            };
-            lines.send(waiting.out + &end).await;
-        } else if let Some(tell) = tell {
-            let _ = tell.send(match bad {
-                None => reply.whole(&last, &[], Finish::Stop, &usage, info),
-                // It may have changed something, so nothing asks for it again by itself.
-                Some(no) => for_good(format.no(no)),
-            });
-        }
-    });
-    if stream {
-        return response;
-    }
-    told.await.unwrap_or_else(|_| format.broken("The run ended without an answer."))
-}
-
-/// The answer as it was written into the conversation. A model that was asked to go on may have written two in a row.
-fn desk_answer(app: &App, conversation: &str, run_id: &str) -> String {
-    let all = app.desk.chats.messages(conversation, None, 200).unwrap_or_default();
-    let mine = all.iter().filter(|m| m.run_id.as_deref() == Some(run_id) && m.message.role == Role::Assistant);
-    let mine: Vec<&Message> = mine.map(|m| &m.message).collect();
-    let end = mine.iter().rposition(|m| !m.text().is_empty()).map_or(0, |i| i + 1);
-    let start = mine[..end.max(1) - 1].iter().rposition(|m| !m.tool_calls.is_empty()).map_or(0, |i| i + 1);
-    mine[start..end].iter().map(|m| m.text()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
 }

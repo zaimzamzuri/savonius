@@ -1,9 +1,10 @@
 //! Anthropic's Messages, as other programs send them and as they want to be answered.
 //! https://platform.claude.com/docs/en/api/messages, read on 2026-12-25.
 
-use super::{Entry, No, Read, Reply, checked, number, tokens, yes_or_no};
+use super::reply::Head;
+use super::{Entry, No, Read, checked, number, tokens, yes_or_no};
 use axum::http::StatusCode;
-use domain::chat::{ChatRequest, Finish, Message, Part, ResponseFormat, Role, ToolCall, ToolChoice, ToolSpec, Usage};
+use domain::chat::{ChatRequest, Finish, Message, Part, ResponseFormat, Role, ToolCall, ToolChoice, ToolSpec};
 use domain::clock::format_time;
 use domain::tokens::estimate_text;
 use serde_json::{Value, json};
@@ -196,9 +197,9 @@ pub fn request(body: &Value) -> Read<ChatRequest> {
     })
 }
 
-fn stop_reason(finish: Finish, calls: &[ToolCall]) -> &'static str {
-    match finish {
-        _ if !calls.is_empty() => "tool_use",
+fn stop_reason(head: &Head) -> &'static str {
+    match head.finish() {
+        _ if !head.row.calls().is_empty() => "tool_use",
         Finish::Length => "max_tokens",
         Finish::Refused => "refusal",
         Finish::Stop | Finish::ToolCalls | Finish::Unknown => "end_turn",
@@ -206,10 +207,12 @@ fn stop_reason(finish: Finish, calls: &[ToolCall]) -> &'static str {
 }
 
 /// This format has no way to leave the numbers out. Where the provider did not count, they are our own estimate.
-fn count(reply: &Reply, text: &str, calls: &[ToolCall], usage: &Usage) -> Value {
+fn count(head: &Head) -> Value {
+    let usage = &head.row.end.usage;
     let cached = usage.cached_tokens.unwrap_or(0);
-    let input = usage.input_tokens.map_or(reply.asked.into(), |n| n.saturating_sub(cached));
-    let written = || calls.iter().fold(estimate_text(text), |n, c| n.saturating_add(estimate_text(&c.arguments)));
+    let input = usage.input_tokens.map_or(head.asked.into(), |n| n.saturating_sub(cached));
+    let calls = || head.row.calls().iter().map(|c| estimate_text(&c.arguments));
+    let written = || calls().fold(estimate_text(&head.row.text()), u32::saturating_add);
     let output = usage.output_tokens.unwrap_or_else(|| written().into());
     json!({ "input_tokens": input, "cache_read_input_tokens": cached, "output_tokens": output })
 }
@@ -227,9 +230,16 @@ fn event(kind: &str, data: Value) -> String {
     format!("event: {kind}\ndata: {data}\n\n")
 }
 
-pub fn begin(reply: &Reply) -> String {
-    let message = json!({ "id": reply.id, "type": "message", "role": "assistant", "model": reply.model, "content": [],
-        "stop_reason": null, "stop_sequence": null, "usage": { "input_tokens": reply.asked, "output_tokens": 0 } });
+/// This format numbers the blocks of an answer: which one a stream is at, and whether that is open.
+#[derive(Default)]
+pub struct Blocks {
+    at: usize,
+    open: bool,
+}
+
+pub fn begin(head: &Head) -> String {
+    let message = json!({ "id": head.row.id, "type": "message", "role": "assistant", "model": head.model, "content": [],
+        "stop_reason": null, "stop_sequence": null, "usage": { "input_tokens": head.asked, "output_tokens": 0 } });
     event("message_start", json!({ "type": "message_start", "message": message }))
 }
 
@@ -243,12 +253,12 @@ fn close(at: usize) -> String {
     event("content_block_stop", json!({ "type": "content_block_stop", "index": at }))
 }
 
-pub fn text(reply: &mut Reply, text: &str) -> String {
+pub fn text(blocks: &mut Blocks, text: &str) -> String {
     let mut out = String::new();
-    if !std::mem::replace(&mut reply.open, true) {
-        out.push_str(&open(reply.block, json!({ "type": "text", "text": "" })));
+    if !std::mem::replace(&mut blocks.open, true) {
+        out.push_str(&open(blocks.at, json!({ "type": "text", "text": "" })));
     }
-    out.push_str(&piece(reply.block, json!({ "type": "text_delta", "text": text })));
+    out.push_str(&piece(blocks.at, json!({ "type": "text_delta", "text": text })));
     out
 }
 
@@ -260,34 +270,34 @@ pub fn error(no: &No) -> String {
     event("error", fault(no.status, &no.message))
 }
 
-pub fn end(reply: &mut Reply, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage) -> String {
+pub fn end(head: &Head, blocks: &mut Blocks) -> String {
     let mut out = String::new();
-    if std::mem::take(&mut reply.open) {
-        out.push_str(&close(reply.block));
-        reply.block += 1;
+    if std::mem::take(&mut blocks.open) {
+        out.push_str(&close(blocks.at));
+        blocks.at += 1;
     }
-    for c in calls {
-        let at = reply.block;
+    for c in head.row.calls() {
+        let at = blocks.at;
         out.push_str(&open(at, json!({ "type": "tool_use", "id": c.id, "name": c.name, "input": {} })));
         out.push_str(&piece(at, json!({ "type": "input_json_delta", "partial_json": input(c).to_string() })));
         out.push_str(&close(at));
-        reply.block += 1;
+        blocks.at += 1;
     }
-    let delta = json!({ "stop_reason": stop_reason(finish, calls), "stop_sequence": null });
-    let usage = count(reply, text, calls, usage);
-    out.push_str(&event("message_delta", json!({ "type": "message_delta", "delta": delta, "usage": usage })));
+    let delta = json!({ "stop_reason": stop_reason(head), "stop_sequence": null });
+    out.push_str(&event("message_delta", json!({ "type": "message_delta", "delta": delta, "usage": count(head) })));
     out.push_str(&event("message_stop", json!({ "type": "message_stop" })));
     out
 }
 
-pub fn whole(reply: &Reply, text: &str, calls: &[ToolCall], finish: Finish, usage: &Usage) -> Value {
+pub fn whole(head: &Head) -> Value {
+    let (text, calls) = (head.row.text(), head.row.calls());
     let mut content = Vec::new();
     if !text.is_empty() {
         content.push(json!({ "type": "text", "text": text }));
     }
     content.extend(calls.iter().map(|c| json!({ "type": "tool_use", "id": c.id, "name": c.name, "input": input(c) })));
-    json!({ "id": reply.id, "type": "message", "role": "assistant", "model": reply.model, "content": content,
-        "stop_reason": stop_reason(finish, calls), "stop_sequence": null, "usage": count(reply, text, calls, usage) })
+    json!({ "id": head.row.id, "type": "message", "role": "assistant", "model": head.model, "content": content,
+        "stop_reason": stop_reason(head), "stop_sequence": null, "usage": count(head) })
 }
 
 pub fn fault(status: StatusCode, message: &str) -> Value {
@@ -319,6 +329,8 @@ pub fn list(all: &[Entry]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::answers::{End, Kept};
+    use domain::chat::Usage;
 
     #[test]
     fn a_turn_with_results_becomes_messages_in_the_right_order() {
@@ -365,12 +377,16 @@ mod tests {
 
     #[test]
     fn a_stream_opens_and_closes_every_block() {
-        let mut reply = Reply::test();
+        let mut head = Head { row: Kept::new("msg_1".into(), 0), model: "x".into(), asked: 5 };
         let call = ToolCall { id: "a".into(), name: "read".into(), arguments: "not json".into() };
-        let mut all = begin(&reply);
-        all.push_str(&text(&mut reply, "Hel"));
-        all.push_str(&text(&mut reply, "lo"));
-        all.push_str(&end(&mut reply, "Hello", slice::from_ref(&call), Finish::ToolCalls, &Usage::default()));
+        let mut blocks = Blocks::default();
+        let mut all = begin(&head);
+        all.push_str(&text(&mut blocks, "Hel"));
+        all.push_str(&text(&mut blocks, "lo"));
+        let ended = |finish, usage| End { finish: Some(finish), usage, ..Default::default() };
+        let answer = Message { tool_calls: vec![call], ..Message::assistant("Hello") };
+        head.row.complete(answer, ended(Finish::ToolCalls, Usage::default()), None, 0);
+        all.push_str(&end(&head, &mut blocks));
         let kinds: Vec<&str> = all.lines().filter_map(|l| l.strip_prefix("event: ")).collect();
         assert_eq!(
             kinds.join(" "),
@@ -380,7 +396,10 @@ mod tests {
         assert!(all.contains("unreadable_arguments") && all.contains("\"stop_reason\":\"tool_use\""), "{all}");
         let counted =
             Usage { input_tokens: Some(100), cached_tokens: Some(40), output_tokens: Some(7), ..Default::default() };
-        let w = whole(&reply, "Hello", &[], Finish::Stop, &counted);
-        assert_eq!(w["usage"], json!({ "input_tokens": 60, "cache_read_input_tokens": 40, "output_tokens": 7 }));
+        head.row.complete(Message::assistant("Hello"), ended(Finish::Stop, counted), None, 0);
+        assert_eq!(
+            whole(&head)["usage"],
+            json!({ "input_tokens": 60, "cache_read_input_tokens": 40, "output_tokens": 7 })
+        );
     }
 }

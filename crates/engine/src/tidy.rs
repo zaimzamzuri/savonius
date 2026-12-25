@@ -163,7 +163,7 @@ impl Desk {
         Ok(loose.len())
     }
 
-    /// Deletes every conversation, run and note. Accounts, settings and projects stay.
+    /// Deletes every conversation, run and note, and what is kept for other programs. Accounts, settings and projects stay.
     pub fn forget_all_conversations(&self) -> Result<usize> {
         let all: Vec<String> = self.db.read(|c| {
             let mut s = c.prepare("SELECT id FROM conversations")?;
@@ -171,7 +171,7 @@ impl Desk {
         })?;
         self.forget_conversations(&all)?;
         self.db.write(|tx| {
-            for table in ["runs", "tool_executions", "approvals", "memories"] {
+            for table in ["runs", "tool_executions", "approvals", "memories", "answers"] {
                 tx.execute(&format!("DELETE FROM {table}"), params![])?;
             }
             Ok(())
@@ -252,7 +252,15 @@ mod tests {
         for title in ["a", "b"] {
             lab.desk.chats.create(&ConversationInput { title: Some(title.into()), ..Default::default() }).unwrap();
         }
+        // What a program can go on from is a conversation too, also when it stands in none of them.
+        let rows = "INSERT INTO api_keys(id, name, key_hash, hint, created_at) VALUES ('k', 'Editor', 'h', 'sk', 0);
+            INSERT INTO answers(id, key_id, status, asked_json, about_json, size, created_at, used_at) VALUES ('a', 'k', 'COMPLETED', '[]', '{}', 4, 0, 0);";
+        lab.db.write(|tx| Ok(tx.execute_batch(rows)?)).unwrap();
         assert_eq!(lab.desk.forget_all_conversations().unwrap(), 2);
         assert!(lab.desk.chats.list(None, false, None, 10).unwrap().is_empty());
+        let count = |table: &str| -> i64 {
+            lab.db.read(|c| Ok(c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))?)).unwrap()
+        };
+        assert_eq!((count("answers"), count("api_keys")), (0, 1));
     }
 }

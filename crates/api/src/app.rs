@@ -1,12 +1,13 @@
 //! Starts everything in the right order, keeps the house clean while it runs, and stops it again.
 
+use crate::answers::Answers;
 use crate::devices::Devices;
 use crate::door::{Pages, PublicDoor};
 use crate::helping::{self, Helping};
 use crate::keys::Keys;
 use crate::tailnet::{self, Tailnet};
 use crate::update::{Source, Updates};
-use crate::{door, log};
+use crate::{door, log, v1};
 use domain::brand::{VERSION, brand};
 use domain::chat::{ChatRequest, Message};
 use domain::clock::{HOUR, MINUTE, SharedClock, SystemClock};
@@ -132,6 +133,8 @@ pub struct App {
     pub(crate) pages: OnceLock<Arc<dyn Pages>>,
     pub updates: Updates,
     pub keys: Keys,
+    /// What other programs can go on from.
+    pub answers: Answers,
     pub shell: Arc<dyn Shell>,
     /// Whoever knows it may do everything the window can do. New at every start.
     pub token: String,
@@ -208,6 +211,8 @@ impl App {
         desk.gateway.recover()?;
         desk.toolbox.recover()?;
         desk.approvals.recover()?;
+        let answers = Answers::new(db.clone(), clock.clone(), desk.redactor.clone());
+        answers.recover()?;
         let runs = Arc::new(Runs::new(desk.clone()));
         let interrupted = runs.recover()?;
         let bench = Arc::new(Bench::new(desk.clone()));
@@ -220,6 +225,7 @@ impl App {
             helping,
             pages: OnceLock::new(),
             keys: Keys::new(db, clock.clone()),
+            answers,
             token: new_secret(""),
             started_at: clock.now(),
             stop: CancellationToken::new(),
@@ -709,6 +715,7 @@ async fn keep_house(app: Arc<App>) {
         }
         Updates::look_if_due(&app);
         quietly("runs that go on", app.runs.tick());
+        quietly("answers in the background that ended", v1::settle_all(&app));
         quietly("tests that start by themselves", app.bench.tick());
         let servers = app.desk.servers.clone();
         tokio::spawn(async move { servers.tidy().await });
@@ -732,11 +739,13 @@ async fn keep_house(app: Arc<App>) {
         }
         if now - swept > 6 * HOUR {
             swept = now;
-            let (desk, runs, days) = (app.desk.clone(), app.runs.clone(), app.desk.settings.get().data.clone());
+            let (app, desk, runs) = (app.clone(), app.desk.clone(), app.runs.clone());
+            let days = desk.settings.get().data.clone();
             let work = tokio::task::spawn_blocking(move || {
                 quietly("old ledger rows", desk.quotas.prune());
                 quietly("old searches", desk.toolbox.searches.prune());
                 quietly("old runs", desk.forget_old_runs(days.keep_run_days));
+                quietly("old answers for other programs", app.answers.prune(days.keep_run_days));
                 match desk.forget_old_conversations(days.keep_chat_days) {
                     Ok(0) => {}
                     Ok(n) => {

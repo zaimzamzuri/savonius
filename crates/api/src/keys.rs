@@ -118,10 +118,13 @@ impl Keys {
         self.db.audit(self.clock.now(), "api_key_changed", &json!({ "key": id, "name": name, "scopes": input.scopes }))
     }
 
+    /// The row stays for the list of what happened. What the program could have gone on from does not.
     pub fn revoke(&self, id: &str) -> Result<()> {
         let now = self.clock.now();
         self.db.write(|tx| {
             tx.execute("UPDATE api_keys SET revoked_at = ?2 WHERE id = ?1", params![id, now])?;
+            tx.execute("DELETE FROM answers WHERE key_id = ?1", [id])?;
+            tx.execute("DELETE FROM repeats WHERE key_id = ?1", [id])?;
             Ok(())
         })?;
         self.db.audit(now, "api_key_revoked", &json!({ "key": id }))

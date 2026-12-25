@@ -1,6 +1,8 @@
 //! What the user's other programs can rely on: errors with a name, nothing left out quietly, and websites that only the
 //! user can take a question to.
 
+mod responses;
+
 use super::*;
 use reqwest::Response;
 use reqwest::header::HeaderMap;
@@ -33,15 +35,18 @@ fn with(base: Value, more: Value) -> Value {
 /// Status, headers and body.
 type Got = (u16, HeaderMap, Value);
 
+async fn got(r: Response) -> Got {
+    let (status, headers) = (r.status().as_u16(), r.headers().clone());
+    let text = r.text().await.unwrap();
+    (status, headers, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+}
+
 impl Desk {
     async fn send(&self, path: &str, body: &Value) -> Response {
         self.client.post(format!("{}{path}", self.address)).bearer_auth(&self.key).json(body).send().await.unwrap()
     }
     async fn ask(&self, path: &str, body: Value) -> Got {
-        let r = self.send(path, &body).await;
-        let (status, headers) = (r.status().as_u16(), r.headers().clone());
-        let text = r.text().await.unwrap();
-        (status, headers, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+        got(self.send(path, &body).await).await
     }
     async fn chat(&self, more: Value) -> Got {
         self.ask("/chat/completions", with(json!({ "messages": hi() }), more)).await
@@ -235,7 +240,7 @@ async fn no_program_reaches_a_website() {
         none.2["error"]["message"].as_str().unwrap().contains("web/chatgpt, web/qwen, web/deepseek, web/kimi, web/glm")
     );
     let auto = d.chat(json!({ "model": "web/auto" })).await;
-    assert_eq!((wrong(&auto).0, wrong(&auto).1), (503, "no_eligible_provider"), "nobody may choose one by itself");
+    assert_eq!(wrong(&auto), (503, "no_eligible_provider", "model", false), "nobody may choose one by itself");
 
     // A key can be allowed to hand in questions for them. It cannot be bound to one.
     let made = h.post("/keys", json!({ "name": "By hand", "scopes": { "by_hand": true } })).await;
