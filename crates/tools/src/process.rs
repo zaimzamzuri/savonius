@@ -209,10 +209,14 @@ fn folders() -> Option<OsString> {
     std::env::var_os("PATH")
 }
 
-/// Finds out where programs lie, when that takes a moment. The first one that is needed does not have to wait then.
-pub fn look_around() {
+/// For the start of the app. On a Mac it takes a moment to find out where programs lie, so that the first one that is needed
+/// does not have to wait. And without more room for open files, a few of them would use up what there is.
+pub fn get_ready() {
     #[cfg(target_os = "macos")]
-    std::thread::spawn(mac::folders);
+    {
+        mac::more_files();
+        std::thread::spawn(mac::folders);
+    }
 }
 
 pub fn find_program(name: &str) -> Option<PathBuf> {

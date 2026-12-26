@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>So that you can talk to a model. It listens only after you click on the microphone, and what you say is turned into text on this Mac.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>For what you connect there: your other computers that help with models, a server of your own, or your phone.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>For a project of yours that lies there.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>For a project of yours that lies there.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>For a project of yours that lies there.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>For a project or a folder with models that lies there.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>For a project or a folder with models that lies there.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>A command that you allowed wants to use another app.</string>
+</dict>
+</plist>

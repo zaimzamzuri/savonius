@@ -6,6 +6,8 @@
 mod awake;
 mod behind;
 mod frame;
+#[cfg(target_os = "macos")]
+mod menu;
 mod shell;
 mod system;
 
@@ -27,6 +29,15 @@ use tokio::sync::broadcast::error::RecvError;
 pub fn tell(text: &str) {
     tracing::error!("{text}");
     rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(&brand().name).set_description(text).show();
+}
+
+/// macOS will ask whether this version may read the keys that an older one has kept, and it does not say why.
+fn announce_question() {
+    let name = &brand().name;
+    let about = format!(
+        "This is a new version of {name}. macOS now asks once whether it may use the API keys you have saved, and wants the password of this Mac for that. Choose \"Allow\".\n\nIf you choose \"Deny\", your keys stay where they are, and {name} asks again at its next start."
+    );
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Info).set_title(name).set_description(about).show();
 }
 
 /// The data cannot be read any more. Offers the newest backup in its place. False: the user does not want it.
@@ -58,7 +69,7 @@ struct Wishes {
     data: PathBuf,
     /// Starts without a window, only with the icon beside the clock.
     background: bool,
-    /// Only takes away what the app left in Windows, and ends. Some: also the keys, or not.
+    /// Only takes away what the app left in the system, and ends. Some: also the keys, or not.
     clean_up: Option<bool>,
 }
 
@@ -120,10 +131,8 @@ async fn open_engine(
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    Err(format!(
-        "{} is open already, but it does not answer. End it in the Task Manager and start it again.",
-        brand().name
-    ))
+    let place = if cfg!(target_os = "macos") { "Activity Monitor" } else { "Task Manager" };
+    Err(format!("{} is open already, but it does not answer. End it in the {place} and start it again.", brand().name))
 }
 
 /// Tells the user about what happens while they are in another window.
@@ -157,16 +166,23 @@ fn start() -> Result<i32, String> {
     }
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
     let desktop = Arc::new(Desktop::default());
+    #[cfg(target_os = "macos")]
+    system::tidy();
+    if api::will_ask_for_keys(&brand().identifier) {
+        announce_question();
+    }
     let Some((engine, address)) = runtime.block_on(open_engine(&wishes.data, desktop.clone(), wishes.background))?
     else {
         return Ok(0);
     };
     let address: Url = address.parse().map_err(|e| format!("{address}: {e}"))?;
     tauri::async_runtime::set(runtime.handle().clone());
-    let app = tauri::Builder::default()
-        .manage(desktop.clone())
-        .build(tauri::generate_context!())
-        .map_err(|e| format!("The window could not be prepared: {e}"))?;
+    let builder = tauri::Builder::default().manage(desktop.clone()).on_menu_event(|a, e| Desktop::chosen(a, &e));
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::make);
+    #[allow(unused_mut)]
+    let mut app =
+        builder.build(tauri::generate_context!()).map_err(|e| format!("The window could not be prepared: {e}"))?;
     // Right away: at the very first start it can take seconds until there is a window.
     behind::protect();
     desktop.knows(app.handle().clone(), engine.clone(), address, &wishes.data);
@@ -176,6 +192,12 @@ fn start() -> Result<i32, String> {
     }
     let background = wishes.background && engine.is_some();
     desktop.away.store(background, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    let _fast = awake::Awake::at_full_speed();
+    #[cfg(target_os = "macos")]
+    if background {
+        app.set_dock_visibility(false);
+    }
     let code = app.run_return({
         let (desktop, engine, inside) = (desktop.clone(), engine.clone(), runtime.handle().clone());
         move |_, event| match event {
@@ -192,6 +214,9 @@ fn start() -> Result<i32, String> {
                 behind::protect();
             }
             RunEvent::MainEventsCleared => desktop.look_at_frame(),
+            // A click on the app in the Dock, or somebody opens it once more.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => desktop.bring(),
             // The end, also when Windows shuts down or an installer wants the files. Then nothing below is reached.
             RunEvent::Exit => {
                 desktop.keep_frame();
@@ -212,13 +237,12 @@ fn start() -> Result<i32, String> {
     let new = desktop.setup.get().map(|setup| system::install(setup, &wishes.data));
     if let Some(Err(e)) = &new {
         // This version starts once more and says that the new one is not here.
-        tracing::error!("the installer could not be started: {e}");
+        tracing::error!("the new version could not be put in the place of this one: {e}");
     }
     if desktop.again.load(Ordering::Relaxed) || matches!(new, Some(Err(_))) {
-        // The new one waits until this one has given back its data.
-        let same = std::env::args_os().skip(1).filter(|a| a != "--background");
-        let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(same).spawn());
-        started.map_err(|e| format!("The app could not start again by itself: {e}. Please start it once more."))?;
+        let same = std::env::args_os().skip(1).filter(|a| a != "--background").collect();
+        system::start_again(same)
+            .map_err(|e| format!("The app could not start again by itself: {e}. Please start it once more."))?;
     }
     Ok(code)
 }
@@ -227,6 +251,10 @@ fn main() -> ExitCode {
     // The app started itself a second time, with administrator rights, to run programs for the user. Then that is all it does.
     if let Some(code) = api::help_if_asked() {
         return ExitCode::from(code);
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(code) = system::other_work() {
+        return code;
     }
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("the app made a mistake: {info}");

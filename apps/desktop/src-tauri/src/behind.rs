@@ -6,6 +6,7 @@
 pub use here::protect;
 
 /// How Windows knows the app's own window from the others.
+#[cfg(windows)]
 pub const OWN: &str = "The app's window";
 
 #[cfg(not(windows))]

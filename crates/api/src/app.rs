@@ -197,7 +197,7 @@ impl App {
             Err(TryLockError::WouldBlock) => return Err(StartError::AlreadyOpen(where_open(&data).map(|o| o.0))),
             Err(TryLockError::Error(e)) => return Err(failed(e)),
         }
-        tools::process::look_around();
+        tools::process::get_ready();
         let clock: SharedClock = Arc::new(SystemClock);
         let back = backup::finish(&data, clock.now());
         let db = Arc::new(Db::open(&data.join("app.db"))?);

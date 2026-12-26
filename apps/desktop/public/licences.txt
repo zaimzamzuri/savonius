@@ -3,7 +3,7 @@ The work of other people in Savonius
 Savonius is free software under the GNU Affero General Public License, version 3.
 Its source code: https://github.com/zaimzamzuri/savonius
 
-It is built from the 367 parts below. Each one stays under its own licence, and all
+It is built from the 395 parts below. Each one stays under its own licence, and all
 of them are used unchanged. The address of each part leads to its source.
 
 adler2 2.0.1
@@ -39,6 +39,9 @@ axum 0.8.9
 axum-core 0.5.6
     MIT
     https://crates.io/crates/axum-core/0.5.6
+base64 0.21.7
+    MIT OR Apache-2.0
+    https://crates.io/crates/base64/0.21.7
 base64 0.23.1
     MIT OR Apache-2.0
     https://crates.io/crates/base64/0.23.1
@@ -69,6 +72,9 @@ block-buffer 0.12.3
 block-padding 0.3.3
     MIT OR Apache-2.0
     https://crates.io/crates/block-padding/0.3.3
+block2 0.6.2
+    MIT
+    https://crates.io/crates/block2/0.6.2
 borrow-or-share 0.2.4
     MIT-0
     https://crates.io/crates/borrow-or-share/0.2.4
@@ -135,6 +141,18 @@ cookie 0.18.4
 core_detect 1.0.0
     MIT OR Apache-2.0
     https://crates.io/crates/core_detect/1.0.0
+core-foundation 0.10.1
+    MIT OR Apache-2.0
+    https://crates.io/crates/core-foundation/0.10.1
+core-foundation-sys 0.8.7
+    MIT OR Apache-2.0
+    https://crates.io/crates/core-foundation-sys/0.8.7
+core-graphics 0.25.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/core-graphics/0.25.0
+core-graphics-types 0.2.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/core-graphics-types/0.2.0
 cpufeatures 0.2.17
     MIT OR Apache-2.0
     https://crates.io/crates/cpufeatures/0.2.17
@@ -216,6 +234,9 @@ dirs 7.0.0
 dirs-sys 0.5.0
     MIT OR Apache-2.0
     https://crates.io/crates/dirs-sys/0.5.0
+dispatch2 0.3.1
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/dispatch2/0.3.1
 displaydoc 0.2.7
     MIT OR Apache-2.0
     https://crates.io/crates/displaydoc/0.2.7
@@ -243,6 +264,9 @@ ecb 0.1.2
 email_address 0.2.10
     MIT OR Apache-2.0
     https://crates.io/crates/email_address/0.2.10
+embed_plist 1.2.2
+    MIT OR Apache-2.0
+    https://crates.io/crates/embed_plist/1.2.2
 encoding_rs 0.8.44
     (Apache-2.0 OR MIT) AND BSD-3-Clause
     https://crates.io/crates/encoding_rs/0.8.44
@@ -252,6 +276,9 @@ equivalent 1.0.3
 erased-serde 0.4.12
     MIT OR Apache-2.0
     https://crates.io/crates/erased-serde/0.4.12
+errno 0.3.15
+    MIT OR Apache-2.0
+    https://crates.io/crates/errno/0.3.15
 euclid 0.20.14
     MIT OR Apache-2.0
     https://crates.io/crates/euclid/0.20.14
@@ -282,6 +309,15 @@ fnv 1.0.7
 foldhash 0.2.0
     Zlib
     https://crates.io/crates/foldhash/0.2.0
+foreign-types 0.5.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/foreign-types/0.5.0
+foreign-types-macros 0.2.4
+    MIT OR Apache-2.0
+    https://crates.io/crates/foreign-types-macros/0.2.4
+foreign-types-shared 0.3.1
+    MIT OR Apache-2.0
+    https://crates.io/crates/foreign-types-shared/0.3.1
 form_urlencoded 1.2.3
     MIT OR Apache-2.0
     https://crates.io/crates/form_urlencoded/1.2.3
@@ -522,6 +558,9 @@ native-tls 0.2.18
 new_debug_unreachable 1.0.6
     MIT
     https://crates.io/crates/new_debug_unreachable/1.0.6
+nix 0.32.0
+    MIT
+    https://crates.io/crates/nix/0.32.0
 nom 8.0.0
     MIT
     https://crates.io/crates/nom/8.0.0
@@ -537,6 +576,33 @@ num-integer 0.1.47
 num-traits 0.2.19
     MIT OR Apache-2.0
     https://crates.io/crates/num-traits/0.2.19
+objc2 0.6.5
+    MIT
+    https://crates.io/crates/objc2/0.6.5
+objc2-app-kit 0.3.2
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-app-kit/0.3.2
+objc2-core-foundation 0.3.2
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-core-foundation/0.3.2
+objc2-core-graphics 0.3.2
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-core-graphics/0.3.2
+objc2-encode 4.1.0
+    MIT
+    https://crates.io/crates/objc2-encode/4.1.0
+objc2-exception-helper 0.1.1
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-exception-helper/0.1.1
+objc2-foundation 0.3.2
+    MIT
+    https://crates.io/crates/objc2-foundation/0.3.2
+objc2-quartz-core 0.3.2
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-quartz-core/0.3.2
+objc2-web-kit 0.3.2
+    Zlib OR Apache-2.0 OR MIT
+    https://crates.io/crates/objc2-web-kit/0.3.2
 once_cell 1.21.4
     MIT OR Apache-2.0
     https://crates.io/crates/once_cell/1.21.4
@@ -669,6 +735,9 @@ Rust standard library
 rustc-hash 2.1.5
     Apache-2.0 OR MIT
     https://crates.io/crates/rustc-hash/2.1.5
+rustix 1.1.7
+    Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+    https://crates.io/crates/rustix/1.1.7
 rustls-pki-types 1.16.0
     MIT OR Apache-2.0
     https://crates.io/crates/rustls-pki-types/1.16.0
@@ -693,6 +762,12 @@ schemars_derive 0.8.22
 scopeguard 1.2.0
     MIT OR Apache-2.0
     https://crates.io/crates/scopeguard/1.2.0
+security-framework 3.7.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/security-framework/3.7.0
+security-framework-sys 2.17.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/security-framework-sys/2.17.0
 selectors 0.41.0
     MPL-2.0
     https://crates.io/crates/selectors/0.41.0
@@ -753,6 +828,9 @@ sha2 0.10.9
 sha2 0.11.3
     MIT OR Apache-2.0
     https://crates.io/crates/sha2/0.11.3
+signal-hook-registry 1.4.9
+    MIT OR Apache-2.0
+    https://crates.io/crates/signal-hook-registry/1.4.9
 simd-adler32 0.3.10
     MIT
     https://crates.io/crates/simd-adler32/0.3.10
@@ -801,6 +879,9 @@ strum_macros 0.28.0
 subtle 2.6.1
     BSD-3-Clause
     https://crates.io/crates/subtle/2.6.1
+swift-rs 1.0.9
+    MIT OR Apache-2.0
+    https://crates.io/crates/swift-rs/1.0.9
 syn 2.0.119
     MIT OR Apache-2.0
     https://crates.io/crates/syn/2.0.119
@@ -837,6 +918,9 @@ tauri-runtime-wry 2.14.0
 tauri-utils 2.11.1
     Apache-2.0 OR MIT
     https://crates.io/crates/tauri-utils/2.11.1
+tempfile 3.27.0
+    MIT OR Apache-2.0
+    https://crates.io/crates/tempfile/3.27.0
 tendril 0.5.1
     MIT OR Apache-2.0
     https://crates.io/crates/tendril/0.5.1
@@ -1117,8 +1201,8 @@ These carry no text of their own. Their licence is named above:
   curve25519-dalek-derive 0.1.1, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone
   1.0.20, erased-serde 0.4.12, fastrand 2.5.0, itoa 1.0.19, once_cell
   1.21.4, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47,
-  ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.5, semver 1.0.28,
-  serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230,
+  ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.5, rustix 1.1.7,
+  semver 1.0.28, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230,
   serde_derive_internals 0.29.1, serde_json 1.0.157, serde_path_to_error
   0.1.20, serde_repr 0.1.21, serde-untagged 0.1.9, servo_arc 0.5.0,
   siphasher 1.0.5, syn 2.0.119, syn 3.0.10, thiserror 2.0.24, thiserror-impl
@@ -1344,6 +1428,32 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
+  base64 0.21.7
+------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Alice Maz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
   base64 0.23.1
 ------------------------------------------------------------------------------
 
@@ -1522,6 +1632,19 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  block2 0.6.2, objc2 0.6.5, objc2-encode 4.1.0, objc2-exception-helper
+  0.1.1
+------------------------------------------------------------------------------
+
+Copyright (c) Mads Marquart <mads@marquart.dk>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
   borrow-or-share 0.2.4
@@ -1972,6 +2095,37 @@ DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
 Copyright (c) 2017-2020 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  core-foundation 0.10.1, core-foundation-sys 0.8.7, core-graphics 0.25.0,
+  core-graphics-types 0.2.0, euclid 0.20.14, string_cache 0.11.0
+------------------------------------------------------------------------------
+
+Copyright (c) 2012-2013 Mozilla Foundation
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -2802,6 +2956,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
+  dispatch2 0.3.1
+------------------------------------------------------------------------------
+
+Copyright (c) Mads Marquart <mads@marquart.dk>, Mary <mary@mary.zone>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
   dom_query 0.30.1
 ------------------------------------------------------------------------------
 
@@ -3272,6 +3438,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
+  embed_plist 1.2.2
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2020 Nikolai Vazquez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
   encoding_rs 0.8.44
 ------------------------------------------------------------------------------
 
@@ -3593,10 +3785,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-  euclid 0.20.14, string_cache 0.11.0
+  errno 0.3.15
 ------------------------------------------------------------------------------
 
-Copyright (c) 2012-2013 Mozilla Foundation
+Copyright (c) 2014 Chris Wong
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -3835,6 +4027,31 @@ the following restrictions:
     misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+------------------------------------------------------------------------------
+  foreign-types 0.5.0, foreign-types-macros 0.2.4, foreign-types-shared
+  0.3.1
+------------------------------------------------------------------------------
+
+Copyright (c) 2017 The foreign-types Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ------------------------------------------------------------------------------
   form_urlencoded 1.2.3
@@ -5630,6 +5847,32 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
+  nix 0.32.0
+------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+------------------------------------------------------------------------------
   nom 8.0.0
 ------------------------------------------------------------------------------
 
@@ -5677,6 +5920,78 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-app-kit 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-app-kit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-core-foundation 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-core-foundation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-core-graphics 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-core-graphics
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-foundation 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-foundation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-quartz-core 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-quartz-core
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  objc2-web-kit 0.3.2
+------------------------------------------------------------------------------
+
+Copyright (c) the authors of objc2-web-kit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
   option-ext 0.2.0
@@ -6884,6 +7199,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
+  security-framework 3.7.0, security-framework-sys 2.17.0
+------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Steven Fackler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
   serde_spanned 1.1.3, toml 1.2.3+spec-1.1.0, toml_datetime
   1.1.3+spec-1.1.0, toml_parser 1.1.7+spec-1.1.0, toml_writer
   1.2.0+spec-1.1.0
@@ -7003,6 +7343,36 @@ Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
 Copyright (c) 2009-2013 Mozilla Foundation
 Copyright (c) 2006-2009 Graydon Hoare
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------------------------------------------------------------------------------
+  signal-hook-registry 1.4.9
+------------------------------------------------------------------------------
+
+Copyright (c) 2017 tokio-jsonrpc developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -7283,6 +7653,30 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
+  swift-rs 1.0.9
+------------------------------------------------------------------------------
+
+Copyright (c) 2023 The swift-rs Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
   synstructure 0.14.0
 ------------------------------------------------------------------------------
 
@@ -7369,6 +7763,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------------
+  tempfile 3.27.0
+------------------------------------------------------------------------------
+
+Copyright (c) 2015 Steven Allen
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
   tendril 0.5.1

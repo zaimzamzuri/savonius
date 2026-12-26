@@ -2,13 +2,11 @@
 
 use crate::args::Args;
 use crate::engine::Engine;
-use api::app::{App, Plain};
 use api::{StartError, backup};
 use domain::brand::brand;
 use domain::clock::{Clock, SystemClock, local_moment, local_time};
 use serde_json::json;
 use std::path::Path;
-use std::sync::Arc;
 
 fn size(bytes: u64) -> String {
     match bytes {
@@ -91,7 +89,7 @@ pub async fn restore(data: &Path, args: &Args) -> Result<(), String> {
     let kept = if data.join("app.db").exists() { " What was here before is kept as a backup too." } else { "" };
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
     let found = backup::plan(data, &file).map_err(|e| e.to_string())?;
-    let app = App::usual(data.into(), Arc::new(Plain), args.has("verbose")).await.map_err(|e| e.to_string())?;
+    let app = crate::open(data, args.has("verbose")).await.map_err(|e| e.to_string())?;
     app.close();
     match &app.back {
         Some(Err(why)) => return Err(why.clone()),

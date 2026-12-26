@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// In pixels of the screen, as they are, because two screens can be enlarged differently.
+/// In pixels of the screen, as they are, because two screens can be enlarged differently. On a Mac in points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Frame {
     pub x: i32,

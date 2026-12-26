@@ -95,6 +95,22 @@ fn ask(shell: &Path, home: &Path, patience: Duration) -> Option<OsString> {
     (!folders.is_empty()).then(|| folders.into())
 }
 
+/// macOS lets a program have 256 files and connections open at once, and the programs that it starts as well, if it does not
+/// ask for more. This is the most it gives to those that ask (OPEN_MAX in Apple's sys/syslimits.h).
+const FILES: libc::rlim_t = 10_240;
+
+pub fn more_files() {
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: the first call fills this structure, the second one only reads it.
+    #[allow(unsafe_code)]
+    unsafe {
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) == 0 && limit.rlim_cur < FILES {
+            limit.rlim_cur = limit.rlim_max.min(FILES);
+            libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit);
+        }
+    }
+}
+
 /// Without Apple's developer tools git, python3, make and many others in /usr/bin are stand-ins: all they do is to open a
 /// window that offers to install those tools. Nobody asked for that window when the app only looks at a project.
 pub fn stands_in(program: &Path) -> bool {
@@ -133,6 +149,17 @@ mod tests {
         // Started from a terminal it has everything already, and nobody is asked.
         let own = together("/x/bin:/usr/bin".as_ref(), || panic!("the terminal was asked"));
         assert_eq!(own, "/x/bin:/usr/bin:/opt/homebrew/bin:/usr/local/bin");
+    }
+
+    #[test]
+    fn the_app_and_its_programs_may_have_many_files_open() {
+        more_files();
+        let ask = |what: &str| {
+            let said = Command::new("/bin/sh").args(["-c", what]).output().unwrap();
+            String::from_utf8(said.stdout).unwrap().trim().to_string()
+        };
+        let most = ask("ulimit -H -n").parse().unwrap_or(FILES).min(FILES);
+        assert_eq!(ask("ulimit -S -n"), most.to_string());
     }
 
     #[tokio::test]

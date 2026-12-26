@@ -929,9 +929,12 @@ name = "desktop"
 version = "0.1.0"
 dependencies = [
  "api",
+ "cli",
  "domain",
  "engine",
  "futures-util",
+ "objc2",
+ "objc2-foundation",
  "pages",
  "rfd",
  "serde",

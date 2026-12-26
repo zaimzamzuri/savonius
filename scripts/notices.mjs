@@ -28,9 +28,9 @@ function terms(folder, licence) {
 const parts = new Map();
 const add = (part) => parts.set(`${part.name} ${part.version}`, { texts: [], ...part });
 
-// Rust: what the two programs are linked with, for both ways to build on Windows.
+// Rust: what the two programs are linked with, for both ways to build on Windows, and on a Mac.
 const cargo = (...args) => execFileSync("cargo", [...args, "--locked"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-for (const target of ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu"]) {
+for (const target of ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu", "aarch64-apple-darwin"]) {
   // Where a package lies is only in "metadata". But that also names parts which nothing uses, because some package could use them with other features.
   const tree = cargo("tree", "--target", target, "-p", "cli", "-p", "desktop", "--edges", "normal", "--prefix", "none", "--format", "{p}");
   const used = new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));

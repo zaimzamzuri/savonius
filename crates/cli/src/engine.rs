@@ -1,6 +1,6 @@
 //! The way to the engine. If the app is open, the command line uses it. Otherwise it starts the engine for itself.
 
-use api::app::{Plain, where_open};
+use api::app::where_open;
 use api::{App, StartError};
 use reqwest::{Client, Method, Response};
 use serde_json::Value;
@@ -52,7 +52,7 @@ impl Engine {
         if let Some(engine) = Self::open(data).await? {
             return Ok(engine);
         }
-        let app = App::usual(data.into(), Arc::new(Plain), verbose).await.map_err(|e| match e {
+        let app = crate::open(data, verbose).await.map_err(|e| match e {
             StartError::Damaged(_) => crate::backups::damaged(data, &e),
             e => e.to_string(),
         })?;

@@ -8,16 +8,18 @@ use domain::brand::brand;
 use engine::settings::Settings;
 use futures_util::future::{BoxFuture, FutureExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::menu::{MenuBuilder, MenuEvent, MenuItemBuilder};
+use tauri::tray::TrayIconBuilder;
+#[cfg(not(target_os = "macos"))]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::utils::config::Color;
 use tauri::webview::{NewWindowResponse, PermissionKind, PermissionResponse};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, Theme, Url, UserAttentionType, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, Theme, Url, UserAttentionType,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 const WINDOW: &str = "main";
@@ -45,14 +47,24 @@ pub struct Desktop {
     pub again: AtomicBool,
     /// After its end this installer puts a new version in its place.
     pub setup: OnceLock<PathBuf>,
-    /// There as long as Windows must not put the computer to sleep.
+    /// There as long as the computer must not fall asleep.
     awake: Mutex<Option<Awake>>,
+    /// How much larger than usual the page is shown, in steps. On Windows the browser part does that by itself.
+    steps: AtomicI8,
 }
 
 impl Shell for Desktop {
     fn pick_folder(&self) -> Option<BoxFuture<'static, Option<PathBuf>>> {
-        let dialog = rfd::AsyncFileDialog::new().set_title("Choose a folder").set_parent(&self.window()?);
-        let choice = dialog.pick_folder();
+        let window = self.window()?;
+        let open = move || rfd::AsyncFileDialog::new().set_title("Choose a folder").set_parent(&window).pick_folder();
+        // On a Mac windows, dialogs among them, belong to the first thread.
+        let choice = if cfg!(target_os = "macos") {
+            let (tell, hear) = tokio::sync::oneshot::channel();
+            self.handle.get()?.run_on_main_thread(move || drop(tell.send(open()))).ok()?;
+            async move { hear.await.ok()?.await }.boxed()
+        } else {
+            open().boxed()
+        };
         Some(async move { choice.await.map(|f| f.path().to_path_buf()) }.boxed())
     }
 
@@ -85,8 +97,7 @@ impl Shell for Desktop {
     }
 
     fn cannot_update(&self) -> Option<&'static str> {
-        (!system::is_installed())
-            .then_some("This copy was not put here by the installer. Get the new version from the website.")
+        system::cannot_update()
     }
 
     fn install(&self, setup: PathBuf) -> Result<(), String> {
@@ -114,7 +125,7 @@ impl Shell for Desktop {
         if let Some(data) = self.data.get()
             && let Err(e) = system::autostart(settings.desktop.autostart, data)
         {
-            tracing::warn!("the start together with Windows could not be changed: {e}");
+            tracing::warn!("the start together with the system could not be changed: {e}");
         }
         if let Err(e) = system::terminal(settings.desktop.terminal) {
             tracing::warn!("the command line could not be put into the PATH, or taken out of it: {e}");
@@ -130,7 +141,7 @@ impl Shell for Desktop {
             }
             Some(now) => Some(now),
             None => Awake::new()
-                .inspect_err(|e| tracing::warn!("Windows may put the computer to sleep in the middle of work: {e}"))
+                .inspect_err(|e| tracing::warn!("the computer may fall asleep in the middle of work: {e}"))
                 .ok(),
         };
     }
@@ -142,6 +153,37 @@ fn theme(name: &str) -> Option<Theme> {
         "dark" => Some(Theme::Dark),
         _ => None,
     }
+}
+
+/// Turns the numbers of a screen into the ones that are kept. A Mac measures all of its screens together in points: its
+/// pixels only say something together with the screen they are on, and the next time that may be another one.
+fn points(scale: f64) -> impl Fn(f64) -> i32 {
+    let by = if cfg!(target_os = "macos") && scale > 0.0 { scale } else { 1.0 };
+    move |pixels| (pixels / by).round() as i32
+}
+
+/// The page wants to save a file. On a Mac the app itself has to say where. The user chooses, and with that also allows the
+/// app to write there, wherever it is.
+#[cfg(target_os = "macos")]
+fn save_as(event: tauri::webview::DownloadEvent) -> bool {
+    use tauri::webview::DownloadEvent::{Finished, Requested};
+    static CANCELLED: AtomicBool = AtomicBool::new(false);
+    match event {
+        Requested { destination, .. } => {
+            let name = destination.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let place = rfd::FileDialog::new().set_file_name(name).save_file();
+            CANCELLED.store(place.is_none(), Ordering::Relaxed);
+            let Some(place) = place else { return false };
+            // If there is one of that name, the dialog has asked whether to replace it.
+            let _ = std::fs::remove_file(&place);
+            *destination = place;
+        }
+        Finished { success: false, .. } if !CANCELLED.load(Ordering::Relaxed) => {
+            crate::tell("The file could not be saved. Try again and choose another place.");
+        }
+        _ => {}
+    }
+    true
 }
 
 fn paint(window: &WebviewWindow) {
@@ -207,6 +249,7 @@ impl Desktop {
     /// Shows the window, and makes it if there is none yet.
     pub fn bring(&self) {
         self.away.store(false, Ordering::Relaxed);
+        self.in_dock(true);
         let window = match self.window() {
             Some(window) => window,
             None => match self.make() {
@@ -238,7 +281,8 @@ impl Desktop {
             .background_color(if look.theme == "light" { DAY } else { NIGHT })
             // The page takes files itself.
             .disable_drag_drop_handler()
-            .zoom_hotkeys_enabled(true)
+            // On a Mac these are in the menu.
+            .zoom_hotkeys_enabled(cfg!(windows))
             // Nothing that is typed here, such as a key, is kept by the browser part.
             .general_autofill_enabled(false)
             .on_navigation(move |url| {
@@ -268,6 +312,10 @@ impl Desktop {
         {
             builder = builder.window_classname(behind::OWN);
         }
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.on_download(|_, event| save_as(event));
+        }
         let window = builder.build()?;
         paint(&window);
         self.place(&window);
@@ -285,8 +333,13 @@ impl Desktop {
             .available_monitors()
             .unwrap_or_default()
             .iter()
-            .map(|m| m.work_area())
-            .map(|a| Area { x: a.position.x, y: a.position.y, width: a.size.width, height: a.size.height })
+            .map(|m| (m.work_area(), points(m.scale_factor())))
+            .map(|(a, points)| Area {
+                x: points(a.position.x.into()),
+                y: points(a.position.y.into()),
+                width: points(a.size.width.into()) as u32,
+                height: points(a.size.height.into()) as u32,
+            })
             .collect();
         if !frame.is_within_reach(&screens) {
             return;
@@ -294,8 +347,13 @@ impl Desktop {
         // Twice, because a window that arrives on a screen that is enlarged differently is given another size. That may
         // happen at the first step, or only when the new size makes it belong to the other screen.
         for _ in 0..2 {
-            let _ = window.set_position(PhysicalPosition::new(frame.x, frame.y));
-            let _ = window.set_size(PhysicalSize::new(frame.width, frame.height));
+            if cfg!(target_os = "macos") {
+                let _ = window.set_position(LogicalPosition::new(frame.x, frame.y));
+                let _ = window.set_size(LogicalSize::new(frame.width, frame.height));
+            } else {
+                let _ = window.set_position(PhysicalPosition::new(frame.x, frame.y));
+                let _ = window.set_size(PhysicalSize::new(frame.width, frame.height));
+            }
         }
         if frame.full {
             let _ = window.maximize();
@@ -349,7 +407,10 @@ impl Desktop {
             return;
         }
         let Some(window) = self.window() else { return };
-        if window.is_minimized().unwrap_or(true) || !window.is_visible().unwrap_or(false) {
+        if window.is_minimized().unwrap_or(true)
+            || !window.is_visible().unwrap_or(false)
+            || window.is_fullscreen().unwrap_or(false)
+        {
             return;
         }
         let full = window.is_maximized().unwrap_or(false);
@@ -360,8 +421,10 @@ impl Desktop {
             }
             return;
         }
-        if let (Ok(at), Ok(size)) = (window.outer_position(), window.inner_size()) {
-            *frame = Some(Frame { x: at.x, y: at.y, width: size.width, height: size.height, full: false });
+        if let (Ok(at), Ok(size), Ok(scale)) = (window.outer_position(), window.inner_size(), window.scale_factor()) {
+            let points = points(scale);
+            let (width, height) = (points(size.width.into()) as u32, points(size.height.into()) as u32);
+            *frame = Some(Frame { x: points(at.x.into()), y: points(at.y.into()), width, height, full: false });
         }
     }
 
@@ -381,6 +444,7 @@ impl Desktop {
         if let Some(window) = self.window() {
             let _ = window.hide();
         }
+        self.in_dock(false);
         // The page lives on where nobody sees it, so it must not go on listening.
         if let Some(engine) = self.engine() {
             engine.desk.hub.changed("away");
@@ -420,40 +484,73 @@ impl Desktop {
         let open = MenuItemBuilder::with_id("open", format!("Open {name}")).build(handle)?;
         let quit = MenuItemBuilder::with_id("quit", "Quit").build(handle)?;
         let menu = MenuBuilder::new(handle).item(&open).separator().item(&quit).build()?;
-        let mut icon = TrayIconBuilder::with_id(ICON)
-            .tooltip(name)
-            .menu(&menu)
-            .show_menu_on_left_click(false)
-            .on_menu_event(|handle, event| {
-                let me = handle.state::<Arc<Desktop>>();
-                match event.id().as_ref() {
-                    "open" => me.bring(),
-                    _ if me.engine().is_some_and(|a| a.unfinished() > 0) => ask_to_end(handle.clone()),
-                    _ => me.end(),
-                }
-            })
-            .on_tray_icon_event(|icon, event| {
+        // What is chosen in it arrives in `chosen`. A handler of its own would stay when the icon goes, one more each time.
+        let icon = TrayIconBuilder::with_id(ICON).tooltip(name).menu(&menu);
+        #[cfg(target_os = "macos")]
+        let icon = icon
+            // Every icon there opens its menu, and has the colour of the letters beside it.
+            .show_menu_on_left_click(true)
+            .icon_templated(tauri::include_image!("icons/menu-bar.png"));
+        #[cfg(not(target_os = "macos"))]
+        let icon = {
+            let icon = icon.show_menu_on_left_click(false).on_tray_icon_event(|icon, event| {
                 if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } =
                     event
                 {
                     icon.app_handle().state::<Arc<Desktop>>().bring();
                 }
             });
-        if let Some(image) = handle.default_window_icon() {
-            icon = icon.icon(image.clone());
-        }
+            match handle.default_window_icon() {
+                Some(image) => icon.icon(image.clone()),
+                None => icon,
+            }
+        };
         icon.build(handle)?;
         behind::protect();
         Ok(())
     }
 
-    /// Something is done or has a question. If the user is elsewhere, the window blinks in the taskbar.
+    /// Something was chosen in the menu of the icon or, on a Mac, in the one of the app.
+    pub fn chosen(handle: &AppHandle, event: &MenuEvent) {
+        let me = handle.state::<Arc<Desktop>>();
+        match event.id().as_ref() {
+            "open" => me.bring(),
+            "quit" if me.engine().is_some_and(|a| a.unfinished() > 0) => ask_to_end(handle.clone()),
+            "quit" => me.end(),
+            "larger" => me.enlarge(1),
+            "smaller" => me.enlarge(-1),
+            "usual" => me.enlarge(0),
+            _ => {}
+        }
+    }
+
+    /// Shows everything one step larger or smaller. 0: as usual.
+    fn enlarge(&self, by: i8) {
+        let steps = if by == 0 { 0 } else { (self.steps.load(Ordering::Relaxed) + by).clamp(-5, 8) };
+        self.steps.store(steps, Ordering::Relaxed);
+        if let Some(window) = self.window() {
+            let _ = window.set_zoom(1.1f64.powi(steps.into()));
+        }
+    }
+
+    /// Without its window an app on a Mac only has the icon in the menu bar, and none in the Dock.
+    fn in_dock(&self, yes: bool) {
+        #[cfg(target_os = "macos")]
+        if let Some(handle) = self.handle.get() {
+            let _ = handle.set_dock_visibility(yes);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = yes;
+    }
+
+    /// Something is done or has a question. If the user is elsewhere, the app blinks in the taskbar or jumps in the Dock.
     pub fn call(&self) {
         let Some(window) = self.window() else {
             // The app was started in the background and has no window yet.
             return self.bring();
         };
         if self.away.swap(false, Ordering::Relaxed) {
+            self.in_dock(true);
             let _ = window.minimize();
             let _ = window.show();
         }
@@ -501,6 +598,21 @@ mod tests {
         assert_eq!(after(900), (false, Some(false)));
         assert_eq!(after(19_000), (false, Some(false)));
         assert_eq!(after(21_000), (true, Some(true)));
+    }
+
+    /// The icon is made anew each time it is needed. What it was given to listen to its menu would stay when it goes, so that
+    /// after the third time one click on "Quit" would ask three times.
+    #[test]
+    fn the_icon_leaves_its_menu_to_the_app() {
+        let made = include_str!("shell.rs").split_once("fn make_icon").unwrap().1.split_once("\n    }\n").unwrap().0;
+        assert!(made.contains("TrayIconBuilder") && !made.contains("on_menu_event"));
+        assert_eq!(include_str!("main.rs").matches("on_menu_event").count(), 1);
+    }
+
+    #[test]
+    fn the_place_of_the_window_is_kept_in_the_numbers_of_the_system() {
+        let kept = if cfg!(target_os = "macos") { 640 } else { 1280 };
+        assert_eq!((points(2.0)(1280.0), points(1.0)(1280.0)), (kept, 1280));
     }
 
     #[test]
