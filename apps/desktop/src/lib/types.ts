@@ -170,6 +170,8 @@ export interface OpenConversation {
   errand: Errand | null;
   /** The chats on websites that this conversation went on in, in the order in which they were begun. */
   web_chats: WebChat[];
+  /** The video that is cut beside it. */
+  film: string | null;
   more: boolean;
 }
 
@@ -709,7 +711,9 @@ export interface Settings {
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
   /** The builds of the two programs, "auto" for the right one, and the model that is taken for a kind of thing. */
-  media: { pictures: string; sounds: string; models: Partial<Record<Makes, string>> };
+  media: { pictures: string; sounds: string; films: string; models: Partial<Record<Makes, string>> };
+  /** What the user took last in the video editor. */
+  films: { folder: string; quality: FilmQuality; language: string };
   /** Chat websites that the user works with by hand. */
   by_hand: { off: string[]; holds: Record<string, number>; full: number; hours: number };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
@@ -1114,7 +1118,8 @@ export interface Dial {
 }
 export interface Maker {
   id: string;
-  makes: Makes;
+  /** "words": it writes down what is said in a video. */
+  makes: Makes | "words";
   name: string;
   about: string;
   licence: string;
@@ -1133,9 +1138,11 @@ export interface Maker {
   begins: boolean;
   shapes: [name: string, width: number, height: number][];
   dials: Dial[];
+  /** That it understands. */
+  languages: string[];
   used: boolean;
 }
-export type MediaSide = "pictures" | "sounds";
+export type MediaSide = "pictures" | "sounds" | "films";
 /** `lacks`: why it cannot come to this computer, and what helps. */
 export type MediaEngine = LocalEngine & { title: string; lacks: string | null };
 export interface MediaView {
@@ -1145,7 +1152,7 @@ export interface MediaView {
   now: { id: string; what: "waiting" | "loading" | "making" | "finishing"; share: number; preview: number | null } | null;
   /** What is being made, and what comes after it. */
   waiting: Piece[];
-  ready: Record<Makes, boolean>;
+  ready: Record<Makes | "words", boolean>;
 }
 /** Something that was made, or that is still to be made. */
 export interface Piece {
@@ -1393,4 +1400,121 @@ export interface State {
   /** This start brought a backup back. */
   brought_back: (Backup & { left_out: string[] }) | null;
   api: { address: string | null; problem: string | null };
+}
+
+// Videos that are cut here. All times are milliseconds. ------------------------------------------
+
+export interface Film {
+  id: string;
+  title: string;
+  conversation_id: string | null;
+  step: number;
+  /** Where the finished video lies. */
+  made: string | null;
+  created_at: number;
+  updated_at: number;
+}
+/** `play`: the part of the address under which its files are played. */
+export interface FilmEntry {
+  film: Film;
+  long: number;
+  width: number;
+  height: number;
+  files: number;
+  cover: string | null;
+  cover_kind: FilmFile["kind"] | null;
+  play: string;
+}
+export interface FilmFile {
+  letter: string;
+  name: string;
+  kind: "video" | "picture" | "sound";
+  long: number;
+  width: number;
+  height: number;
+  sound: boolean;
+  scenes: { from: number; to: number; seen: string; focus: number | null }[];
+  spoken: { language: string; lines: number } | null;
+  path: string;
+  /** So many small pictures stand beside each other in its strip. */
+  stills: number;
+  /** Its small copy is there, so it can be played. */
+  ready: boolean;
+  problem: string | null;
+  missing: boolean;
+}
+export interface FilmClip {
+  id: string;
+  file: string;
+  from: number;
+  to: number;
+  volume: number;
+  /** What stays in view, in percent from the left. Null: what the scene says, or the middle. */
+  focus: number | null;
+  whole: boolean;
+}
+export interface FilmStyle {
+  place: "top" | "middle" | "bottom";
+  size: "small" | "normal" | "large";
+  look: "plain" | "box";
+  colour: string;
+}
+export type FilmTitle = FilmStyle & { id: string; text: string; from: number; to: number };
+export interface FilmSound {
+  id: string;
+  file: string;
+  at: number;
+  from: number;
+  to: number | null;
+  volume: number;
+  fade: number;
+}
+export interface FilmCut {
+  width: number;
+  height: number;
+  fps: number;
+  clips: FilmClip[];
+  titles: FilmTitle[];
+  sounds: FilmSound[];
+  subtitles: FilmStyle & { show: string[] };
+  /** How many lines there are in each language that nobody speaks in it. */
+  says: Record<string, number>;
+}
+export interface FilmQuality {
+  lines: number;
+  crf: number;
+  preset: string;
+}
+export type FilmTask =
+  | { do: "prepare"; file: string }
+  | { do: "words"; file: string; language: string }
+  | { do: "look"; file: string }
+  | { do: "translate"; language: string }
+  | { do: "export"; folder: string; name: string; quality: FilmQuality };
+export interface FilmLine {
+  from: number;
+  to: number;
+  line: string;
+  /** In the order of `languages`. */
+  says: string[];
+}
+export interface FilmView {
+  film: Film;
+  cut: FilmCut;
+  long: number;
+  files: FilmFile[];
+  languages: string[];
+  lines: FilmLine[];
+  steps: { n: number; who: string; what: string; at: number }[];
+  work: (FilmTask & { id: number; share: number })[];
+  problems: (FilmTask & { why: string })[];
+  play: string;
+  /** Sizes and borders of words, in shares of the film. */
+  layout: { font: string; small: number; normal: number; large: number; second: number; side: number; edge: number; edge_of_tall: number };
+  rates: number[];
+  shapes: { name: string; width: number; height: number }[];
+  /** One value of the wave stands for so long. */
+  point: number;
+  /** Where a finished video goes if nobody says otherwise. */
+  folder: string;
 }

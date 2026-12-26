@@ -25,7 +25,7 @@ export const KINDS: Kind[] = [
   { id: "speech", tab: "Speech", ask: "The text", hint: "Write or paste here what is to be read aloud.", make: "Read it into a file" },
 ];
 export const kindOf = (id: Makes) => KINDS.find((k) => k.id === id)!;
-export const sideOf = (id: Makes): MediaSide => (id === "picture" || id === "video" ? "pictures" : "sounds");
+export const sideOf = (id: Maker["makes"]): MediaSide => (id === "picture" || id === "video" ? "pictures" : "sounds");
 
 // The form ---------------------------------------------------------------------------------------
 

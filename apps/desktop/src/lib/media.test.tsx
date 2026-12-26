@@ -11,7 +11,7 @@ const GB = 1024 ** 3;
 const dial = (id: string, more: Partial<Dial> = {}): Dial => ({ id, name: id, note: "", kind: "whole", usual: null, least: null, most: null, step: null, choices: [], first: false, ...more });
 const fox: Maker = {
   ...{ id: "fox", makes: "picture", name: "Fox 1", about: "Paints foxes.", licence: "MIT", page: "https://example.com", size: 9 * GB, missing: 0, here: true, coming: [] },
-  ...{ suits: true, card: 8 * GB, suggested: true, begins: false, used: true },
+  ...{ suits: true, card: 8 * GB, suggested: true, begins: false, languages: [], used: true },
   shapes: [["Square", 1024, 1024], ["Wide", 1344, 768]],
   dials: [dial("width", { name: "Width", usual: 1024, least: 256, most: 2048, first: true }), dial("height", { name: "Height", usual: 1024, least: 256, most: 2048, first: true }), dial("steps", { name: "Steps", note: "Made for 8.", usual: 8, least: 1, most: 50 })],
 };
@@ -21,7 +21,7 @@ const engine = {
   ...{ version: "v1", released: "2026-12-24", licence: "MIT", page: "https://example.com", work: null, problem: null },
   choices: [{ id: "cuda", name: "For NVIDIA cards", size: 1 * GB, card: true, fits: true }],
 };
-const view = (more: Partial<MediaView> = {}): MediaView => ({ models: [fox], engines: { pictures: engine, sounds: engine }, now: null, waiting: [], ready: { picture: true, video: false, music: false, sound: false, speech: false }, ...more });
+const view = (more: Partial<MediaView> = {}): MediaView => ({ models: [fox], engines: { pictures: engine, sounds: engine, films: engine }, now: null, waiting: [], ready: { picture: true, video: false, music: false, sound: false, speech: false, words: false }, ...more });
 const piece: Piece = {
   ...{ id: "m1", makes: "picture", model: "fox", model_name: "Fox 1", words: "A red fox", values: { width: 512, height: 768 }, seed: 7, first_id: null, status: "DONE", problem: null },
   ...{ artifact_id: "file_1", seconds: null, conversation_id: null, run_id: null, created_at: 1_000_000, started_at: 1_000_000, finished_at: 1_085_000, name: "a-red-fox.png", mime: "image/png", size: 9 },
@@ -68,7 +68,7 @@ test("a piece goes back into the form without its seed", () => {
 test("what a model still needs is told with its program, and what comes for another one is not its own", () => {
   const missing = { ...fox, here: false, missing: 5 * GB };
   expect(toGet(missing, view())).toBe(5 * GB);
-  const without = view({ engines: { pictures: { ...engine, state: "missing", there: null }, sounds: engine } });
+  const without = view({ engines: { pictures: { ...engine, state: "missing", there: null }, sounds: engine, films: engine } });
   expect(toGet(missing, without)).toBe(6 * GB);
   expect(comes({ ...missing, coming: [download("the part that reads", 2 * GB)] })).toBe(false);
   expect(comes({ ...missing, coming: [download("all of it", 5 * GB)] })).toBe(true);
@@ -84,9 +84,9 @@ test("what a model still needs is told with its program, and what comes for anot
 test("the program stands below its models, with what goes without it", () => {
   const show = (v: MediaView) => text(renderToStaticMarkup(<Makers makes="picture" v={v} state={state} />));
   expect(show(view())).toContain("paint.cpp v1 Ready");
-  const none = view({ models: [{ ...fox, here: false, missing: GB }], engines: { pictures: { ...engine, state: "missing", there: null }, sounds: engine } });
+  const none = view({ models: [{ ...fox, here: false, missing: GB }], engines: { pictures: { ...engine, state: "missing", there: null }, sounds: engine, films: engine } });
   expect(show(none), "one click on the model brings it along").not.toContain("paint.cpp");
-  const old = view({ engines: { pictures: { ...engine, lacks: "Pictures need macOS 26." }, sounds: engine } });
+  const old = view({ engines: { pictures: { ...engine, lacks: "Pictures need macOS 26." }, sounds: engine, films: engine } });
   expect(show(old).trim(), "nothing to load that could not be used").toBe("Pictures need macOS 26.");
 });
 
@@ -115,7 +115,7 @@ test("a chat shows what was made at the answer it belongs to", () => {
   const said = (id: string, role: string, run_id: string) => ({ id, role, run_id, parts: [{ type: "text", text: id }], created_at: 1 }) as unknown as Stored;
   const run = (id: string) => ({ id, status: "COMPLETED" }) as OpenConversation["runs"][number];
   const open = {
-    ...{ conversation: { id: "c" }, runs: [run("r1"), run("r2")], steps: [], pictures: [], learned: [], errand: null, web_chats: [], more: false },
+    ...{ conversation: { id: "c" }, runs: [run("r1"), run("r2")], steps: [], pictures: [], learned: [], errand: null, web_chats: [], film: null, more: false },
     messages: [said("q1", "user", "r1"), said("a1", "assistant", "r1"), said("q2", "user", "r2"), said("a2", "assistant", "r2")],
     made: [{ ...piece, run_id: "r2" }],
   } as unknown as OpenConversation;

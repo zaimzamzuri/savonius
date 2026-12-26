@@ -1,5 +1,5 @@
 import {
-  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, ClipboardPaste, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, Images, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
+  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, Clapperboard, ClipboardPaste, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, Images, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
 } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
 import { Approvals, Asked } from "./approvals";
@@ -22,6 +22,7 @@ import { SetUp } from "./pages/chat/voice";
 const Projects = lazy(() => import("./pages/projects"));
 const Runs = lazy(() => import("./pages/runs"));
 const Media = lazy(() => import("./pages/media"));
+const Films = lazy(() => import("./pages/film"));
 const Brain = lazy(() => import("./pages/brain"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
@@ -39,6 +40,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "projects", name: "Projects", icon: FolderOpen },
   { id: "runs", name: "Agent runs", icon: Bot },
   { id: "media", name: "Media", icon: Images },
+  { id: "films", name: "Video editor", icon: Clapperboard },
   { id: "brain", name: "Brain", icon: BrainSign },
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
@@ -110,7 +112,7 @@ function useQuietMenu(on: boolean | undefined) {
 
 const tab = (on: boolean) =>
   cx(
-    "relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-[0.72rem] no-underline transition-colors in-data-[density=compact]:py-1",
+    "relative flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-center text-[0.72rem] leading-tight no-underline transition-colors in-data-[density=compact]:py-1",
     on ? "bg-tint font-medium text-accent" : "text-soft hover:bg-sunken hover:text-text",
   );
 
@@ -186,6 +188,8 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Runs />;
     case "media":
       return <Media state={state} />;
+    case "films":
+      return <Films state={state} />;
     case "brain":
       return <Brain state={state} />;
     case "models":

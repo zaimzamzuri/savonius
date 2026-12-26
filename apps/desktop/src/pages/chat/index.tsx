@@ -1,5 +1,5 @@
-import { AppWindow, ArrowDown, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, PanelRight, Scale, Users } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppWindow, ArrowDown, Clapperboard, FlaskConical, FolderOpen, MoreHorizontal, PanelLeftOpen, PanelRight, Scale, Users } from "lucide-react";
+import { type ReactNode, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { patch, post } from "../../lib/api";
 import { load, useData } from "../../lib/data";
 import { drafts } from "../../lib/drafts";
@@ -24,6 +24,8 @@ import { PlanBar } from "./plan";
 import { AtHome, Room } from "./room";
 import { Turn, turnsOf } from "./turn";
 import { Microphone } from "./voice";
+
+const Editor = lazy(() => import("../film/editor"));
 
 const IDEAS: { icon: typeof Users; title: string; text: string; mode: Mode }[] = [
   { icon: FlaskConical, title: "Understand something", text: "Explain how a wind turbine turns moving air into electricity, step by step.", mode: "smart" },
@@ -55,6 +57,25 @@ function Welcome({ state, onPick }: { state: State; onPick: (text: string, mode:
   );
 }
 
+/** What one can write beside a video. */
+const CUTS = ["Cut the silences and the ums", "Make a 30-second vertical clip from the best part", "Add Malay and English subtitles"];
+function FilmIdeas({ onPick }: { onPick: (text: string) => void }) {
+  return (
+    <div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-[8vh] text-center">
+      <Clapperboard size={28} strokeWidth={1.5} aria-hidden className="text-faint" />
+      <h2 className="text-lg">Say what is to happen with your video</h2>
+      <p className="text-sm text-soft">The AI reads what is said in it and looks at a few pictures of each scene. You can also cut by hand. Your own file is never changed, and everything can be undone.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {CUTS.map((text) => (
+          <Button key={text} small className="h-auto! min-h-7 shrink! py-1 whitespace-normal!" onClick={() => onPick(text)}>
+            {text}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PracticeNote({ state }: { state: State }): ReactNode {
   if (state.ready > 0) return null;
   if (state.practice)
@@ -79,8 +100,8 @@ function PracticeNote({ state }: { state: State }): ReactNode {
   );
 }
 
-/** What stands right of the chat: how an answer was made, or the page of the project. One of the two at a time. */
-type Beside = "made" | "live" | null;
+/** What stands right of the chat: how an answer was made, the page of the project, or a video. One of them at a time. */
+type Beside = "made" | "live" | "film" | null;
 
 export function Chat({ state }: { state: State }) {
   const place = usePlace();
@@ -103,7 +124,7 @@ export function Chat({ state }: { state: State }) {
   const projects = useProjects().data;
 
   const [open1, setOpen1] = useState<string | null>(null);
-  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", "notes", "media", `run:${open1}`);
+  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", "notes", "media", "films", `run:${open1}`);
   const open = id ? data : undefined;
   const run = open?.runs.find((r) => isActive(r.status));
   // Follows the run that is at work, so that the list of messages is read again whenever one of them is stored.
@@ -128,6 +149,12 @@ export function Chat({ state }: { state: State }) {
   }, [closed]);
   const [inspected, setInspected] = useState<string | null>(null);
   const conversation = open?.conversation;
+  // A chat with a video shows it, and so does one in which the AI has just opened one.
+  const film = open?.film ?? null;
+  useEffect(() => {
+    if (film) setBeside("film");
+    else if (open || !id) setBeside((old) => (old === "film" ? usual()[1] : old));
+  }, [film, id, !!open]);
   useEffect(() => {
     setInspected(null);
     if (id) return;
@@ -273,13 +300,16 @@ export function Chat({ state }: { state: State }) {
     if (!small) void rememberUi({ inspector: what === "made", live: { open: what === "live" } });
   };
   const live = beside === "live";
+  const cuts = beside === "film" && !!film;
+  /** It needs so much room that the list of chats goes when the window is small. */
+  const large = live || cuts;
   // An agent of this chat has a page open.
   const watched = !!id && state.live.includes(id);
   return (
     <div className="relative flex min-w-0 flex-1">
       {showList && (
         // In a small window there is no room for three. On a phone it closes when a chat was chosen.
-        <div className={cx("contents", live && "max-lg:hidden")} onClick={(e) => small && (e.target as Element).closest("a") && setShowList(false)}>
+        <div className={cx("contents", large && "max-lg:hidden")} onClick={(e) => small && (e.target as Element).closest("a") && setShowList(false)}>
           <ConversationList
             id={id}
             project={filter}
@@ -291,9 +321,9 @@ export function Chat({ state }: { state: State }) {
           />
         </div>
       )}
-      <main className={cx("relative flex flex-1 flex-col", live ? "min-w-0 sm:min-w-88" : "min-w-0")}>
+      <main className={cx("relative flex flex-1 flex-col", large ? "min-w-0 sm:min-w-88" : "min-w-0")}>
         <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-3">
-          {(!showList || live) && (
+          {(!showList || large) && (
             <IconButton
               small
               icon={PanelLeftOpen}
@@ -301,7 +331,7 @@ export function Chat({ state }: { state: State }) {
               className={showList ? "lg:hidden" : ""}
               onClick={() => {
                 list(true);
-                if (live && innerWidth < 1024) put(null);
+                if (large && innerWidth < 1024) put(null);
               }}
             />
           )}
@@ -318,6 +348,7 @@ export function Chat({ state }: { state: State }) {
               {(close) => <Menu close={close} items={conversationItems(conversation, true)} />}
             </Pop>
           )}
+          {film && <IconButton small icon={Clapperboard} label={cuts ? "Hide the video" : "Show the video"} on={cuts} onClick={() => setBeside(cuts ? null : "film")} />}
           <span className="relative flex">
             <IconButton small icon={AppWindow} label={live ? "Hide the live view" : watched ? "An agent has a page open. Show the live view." : "Show the live view"} on={live} onClick={() => put(live ? null : "live")} />
             {watched && !live && <span aria-hidden className="pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full bg-accent ring-2 ring-bg" />}
@@ -345,6 +376,7 @@ export function Chat({ state }: { state: State }) {
             <div ref={inner} className="mx-auto flex max-w-3xl flex-col gap-8 px-4 pt-6 pb-8 in-data-[density=compact]:gap-5 sm:px-6">
               {error && <Trouble error={error} retry={reload} />}
               {!open && !error && <Loading />}
+              {film && open && !turns.length && <FilmIdeas onPick={(text) => drafts.begin(box, text)} />}
               {turns.map((t, i) => (
                 <Turn
                   key={t.key}
@@ -418,6 +450,11 @@ export function Chat({ state }: { state: State }) {
       </main>
       {which && errand && <WhichOne e={errand} onAnswer={() => which.decide("answer")} onQuestion={() => which.decide("question")} onClose={() => which.decide(null)} />}
       {beside === "made" && <Inspector run={inspected ?? lastRun} onHide={() => put(null)} />}
+      {cuts && (
+        <Suspense fallback={<Loading />}>
+          <Editor key={film} film={film} state={state} onHide={() => setBeside(null)} />
+        </Suspense>
+      )}
       {live && (
         <LiveView
           state={state}

@@ -58,9 +58,10 @@ export function MakerRow({ m, v }: { m: Maker; v: MediaView }) {
   );
 }
 
-const PROGRAMS: Record<MediaSide, { about: string; gone: string }> = {
+export const PROGRAMS: Record<MediaSide, { about: string; gone: string }> = {
   pictures: { about: "The program that makes the pictures and videos.", gone: "The models and everything that was made stay, but there are no new pictures and videos until it is back." },
-  sounds: { about: "The program that makes the music and the sounds.", gone: "The models and everything that was made stay, but there is no new music and there are no new sounds until it is back." },
+  sounds: { about: "The program that makes the music and the sounds, and writes down what is said in videos.", gone: "The models and everything that was made stay, but there is no new music and there are no new sounds until it is back." },
+  films: { about: "The program that reads, cuts and makes videos.", gone: "Your videos and what you have done with them stay, but nothing can be cut or made until it is back." },
 };
 
 export function Makers({ makes, v, state }: { makes: Makes; v: MediaView; state: State }) {

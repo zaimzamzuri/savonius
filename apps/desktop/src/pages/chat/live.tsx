@@ -223,13 +223,13 @@ function Choices({ list, at, onPick, onClose }: { list: List; at: { left: number
 // The frame around it ----------------------------------------------------------------------------
 
 /** The edge that makes the pane wider and narrower. */
-function Edge({ onWidth, onDone }: { onWidth: (n: number | null) => void; onDone: (n: number | null) => void }) {
+export function Edge({ label, onWidth, onDone }: { label: string; onWidth: (n: number | null) => void; onDone: (n: number | null) => void }) {
   const pane = (e: HTMLElement) => e.parentElement!.getBoundingClientRect();
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Width of the live view"
+      aria-label={label}
       tabIndex={0}
       className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none transition-colors hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none active:bg-accent/40 max-sm:hidden"
       onPointerDown={(e) => {
@@ -567,6 +567,7 @@ export function LiveView({ state, ready, conversation, project, onPoint, onHide 
   return (
     <aside aria-label="Live view" style={{ flexBasis: width ?? "50%" }} className="relative flex min-w-72 flex-col border-l border-line bg-bg max-sm:absolute max-sm:inset-0 max-sm:z-20 max-sm:border-l-0">
       <Edge
+        label="Width of the live view"
         onWidth={setWidth}
         onDone={(n) => {
           setWidth(n);

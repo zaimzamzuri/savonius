@@ -1,9 +1,10 @@
-// A field for a folder of this computer. The desktop window opens the system's own chooser, a browser gets this one.
+// A field for a folder of this computer, and a button for files to cut. The desktop window opens the system's own chooser, a
+// browser gets this one.
 
-import { CornerLeftUp, Folder, FolderOpen, House } from "lucide-react";
+import { CornerLeftUp, FileVideo, Folder, FolderOpen, House } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Dialog, IconButton, Input, Select, Trouble, attempt } from ".";
-import { post, query } from "../lib/api";
+import { Button, Dialog, type Icon, IconButton, Input, Select, Trouble, attempt } from ".";
+import { far, post, query } from "../lib/api";
 import { useData } from "../lib/data";
 import { useAppState } from "../lib/state";
 
@@ -11,22 +12,24 @@ interface Places {
   path: string;
   parent: string | null;
   folders: string[];
+  /** Videos, pictures and sounds, if they were asked for. */
+  files: string[];
   home: string;
   drives: string[];
 }
 const under = (path: string, name: string) => (/[\\/]$/.test(path) ? path + name : `${path}${path.includes("\\") ? "\\" : "/"}${name}`);
 
-/** For a browser, which cannot open the system's own folder chooser. */
-function Folders({ start, onPick, onClose }: { start: string; onPick: (path: string) => void; onClose: () => void }) {
+/** For a browser, which cannot open the system's own chooser. `media`: a file is wanted, and not a folder. */
+function Folders({ start, media = false, onPick, onClose }: { start: string; media?: boolean; onPick: (path: string) => void; onClose: () => void }) {
   const [path, setPath] = useState(start);
-  const { data, error } = useData<Places>(`/system/folders${query({ path })}`);
+  const { data, error } = useData<Places>(`/system/folders${query({ path, media })}`);
   const [seen, setSeen] = useState<Places | null>(null);
   useEffect(() => {
     if (data) setSeen(data);
   }, [data]);
   return (
     <Dialog
-      title="Choose a folder"
+      title={media ? "Choose a video, a picture or a sound" : "Choose a folder"}
       width="36rem"
       onClose={onClose}
       footer={
@@ -35,9 +38,11 @@ function Folders({ start, onPick, onClose }: { start: string; onPick: (path: str
           <Button kind="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button kind="main" disabled={!seen} onClick={() => onPick(seen!.path)}>
-            Take this folder
-          </Button>
+          {!media && (
+            <Button kind="main" disabled={!seen} onClick={() => onPick(seen!.path)}>
+              Take this folder
+            </Button>
+          )}
         </>
       }
     >
@@ -56,7 +61,15 @@ function Folders({ start, onPick, onClose }: { start: string; onPick: (path: str
             </button>
           </li>
         ))}
-        {seen && !seen.folders.length && <li className="px-3 py-6 text-center text-sm text-faint">No folders in here.</li>}
+        {seen?.files.map((f) => (
+          <li key={f}>
+            <button type="button" onClick={() => onPick(under(seen.path, f))} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1 text-left text-sm hover:bg-sunken">
+              <FileVideo size={15} aria-hidden className="text-accent" />
+              <span className="truncate">{f}</span>
+            </button>
+          </li>
+        ))}
+        {seen && !seen.folders.length && !seen.files.length && <li className="px-3 py-6 text-center text-sm text-faint">{media ? "No videos, pictures or sounds in here." : "No folders in here."}</li>}
       </ul>
     </Dialog>
   );
@@ -97,5 +110,37 @@ export function FolderField({ id, value, onChange }: { id: string; value: string
       <Input id={id} value={value} placeholder={state?.system === "windows" ? "C:\\…" : "/…"} onChange={(e) => onChange(e.target.value)} className="font-mono text-[0.85rem]" />
       <Browse start={value} onPick={onChange} />
     </div>
+  );
+}
+
+/** Where somebody looked for a file last. The next one is usually beside it. */
+let last = "";
+/** Lets the user choose videos, pictures and sounds on the PC where the app runs. */
+export function PickFiles({ label, icon, kind, small, busy, onPick }: { label: string; icon: Icon; kind?: "main" | "plain"; small?: boolean; busy?: boolean; onPick: (paths: string[]) => Promise<unknown> }) {
+  const { data: state } = useAppState();
+  const [choosing, setChoosing] = useState(false);
+  const choose = async () => {
+    if (!state?.desktop || far) return setChoosing(true);
+    const found = await attempt(() => post<{ paths: string[] }>("/system/files"));
+    if (found?.paths.length) await onPick(found.paths);
+  };
+  return (
+    <>
+      <Button kind={kind} small={small} icon={icon} busy={busy} onClick={choose}>
+        {label}
+      </Button>
+      {choosing && (
+        <Folders
+          media
+          start={last}
+          onClose={() => setChoosing(false)}
+          onPick={(p) => {
+            last = p.replace(/[\\/][^\\/]*$/, "");
+            setChoosing(false);
+            void onPick([p]);
+          }}
+        />
+      )}
+    </>
   );
 }

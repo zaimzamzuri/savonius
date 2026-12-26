@@ -1,12 +1,12 @@
 // Something that was made on this computer, or that is still being made: in the gallery and in the chat it came from.
 
-import { Ban, CircleStop, Clapperboard, Download, MoreHorizontal, Play, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
+import { Ban, CircleStop, Clapperboard, Download, MoreHorizontal, Play, RotateCcw, Scissors, Trash2, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { post, remove, save } from "../../lib/api";
 import { moment } from "../../lib/format";
 import { again, factsOf, isOpen, kindOf, standing, tookOf, useFile, useMedia, useSeen, write } from "../../lib/media";
 import { go } from "../../lib/route";
-import type { Maker, MediaView, Piece } from "../../lib/types";
+import type { FilmView, Maker, MediaView, Piece } from "../../lib/types";
 import { Bar, Button, Card, CopyButton, Dialog, IconButton, Menu, Pop, ask, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 
@@ -19,6 +19,12 @@ const begin = (p: Piece) => {
   write("video", { first: { id: p.artifact_id!, name: p.name ?? "Your picture" } });
   go("/media/video");
 };
+/** Opens the video editor with it. */
+const cut = (p: Piece) =>
+  attempt(async () => {
+    const made = await post<FilmView>("/films", { title: p.words.slice(0, 60), files: [{ artifact_id: p.artifact_id }] });
+    go(`/chat/${made.film.conversation_id}`);
+  });
 async function forget(p: Piece): Promise<boolean> {
   const what = { picture: "picture", video: "video", music: "music", sound: "sound", speech: "recording" }[p.makes];
   const yes = await ask({ title: `Delete this ${what}?`, text: "Its file is deleted too, and there is no way back.", yes: "Delete", bad: true });
@@ -128,6 +134,7 @@ export function PieceMenu({ p, onAbout }: { p: Piece; onAbout: () => void }) {
             done && { label: "How it was made", pick: onAbout },
             { label: "Use its words again", note: "They go back into the form", icon: RotateCcw, pick: () => onceMore(p) },
             done && p.makes === "picture" && { label: "Begin a video with it", icon: Clapperboard, pick: () => begin(p) },
+            done && p.makes === "video" && { label: "Cut it in the video editor", icon: Scissors, pick: () => void cut(p) },
             { label: "Delete", icon: Trash2, bad: true, line: true, pick: () => void forget(p) },
           ]}
         />

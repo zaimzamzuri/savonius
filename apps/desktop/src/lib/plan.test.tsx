@@ -70,7 +70,7 @@ const step = (more: Partial<Step> = {}): Step => ({
   ...more,
 });
 const chat = (more: Partial<OpenConversation>): OpenConversation => ({
-  ...{ conversation: { id: "c" } as Conversation, steps: [], pictures: [], made: [], learned: [], errand: null, web_chats: [], more: false },
+  ...{ conversation: { id: "c" } as Conversation, steps: [], pictures: [], made: [], learned: [], errand: null, web_chats: [], film: null, more: false },
   runs: [{ id: "r1" }, { id: "r2" }] as Run[],
   messages: [said(1, { role: "user", run_id: "r1" }), said(2, { run_id: "r1" }), said(3, { role: "user", run_id: "r2" }), said(4, { run_id: "r2" })],
   ...more,

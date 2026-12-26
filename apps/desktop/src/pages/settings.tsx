@@ -444,7 +444,7 @@ function Api() {
   );
 }
 
-type File = "prompts" | "roles" | "kits" | "benchmarks";
+type File = "prompts" | "roles" | "kits" | "benchmarks" | "ums";
 interface Words {
   files: Record<File, { path: string; text: string | null; default: string }>;
   problems: string[];
@@ -454,6 +454,7 @@ const FILES: [File, string, string][] = [
   ["roles", "Roles", "The agents a plan can use. Change one by writing it again with the same id, or add roles of your own."],
   ["kits", "Tool groups", "Which tools go together, and which words in a question bring them along."],
   ["benchmarks", "Tests", "The questions models are tested with and the rules their answers are checked by. Write one again with the same id to change it, or add tests from your own work: they show best what a model can do for you."],
+  ["ums", "Ums", "The sounds people make while they think, for each language. The video editor cuts them out and leaves them out of subtitles."],
 ];
 function Texts() {
   const { data, error, reload } = useData<Words>("/words", "words");
