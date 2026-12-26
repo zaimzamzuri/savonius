@@ -177,9 +177,12 @@ fn start() -> Result<i32, String> {
     };
     let address: Url = address.parse().map_err(|e| format!("{address}: {e}"))?;
     tauri::async_runtime::set(runtime.handle().clone());
+    let background = wishes.background && engine.is_some();
+    desktop.away.store(background, Ordering::Relaxed);
     let builder = tauri::Builder::default().manage(desktop.clone()).on_menu_event(|a, e| Desktop::chosen(a, &e));
+    // In the background it must not take the keyboard from the app that is in front.
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(menu::make);
+    let builder = builder.menu(menu::make).activate_ignoring_other_apps(!background);
     #[allow(unused_mut)]
     let mut app =
         builder.build(tauri::generate_context!()).map_err(|e| format!("The window could not be prepared: {e}"))?;
@@ -190,13 +193,21 @@ fn start() -> Result<i32, String> {
         tracing::info!("the desktop window of {} {VERSION}", brand().name);
         runtime.spawn(watch(engine.clone(), desktop.clone(), app.handle().clone()));
     }
-    let background = wishes.background && engine.is_some();
-    desktop.away.store(background, Ordering::Relaxed);
+    // The usual end, and not a sudden one, also when somebody ends it from a terminal.
+    #[cfg(target_os = "macos")]
+    runtime.spawn({
+        let handle = app.handle().clone();
+        async move {
+            cli::told_to_end().await;
+            handle.exit(0);
+        }
+    });
     #[cfg(target_os = "macos")]
     let _fast = awake::Awake::at_full_speed();
+    // Not in the Dock, until its window comes.
     #[cfg(target_os = "macos")]
     if background {
-        app.set_dock_visibility(false);
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     }
     let code = app.run_return({
         let (desktop, engine, inside) = (desktop.clone(), engine.clone(), runtime.handle().clone());

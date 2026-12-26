@@ -1,0 +1,31 @@
+name: Again
+
+# GitHub has few Macs, and cancels a job that has waited 15 minutes for one. This tries a release again whose jobs never got
+# a machine, ten minutes later, up to ten times. A job that ran and failed is not one of them: that needs a person.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  again:
+    # A run that somebody stopped is "cancelled", and stays that way.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The jobs that never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?filter=latest&per_page=100")
+          jq -r '.jobs[] | "\(.name): \(.conclusion)\(if .runner_id == 0 then ", no machine" else "" end)"' <<< "$jobs"
+          none=$(jq '[.jobs[] | select(.conclusion == "cancelled" and .runner_id == 0 and (.steps | length) == 0)] | length' <<< "$jobs")
+          if [ "$none" = 0 ]; then echo "Each of them had a machine."; exit 0; fi
+          sleep 600
+          gh run rerun "$RUN" --failed

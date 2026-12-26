@@ -1,9 +1,10 @@
-// Makes the installer for this system: npm run pack, in apps/desktop. It ends up in <target>/pack, with its checksum.
+// Makes what people download for this system, the installer for Windows or the app for a Mac: npm run pack, in
+// apps/desktop. It ends up in <target>/pack, with its checksum.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -17,7 +18,7 @@ const node = (path, ...args) => run(process.execPath, [join(app, "node_modules",
 const brand = JSON.parse(readFileSync(join(root, "config", "brand.json"), "utf8"));
 const target = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps", "--locked"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })).target_directory;
 const pack = join(target, "pack");
-const end = process.platform === "win32" ? ".exe" : "";
+const mac = process.platform === "darwin";
 
 // Libraries carry the folder they were built in for their error messages, and with it the name of whoever built them.
 // The last flag that fits counts.
@@ -35,28 +36,46 @@ const clean = (path) => {
 // The window first: the program carries its files.
 node(["typescript", "bin", "tsc"], "--noEmit");
 node(["vite", "bin", "vite.js"], "build");
-
-// The command line goes along under the product's own name. In a folder of its own, because the app beside it has the
-// same name, and Windows does not tell large letters from small ones.
-run("cargo", ["build", "--release", "--locked", "-p", "cli"]);
 mkdirSync(pack, { recursive: true });
-const line = join(pack, brand.slug + end);
-copyFileSync(join(target, "release", `cli${end}`), line);
-clean(line);
 
-const more = { bundle: { resources: { [line]: `bin/${brand.slug}${end}` } } };
-const setups = join(target, "release", "bundle", "nsis");
-rmSync(setups, { recursive: true, force: true });
-node(["@tauri-apps", "cli", "tauri.js"], "build", "--ci", "--config", JSON.stringify(more), "--", "--locked");
+const bundles = join(target, "release", "bundle", mac ? "macos" : "nsis");
+const build = (more) => {
+  rmSync(bundles, { recursive: true, force: true });
+  node(["@tauri-apps", "cli", "tauri.js"], "build", "--ci", "--config", JSON.stringify(more), "--", "--locked");
+};
 
-clean(join(target, "release", brand.name + end));
+/** The installer, with the command line inside. */
+function forWindows() {
+  // The command line goes along under the product's own name. In a folder of its own, because the app beside it has the
+  // same name, and Windows does not tell large letters from small ones.
+  run("cargo", ["build", "--release", "--locked", "-p", "cli"]);
+  const line = join(pack, `${brand.slug}.exe`);
+  copyFileSync(join(target, "release", "cli.exe"), line);
+  clean(line);
+  build({ bundle: { resources: { [line]: `bin/${brand.slug}.exe` } } });
+  clean(join(target, "release", `${brand.name}.exe`));
+  const made = readdirSync(bundles).filter((n) => n.endsWith("-setup.exe"));
+  if (made.length !== 1) throw new Error(`One installer was expected in ${bundles}, not ${made.length}.`);
+  const to = join(pack, `${brand.name}-setup.exe`);
+  copyFileSync(join(bundles, made[0]), to);
+  return to;
+}
+
+/** The app in a zip file. It is the command line as well. */
+function forMac() {
+  build({});
+  const made = join(bundles, `${brand.name}.app`);
+  clean(join(made, "Contents", "MacOS", brand.name));
+  run("/usr/bin/codesign", ["--verify", "--deep", "--strict", made]);
+  const to = join(pack, `${brand.name}-mac.zip`);
+  // Only the files themselves. What this Mac has noted about them would come along as files of its own.
+  run("/usr/bin/ditto", ["-c", "-k", "--keepParent", "--norsrc", "--noextattr", "--noqtn", "--noacl", made, to]);
+  return to;
+}
 
 // The same name for every version, so that a link to the newest one never breaks. The version stands in its properties.
-const made = readdirSync(setups).filter((n) => n.endsWith("-setup.exe"));
-if (made.length !== 1) throw new Error(`One installer was expected in ${setups}, not ${made.length}.`);
-const name = `${brand.name}-setup.exe`;
-const to = join(pack, name);
-copyFileSync(join(setups, made[0]), to);
+const to = mac ? forMac() : forWindows();
 const sum = createHash("sha256").update(readFileSync(to)).digest("hex");
-writeFileSync(`${to}.sha256`, `${sum}  ${name}\n`);
-console.log(`\n${to}\n${made[0]}: ${(statSync(to).size / 1e6).toFixed(1)} MB, sha256 ${sum}`);
+writeFileSync(`${to}.sha256`, `${sum}  ${basename(to)}\n`);
+const { version } = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+console.log(`\n${to}\nversion ${version}: ${(statSync(to).size / 1e6).toFixed(1)} MB, sha256 ${sum}`);

@@ -36,13 +36,19 @@ jobs:
 
   update:
     needs: check
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-2025, files: installer }
+          - { system: macos-latest, files: mac }
+    runs-on: ${{ matrix.system }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installer
+          name: ${{ matrix.files }}
           path: dist
       - name: The app updates itself
         env:
@@ -67,12 +73,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installer
+          pattern: '{installer,mac}'
+          merge-multiple: true
           path: dist
-      # Anyone can check that the file was built here:  gh attestation verify Savonius-setup.exe -R zaimzamzuri/savonius
+      # Anyone can check that a file was built here:  gh attestation verify Savonius-setup.exe -R zaimzamzuri/savonius
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: dist/*-setup.exe
+          subject-path: |
+            dist/*-setup.exe
+            dist/*-mac.zip
       - name: The note by which the app finds out about this version
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
@@ -108,3 +117,18 @@ jobs:
           Start-Sleep -Seconds 10
           if (-not (Get-Process -Name $brand.name -ErrorAction SilentlyContinue)) { throw 'it did not open' }
           "Installed and open: $($brand.name) $($entry.DisplayVersion)"
+
+  one-line-mac:
+    needs: publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install it from the website in one line
+        run: |
+          name=$(jq -r .name config/brand.json)
+          curl -fsSL "$(jq -r .website config/brand.json)mac" | sh
+          got=$(plutil -extract CFBundleShortVersionString raw "/Applications/$name.app/Contents/Info.plist")
+          test "v$got" = "$GITHUB_REF_NAME" || { echo "::error::installed: $got"; exit 1; }
+          sleep 10
+          pgrep -x "$name" || { echo "::error::it did not open"; exit 1; }
+          echo "Installed and open: $name $got"

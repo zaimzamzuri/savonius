@@ -1,7 +1,7 @@
 name: CI
 
-# What has to hold before a change goes in: the window, the engine, the desktop program, and the installer on a Windows
-# that has never seen the app. No keys are needed for any of it, and no provider is asked.
+# What has to hold before a change goes in: the window, the engine, the desktop program, and the installer, on a Windows
+# and on a Mac that have never seen the app. No keys are needed for any of it, and no provider is asked.
 
 on:
   push:
@@ -78,5 +78,50 @@ jobs:
         with:
           name: installer
           path: target/pack/*-setup.exe*
+          if-no-files-found: error
+          retention-days: 14
+
+  # "macos-latest" is the one that GitHub has the most machines for.
+  mac-tests:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - name: The window
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: The engine
+        run: cargo test --locked --no-fail-fast
+      - name: The desktop program
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p desktop
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --all-targets -p desktop -- -D warnings
+
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - name: Build it
+        working-directory: apps/desktop
+        run: |
+          npm ci --no-audit --no-fund
+          npm run pack
+      - name: Install, open, update and remove it
+        run: node scripts/try-mac.mjs target/pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: target/pack/*-mac.zip*
           if-no-files-found: error
           retention-days: 14

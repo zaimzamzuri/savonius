@@ -35,7 +35,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 mod tests {
     use super::brand;
 
-    /// Tauri and the one line for installing cannot read the name from there, so scripts/brand.mjs writes it into them.
+    /// Tauri and the lines for installing cannot read the name from there, so scripts/brand.mjs writes it into them.
     #[test]
     fn the_installer_has_the_same_name() {
         let conf = include_str!("../../../apps/desktop/src-tauri/tauri.conf.json");
@@ -46,15 +46,22 @@ mod tests {
         assert_eq!(conf["identifier"], brand().identifier.as_str());
         assert_eq!(conf["bundle"]["shortDescription"], brand().about.as_str());
         assert_eq!(conf["bundle"]["homepage"], brand().website.as_str());
-        let line = include_str!("../../../scripts/install.ps1");
         let repo = brand().source.replace("https://github.com/", "");
-        for part in [
-            format!("irm {}win | iex\n", brand().website),
-            format!("$name = '{}'", brand().name),
-            format!("$repo = '{repo}'\n"),
+        let windows = include_str!("../../../scripts/install.ps1");
+        let mac = include_str!("../../../scripts/install.sh");
+        for (line, part) in [
+            (windows, format!("irm {}win | iex\n", brand().website)),
+            (windows, format!("$name = '{}'", brand().name)),
+            (windows, format!("$repo = '{repo}'\n")),
+            (mac, format!("curl -fsSL {}mac | sh\n", brand().website)),
+            (mac, format!("\nname='{}'", brand().name)),
+            (mac, format!("\nid='{}'\n", brand().identifier)),
+            (mac, format!("\nrepo='{repo}'\n")),
         ] {
             assert!(line.contains(&part), "{part} is missing, run: node scripts/brand.mjs");
         }
+        // A shell on a Mac cannot run a file with the line ends of Windows.
+        assert!(!mac.contains('\r'), "scripts/install.sh has to keep its line ends");
         let slug = &brand().slug;
         assert!(slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{slug} is a command");
     }

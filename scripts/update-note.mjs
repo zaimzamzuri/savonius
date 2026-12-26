@@ -2,7 +2,8 @@
 // their sums. It is signed after that, and only then does the app believe it.
 //
 //   node scripts/update-note.mjs FOLDER               for the installers in this folder, as FOLDER/update.json
-//   node scripts/update-note.mjs FOLDER --as 9.9.9    for a try: under another number, and with the files right beside it
+//   node scripts/update-note.mjs FOLDER --as 9.9.9    for a try: under another number, with the files right beside it, and
+//                                                     only for the systems whose installer is there
 //   node scripts/update-note.mjs FOLDER --check       whether its signature fits the key the app knows
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,14 +50,18 @@ const changes = written.flatMap((part) => {
 if (as) changes.unshift({ version, date: new Date().toISOString().slice(0, 10), text: "- Only a try." });
 if (changes[0]?.version !== version) throw new Error(`CHANGELOG.md does not begin with ${version} and a date.`);
 
-const files = [["windows-x86_64", `${brand.name}-setup.exe`]]
-  .filter(([, name]) => existsSync(join(folder, name)))
-  .map(([system, name]) => {
-    const all = readFileSync(join(folder, name));
-    // Seen from "releases/latest/download", where this note is found.
-    const path = as ? name : `../../download/v${version}/${name}`;
-    return { system, path, size: all.length, sha256: createHash("sha256").update(all).digest("hex") };
-  });
-if (!files.length) throw new Error(`There is no installer in ${folder}.`);
+const all = [
+  ["windows-x86_64", `${brand.name}-setup.exe`],
+  ["macos-aarch64", `${brand.name}-mac.zip`],
+];
+const there = all.filter(([, name]) => existsSync(join(folder, name)));
+// A system that is forgotten here would never hear of the new version.
+if (!there.length || (!as && there.length < all.length)) throw new Error(`Not every installer is in ${folder}.`);
+const files = there.map(([system, name]) => {
+  const bytes = readFileSync(join(folder, name));
+  // Seen from "releases/latest/download", where this note is found.
+  const path = as ? name : `../../download/v${version}/${name}`;
+  return { system, path, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
+});
 writeFileSync(file, `${JSON.stringify({ app: brand.identifier, version, changes: changes.slice(0, 12), files }, null, 2)}\n`);
-console.log(`${file}: version ${version}, ${files.length} installer(s), the changes of ${Math.min(changes.length, 12)} version(s)`);
+console.log(`${file}: version ${version} for ${files.map((f) => f.system).join(" and ")}, the changes of ${Math.min(changes.length, 12)} version(s)`);
