@@ -117,13 +117,15 @@ test("whoever plans a job hears what would keep it from starting", () => {
 test("a question that the plan has asked says so, and keeps the user's words apart from what the app told with them", () => {
   const by: PlannedBy = { job: "p", name: "News", why: "files", look_only: true, again: false };
   const m = (...texts: string[]) => ({ id: "m", conversation_id: "c", n: 1, role: "user", parts: texts.map((text) => ({ type: "text", text })), created_at: 0 }) as unknown as Stored;
-  const show = (m: Stored, by?: PlannedBy) => renderToStaticMarkup(<Question m={m} by={by} busy={false} onAgain={async () => {}} onBack={() => {}} />);
+  const show = (m: Stored, by?: PlannedBy, from?: string) => renderToStaticMarkup(<Question m={m} by={by} from={from} busy={false} onAgain={async () => {}} onBack={() => {}} />);
   const planned = show(m("Look at it.", "\n\n[These files have changed]\n- a.txt"), by);
   expect(planned).toContain("Planned, and files have changed");
   expect(planned).toMatch(/whitespace-pre-wrap">Look at it\.<\/div>/);
   expect(planned).toMatch(/<details[\s\S]*- a\.txt/);
   const own = show(m("Look at it."));
   expect(own).not.toContain("Planned");
+  expect(own).not.toContain("Handed in");
+  expect(show(m("Look at it."), undefined, "Claude Code")).toContain("Handed in by Claude Code");
   expect(own).not.toContain("<details");
   expect((["time", "missed", "files", "allowance", "hand"] as const).map((why) => whyText({ ...by, why })).every((text) => text.length > 5)).toBe(true);
 });

@@ -1,4 +1,4 @@
-import { ArrowUpFromLine, CalendarClock, ChevronRight, ClipboardPaste, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
+import { ArrowUpFromLine, Cable, CalendarClock, ChevronRight, ClipboardPaste, FileText, GitBranch, History, ListRestart, PanelRight, Pencil, Play, RotateCcw } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { ApprovalCard } from "../../approvals";
 import { get, post, query, save } from "../../lib/api";
@@ -106,11 +106,13 @@ interface Asked {
   m: Stored;
   /** The planned job that has asked it. */
   by?: PlannedBy;
+  /** The program that has asked it. */
+  from?: string;
   busy: boolean;
   onAgain: (n: number, text: string, options: RunOptions, putBack: boolean) => Promise<unknown>;
   onBack: () => void;
 }
-export function Question({ m, by, busy, onAgain, onBack }: Asked) {
+export function Question({ m, by, from, busy, onAgain, onBack }: Asked) {
   const [edit, setEdit] = useState<string | null>(null);
   // Files that were changed after this question. Asked again, the work would be done twice on top of them.
   const [files, setFiles] = useState(0);
@@ -145,6 +147,12 @@ export function Question({ m, by, busy, onAgain, onBack }: Asked) {
         <Link to="/runs/planned" className="flex max-w-[85%] items-center gap-1.5 text-[0.8rem] text-faint no-underline hover:underline touch:py-1.5">
           <CalendarClock size={13} aria-hidden className="shrink-0" />
           Planned, and {whyText(by)}
+        </Link>
+      )}
+      {from && (
+        <Link to="/settings/api" className="flex max-w-[85%] items-center gap-1.5 text-[0.8rem] text-faint no-underline hover:underline touch:py-1.5">
+          <Cable size={13} aria-hidden className="shrink-0" />
+          Handed in by {from}
         </Link>
       )}
       <Files parts={m.parts} />
@@ -309,7 +317,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, e
       {before.map((s) => (
         <WentBack key={s.id} s={s} />
       ))}
-      {user && <Question m={user} by={run?.options.planned} busy={busy} onAgain={onAgain} onBack={() => setGoBack({ n: user.n, what: "question" })} />}
+      {user && <Question m={user} by={run?.options.planned} from={run?.options.program?.name} busy={busy} onAgain={onAgain} onBack={() => setGoBack({ n: user.n, what: "question" })} />}
       <div className="group flex flex-col gap-3">
         {team && <Team run={run} live={live} />}
         {replies.map((r, i) => {

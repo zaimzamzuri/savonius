@@ -2,10 +2,11 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { about, answers, baseOf, lines } from "../pages/apis";
+import { ForJobs, Places, about, answers, baseOf, lines, mcpLines } from "../pages/apis";
+import { whereNow } from "../pages/runs";
 import { Account } from "../pages/web-search";
 import { Told } from "../update";
-import type { State, UpdateView, WebSearch } from "./types";
+import type { ApiKey, State, UpdateView, WebSearch } from "./types";
 
 test("a new version is one line, and says what holds it up", () => {
   const state = { brand: { name: "Practice", website: "https://example.com/app/", source: "https://example.com/source" } } as State;
@@ -46,7 +47,7 @@ test("the address for other programs has its /v1 once", () => {
 });
 
 test("an API says what it is allowed and what is kept for it", () => {
-  const scopes = { format: "openai", model: null, project_id: null, by_hand: false } as const;
+  const scopes: ApiKey["scopes"] = { format: "openai", model: null, project_id: null, projects: [], by_hand: false };
   const none = { answers: 0, bytes: 0 };
   expect(about({ scopes, kept: none }, [], [])).toBe("The program chooses the model");
   const much = { ...scopes, project_id: "p1", by_hand: true };
@@ -67,6 +68,48 @@ test("the lines to copy fit the format of the program", () => {
     for (const { example } of [openai, anthropic]) expect(JSON.parse(/(?:-d|Body =) '(.*)'/.exec(example)![1]).model).toBe(model);
   }
   expect(lines(base, "openai", null)).toMatchObject({ name: "orchestrator/smart" });
+});
+
+test("a key for another AI says where its jobs work", () => {
+  const all = [{ id: "p1", name: "Shop" }, { id: "p2", name: "Site" }, { id: "p3", name: "Secret" }];
+  const says = (more: Partial<ApiKey["scopes"]>) => about({ scopes: { format: "mcp", model: null, project_id: null, projects: [], by_hand: false, ...more }, kept: { answers: 0, bytes: 0 } }, [], all);
+  expect(says({})).toBe("The app chooses the models · only answers questions");
+  expect(says({ projects: ["p2", "p1"], model: "orchestrator/coding" }), "in the order of the key").toBe("The app chooses (Coding) · may work in Site, Shop");
+  expect(says({ projects: ["gone"] }), "a project that was deleted since").toBe("The app chooses the models · only answers questions");
+});
+
+test("another AI gets the lines for its own way to add a tool server", () => {
+  const of = (program: Parameters<typeof mcpLines>[2]) => mcpLines("http://127.0.0.1:4141", "practice", program, "key-1").text;
+  expect(of("claude")).toBe('claude mcp add --transport http practice --scope user http://127.0.0.1:4141/mcp --header "Authorization: Bearer key-1"');
+  expect(of("codex")).toBe('[mcp_servers.practice]\nurl = "http://127.0.0.1:4141/mcp"\nhttp_headers = { "Authorization" = "Bearer key-1" }');
+  expect(of("gemini")).toBe('gemini mcp add --transport http --scope user --header "Authorization: Bearer key-1" practice http://127.0.0.1:4141/mcp');
+  expect(JSON.parse(of("other")).mcpServers.practice).toEqual({ type: "http", url: "http://127.0.0.1:4141/mcp", headers: { Authorization: "Bearer key-1" } });
+
+  const app = { name: "Practice App", slug: "practice" } as State["brand"];
+  const page = (secret?: string) => renderToStaticMarkup(<ForJobs app={app} base="http://127.0.0.1:4141" secret={secret} hint="ab12" />);
+  expect(page()).toContain("claude mcp add --transport http practice --scope user");
+  expect(page("key-1")).toContain("It is shown only this once.");
+  expect(page("key-1")).not.toContain("YOUR-KEY");
+  expect(page(), "it cannot be shown again").toContain("Put the key in the place of YOUR-KEY.");
+  expect(page()).toContain("<code>ab12</code>");
+});
+
+test("a team's changes are where the user has let them come", () => {
+  expect(whereNow(true, true)).toBe("These changes are in your project.");
+  expect(whereNow(null)).toBe("Changed in the folder itself.");
+  expect(whereNow(false)).toContain("You did not take these changes over");
+  expect(whereNow(false, true), "nobody has asked the user").toContain("nobody could ask you");
+});
+
+test("whoever ticks a project sees what a job can do there alone", () => {
+  const p = (id: string, permission_mode: "READ_ONLY" | "ASK_BEFORE_WRITE" | "WORKSPACE_WRITE" | "APPROVED_AUTOMATION", archived = false) => ({ id, name: `Name ${id}`, root: `/${id}`, permission_mode, archived });
+  const all = [p("a", "READ_ONLY"), p("b", "ASK_BEFORE_WRITE"), p("c", "WORKSPACE_WRITE"), p("d", "APPROVED_AUTOMATION"), p("old", "WORKSPACE_WRITE", true)];
+  const page = (picked: string[]) => renderToStaticMarkup(<Places projects={all} picked={picked} onPick={() => {}} />);
+  const words = page(["b"]).replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
+  expect(words).toBe("|Name a|Only looks|Name b|Only looks, because changes need your yes|Name c|May change files|Name d|May change files and run tests|Add a folder as a project|");
+  expect(page(["b"]).match(/checked=""/g)).toHaveLength(1);
+  expect(page(["old"]), "it can be taken away").toContain("Name old");
+  expect(renderToStaticMarkup(<Places projects={[]} picked={[]} onPick={() => {}} />)).toContain("Add a folder as a project");
 });
 
 test("the name of a model cannot end the text for the terminal", () => {

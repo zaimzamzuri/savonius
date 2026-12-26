@@ -67,10 +67,14 @@ export interface RunOptions {
   harder?: boolean;
   not_again?: string[];
   no_tools?: boolean;
+  /** Another program waits for it. Nobody is there to say yes, so whatever would have to be asked is refused. */
+  alone?: boolean;
   requests?: number;
   resume_at?: number | null;
   /** The planned job that has started it. */
   planned?: PlannedBy;
+  /** The program that has handed it in as a job, as it was called then. */
+  program?: { key: string; name: string };
 }
 /** When a planned job starts. Times are those on the clock of the PC. */
 export type When =
@@ -762,16 +766,18 @@ export interface FoundSkill extends WholeSkill {
   same: boolean;
 }
 
-/** An address for one of the user's other programs. */
+/** A key for one of the user's other programs: for asking models, or for handing in jobs over MCP. */
 export interface ApiKey {
   id: string;
   name: string;
   hint: string;
   scopes: {
-    format: "openai" | "anthropic";
+    format: "openai" | "anthropic" | "mcp";
     /** Null: the program chooses. Otherwise a name from the list for programs. */
     model: string | null;
     project_id: string | null;
+    /** Where jobs over MCP may work. */
+    projects: string[];
     /** It may hand in questions that the user takes to a website. */
     by_hand: boolean;
   };

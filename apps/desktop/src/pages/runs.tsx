@@ -20,6 +20,12 @@ import { Plans } from "./planned";
 // The list ---------------------------------------------------------------------------------------
 
 const PAGE = 60;
+/** Where the changes of a run are. `alone`: nobody could ask the user whether a team's changes may come into the project. */
+export function whereNow(applied: boolean | null | undefined, alone?: boolean): string {
+  if (applied === false) return alone ? "These changes need your yes, and nobody could ask you. So your project is as it was, and they are kept in the file changes.patch." : "You did not take these changes over, so your project is as it was.";
+  return applied ? "These changes are in your project." : "Changed in the folder itself.";
+}
+
 /** `planned`: only what this planned job has started. */
 export function RunList({ project = null, planned = null, open = false, chosen }: { project?: string | null; planned?: string | null; open?: boolean; chosen?: string }) {
   const base = `/runs?limit=${PAGE}${project ? `&project_id=${project}` : ""}${planned ? `&planned=${encodeURIComponent(planned)}` : ""}${open ? "&open=true" : ""}`;
@@ -48,6 +54,7 @@ export function RunList({ project = null, planned = null, open = false, chosen }
                   {modeName(r.mode)} · {word} · {when(r.created_at)}
                   {!project && r.project_id && ` · ${projects.find((p) => p.id === r.project_id)?.name ?? ""}`}
                   {!planned && r.options.planned && " · planned"}
+                  {r.options.program && ` · from ${r.options.program.name}`}
                 </span>
               </span>
             </Link>
@@ -406,6 +413,7 @@ function Detail({ id }: { id: string }) {
           <span>{modeName(run.mode)}</span>
           {project && <Link to={`/projects/${project.id}`}>{project.name}</Link>}
           {run.options.planned && <Link to="/runs/planned">Planned: {run.options.planned.name}</Link>}
+          {run.options.program && <Link to="/settings/api">From {run.options.program.name}</Link>}
           <span>{when(run.created_at)}</span>
           {run.started_at && run.completed_at && <span>took {took(run.completed_at - run.started_at)}</span>}
           <span>
@@ -438,7 +446,7 @@ function Detail({ id }: { id: string }) {
       {(result.changed?.length ?? 0) > 0 && (
         <Part title="Changed files">
           <p className="mb-2 text-sm text-soft">
-            {result.applied === false ? "You did not take these changes over, so your project is as it was." : result.applied ? "These changes are in your project." : "Changed in the folder itself."}
+            {whereNow(result.applied, run.options.alone)}
             {result.tests === true && " The project's tests passed."}
             {result.tests === false && " The project's tests did not pass."}
           </p>

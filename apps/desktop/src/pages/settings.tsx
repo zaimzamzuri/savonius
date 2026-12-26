@@ -416,7 +416,7 @@ function Api() {
           note={<>Puts the command <code>{state.brand.slug}</code> into every new terminal, for example <code>{state.brand.slug} ask "What is new in this folder?" --project .</code></>}
         />
       )}
-      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts, agents and chat programs that speak OpenAI's or Anthropic's format can then use all your free models and the ones on your PCs." />
+      <Toggle path="api.on" label="Open for other programs" note="Editors, scripts, agents and chat programs that speak OpenAI's or Anthropic's format can then use all your free models and the ones on your PCs. Other AIs, such as Claude Code, can hand in whole jobs over MCP." />
       {state.settings.api.on && !words.length && (
         <div className="border-b border-line px-4 py-3 text-sm">
           {state.api.problem ? (
