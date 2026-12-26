@@ -9,6 +9,7 @@ mod by_hand;
 mod chat;
 mod live;
 pub mod local;
+mod media;
 mod pcs;
 mod place;
 mod planned;
@@ -45,6 +46,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(backups::routes())
         .merge(accounts::routes())
         .merge(local::routes())
+        .merge(media::routes())
         .merge(pcs::routes())
         .merge(chat::routes())
         .merge(by_hand::routes())

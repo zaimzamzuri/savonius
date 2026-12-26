@@ -571,7 +571,8 @@ impl App {
         let open = RunFilter { open: true, limit: Some(200), ..Default::default() };
         let waiting = |r: &&engine::runs::Run| r.status == RunStatus::WaitingForQuota && goes_on;
         let waiting = self.runs.list(&open).map_or(0, |all| all.iter().filter(waiting).count());
-        let others = [self.bench.at_work(), self.desk.local.at_work(), self.helping.at_work()];
+        let others =
+            [self.bench.at_work(), self.desk.local.at_work(), self.desk.media.is_at_work(), self.helping.at_work()];
         self.runs.at_work() + waiting + others.into_iter().filter(|at_work| *at_work).count()
     }
 
@@ -590,7 +591,8 @@ impl App {
     pub fn has_to_stay_awake(&self) -> bool {
         let settings = self.desk.settings.get();
         let busy = || {
-            let others = [self.bench.at_work(), self.desk.local.at_work(), self.helping.at_work()];
+            let others =
+                [self.bench.at_work(), self.desk.local.at_work(), self.desk.media.is_at_work(), self.helping.at_work()];
             // A question of another program is not older than this. The table can be long.
             let recent = self.desk.clock.now() - HOUR;
             let asked =
@@ -619,6 +621,9 @@ impl App {
         if self.desk.local.has_to_finish() {
             out.push("local");
         }
+        if self.desk.media.is_at_work() {
+            out.push("media");
+        }
         if self.helping.at_work() {
             out.push("helping");
         }
@@ -646,6 +651,7 @@ impl App {
         self.live.close();
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
+        self.desk.media.close();
         self.desk.local.close();
         self.desk.pcs.close();
         self.desk.admin.close();
