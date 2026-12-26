@@ -19,6 +19,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use store::rusqlite::{Connection, OpenFlags};
 use store::{Db, Error, Result, params};
+use tools::path::{A_MINUTE, A_MOMENT, move_to};
 
 /// The user's own texts.
 const TEXTS: [&str; 5] = ["prompts.toml", "roles.toml", "kits.toml", "ums.toml", "benchmarks.toml"];
@@ -105,7 +106,7 @@ fn note_made(data: &Path, file: &Path, made_at: i64) -> std::io::Result<()> {
     let from = all.len().saturating_sub(1_000);
     let part = data.join(format!("{MADE}.part"));
     std::fs::write(&part, serde_json::to_vec(&all[from..])?)?;
-    std::fs::rename(part, data.join(MADE))
+    move_to(&part, &data.join(MADE), A_MOMENT)
 }
 
 /// Copies made by a step of an update lie in the app's own folder, where nothing is taken in from outside.
@@ -184,7 +185,7 @@ pub fn make(db: &Db, data: &Path, folder: &Path, why: Why, now: i64) -> Result<B
             n => format!("{}-{stamp}-{n}.db", brand().slug),
         };
         let to = (1..).map(|n| folder.join(name(n))).find(|p| !p.exists()).unwrap_or_else(|| part.clone());
-        std::fs::rename(&part, &to).map_err(|e| blocked(&e, &to))?;
+        move_to(&part, &to, A_MOMENT).map_err(|e| blocked(&e, &to))?;
         if let Err(e) = note_made(data, &to, now) {
             tracing::warn!("this backup will count as one from elsewhere: {e}");
         }
@@ -234,7 +235,7 @@ pub fn take_in(data: &Path, part: &Path, name: &str) -> Result<Backup> {
     let stem = if stem.is_empty() { "backup" } else { &stem[..stem.len().min(80)] };
     let name = |n: u32| if n == 1 { format!("{stem}.db") } else { format!("{stem}-{n}.db") };
     let to = (1..).map(|n| folder.join(name(n))).find(|p| !p.exists()).unwrap_or_default();
-    std::fs::rename(part, &to).map_err(|e| blocked(&e, &to))?;
+    move_to(part, &to, A_MOMENT).map_err(|e| blocked(&e, &to))?;
     read(data, &to)
 }
 
@@ -453,7 +454,7 @@ fn bring(data: &Path, from: &Path, now: i64) -> Result<Back> {
             let _ = std::fs::remove_file(data.join(format!("{BASE}{left}")));
         }),
     }
-    std::fs::rename(&fresh, &base)?;
+    move_to(&fresh, &base, A_MINUTE)?;
     if part.is_dir() {
         place(data, &part)?;
     }

@@ -25,6 +25,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use store::{Db, Error, Result, Transaction, params};
+use tools::path::{A_MOMENT, move_to};
 use tools::{Access, Category, Failure, Output, Plan, SideEffect, SkillFiles, document_text, hash, hash_file, short};
 
 /// The file that makes a folder a skill.
@@ -410,7 +411,7 @@ impl Skills {
             return Err(Error::other("Write down what a model has to do."));
         }
         if let Some(before) = before.filter(|_| renamed) {
-            std::fs::rename(&before.folder, &folder).map_err(|e| in_use(&e, &before.name))?;
+            move_to(&before.folder, &folder, A_MOMENT).map_err(|e| in_use(&e, &before.name))?;
         }
         std::fs::create_dir_all(&folder)?;
         let place = folder.join(SHEET);
@@ -453,8 +454,8 @@ impl Skills {
         let _one = self.one();
         let skill = self.get(name)?;
         // First out of its place in one step. A file that is in use would otherwise leave half a skill behind.
-        std::fs::rename(&skill.folder, self.folder.join(format!("{}{}", carry::GONE, new_id("skill"))))
-            .map_err(|e| in_use(&e, name))?;
+        let away = self.folder.join(format!("{}{}", carry::GONE, new_id("skill")));
+        move_to(&skill.folder, &away, A_MOMENT).map_err(|e| in_use(&e, name))?;
         self.tidy();
         self.put_on(name)?;
         self.db.write(|tx| ask_again(tx, name, None))

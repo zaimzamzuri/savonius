@@ -11,6 +11,7 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tokio_util::sync::CancellationToken;
+use tools::path::{A_MINUTE, move_to};
 use tools::{Failure, Result};
 use zip::ZipArchive;
 
@@ -166,7 +167,7 @@ impl Builds {
                 return Err(Failure::failed(format!("The download holds no {program}. Please report this.")));
             }
             clear(&folder)?;
-            std::fs::rename(&fresh, &folder)
+            move_to(&fresh, &folder, A_MINUTE)
                 .map_err(|e| Failure::failed(format!("{} cannot be written: {e}.", folder.display())))?;
             for file in &files {
                 let _ = std::fs::remove_file(packed.join(&file.name));

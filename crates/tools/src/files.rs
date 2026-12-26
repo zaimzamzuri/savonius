@@ -1,7 +1,7 @@
 //! Reading and changing files. Every change keeps the old version, so that the user can take it back.
 
 use crate::patch::{Edit, apply, counts, diff};
-use crate::path::{explain, is_for_secrets, may_hold_secrets};
+use crate::path::{A_MOMENT, explain, is_for_secrets, may_hold_secrets, move_to};
 use crate::search::{Query, find, list, search, size};
 use crate::{Access, Change, Ctx, Failure, FailureKind, Output, Plan, Result, hash, text_of};
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ pub fn write_whole(path: &Path, shown: &str, bytes: &[u8]) -> Result<()> {
             // Keeps, for example, the mark that a script may be run.
             let _ = fs::set_permissions(&temporary, old.permissions());
         }
-        fs::rename(&temporary, path)
+        move_to(&temporary, path, A_MOMENT)
     });
     result.map_err(|e| {
         let _ = fs::remove_file(&temporary);
@@ -376,7 +376,7 @@ pub fn run(name: &str, args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Output> {
                     after_hash: None,
                 });
             }
-            fs::rename(&from, &to).map_err(|e| Failure::failed(explain(&e, &to, &b)))?;
+            move_to(&from, &to, A_MOMENT).map_err(|e| Failure::failed(explain(&e, &to, &b)))?;
             // To take it back, each file goes from its new place and comes back to the old one.
             let arrived = |old: &Change| {
                 let path = format!("{b}{}", &old.path[a.len()..]);

@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::path::Path;
 use store::{Error, Result};
 use tools::hash;
-use tools::path::good_name;
+use tools::path::{A_MOMENT, good_name, move_to};
 
 /// All skills of one file together, which may be a whole collection.
 const ALL_FILES: usize = 5_000;
@@ -322,7 +322,7 @@ impl Skills {
             let name = entry.file_name().to_string_lossy().into_owned();
             let place = name.strip_prefix(OLD).map(|n| self.folder.join(n)).filter(|p| !p.exists());
             if let Some(place) = place {
-                let _ = std::fs::rename(entry.path(), place);
+                let _ = move_to(&entry.path(), &place, A_MOMENT);
             } else if [NEW, OLD, GONE].iter().any(|sign| name.starts_with(sign)) {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
@@ -349,9 +349,9 @@ impl Skills {
             let place = self.folder.join(&name);
             let swapped = written.map_err(Error::from).and_then(|()| {
                 if place.exists() {
-                    std::fs::rename(&place, &old).map_err(|e| in_use(&e, &name))?;
+                    move_to(&place, &old, A_MOMENT).map_err(|e| in_use(&e, &name))?;
                 }
-                Ok(std::fs::rename(&new, &place)?)
+                Ok(move_to(&new, &place, A_MOMENT)?)
             });
             self.tidy();
             swapped?;

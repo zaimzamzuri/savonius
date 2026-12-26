@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
 pub struct Workspace {
@@ -33,6 +34,27 @@ pub fn plain(path: PathBuf) -> PathBuf {
         Some(rest) if rest.starts_with("UNC\\") => PathBuf::from(format!("\\{}", &rest[3..])),
         _ => path,
     }
+}
+
+/// How long to wait for a virus scanner, as Go does it with single files and npm with the many of a download.
+pub const A_MOMENT: Duration = Duration::from_secs(2);
+pub const A_MINUTE: Duration = Duration::from_secs(60);
+
+/// Moves a file or a folder that was written just now. On Windows a virus scanner may still be reading it, and as long as it
+/// does, neither the file nor the folder around it can be moved. So there it is tried again, for up to this long.
+pub fn move_to(from: &Path, to: &Path, patience: Duration) -> io::Result<()> {
+    let begun = Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if is_held(&e) && begun.elapsed() < patience => std::thread::sleep(Duration::from_millis(40)),
+            done => return done,
+        }
+    }
+}
+
+/// "Access is denied" or "used by another process", which Windows both says while somebody reads it.
+fn is_held(e: &io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32))
 }
 
 const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
@@ -351,6 +373,31 @@ mod tests {
         }
         assert!(matches!(w.existing("nothing.txt"), Err(PathError::Missing(_))));
         assert!(matches!(w.existing("../nothing.txt"), Err(PathError::Outside(_))));
+    }
+
+    /// This is what a virus scanner does to files that were written just now.
+    #[cfg(windows)]
+    #[test]
+    fn what_somebody_still_reads_is_moved_a_moment_later() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let f = Folder::new(&[("new/a.txt", "a"), ("b.txt", "b")]);
+        let at = |name: &str| f.workspace.root().join(name);
+        let nobody_waits = Duration::ZERO;
+        for (from, read, to) in [("new", "new/a.txt", "there"), ("b.txt", "b.txt", "c.txt")] {
+            // Others may read it too, but nobody may move it or throw it away.
+            let reader = std::fs::OpenOptions::new().read(true).share_mode(1).open(at(read)).unwrap();
+            assert!(move_to(&at(from), &at(to), nobody_waits).is_err() && at(from).exists(), "{from}");
+            let reads = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(reader);
+            });
+            move_to(&at(from), &at(to), A_MINUTE).unwrap();
+            assert!(at(to).exists() && !at(from).exists(), "{from}");
+            reads.join().unwrap();
+        }
+        let begun = Instant::now();
+        assert!(move_to(&at("nothing"), &at("x"), A_MINUTE).is_err());
+        assert!(begun.elapsed() < Duration::from_secs(5), "waiting does not help against that");
     }
 
     /// After "\\\\?\\" Windows knows only one separator, so a "/" there is a letter of a name. Joined to another path it

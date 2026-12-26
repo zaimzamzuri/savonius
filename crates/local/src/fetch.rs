@@ -12,6 +12,7 @@ use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+use tools::path::{A_MINUTE, move_to};
 use tools::{Failure, FailureKind, Result};
 
 /// What stays free on the drive.
@@ -220,7 +221,9 @@ impl Fetch {
                 "The file arrived damaged: its sum is not the one its makers name. Nothing of it was kept. Download it again.",
             ));
         }
-        std::fs::rename(&part, to).map_err(|e| no_writing(to, &e))?;
+        let (from, place) = (part.clone(), to.to_path_buf());
+        let moved = tokio::task::spawn_blocking(move || move_to(&from, &place, A_MINUTE)).await;
+        moved.map_err(|e| Failure::failed(e.to_string()))?.map_err(|e| no_writing(to, &e))?;
         told(Word::There(piece.size));
         Ok(())
     }

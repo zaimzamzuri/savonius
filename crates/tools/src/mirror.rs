@@ -1,7 +1,7 @@
 //! Remembers the files of a project as they were, to see what a program has done to them and to take it back. Tools know
 //! what was in a file before they changed it. A program does not say.
 
-use crate::path::may_hold_secrets;
+use crate::path::{A_MOMENT, may_hold_secrets, move_to};
 use crate::search::{Found, walk};
 use crate::{Change, Failure, Keep, Result, Workspace, hash, hash_file, size};
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ impl Mirror {
         fs::create_dir_all(place.parent().unwrap_or(&self.folder)).map_err(broken)?;
         // Under another name first: a half copy must never pass for a whole one.
         let half = place.with_extension("half");
-        fs::write(&half, bytes).and_then(|()| fs::rename(&half, &place)).map_err(broken)
+        fs::write(&half, bytes).and_then(|()| move_to(&half, &place, A_MOMENT)).map_err(broken)
     }
 
     /// Looks at every file. With `keep`, whatever has changed since the last look is kept as it was and told. None: it was
@@ -203,7 +203,8 @@ impl Mirror {
         let text = serde_json::to_vec(&self.files).map_err(broken)?;
         let half = self.folder.join("index.half");
         fs::create_dir_all(&self.folder).map_err(broken)?;
-        fs::write(&half, text).and_then(|()| fs::rename(&half, self.folder.join("index.json"))).map_err(broken)?;
+        let index = self.folder.join("index.json");
+        fs::write(&half, text).and_then(|()| move_to(&half, &index, A_MOMENT)).map_err(broken)?;
         let still: HashSet<&str> = self.files.values().map(|k| k.hash.as_str()).collect();
         for gone in old.values().filter(|k| !still.contains(k.hash.as_str())) {
             let _ = fs::remove_file(self.place(&gone.hash));
