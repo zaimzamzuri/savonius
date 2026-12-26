@@ -165,6 +165,7 @@ For the work that cannot be done without them.
 - *Quit* in the menu beside the clock asked again and again when it was clicked more than once.
 - The name of a chat no longer ends in the middle of a number or a file name. "What is new in 1.4?" became "What is new in 1".
 - A file no longer comes along with a question only because both have one word in common. Small models ran after such files instead of answering.
+- Small models no longer repeat parts of the app's own instructions, and one word is one word when you ask for one.
 
 ## 0.1.0, 2026-12-24
 

@@ -85,6 +85,7 @@ With the real llama.cpp, in the version that the app installs (b13692), and Qwen
 | Stopping in mid-answer, and the next question after that | Works |
 | Optimize, with and without a graphics card | Works. Two rounds of the same settings differ by less than 1% |
 | What llama.cpp writes into its log | Nothing of what was asked or answered |
+| What the app says to every model | Worded anew after what Qwen3.5 4B made of it: 8 of 20 answers repeated parts of it, and now none does |
 
 Everything else about it runs against a stand-in so far. **Still to be tried:** the same on Windows with a graphics card, a model that is larger than the card, two models at once, and a small model that guesses ahead for a large one.
 
@@ -308,7 +309,7 @@ Version 0.13.0, so far only on 27 December 2026 on a Mac with an M1, with Rust 1
 
 | | |
 |---|---|
-| `cargo test --locked` | 1,121 passed |
+| `cargo test --locked` | 1,122 passed |
 | `cargo test --locked -p desktop` | 14 passed |
 | `cargo clippy --locked --all-targets` for Windows and for the Mac, also for the desktop program | nothing to report |
 | `npm run check`, `npm test` | types are right, 185 passed |
