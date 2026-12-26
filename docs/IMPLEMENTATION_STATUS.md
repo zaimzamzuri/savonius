@@ -132,7 +132,7 @@ On 26 December 2026, on the same Mac, with practice models:
 | OpenAI's library for JavaScript (7.82.1): the list of models, whole answers and streams, tools that it runs itself, Responses with everything around them, errors, and a line that breaks twice | Works |
 | Anthropic's library for JavaScript (1.25.0): whole answers and streams, counting, a tool, errors | Works |
 | Requests as DeepSeek Harness sends them, in both of OpenAI's formats, with a tool and its result | Works. They were written after its source code. The program itself was not started |
-| Safeguards | 183 were taken out one by one. Each time a test failed |
+| Safeguards | 190 were taken out one by one. Each time a test failed |
 | The five websites | Never opened, neither by the app nor by a test. What the app says about them comes from their public pages, as far as those can be read without a browser |
 
 **Still to be tried:** a person who takes a question to each of the websites, and DeepSeek Harness itself.
@@ -197,13 +197,13 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.7.0, with everything from 0.2.0 to 0.6.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.8.0, with everything from 0.2.0 to 0.7.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 841 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 916 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 141 passed |
+| `npm run check`, `npm test` | types are right, 147 passed |
 | The six tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
