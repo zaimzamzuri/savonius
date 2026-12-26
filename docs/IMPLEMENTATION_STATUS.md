@@ -104,6 +104,23 @@ On 25 December 2026, on the same Mac. Up to four copies of the app ran at once, 
 
 **Still to be tried:** two real PCs in a real network, the question of Windows' firewall, a helper that nobody touches for an hour, and Tailscale between two PCs. How quick answers are over a network was not measured.
 
+## The Brain and long jobs: what was really checked
+
+On 25 and 26 December 2026, on the same Mac, with the real llama.cpp and, where nothing else is said, Qwen3.5 4B:
+
+| | |
+|---|---|
+| Finding the right note among 30, for 55 questions | 51, with Qwen3 Embedding 0.6B. By words alone 8 |
+| Finding the right file for 80 questions about 468 files, among the first six places | 69. By words alone 36 ([decision 30](decisions/0030-finding-by-meaning.md)) |
+| What the model writes into the notebook after five short chats | The right things, and nothing from the chat in which nothing was said. Two of its notes were of little use |
+| A job much longer than the memory of the model: sixteen reports with room for 12,288 tokens | Right in six of six rounds, down to the last number |
+| Reading everything only once: a job of 40 steps | 20 to 53 % less to read where the model has room for 32,000 tokens or more. With 16,000 it depends on the model, and can be nothing ([decision 32](decisions/0032-read-once-at-home.md)) |
+| Another model at every point of a job, and a crash at every point | Works, with practice models |
+| The page *Brain*, the plan, another model in the middle, and going back, in Chrome, also as a phone shows it | Works |
+| Safeguards | 291 were taken out one by one. Each time a test failed, except for two that a second safeguard covers |
+
+**Still to be tried:** a real job of some hours in which the model changes, notes by a model of the usual size, and all of it on Windows.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -161,18 +178,18 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.6.0, with everything from 0.2.0 to 0.5.0 in it, so far only on 25 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.7.0, with everything from 0.2.0 to 0.6.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 704 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 841 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 121 passed |
-| The two tests with the real llama.cpp | passed |
+| `npm run check`, `npm test` | types are right, 141 passed |
+| The six tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
 
-Most tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start. Two start the real llama.cpp and run only by hand ([Tests](TESTING.md#tests-with-a-real-model-on-this-computer)).
+Most tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start. Six start the real llama.cpp and run only by hand ([Tests](TESTING.md#tests-with-a-real-model-on-this-computer)).
 
 ## Next recommended action
 
