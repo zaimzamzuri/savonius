@@ -5,7 +5,10 @@ mod secrets;
 
 pub use db::{Db, Row, now_or, optional};
 pub use rusqlite::{self, Connection, OptionalExtension, Transaction, params, params_from_iter};
-pub use secrets::{MemorySecrets, SecretStore, forget_system_secrets, system_secrets};
+pub use secrets::{
+    MemorySecrets, SAFE, SecretStore, forget_system_secrets, keys_to_hand_over, system_secrets, system_will_ask,
+    take_over_keys,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -15,7 +18,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("file: {0}")]
     Io(#[from] std::io::Error),
-    #[error("credential manager: {0}")]
+    #[error("{SAFE}: {0}")]
     Secret(String),
     #[error("{0}")]
     Other(String),

@@ -545,7 +545,7 @@ impl Away {
         let mut out = json!({
             "name": k.name, "handle": k.handle, "hint": k.hint, "owner": k.owner.map(|o| o.name), "reached": k.chat.is_some(),
             "chats": chats, "link": link, "open": false, "topics": false, "public": false, "code": null,
-            "trouble": "Its token is no longer in the credential manager. Paste it once more.",
+            "trouble": "The app no longer has its token, or could not read it. Paste it once more.",
         });
         if let Some(bot) = self.bot(service) {
             let now = bot.now();

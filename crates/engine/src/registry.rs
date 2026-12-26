@@ -270,6 +270,8 @@ const READ_AGAIN: &str = "read_again";
 
 /// Said of an account that is known here while its key is not.
 pub const KEY_IS_GONE: &str = "The key of this account is not on this computer. Paste it once more.";
+/// Why follows it. At the next start the key may be there again.
+pub const KEY_IS_LOCKED: &str = "The app could not read the key of this account";
 
 impl Registry {
     pub fn new(
@@ -301,13 +303,23 @@ impl Registry {
         };
         registry.load_profiles()?;
         for account in registry.accounts()? {
-            match registry.key(&account.id)? {
-                Some(key) => registry.redactor.learn(&key),
-                // The data came from another computer, or somebody deleted the key in the credential manager.
-                None if account.has_key && account.status != "FAILED" => {
+            let was_locked = account.note.as_deref().is_some_and(|n| n.starts_with(KEY_IS_LOCKED));
+            match registry.key(&account.id) {
+                Ok(Some(key)) => {
+                    registry.redactor.learn(&key);
+                    if was_locked {
+                        registry.set_account_status(&account.id, "UNVERIFIED", None)?;
+                    }
+                }
+                // The data came from another computer, or somebody deleted the key where the system keeps it.
+                Ok(None) if account.has_key && (account.status != "FAILED" || was_locked) => {
                     registry.set_account_status(&account.id, "FAILED", Some(KEY_IS_GONE))?;
                 }
-                None => {}
+                // The user of a Mac may have said no. That must not keep the app from starting.
+                Err(e) if account.has_key => {
+                    registry.set_account_status(&account.id, "FAILED", Some(&format!("{KEY_IS_LOCKED} ({e})")))?;
+                }
+                _ => {}
             }
         }
         Ok(registry)
@@ -618,7 +630,7 @@ impl Registry {
         Ok(())
     }
 
-    /// Adds an account. The key goes to the system's credential manager and nowhere else.
+    /// Adds an account. The key goes where the system keeps passwords, and nowhere else.
     pub fn connect(&self, provider_id: &str, input: &AccountInput) -> Result<Account> {
         let profile = self.profile(provider_id)?;
         if is_own_pc(provider_id) {

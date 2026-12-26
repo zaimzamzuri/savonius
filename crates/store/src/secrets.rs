@@ -1,8 +1,16 @@
-//! API keys live in the operating system's credential manager. The database only knows the entry's name.
+//! API keys live where the operating system keeps passwords: in the Credential Manager of Windows, or in the keychain of a
+//! Mac. The database only knows the entry's name.
 
 use crate::{Error, Result};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+#[cfg(target_os = "macos")]
+mod mac;
+
+/// What this system calls the place.
+pub const SAFE: &str = if cfg!(target_os = "macos") { "keychain" } else { "credential manager" };
 
 pub trait SecretStore: Send + Sync {
     fn set(&self, name: &str, secret: &str) -> Result<()>;
@@ -12,51 +20,107 @@ pub trait SecretStore: Send + Sync {
 
 /// For tests and the practice mode: forgotten when the program ends.
 #[derive(Default)]
-pub struct MemorySecrets(Mutex<HashMap<String, String>>);
+pub struct MemorySecrets {
+    kept: Mutex<HashMap<String, String>>,
+    closed: AtomicBool,
+}
 
 impl MemorySecrets {
     /// The names of everything that is kept.
     pub fn list(&self) -> Vec<String> {
-        self.0.lock().unwrap().keys().cloned().collect()
+        self.kept.lock().unwrap().keys().cloned().collect()
+    }
+
+    /// From now on nobody is let in, or everybody is again. A Mac does that when its user says no.
+    pub fn close(&self, closed: bool) {
+        self.closed.store(closed, Ordering::Relaxed);
+    }
+
+    fn open(&self) -> Result<MutexGuard<'_, HashMap<String, String>>> {
+        if self.closed.load(Ordering::Relaxed) {
+            return Err(Error::Secret("nobody is let in.".into()));
+        }
+        Ok(self.kept.lock().unwrap())
     }
 }
 
 impl SecretStore for MemorySecrets {
     fn set(&self, name: &str, secret: &str) -> Result<()> {
-        self.0.lock().unwrap().insert(name.into(), secret.into());
+        self.open()?.insert(name.into(), secret.into());
         Ok(())
     }
     fn get(&self, name: &str) -> Result<Option<String>> {
-        Ok(self.0.lock().unwrap().get(name).cloned())
+        Ok(self.open()?.get(name).cloned())
     }
     fn delete(&self, name: &str) -> Result<()> {
-        self.0.lock().unwrap().remove(name);
+        self.open()?.remove(name);
         Ok(())
     }
 }
 
-/// The credential manager of this system. `prefix` keeps the app's entries apart from everything else in it.
+/// The place for passwords of this system. `prefix` keeps the app's entries apart from everything else in it.
 pub fn system_secrets(prefix: &str) -> Result<Arc<dyn SecretStore>> {
     #[cfg(windows)]
     return Ok(Arc::new(windows::Credentials { prefix: prefix.to_string() }));
-    // For whoever builds the app on another system. A program that is given away is no debug build, and says no instead.
-    #[cfg(all(not(windows), debug_assertions))]
-    {
-        eprintln!(
-            "{prefix}: this system's credential manager is not supported yet, so keys are gone when the app ends"
-        );
-        Ok(Arc::new(MemorySecrets::default()))
+    #[cfg(target_os = "macos")]
+    if let Some(keychain) = keychain(prefix) {
+        return Ok(Arc::new(keychain));
     }
-    #[cfg(all(not(windows), not(debug_assertions)))]
-    Err(Error::Secret(format!("{prefix}: this system's credential manager is not supported yet")))
+    #[cfg(not(windows))]
+    if cfg!(debug_assertions) {
+        eprintln!("{prefix}: a debug build keeps keys only until it ends");
+        Ok(Arc::new(MemorySecrets::default()))
+    } else {
+        Err(Error::Secret(format!("{prefix}: this system's place for passwords is not supported yet")))
+    }
 }
 
-/// Removes everything the app ever kept there, also what no database knows any more. Returns how many there were.
+/// None: a debug build. Every build is another program to macOS, which would ask about the keys after each of them.
+#[cfg(target_os = "macos")]
+fn keychain(prefix: &str) -> Option<mac::Keychain> {
+    (!cfg!(debug_assertions)).then(|| mac::Keychain::new(prefix, domain::brand::VERSION))
+}
+
+/// Whether the system will ask the user when the app reads its first key, so that the app can say why before that.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn system_will_ask(prefix: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return keychain(prefix).is_some_and(|k| k.will_ask());
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// All keys as one text, for the version that is about to take the place of this one. None: it can read them by itself.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn keys_to_hand_over(prefix: &str) -> Result<Option<String>> {
+    #[cfg(target_os = "macos")]
+    if let Some(keychain) = keychain(prefix) {
+        return Ok(Some(serde_json::to_string(&keychain.all()?)?));
+    }
+    Ok(None)
+}
+
+/// The other side of it: the version before this one has handed over its keys.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn take_over_keys(prefix: &str, text: &str) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if let Some(keychain) = keychain(prefix) {
+        return keychain.take(&serde_json::from_str(text)?);
+    }
+    Ok(())
+}
+
+/// Removes everything the app ever kept there, also what no database knows any more. Returns how many entries there were.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_variables))]
 pub fn forget_system_secrets(prefix: &str) -> Result<usize> {
     #[cfg(windows)]
     return windows::forget_all(prefix);
+    #[cfg(target_os = "macos")]
+    if let Some(keychain) = keychain(prefix) {
+        return keychain.forget();
+    }
     #[cfg(not(windows))]
-    Err(Error::Secret(format!("{prefix}: this system's credential manager is not supported yet")))
+    Ok(0)
 }
 
 #[cfg(windows)]
@@ -171,7 +235,7 @@ mod windows {
 mod tests {
     use super::*;
 
-    fn exercise(store: &dyn SecretStore) {
+    pub fn exercise(store: &dyn SecretStore) {
         assert_eq!(store.get("k").unwrap(), None);
         store.set("k", "first").unwrap();
         store.set("k", "sécond ✓").unwrap();

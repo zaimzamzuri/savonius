@@ -56,6 +56,36 @@ async fn a_wrong_key_is_noticed_at_once() {
     assert_eq!(lab.registry.account(&bad.id).unwrap().status, "WORKING");
 }
 
+/// macOS asks its user whether a new version may read the keys, and they can say no.
+#[tokio::test]
+async fn the_app_starts_also_when_it_may_not_read_its_keys() {
+    let lab = Lab::with(&[("one", "gpt-oss-120b")]).await;
+    let ready = |desk: &crate::desk::Desk| {
+        let routes = desk.registry.routes(Which::All).unwrap();
+        routes.iter().filter(|r| r.route.status == RouteStatus::Eligible).count()
+    };
+    assert_eq!(ready(&lab.desk), 1);
+    lab.secrets.close(true);
+    let closed = lab.start_again();
+    let account = closed.registry.account(lab.account("one")).unwrap();
+    assert_eq!((account.status.as_str(), ready(&closed)), ("FAILED", 0));
+    let why = account.note.unwrap();
+    assert!(why.starts_with("The app could not read the key") && why.ends_with(": nobody is let in.)"), "{why}");
+    // At its next start it is let in, and goes on as if nothing had been.
+    lab.secrets.close(false);
+    let open = lab.start_again();
+    let account = open.registry.account(lab.account("one")).unwrap();
+    assert_eq!((account.status.as_str(), account.note.as_deref(), ready(&open)), ("UNVERIFIED", None, 1));
+    assert!(!open.redactor.clean("It is key-of-one-123456.").contains("key-of-one"), "it is a secret again");
+    // The key may also be gone by then.
+    lab.secrets.close(true);
+    lab.start_again();
+    lab.secrets.close(false);
+    lab.secrets.delete(lab.account("one")).unwrap();
+    let account = lab.start_again().registry.account(lab.account("one")).unwrap();
+    assert_eq!(account.note.as_deref(), Some(crate::registry::KEY_IS_GONE));
+}
+
 #[tokio::test]
 async fn a_model_that_starts_to_cost_money_is_out_at_once() {
     let lab = Lab::with(&[("one", "glm-5.3")]).await;

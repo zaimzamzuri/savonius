@@ -24,7 +24,7 @@ fn chats(n: i64) -> String {
 pub async fn backup(engine: &Engine) -> Result<(), String> {
     let made = engine.post("/backup", &json!({})).await?;
     println!(
-        "{}\n{}. Your API keys are not in it: they stay in the credential manager of this computer.",
+        "{}\n{}. Your API keys are not in it: they stay where this computer keeps passwords.",
         made["path"].as_str().unwrap_or_default(),
         size(made["size"].as_u64().unwrap_or(0))
     );
