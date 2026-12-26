@@ -80,10 +80,10 @@ pub fn help_if_asked() -> Option<u8> {
         return None;
     }
     #[cfg(windows)]
-    let done = args.next().zip(args.next()).map(|(pipe, app)| windows::help(&pipe, &app));
+    let done = args.next().zip(args.next()).map_or(2, |(pipe, app)| windows::help(&pipe, &app));
     #[cfg(not(windows))]
-    let done = None;
-    Some(done.unwrap_or(2))
+    let done = 2;
+    Some(done)
 }
 
 // What the two say to each other -----------------------------------------------------------------

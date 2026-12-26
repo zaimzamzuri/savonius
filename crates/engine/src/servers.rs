@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::Duration;
 use store::{Db, Error, Result, SecretStore, params};
-use tools::process::{Launch, find_program, runnable};
+use tools::process::{Launch, find_program, how_to_get, runnable};
 use tools::{Access, Category, Failure, FailureKind, Output, Plan, SideEffect};
 
 /// A program may have to download itself first.
@@ -281,7 +281,8 @@ fn resolve(command: &str) -> std::result::Result<PathBuf, String> {
         return runnable(&path).ok_or_else(|| format!("There is no program at {name}."));
     }
     find_program(name).ok_or_else(|| {
-        let hint = known_name(&stem).map(|h| format!(" {h} Install that first.")).unwrap_or_default();
+        let hint =
+            known_name(&stem).map_or_else(|| how_to_get(name).to_string(), |h| format!(" {h} Install that first."));
         format!("The program \"{name}\" was not found on this computer.{hint}")
     })
 }

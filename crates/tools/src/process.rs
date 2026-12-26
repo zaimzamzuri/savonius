@@ -2,6 +2,9 @@
 //! secrets of this computer in their environment; with a time limit; and with everything they start under control.
 //! This is not a sandbox: a program can do what the user can do. That is why running one needs a yes.
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 use crate::job::Job;
 use crate::path::{Workspace, plain};
 use crate::{Access, Ctx, Failure, FailureKind, Output, Plan, Result, admin, text_of};
@@ -189,21 +192,44 @@ fn environment(allow: &[String]) -> Vec<(OsString, OsString)> {
         "PHPRC",
         "PYTHONIOENCODING",
     ];
-    std::env::vars_os()
-        .filter(|(name, _)| {
-            let name = name.to_string_lossy();
-            HARMLESS.iter().any(|h| h.eq_ignore_ascii_case(&name))
-                || allow.iter().any(|a| a.eq_ignore_ascii_case(&name))
-        })
-        .collect()
+    let own = std::env::vars_os().filter(|(name, _)| {
+        let name = name.to_string_lossy();
+        HARMLESS.iter().any(|h| h.eq_ignore_ascii_case(&name)) || allow.iter().any(|a| a.eq_ignore_ascii_case(&name))
+    });
+    #[cfg(target_os = "macos")]
+    let own = own.filter(|(name, _)| name != "PATH").chain([("PATH".into(), mac::folders().into())]);
+    own.collect()
+}
+
+/// The folders in which programs are looked for.
+fn folders() -> Option<OsString> {
+    #[cfg(target_os = "macos")]
+    return Some(mac::folders().into());
+    #[cfg(not(target_os = "macos"))]
+    std::env::var_os("PATH")
+}
+
+/// Finds out where programs lie, when that takes a moment. The first one that is needed does not have to wait then.
+pub fn look_around() {
+    #[cfg(target_os = "macos")]
+    std::thread::spawn(mac::folders);
 }
 
 pub fn find_program(name: &str) -> Option<PathBuf> {
     if name.is_empty() || name.contains(['/', '\\', ':']) {
         return None;
     }
-    let folders = std::env::var_os("PATH")?;
-    std::env::split_paths(&folders).filter(|f| f.is_absolute()).find_map(|f| runnable(&f.join(name)))
+    std::env::split_paths(&folders()?).filter(|f| f.is_absolute()).find_map(|f| runnable(&f.join(name)))
+}
+
+/// What helps against a program that is not installed, when more is known about that. It follows another sentence.
+pub fn how_to_get(name: &str) -> &'static str {
+    #[cfg(target_os = "macos")]
+    if !name.contains('/') && mac::stands_in(&Path::new("/usr/bin").join(name)) {
+        return " On a Mac it is part of Apple's developer tools. To install them, type xcode-select --install in the Terminal.";
+    }
+    let _ = name;
+    ""
 }
 
 /// The file itself or, on Windows, the file with one of the endings that can be run.
@@ -215,6 +241,10 @@ pub fn runnable(path: &Path) -> Option<PathBuf> {
         }
         let name = path.file_name()?.to_string_lossy().into_owned();
         return known.iter().map(|k| path.with_file_name(format!("{name}.{k}"))).find(|p| p.is_file());
+    }
+    #[cfg(target_os = "macos")]
+    if mac::stands_in(path) {
+        return None;
     }
     path.is_file().then(|| path.to_path_buf())
 }
@@ -989,7 +1019,7 @@ fn prepare(name: &str, args: &Value, ctx: &Ctx) -> Result<Ready> {
                 if matches!(program_name.as_str(), "ls" | "dir" | "cat" | "type" | "echo" | "cd" | "copy" | "mkdir") {
                     " Use the file tools for that."
                 } else {
-                    ""
+                    how_to_get(&program_name)
                 };
             Failure::new(FailureKind::NotFound, format!("The program \"{program_name}\" is not installed.{more}"))
         })?;

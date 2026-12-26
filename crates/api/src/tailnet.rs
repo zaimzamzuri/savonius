@@ -11,7 +11,7 @@ use local::server::Program;
 use serde::Serialize;
 use serde_json::Value;
 use std::net::IpAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -143,9 +143,15 @@ fn program(app: &App) -> Option<Program> {
     if let Some(stand_in) = &app.tailscale {
         return Some(stand_in.clone());
     }
-    let installed = std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("Tailscale").join("tailscale.exe"));
+    let installed = if cfg!(target_os = "macos") {
+        Some(PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale"))
+    } else {
+        std::env::var_os("ProgramFiles").map(|p| Path::new(&p).join("Tailscale").join("tailscale.exe"))
+    };
     let exe = installed.filter(|p| p.is_file()).or_else(|| find_program("tailscale"))?;
-    Some(Program { exe, ..Default::default() })
+    // On a Mac its window and its command are one program. Without this it opens the window when no terminal is there.
+    let command = ("TAILSCALE_BE_CLI".to_string(), "1".to_string());
+    Some(Program { exe, set: if cfg!(target_os = "macos") { vec![command] } else { vec![] }, ..Default::default() })
 }
 
 fn launch(app: &App, program: &Program, args: &[&str]) -> Launch {

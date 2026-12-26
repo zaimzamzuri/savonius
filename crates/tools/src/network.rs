@@ -83,7 +83,7 @@ pub fn own_addresses() -> Vec<IpAddr> {
     own().unwrap().0.into_iter().map(|(ip, _)| ip).collect()
 }
 
-/// None: Windows does not say. Then nothing counts as outside.
+/// None: the system does not say. Then nothing counts as outside.
 fn own() -> Option<Own> {
     // A page opens dozens of connections, and a laptop changes its network a few times a day.
     static LAST: Mutex<Option<(Instant, Own)>> = Mutex::new(None);
@@ -155,16 +155,59 @@ fn ask() -> Option<Vec<(IpAddr, u8)>> {
     None
 }
 
-/// The address that would be used for the internet. Nothing is sent for that.
-#[cfg(not(windows))]
+#[cfg(unix)]
+#[allow(unsafe_code)]
 fn ask() -> Option<Vec<(IpAddr, u8)>> {
-    let out = |from: &str, to: &str, bits| {
-        let socket = std::net::UdpSocket::bind(from).ok()?;
-        socket.connect(to).ok()?;
-        Some((socket.local_addr().ok()?.ip(), bits))
-    };
-    let v6 = out("[::]:0", "[2001:4860:4860::8888]:53", 64);
-    Some(out("0.0.0.0:0", "8.8.8.8:53", 32).into_iter().chain(v6).collect())
+    use libc::{AF_INET, AF_INET6, c_int, ifaddrs, sockaddr, sockaddr_in, sockaddr_in6};
+    /// The address as bytes. The part that says how large a network is can be cut short: what is missing there is zero.
+    ///
+    /// # Safety
+    /// `from` is null, or a whole address of the family that is given.
+    unsafe fn bytes(from: *const sockaddr, family: c_int) -> Option<Vec<u8>> {
+        let whole = if family == AF_INET { size_of::<sockaddr_in>() } else { size_of::<sockaddr_in6>() };
+        if from.is_null() {
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        let there = whole.min(unsafe { (*from).sa_len } as usize);
+        #[cfg(not(target_os = "macos"))]
+        let there = whole;
+        let mut room = [0u8; size_of::<sockaddr_in6>()];
+        // SAFETY: the system has put this many bytes there, and `room` is as large as the largest of the two.
+        unsafe { std::ptr::copy_nonoverlapping(from.cast::<u8>(), room.as_mut_ptr(), there) };
+        let (at, length) = if family == AF_INET {
+            (std::mem::offset_of!(sockaddr_in, sin_addr), 4)
+        } else {
+            (std::mem::offset_of!(sockaddr_in6, sin6_addr), 16)
+        };
+        Some(room[at..at + length].to_vec())
+    }
+    let mut first: *mut ifaddrs = std::ptr::null_mut();
+    // SAFETY: the system puts a list there, which is given back below.
+    if unsafe { libc::getifaddrs(&mut first) } != 0 {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut next = first.cast_const();
+    // SAFETY: the links and the addresses of the list are null or lead to parts of it, until it is given back.
+    while let Some(one) = unsafe { next.as_ref() } {
+        next = one.ifa_next;
+        let family = if one.ifa_addr.is_null() { continue } else { c_int::from(unsafe { (*one.ifa_addr).sa_family }) };
+        if family != AF_INET && family != AF_INET6 {
+            continue;
+        }
+        let (address, network) = unsafe { (bytes(one.ifa_addr, family), bytes(one.ifa_netmask, family)) };
+        let ip = address.and_then(|a| match <[u8; 4]>::try_from(&a[..]) {
+            Ok(v4) => Some(IpAddr::from(v4)),
+            Err(_) => <[u8; 16]>::try_from(&a[..]).ok().map(IpAddr::from),
+        });
+        let whole = if family == AF_INET { 32 } else { 128 };
+        let bits = network.map_or(whole, |n| n.iter().map(|b| b.count_ones() as u8).sum());
+        out.extend(ip.map(|ip| (ip, bits)));
+    }
+    // SAFETY: it comes from the call above, and nothing of it is used any more.
+    unsafe { libc::freeifaddrs(first) };
+    Some(out)
 }
 
 #[cfg(test)]
@@ -244,8 +287,8 @@ mod tests {
 
     #[test]
     fn no_address_of_this_computer_is_outside() {
-        let own = own().expect("Windows tells its addresses");
-        assert!(!own.0.is_empty(), "not even 127.0.0.1");
+        let own = own().expect("the system tells its addresses");
+        assert!(own.0.contains(&("127.0.0.1".parse().unwrap(), 8)), "{own:?}");
         for (ip, _) in own.0 {
             assert!(!is_outside(ip), "{ip}");
         }

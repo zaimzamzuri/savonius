@@ -308,7 +308,8 @@ pub fn from_transport(error: &reqwest::Error) -> ProviderError {
     }
     let detail = shorten(chain.last().map_or("no details", String::as_str));
     if error.is_connect() || error.is_builder() {
-        return ProviderError::not_sent(ErrorKind::ProviderUnavailable, format!("Could not connect: {detail}"));
+        let more = kept_away(&detail);
+        return ProviderError::not_sent(ErrorKind::ProviderUnavailable, format!("Could not connect: {detail}{more}"));
     }
     if error.is_timeout() {
         return ProviderError::new(ErrorKind::NetworkTimeout, "The provider did not answer in time.");
@@ -316,11 +317,28 @@ pub fn from_transport(error: &reqwest::Error) -> ProviderError {
     ProviderError::new(ErrorKind::ProviderUnavailable, format!("The connection failed: {detail}"))
 }
 
+/// macOS keeps an app from the devices around it until its owner allows that. All that the app hears then is that no way
+/// leads to them.
+fn kept_away(detail: &str) -> &'static str {
+    if cfg!(target_os = "macos") && detail.contains("(os error 65)") {
+        ". If that is a computer in your own network, macOS may be keeping the app from it: allow it under System Settings > Privacy & Security > Local Network."
+    } else {
+        ""
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn a_mac_that_keeps_the_app_from_the_network_is_explained() {
+        let no_way = std::io::Error::from_raw_os_error(65).to_string();
+        assert_eq!(kept_away(&no_way).contains("Local Network"), cfg!(target_os = "macos"));
+        assert_eq!(kept_away("Connection refused (os error 61)"), "");
+    }
 
     fn read(status: u16, body: &str) -> ProviderError {
         from_reply(status, &HeaderMap::new(), body, NOW)

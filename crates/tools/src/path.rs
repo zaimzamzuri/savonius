@@ -79,12 +79,33 @@ impl Workspace {
                 return too_wide("belongs to the system");
             }
         }
-        if cfg!(unix)
-            && ["/etc", "/usr", "/bin", "/sbin", "/boot", "/var", "/System", "/Library"]
-                .iter()
-                .any(|p| root == Path::new(p))
-        {
+        const SYSTEM: [&str; 13] = [
+            "/etc",
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/boot",
+            "/opt",
+            "/var",
+            // On a Mac /etc and /var are links that lead here.
+            "/private",
+            "/private/etc",
+            "/private/var",
+            "/System",
+            "/Library",
+            "/Applications",
+        ];
+        if cfg!(unix) && SYSTEM.iter().any(|p| root == Path::new(p)) {
             return too_wide("belongs to the system");
+        }
+        if cfg!(target_os = "macos") {
+            const DRIVES: &str = "/Volumes";
+            if root == Path::new(DRIVES) || root.parent() == Some(Path::new(DRIVES)) {
+                return too_wide("is a whole drive");
+            }
+            if std::fs::read_dir(&root).is_err_and(|e| e.raw_os_error() == Some(KEPT_AWAY)) {
+                return Err(PathError::Io(format!("macOS does not let the app read \"{shown}\". {ALLOW_IT}")));
+            }
         }
         Ok(Self { root })
     }
@@ -198,7 +219,7 @@ impl Workspace {
             let Component::Normal(name) = part else { return Err(outside()) };
             // Hooks and settings in there are run by git, so writing them would be running a program. The folder of a
             // project inside the project is no better, and a file of this name leads git to any folder.
-            if name.eq_ignore_ascii_case(".git") {
+            if seen(&name.to_string_lossy()).eq_ignore_ascii_case(".git") {
                 return Err(PathError::GitOwned(text.trim().into()));
             }
         }
@@ -206,16 +227,28 @@ impl Workspace {
     }
 }
 
+/// What macOS answers when the user has not allowed the app to reach a place, such as their documents.
+const KEPT_AWAY: i32 = 1;
+const ALLOW_IT: &str = "Allow the app under System Settings > Privacy & Security > Files & Folders.";
+
+/// A name without the letters that nobody sees. Drives of older Macs leave them out when they compare names, so that
+/// ".g\u{200c}it" is ".git" there. Git goes by the same list.
+fn seen(name: &str) -> String {
+    let unseen =
+        |c: char| matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}');
+    name.chars().filter(|c| !unseen(*c)).collect()
+}
+
 /// Folders in which a program keeps its keys. Every file in them counts.
 pub fn is_for_secrets(folder: &Path) -> bool {
-    let name = folder.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    let name = seen(&folder.file_name().unwrap_or_default().to_string_lossy()).to_ascii_lowercase();
     matches!(name.as_str(), ".ssh" | ".gnupg" | ".aws" | ".kube" | ".azure")
 }
 
 /// Files that usually hold passwords or keys. Their text would travel to the provider of the model.
 pub fn may_hold_secrets(path: &Path) -> bool {
-    let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-    let ext = path.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    let name = seen(&path.file_name().unwrap_or_default().to_string_lossy()).to_ascii_lowercase();
+    let ext = Path::new(&name).extension().unwrap_or_default().to_string_lossy();
     let harmless = [".example", ".sample", ".template", ".dist", ".pub"].iter().any(|e| name.ends_with(e));
     if harmless {
         return false;
@@ -237,7 +270,7 @@ pub fn may_hold_secrets(path: &Path) -> bool {
         || name.starts_with(".env.")
         || name.ends_with(".env")
         || matches!(
-            ext.as_str(),
+            &*ext,
             "pem" | "key" | "pfx" | "p12" | "p8" | "jks" | "keystore" | "kdbx" | "ppk" | "ovpn" | "tfvars"
         )
         || ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"].iter().any(|n| name.starts_with(n))
@@ -279,6 +312,9 @@ pub fn explain(e: &io::Error, path: &Path, shown: &str) -> String {
             "Windows did not let the app write \"{shown}\". Most often this is \"Controlled folder access\", which protects Documents, Desktop and Pictures from new programs. \
              Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or keep the project in another folder."
         );
+    }
+    if cfg!(target_os = "macos") && e.raw_os_error() == Some(KEPT_AWAY) {
+        return format!("macOS did not let the app write \"{shown}\". {ALLOW_IT} Or use another folder.");
     }
     format!("\"{shown}\" could not be written: {e}")
 }
@@ -432,6 +468,40 @@ mod tests {
         assert!(Workspace::open(Path::new(&home).parent().unwrap()).is_err());
         assert!(Workspace::open(Path::new(if cfg!(windows) { "C:\\" } else { "/" })).is_err());
         assert!(Workspace::open(Path::new("nowhere-at-all")).is_err());
+        #[cfg(target_os = "macos")]
+        for wide in ["/etc", "/var", "/private", "/Applications", "/Library", "/Volumes", "/opt"] {
+            let said = Workspace::open(Path::new(wide)).err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(wide == "/opt" || said.contains("Choose the folder of one project"), "{wide}: {said}");
+        }
+    }
+
+    /// What the system says about a file decides, not how somebody writes its name.
+    #[test]
+    fn another_spelling_of_a_name_opens_nothing_more() {
+        let f = Folder::new(&[(".env", "KEY=1"), (".git/config", "x"), ("Notes.txt", "n")]);
+        let w = &f.workspace;
+        for hidden in [".e\u{200d}nv", "\u{feff}.env", ".s\u{200b}sh"] {
+            assert_eq!(may_hold_secrets(Path::new(hidden)), !hidden.contains('\u{200b}'), "{hidden:?}");
+        }
+        assert!(may_hold_secrets(Path::new(".ss\u{200c}h/known_hosts")));
+        for git in [".git/hooks/x", ".GIT/hooks/x", ".g\u{200c}it/hooks/x", "sub/.gi\u{202e}t/config"] {
+            assert!(matches!(w.target(git), Err(PathError::GitOwned(_))), "{git:?}");
+        }
+        // Windows and the Mac find the same file under both names, and then its own name is what counts.
+        let real = w.existing(".ENV").ok();
+        assert!(real.is_some() || !cfg!(any(windows, target_os = "macos")));
+        if let Some(real) = real {
+            assert_eq!(w.show(&real), ".env");
+            assert_eq!(w.show(&w.existing("NOTES.TXT").unwrap()), "Notes.txt");
+            assert_eq!(w.show(&w.target("NOTES.TXT").unwrap()), "Notes.txt");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_keeping_the_app_away_is_explained() {
+        let said = |code: i32| explain(&io::Error::from_raw_os_error(code), Path::new("/x/a.txt"), "a.txt");
+        assert!(said(1).contains("Files & Folders") && !said(13).contains("Files & Folders"));
     }
 
     #[test]

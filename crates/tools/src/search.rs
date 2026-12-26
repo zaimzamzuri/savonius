@@ -100,8 +100,9 @@ fn matcher(pattern: &str) -> Result<GlobMatcher> {
     let bad = |e: globset::Error| Failure::invalid(format!("\"{pattern}\" is not a pattern: {e}"));
     let whole =
         if pattern.contains('/') { pattern.trim_start_matches('/').to_string() } else { format!("**/{pattern}") };
-    let glob: Glob =
-        GlobBuilder::new(&whole).case_insensitive(cfg!(windows)).literal_separator(true).build().map_err(bad)?;
+    // Neither of these two tells "A.txt" and "a.txt" apart.
+    let either = cfg!(any(windows, target_os = "macos"));
+    let glob: Glob = GlobBuilder::new(&whole).case_insensitive(either).literal_separator(true).build().map_err(bad)?;
     Ok(glob.compile_matcher())
 }
 

@@ -197,6 +197,7 @@ impl App {
             Err(TryLockError::WouldBlock) => return Err(StartError::AlreadyOpen(where_open(&data).map(|o| o.0))),
             Err(TryLockError::Error(e)) => return Err(failed(e)),
         }
+        tools::process::look_around();
         let clock: SharedClock = Arc::new(SystemClock);
         let back = backup::finish(&data, clock.now());
         let db = Arc::new(Db::open(&data.join("app.db"))?);
@@ -676,9 +677,16 @@ pub async fn knock(data: &Path) -> Option<bool> {
 
 /// Where the app keeps its things when nobody says otherwise.
 pub fn usual_folder() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("XDG_DATA_HOME")).map(PathBuf::from);
-    let base = base.or_else(|| std::env::home_dir().map(|h| h.join(".local").join("share")));
-    base.unwrap_or_default().join(&brand().identifier).join("data")
+    let home = std::env::home_dir().unwrap_or_default();
+    let base = if cfg!(target_os = "macos") {
+        // Not in "Application Support": agents work in copies of projects in here, and many build tools cannot cope with a
+        // space in the way to a file.
+        home.join("Library")
+    } else {
+        let told = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("XDG_DATA_HOME"));
+        told.map_or_else(|| home.join(".local").join("share"), PathBuf::from)
+    };
+    base.join(&brand().identifier).join("data")
 }
 
 /// Tells the program around the app when the computer may fall asleep and when not. The shortest time after which it does

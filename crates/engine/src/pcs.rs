@@ -200,9 +200,16 @@ fn too_different(name: &str, version: &str) -> String {
 /// Why two computers did not get to know each other.
 fn not_paired(at: &str, why: Trouble) -> Failure {
     Failure::failed(match why {
-        Trouble::Nobody(why) => format!(
-            "Nobody answers at {at} ({why}). Is that PC on, and is it switched on there, on the page My PCs, that it helps another one? Windows there may also be asking whether the app may use the network."
-        ),
+        Trouble::Nobody(why) => {
+            let here = if cfg!(target_os = "macos") {
+                " And does macOS let the app into your network here? That is under System Settings > Privacy & Security > Local Network."
+            } else {
+                ""
+            };
+            format!(
+                "Nobody answers at {at} ({why}). Is that PC on, and is it switched on there, on the page My PCs, that it helps another one? Its system may also be asking there whether the app may use the network.{here}"
+            )
+        }
         Trouble::NoCode => "That PC shows no code right now. Make one there, on the page My PCs.".into(),
         Trouble::WrongCode => "This is not the code. Look at it once more on the other PC.".into(),
         Trouble::TooOften => "This code was tried too often. Make a new one on the other PC.".into(),

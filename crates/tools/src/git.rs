@@ -5,7 +5,7 @@
 //! it says so.
 
 use crate::path::may_hold_secrets;
-use crate::process::{Finished, Launch, execute, find_program};
+use crate::process::{Finished, Launch, execute, find_program, how_to_get};
 use crate::{Access, Ctx, Failure, FailureKind, Output, Plan, Result, hash, text_of};
 use serde_json::{Value, json};
 use std::io::Read;
@@ -157,8 +157,10 @@ impl<'a> Git<'a> {
     }
 
     async fn start(&self, more: &[String], args: &[&str], input: Option<&str>) -> Result<Finished> {
-        let program = find_program("git")
-            .ok_or_else(|| Failure::new(FailureKind::NotFound, "Git is not installed on this computer."))?;
+        let program = find_program("git").ok_or_else(|| {
+            let more = how_to_get("git");
+            Failure::new(FailureKind::NotFound, format!("Git is not installed on this computer.{more}"))
+        })?;
         let all: Vec<&str> =
             SAFE.iter().copied().chain(more.iter().map(String::as_str)).chain(args.iter().copied()).collect();
         let mut launch = Launch::new(program, &all, self.ctx.workspace()?.root());

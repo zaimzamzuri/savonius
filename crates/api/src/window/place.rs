@@ -391,7 +391,11 @@ async fn folders(Words(q): Words<Place>) -> Answer<Json<Value>> {
     let drives: Vec<String> = if cfg!(windows) {
         ('A'..='Z').map(|c| format!("{c}:\\")).filter(|d| std::path::Path::new(d).is_dir()).collect()
     } else {
-        vec!["/".into()]
+        // Where a Mac puts its other drives. The one inside is a link there, which leads to "/".
+        let others = std::fs::read_dir("/Volumes").into_iter().flatten().flatten();
+        let others = others
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !e.file_name().to_string_lossy().starts_with('.'));
+        std::iter::once("/".into()).chain(others.map(|e| e.path().to_string_lossy().into_owned())).collect()
     };
     Ok(Json(json!({ "path": here, "parent": here.parent(), "folders": names, "home": home, "drives": drives })))
 }
