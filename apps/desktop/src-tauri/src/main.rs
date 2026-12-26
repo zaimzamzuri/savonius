@@ -24,6 +24,13 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::{RunEvent, Url};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::task::JoinHandle;
+
+#[cfg(target_os = "macos")]
+use cli::told_to_end;
+/// Windows ends a program with a window without telling it.
+#[cfg(not(target_os = "macos"))]
+use std::future::pending as told_to_end;
 
 /// A message of the system, for the time before there is a window.
 pub fn tell(text: &str) {
@@ -93,13 +100,16 @@ async fn open_engine(
     data: &Path,
     shell: Arc<Desktop>,
     quietly: bool,
-) -> Result<Option<(Option<Arc<App>>, String)>, String> {
+) -> Result<Option<(Option<(Arc<App>, JoinHandle<()>)>, String)>, String> {
     for _ in 0..40 {
         match App::usual(data.into(), shell.clone(), cfg!(debug_assertions)).await {
             Ok(app) => {
+                // Before anybody can know that the app is open, or somebody who ends it right away leaves a note behind that
+                // says it still is.
+                let told_to_end = tokio::spawn(told_to_end());
                 let address = api::open(&app, Arc::new(pages::Carried), 0).await;
                 return match address {
-                    Ok(address) => Ok(Some((Some(app), address))),
+                    Ok(address) => Ok(Some((Some((app, told_to_end)), address))),
                     Err(e) => Err(format!("The app cannot open an address on this computer: {e}")),
                 };
             }
@@ -175,6 +185,7 @@ fn start() -> Result<i32, String> {
     else {
         return Ok(0);
     };
+    let (engine, told_to_end) = engine.unzip();
     let address: Url = address.parse().map_err(|e| format!("{address}: {e}"))?;
     tauri::async_runtime::set(runtime.handle().clone());
     let background = wishes.background && engine.is_some();
@@ -194,14 +205,13 @@ fn start() -> Result<i32, String> {
         runtime.spawn(watch(engine.clone(), desktop.clone(), app.handle().clone()));
     }
     // The usual end, and not a sudden one, also when somebody ends it from a terminal.
-    #[cfg(target_os = "macos")]
-    runtime.spawn({
+    if let Some(told_to_end) = told_to_end {
         let handle = app.handle().clone();
-        async move {
-            cli::told_to_end().await;
+        runtime.spawn(async move {
+            let _ = told_to_end.await;
             handle.exit(0);
-        }
-    });
+        });
+    }
     #[cfg(target_os = "macos")]
     let _fast = awake::Awake::at_full_speed();
     // Not in the Dock, until its window comes.

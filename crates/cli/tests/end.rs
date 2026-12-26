@@ -26,8 +26,6 @@ fn a_closed_terminal_ends_it_in_good_order() {
             })
         };
         assert!(until(&mut || note.exists()), "it did not open");
-        // The note is written a moment before it listens for the end.
-        std::thread::sleep(Duration::from_millis(300));
         assert!(Command::new("/bin/kill").args([how, &app.id().to_string()]).status().unwrap().success());
         let mut end = None;
         let ended = until(&mut || {

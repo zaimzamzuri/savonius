@@ -107,10 +107,12 @@ async fn serve(args: &Args, data: PathBuf) -> Result<(), String> {
         Some(folder) => Arc::new(pages::Folder(folder.into())),
         None => Arc::new(pages::Carried),
     };
+    // Before anybody can know that the app is open, or somebody who ends it right away leaves a note behind that says it still is.
+    let told_to_end = tokio::spawn(told_to_end());
     let address = api::open(&app, window, port).await.map_err(|e| format!("Port {port} cannot be used: {e}"))?;
     show(&address);
     println!("Keep the part behind the # to yourself: it is the key to this window.\nCtrl+C ends the app.");
-    told_to_end().await;
+    let _ = told_to_end.await;
     app.close();
     Ok(())
 }
