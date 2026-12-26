@@ -38,15 +38,20 @@ pub fn line_is_busy() -> bool {
     files.map(|f| f.path()).any(|f| std::fs::OpenOptions::new().write(true).open(f).is_err())
 }
 
+/// Names a folder of the user's own on a command line.
+fn data_word(data: &Path) -> String {
+    let data = data.to_string_lossy();
+    // A backslash right before the closing quote would take its meaning away.
+    let end = if data.ends_with('\\') { "\\" } else { "" };
+    format!("--data \"{data}{end}\"")
+}
+
 /// The options for the installer of a new version: no questions, no new shortcuts, and the app is opened afterwards. A
 /// folder of the user's own goes along. It has to be the last thing, because everything after "/ARGS" is for the app.
 fn update_line(data: Option<&Path>) -> String {
     let mut line = "/S /NS /UPDATE /R".to_string();
     if let Some(data) = data {
-        let data = data.to_string_lossy();
-        // A backslash right before the closing quote would take its meaning away.
-        let end = if data.ends_with('\\') { "\\" } else { "" };
-        line.push_str(&format!(" /ARGS --data \"{data}{end}\""));
+        line.push_str(&format!(" /ARGS {}", data_word(data)));
     }
     line
 }
@@ -67,7 +72,7 @@ pub fn start_again(args: Vec<OsString>) -> Result<()> {
 fn start_line(data: &Path) -> Result<String> {
     let mut line = format!("\"{}\" --background", std::env::current_exe()?.display());
     if data != api::app::usual_folder() {
-        line.push_str(&format!(" --data \"{}\"", data.display()));
+        line.push_str(&format!(" {}", data_word(data)));
     }
     Ok(line)
 }
@@ -140,7 +145,7 @@ fn tell_everybody() {
 
 #[cfg(test)]
 mod tests {
-    use super::{path_list, update_line};
+    use super::{path_list, start_line, update_line};
 
     #[test]
     fn the_installer_opens_the_app_with_the_same_data() {
@@ -148,7 +153,9 @@ mod tests {
         assert_eq!(update_line(None), "/S /NS /UPDATE /R");
         let own = update_line(Some(Path::new(r"D:\My chats")));
         assert_eq!(own, r#"/S /NS /UPDATE /R /ARGS --data "D:\My chats""#);
-        assert!(update_line(Some(Path::new(r"D:\"))).ends_with(r#"--data "D:\\""#));
+        for line in [update_line(Some(Path::new(r"D:\"))), start_line(Path::new(r"D:\")).unwrap()] {
+            assert!(line.ends_with(r#" --data "D:\\""#), "{line}");
+        }
     }
 
     #[test]
