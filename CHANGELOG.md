@@ -2,6 +2,24 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.11.0, not released yet
+
+For the Mac too.
+
+- **The whole app on a Mac** with a chip by Apple (M1 or newer) and macOS 15 or newer: the same window, the same free models, the same tools.
+- **Installed in one line,** without a password and without administrator rights, and updated with one click from inside the app. The command line comes along.
+- **Models on its graphics part.** A Mac has one memory for everything, and the app reckons with that. It shows which models fit, brings llama.cpp for it, and *Optimize* finds the best settings.
+- **Your keys lie in the keychain** of macOS, in one entry.
+- **Together with your PCs.** A Mac can help a Windows PC with its models, and the other way round.
+
+### Changed
+
+- Some names in the window fit every system now: *Start when I sign in*, *Keep this computer awake*, *Call me*. The switches do what they did before.
+
+### Fixed
+
+- *Quit* in the menu beside the clock asked again and again when it was clicked more than once.
+
 ## 0.10.0, not released yet
 
 Other AIs can hand in jobs.

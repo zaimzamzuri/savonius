@@ -30,7 +30,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | Crate | What it does | Knows about |
 |---|---|---|
 | `domain` | Rules and types: what is free, how windows of allowances work, states, errors, events, hiding keys | Nothing. No files, network or database |
-| `store` | SQLite, migrations, the credential manager | `domain` |
+| `store` | SQLite, migrations, the safe of the system for keys | `domain` |
 | `providers` | Three protocols (Chat Completions, Messages, Gemini), one data file per provider | `domain` |
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
@@ -42,7 +42,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `api` | Starts the engine and opens its doors over HTTP | `engine` |
 | `pages` | Carries the built window inside the program | `api` |
 | `cli` | The command line | `api`, `pages` |
-| `desktop` ([apps/desktop/src-tauri](../apps/desktop/src-tauri)) | A window, an icon beside the clock, start with Windows | `api`, `pages` |
+| `desktop` ([apps/desktop/src-tauri](../apps/desktop/src-tauri)) | A window, an icon beside the clock or in the menu bar, start when the user signs in. What differs between Windows and the Mac is in `windows.rs` and `mac.rs` | `api`, `pages` |
 
 The window is in [apps/desktop/src](../apps/desktop/src): React, TypeScript, Tailwind. It uses only `/api`, so it also runs in a browser.
 

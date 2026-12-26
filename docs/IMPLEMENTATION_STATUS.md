@@ -1,6 +1,6 @@
 # Status
 
-Updated on 26 December 2026, for the versions 0.2.0 to 0.10.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.11.0, which are not released yet.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -9,7 +9,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.10.0, which are not rel
 | Milestone | What there is |
 |---|---|
 | 0 Foundation | Rust workspace, SQLite with migrations, settings, log, practice provider, [decisions](decisions/README.md) |
-| 1 Basic inference | One format for messages, two protocols (Chat Completions, Gemini), answers in pieces, keys in the Windows Credential Manager |
+| 1 Basic inference | One format for messages, two protocols (Chat Completions, Gemini), answers in pieces, keys in the Windows Credential Manager or in the keychain of a Mac |
 | 2 Quota engine | Every allowance held before a request and settled after it, in every kind of time window, strict free mode, pauses after refusals |
 | 3 Providers | Profiles for all eleven. **Implemented, awaiting credentials**, see below |
 | 4 Routing | Reasons first, then points, no model call to choose a model, an explanation for every choice, other providers of the same model as a way out |
@@ -37,18 +37,36 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.10.0, which are not rel
 | 26 Jobs that start by themselves | At a time, when files of a project have changed, or when a free allowance is back. They may only look unless the user allows more, never cost money, and never run twice at once. **Tested with a clock that the tests move**, not yet over real days |
 | 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
 | 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
+| 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
 
 ## Packaging and release
 
 | | |
 |---|---|
 | Windows installer | Works: install, start, update over an older version with its data, remove with and without data. Not signed |
+| App for the Mac | A zip file of 19 MB that the one line puts into Applications. Not signed by Apple |
 | One line | Downloads the newest installer, compares its SHA-256, installs it for the user, opens the app. It refuses a changed download and an app that is open |
 | Fresh Windows | Every build is installed, opened, updated and removed on a fresh Windows Server 2025 at GitHub. A fresh Windows 10 or 11 was not tried yet |
 | Settings and database from older versions | Migrations run in one step after a copy of the database was made. Unknown or missing settings do not stop the start |
 | Backup, bringing back, chats as text | Finished. A file from another computer brings everything along except what was allowed there |
 | Review of the code | Three reviews, for money, for safety and for the browser of agents, all by AI models that had not written the code. What they found is fixed, with tests. No person outside of the project has reviewed it |
 | Where the files come from | GitHub builds them from the public code, with a checksum and a [proof of origin](https://docs.github.com/en/actions/concepts/security/artifact-attestations) |
+
+## The app on a Mac: what was really checked
+
+On 26 December 2026, on an M1 with 8 GB and macOS 27.2. So that nobody was disturbed there, the packed app ran in a folder and with a keychain of its own, and its window stayed hidden:
+
+| | |
+|---|---|
+| Install, open, the command line, start at sign-in, update and remove with the one line, and a download that was changed | Works. 0.9 seconds from opening it to the first answer of its engine |
+| The update with one click, with a real signature | Works. A damaged download is refused, and the app opens again in the new version |
+| A saved key | It is there after both kinds of update. After the one with a click nobody is asked |
+| The end of the app, also after a crash and when somebody ends it from outside | Whatever it had started ends too |
+| llama.cpp, brought by the app itself, and Qwen3.5 4B with it | Works. It reads about 200 tokens a second and writes about 18, with a memory of 32,768 tokens, and takes 4.7 GB |
+| The pages in Chrome and in the browser part of macOS: menus, dialogs, the Tab key, text boxes that grow, both themes | Work |
+| Safeguards for the keys, the models, the programs and the desktop program | 95 were taken out one by one. Each time a test failed |
+
+**Still to be tried:** the window as a person sees it, with its menu, its icon in the Dock and in the menu bar, and saving a file. The question of macOS about the keys, the microphone and the local network. macOS 15, and other chips than the M1. GitHub will install, open, update and remove the app on a Mac of its own before the release.
 
 ## Models on your own PC: what was really checked
 
@@ -219,10 +237,10 @@ What comes after that is in the [roadmap](ROADMAP.md).
 
 No fault is known that is not fixed. These limits are:
 
-- The installer is not signed, so Windows warns before it runs.
+- The installer is not signed, so Windows warns before it runs. The app for the Mac is not signed by Apple either: macOS blocks it when a browser has loaded it, and not when it came with the line. After an update with the line macOS asks once for the password because of the keys.
 - The first start after installing can take a few seconds longer, because the virus scanner looks at the new program.
 - Where Windows' *Controlled folder access* is on, projects in Documents, Pictures and similar folders cannot be changed until the app is allowed there. The app says so.
-- Only Windows is supported. The engine also builds and passes its tests on a Mac, but there is no safe place for keys there yet, no package, and the app cannot read the memory of a Mac.
+- Windows, and Macs with a chip by Apple. On a Mac there are no administrator rights for a chat. Linux has no package and no safe place for keys yet.
 - Version 0.1.0 cannot update itself. Everybody installs 0.2.0 once by hand.
 - The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
@@ -246,13 +264,14 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.10.0, with everything from 0.2.0 to 0.9.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.11.0, with everything from 0.2.0 to 0.10.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 1025 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
-| `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 166 passed |
+| `cargo test --locked` | 1055 passed |
+| `cargo test --locked -p desktop` | 14 passed |
+| `cargo clippy --locked --all-targets` for Windows and for the Mac, also for the desktop program | nothing to report |
+| `npm run check`, `npm test` | types are right, 167 passed |
 | The seven tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.

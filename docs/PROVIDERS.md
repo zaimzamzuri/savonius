@@ -122,7 +122,7 @@ Nobody but you can know what such a service costs, so the form asks for it:
 
 Services seldom say how long a conversation may be or whether a model can use tools. Where they do not, the app takes 32,768 tokens and models that can. *More* in the form changes both, and it takes the names of the models where there is no list of them.
 
-A key is kept in the Windows Credential Manager and only goes to the address it was given for. If you change the address to another computer, the form asks for the key again.
+A key is kept in the Windows Credential Manager, or in the keychain of a Mac, and only goes to the address it was given for. If you change the address to another computer, the form asks for the key again.
 
 ## How earlier steps are written
 

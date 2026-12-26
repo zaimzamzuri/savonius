@@ -49,7 +49,7 @@ The makers of VoxCPM2 forbid using it to pass for somebody else, for fraud and f
 *My PCs* runs open models on your own computer. They need no account, they have no limit, and what you write stays here.
 
 1. **Open *My PCs*.** The app has looked at your graphics card, your RAM and your drives, and shows which models fit.
-2. **Press *Get it* beside "Best for this PC".** The first time, llama.cpp comes along. That is the free program that runs the models. All of this is several gigabytes. A download that was cut off goes on where it was, also after a restart.
+2. **Press *Get it* beside "Best for this computer".** The first time, llama.cpp comes along. That is the free program that runs the models. All of this is several gigabytes. A download that was cut off goes on where it was, also after a restart.
 3. **Press *Optimize*.** The app gives the model real work and tries one setting after the other. What is clearly faster stays, and you see the numbers before and after. It takes ten minutes at most. Close games and videos first.
 4. **Ask.** The model is in the list of every chat. The first question loads it, and ten minutes after the last one it gives the memory back.
 
@@ -57,11 +57,13 @@ What the marks mean:
 
 | | |
 |---|---|
-| **Fast here** | All of it fits on your graphics card |
-| **Runs well here** | The card does the heavy part and the RAM holds the rest. The model is made for that |
-| **Slow here** | It runs, but the part in RAM slows it down |
+| **Runs fast** | All of it fits on your graphics card |
+| **Runs well** | The card does the heavy part and the RAM holds the rest. The model is made for that |
+| **Runs slowly** | It runs, but the part in RAM slows it down |
 | **Without a card** | The processor does all the work |
 | **Too large** | There is not enough memory for it |
+
+**On a Mac** the graphics part of the chip works in the RAM, so there is only one memory. *Runs well* means that all of it fits where the graphics part works, and *Runs slowly* that the model is large for the chip. macOS keeps a part of the memory for itself: with 8 GB, small models run well.
 
 **What matters to you?** Optimize asks that first. *Balanced* is fast and remembers as much as costs no speed. *Fastest* remembers less of a long chat. *Longest memory* is for long work on code. Settings that could make answers worse are never tried.
 
@@ -80,7 +82,7 @@ What the marks mean:
 Do you have more than one PC? Work at one of them, and let the others run models for it, all at the same time. This needs no account, and nothing goes through a cloud.
 
 1. **Install the app on the other PC,** in the same way as here.
-2. **Let it help.** Open *My PCs* there, choose *Help another PC*, and switch it on. If Windows asks whether the app may be called from the network, say yes.
+2. **Let it help.** Open *My PCs* there, choose *Help another PC*, and switch it on. If Windows or macOS asks whether the app may talk to the local network, say yes.
 3. **Press *Show a code*** there. The code holds for ten minutes.
 4. **Press *Add a PC*** on your main PC, also under *My PCs*. The app finds the other one by itself. Type the code, and from now on the two know each other.
 5. **Choose models for it.** Click on the other PC, and you see what you know from this one: which models fit, *Get it*, *Optimize* and the settings. The work happens there, and you stay where you are.
@@ -95,7 +97,7 @@ Do you have more than one PC? Work at one of them, and let the others run models
 
 - **If a PC is off,** another model does its work: on your other PCs or in the cloud. When it is on again, it is back by itself, also with a new address.
 - **What a helper gets:** a question with what belongs to it, such as the parts of a file that the model has to read. It cannot reach your files, commands, keys and chats by itself, and it keeps nothing of what it was asked.
-- **Nobody has to sit there.** On the helper the app starts together with Windows and goes on without its window. As long as your main PC is connected, the helper does not fall asleep. You can change all of that there.
+- **Nobody has to sit there.** On the helper the app starts when you sign in and goes on without its window. As long as your main PC is connected, the helper does not fall asleep. You can change all of that there.
 - **One main PC for each helper.** A code for another one takes the place of the old one.
 - **From another place** it works through [Tailscale](https://tailscale.com/download) on both PCs. Then type the address that Tailscale shows for the helper.
 - **One model runs on one PC.** Spread over several, a large model would send much more than text through the network for every single word, and that is slow.
@@ -162,7 +164,7 @@ A skill holds the instructions for one kind of work: how your release notes are 
 - **Or you call it:** begin a message with `/` and its name, such as `/release-notes for version 1.4`. A list shows what there is while you type. That also works through Telegram and Discord, and for questions that you take to a website.
 - ***Only when I call it*** keeps a skill to yourself. Models are not told about it.
 - **More than instructions.** A skill is a folder. It can also hold texts to look something up in, templates, and programs that a model can run. Such a program asks you like any other command. ⋯ > *Show its folder* opens it.
-- **The same skills elsewhere.** The format is the open one of [agentskills.io](https://agentskills.io), which Claude Code and other programs use too. *Bring in* takes a zip file, a folder, or the skills that Claude Code has on this PC. ⋯ > *Save as a file* gives one away.
+- **The same skills elsewhere.** The format is the open one of [agentskills.io](https://agentskills.io), which Claude Code and other programs use too. *Bring in* takes a zip file, a folder, or the skills that Claude Code has on this computer. ⋯ > *Save as a file* gives one away.
 - **Skills that came with a project** lie in its folder `.agents/skills` or `.claude/skills`. Models use one only after you have looked at it on the page of the project and said yes. If anything in it changes, you are asked again.
 
 Bring in only skills from people you trust. Before one comes in, you see what it says, which programs it brings, and whether there are signs in it that nobody can see.
@@ -193,7 +195,7 @@ Some work comes again and again: a summary every morning, a look at your project
 2. **Choose when:** at set times, once a month, again and again, only once, when files change, or when a free allowance is back. Below that you see the next starts.
 3. **Choose how, where and with what:** Instant to Deep Work, a project, and a model if you do not want to leave that to the app.
 
-- **Your PC has to be on and awake, with the app open.** The page has two buttons for that: *Keep going in the background* when you close the window, and *Start together with Windows*. A start that was missed is made up for once, as soon as the app is back. Each job has a switch for that under *More*.
+- **Your PC has to be on and awake, with the app open.** The page has two buttons for that: *Keep going in the background* when you close the window, and *Start when I sign in*. A start that was missed is made up for once, as soon as the app is back. Each job has a switch for that under *More*.
 - **It may only look,** as long as you leave that switch on. Its answer then says what it would change. If you switch it off, the rules of the project count as always, and a question waits until you are back. Administrator rights are never part of it.
 - **It never costs money,** whatever you have allowed elsewhere. If nothing is left of your free allowances, it waits for them.
 - **The answers** are in a new chat each time, with the day in its name. The chat before it goes to the archive, unless you have pinned it or asked something there.
@@ -230,7 +232,7 @@ The marks on the *Models* page start as a careful guess. Under *Benchmarks* the 
 
 Use the app when you are not at your PC, in one of two ways: write to it through Telegram or Discord, or open the whole app on your phone. The page *On the go* sets up both.
 
-Your PC has to be on and awake, with the app open. When you close its window, the app can go on beside the clock: Settings > General. Windows puts a PC to sleep that nobody touches. *Keep this PC awake* on the page *On the go* prevents that.
+Your PC has to be on and awake, with the app open. When you close its window, the app can go on beside the clock: Settings > General. A PC that nobody touches falls asleep. *Keep this computer awake* on the page *On the go* prevents that.
 
 ### Telegram
 
@@ -294,7 +296,7 @@ Models can also open a page in Edge or Chrome, click, fill in forms and take pic
 
 ### Administrator rights
 
-Windows allows some things only to an administrator, such as services, the firewall, or installing a program for everybody. In a chat with a project, an agent can ask you for that:
+This is only there on Windows, which allows some things only to an administrator, such as services, the firewall, or installing a program for everybody. In a chat with a project, an agent can ask you for that:
 
 1. **Read the command.** The question shows all of it, and also what stands in a file of your project that it would run.
 2. **Click *Allow, then Windows asks*,** and say yes in the box that Windows opens.
@@ -302,6 +304,22 @@ Windows allows some things only to an administrator, such as services, the firew
 4. **Click *Switch off*** when the work is done. They also end after an hour without use, and when the app closes.
 
 With the shield above the messages you can switch them on yourself beforehand. If agents should not even ask, switch off Settings > Tools > *Agents may ask for administrator rights*.
+
+## On a Mac
+
+The app needs a chip by Apple (M1 or newer) and macOS 15 or newer. Open the Terminal and enter this line:
+
+```
+curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
+```
+
+It puts the app into Applications and opens it. The same line brings a new version, but inside the app one click does that too.
+
+- **Take the line, not the zip file.** The app has no paid signature by Apple, and macOS blocks such an app when a browser has loaded it. If you did that anyway: open it once, then press *Open Anyway* under System Settings > Privacy & Security.
+- **Your keys** lie in the keychain. After an update with the line macOS asks for the password of your Mac once, so that the new version may read them. Choose *Always Allow*. After an update inside the app it does not ask.
+- **When macOS asks** whether the app may find devices in your local network, say yes if you want to use several computers together. For a folder in Documents, on the Desktop or in Downloads it asks as well.
+- **Closing the window** ends the app when nothing is at work, unless you have told it to go on. Then its icon stays in the menu bar.
+- **What is not there:** administrator rights for a chat.
 
 ## Backups
 
@@ -338,14 +356,16 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | What you see | What to do |
 |---|---|
 | Windows warns about the installer | It is not signed yet. Choose "More info", then "Run anyway". |
+| macOS does not open the app | It was loaded with a browser. Use the [line for the Mac](#on-a-mac), or press *Open Anyway* under System Settings > Privacy & Security. |
+| macOS asks for a password because of the keys | That is once after an update with the line. Enter the one of your Mac and choose *Always Allow*. |
 | "No provider is connected yet" | Connect an account under *Providers*. |
 | "None of your providers has a free model right now" | Prices have changed there, or its free models are gone. *Models* says why for each of them. Connect another service. |
 | "Every free model that fits is busy or used up" | Wait until the time it names, or connect another service. |
 | A model is "paused" after a charge | The service reported a price. Look at your account there. The app does not use this model again until you allow it. |
-| "There is not enough free memory" for a model on this PC | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
-| A model on this PC does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
-| A model on this PC is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Fast here". |
-| Your main PC does not find the other one | Is *Help another PC* switched on there, and are both in the same network? Then open *If it cannot be reached* there and press *Let my network through*. Networks for guests often keep devices apart: use the usual one, or a cable. |
+| "There is not enough free memory" for a model on this computer | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
+| A model on this computer does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
+| A model on this computer is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Runs fast" or "Runs well". |
+| Your main PC does not find the other one | Is *Help another PC* switched on there, and are both in the same network? On Windows, open *If it cannot be reached* there and press *Let my network through*. On a Mac, switch the app on under System Settings > Privacy & Security > Local Network. Networks for guests often keep devices apart: use the usual one, or a cable. |
 | A helper "is away" | It is off or asleep, or the app is not open there. It comes back by itself. A closed lid and *Sleep* in the start menu count more than its wish to stay awake. |
 | A chat only offers models on your own PCs | A private note was used in it. *Stays on your PCs* below the message box lets the others in again, after a question. |
 | It remembers something wrong | Change or delete the note on the page *Brain*. |
@@ -355,12 +375,12 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | A website says that you have reached its limit | Wait as long as it says, or press *Let a model answer*. A new chat there does not help. |
 | "Something else has happened in this conversation" when you paste an answer | You asked something new in this chat before the answer came. Ask the question again, and paste the answer there. |
-| "The microphone may not be used" | Windows Settings > Privacy & security > Microphone: "Let desktop apps access your microphone" has to be on. |
+| "The microphone may not be used" | On Windows: Settings > Privacy & security > Microphone, "Let desktop apps access your microphone" has to be on. On a Mac: System Settings > Privacy & Security > Microphone. |
 | No words appear while you speak | Look at the ring around the microphone: it grows when it hears you. If it does not, choose another one under Settings > Voice. |
 | Words are written down in the wrong language | Set your language under Settings > Voice. *Qwen3-ASR 1.7B* there makes fewer mistakes than the small one, but needs twice the memory. |
 | "Nothing answers at localhost:3000" in the live view | The program behind the page is not running. Ask the agent to start it. The page comes by itself once it answers. |
 | "Windows keeps this program from writing here" | Windows' Controlled folder access protects Documents, Pictures and so on. Allow the app under Windows Security > Virus & threat protection > Ransomware protection, or use a project in another folder. |
-| The bot does not answer | Is your PC on, with the app open, and is *Keep this PC awake* switched on? The page *On the go* shows whether the bot works, and what is wrong if it does not. |
+| The bot does not answer | Is your PC on, with the app open, and is *Keep this computer awake* switched on? The page *On the go* shows whether the bot works, and what is wrong if it does not. |
 | "Another program reads the messages of this bot" | The same bot is connected in the app on another PC. Close it there, or make a bot of its own for this PC. |
 | Your phone cannot open the address | Tailscale has to be switched on there too. The first time, the certificate can take a minute. |
 | The app says its data is damaged | Say yes to the backup it offers. The damaged files are kept. |
@@ -370,4 +390,12 @@ Once a day the app looks whether there is a new version. A line at the top says 
 
 ## Remove the app
 
-Uninstall it like any other app in Windows. Chats, settings and keys stay for the next time, unless you tick the box that deletes them.
+On Windows, uninstall it like any other app. Chats, settings and keys stay for the next time, unless you tick the box that deletes them.
+
+On a Mac, enter this in the Terminal:
+
+```
+curl -fsSL https://zaimzamzuri.my/savonius/mac | sh -s -- --remove
+```
+
+It also takes away what a drag into the Trash would leave: the start when you sign in and the command line. Your chats and keys stay. Add `--with-keys` to remove the keys too. The chats are in `~/Library/my.zaimzamzuri.savonius`.

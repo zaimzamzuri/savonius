@@ -1,6 +1,6 @@
 # Everything Savonius does
 
-Savonius is a free Windows app that brings the free parts of many AI services together. This is the whole list, in plain words. What is not finished or not tried yet stands in the [status](IMPLEMENTATION_STATUS.md).
+Savonius is a free app for Windows and the Mac that brings the free parts of many AI services together. This is the whole list, in plain words. What is not finished or not tried yet stands in the [status](IMPLEMENTATION_STATUS.md).
 
 ## Free models in one place
 
@@ -19,7 +19,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 - **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
 - **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
-- **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this PC and the quickest one.
+- **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
 - **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
 - **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
 - **Larger than your graphics card.** What does not fit on the card goes into the RAM. Models that are made for that stay fast.
@@ -44,7 +44,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **If one is off, work goes on.** Another PC or a free model in the cloud takes over. When the helper is on again, it is back by itself, also with a new address.
 - **Your things stay on your main PC.** A helper gets what a question needs and gives back the answer. It cannot open your files, run commands or see your keys.
 - **Encrypted from PC to PC.** Each knows the other by its key, and nobody else is let in.
-- **Nobody has to sit there.** A helper starts with Windows, works without its window and stays awake for your main PC.
+- **Nobody has to sit there.** A helper starts when you sign in, works without its window and stays awake for your main PC.
 
 ## Never a cent
 
@@ -180,7 +180,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Or take the whole app along.** Open it in the browser of your phone or another computer, wherever you are. Tailscale connects your devices privately.
 - **Nothing is open to the internet.** Your PC fetches the messages itself, and only your own devices can reach the app.
 - **Each device signs in once.** Read a picture on the PC with the camera of your phone. You see all devices in a list, and shutting one out works at once.
-- **Your PC stays awake for you,** if you like. One switch, and Windows does not put it to sleep while you are away.
+- **Your PC stays awake for you,** if you like. One switch, and it does not fall asleep while you are away.
 - **Made for a thumb.** On a phone every page fits, the menu is at the bottom, and a waiting question is one tap away.
 
 ## Deep Work: a team for big jobs
@@ -247,7 +247,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A yes covers exactly what you saw.** Allow it once, for the chat, for the project or everywhere. "npm test" never allows anything more.
 - **A no with a hint.** Refuse, and tell the model what to do instead.
 - **Some things always ask.** Deleting folders, installing software, pushing code, publishing, and reading files that usually hold passwords.
-- **Administrator rights, for one chat only.** For services, the firewall or an installation, Windows asks you once. You still see every such command first, and the rights end with a click or when the app closes.
+- **Administrator rights, for one chat only.** This is there on Windows. For services, the firewall or an installation, Windows asks you once. You still see every such command first, and the rights end with a click or when the app closes.
 - **Take a change back.** The old state of every changed file is kept, and one click restores it.
 - **Written down before it runs.** Every call goes into a ledger first, so nothing runs twice after a crash.
 - **Rules you can read.** All your yeses and noes are in one list. A no always wins.
@@ -276,7 +276,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Five versions of the protocol.** From 2024-11-05 to 2026-07-28, over pipes and over HTTP.
 - **Called when needed.** Tools of a server come along when you name it, so they do not make every question longer.
 - **Free there too.** In strict free mode a server is used only when you have confirmed that it costs nothing.
-- **Secrets in the safe.** Keys for servers are kept in the Windows Credential Manager.
+- **Secrets in the safe.** Keys for servers are kept where your other keys are.
 
 ## Models and playground
 
@@ -332,7 +332,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 ## Private and careful
 
-- **Keys in the Windows safe.** They are in the Credential Manager, never in the database, the log or anything a model reads.
+- **Keys in the safe of your system.** They are in the Credential Manager of Windows or in the keychain of the Mac, never in the database, the log or anything a model reads.
 - **Keys go to one place only.** A key is sent to its own service over an encrypted connection, and redirects are never followed.
 - **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow. Once a day it asks GitHub whether there is a new version, and you can switch that off.
 - **Text is never an order.** What stands in files, pages and answers of other models is marked as information and cannot change a rule.
@@ -352,7 +352,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 
 ## Made for your eyes and hands
 
-- **Light and dark.** Follows Windows or your choice.
+- **Light and dark.** Follows your system or your choice.
 - **Your colour.** Choose one of the set or your own. Light and dark each get a shade that is easy to read.
 - **Text from 11 to 24.** Everything grows with it. More or less space, and less movement if you like.
 - **Keyboard first.** Every page can be used without a mouse.
@@ -369,16 +369,18 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Patience.** How long to wait for the first word, for a used-up minute and for a slow answer.
 - **Back to the start.** Every change can be undone to the built-in version.
 
-## On Windows
+## On Windows and on the Mac
 
-- **No administrator rights.** Installs for your user in one step.
-- **Small.** It uses the web part that is already in Windows instead of bringing a whole browser.
-- **Works in the background.** Close the window during a job, and the app offers to go on beside the clock until it is done.
-- **Awake while it works.** Windows does not put the PC to sleep in the middle of an answer, a download or a test. The screen may still go dark, and you can switch it off.
-- **Starts with Windows,** if you want it to.
+- **No administrator rights.** Installs for your user in one step, with one line.
+- **Windows 10 and 11, and Macs with a chip by Apple** (M1 or newer) with macOS 15 or newer.
+- **Small.** It uses the web part that is already in your system instead of bringing a whole browser.
+- **Works in the background.** Close the window during a job, and the app offers to go on without it until it is done.
+- **Awake while it works.** The computer does not fall asleep in the middle of an answer, a download or a test. The screen may still go dark, and you can switch it off.
+- **Starts when you sign in,** if you want it to.
 - **Updates with one click.** The app tells you about a new version and what changed. One click installs it and opens the app again, never in the middle of a job. Your chats, keys and settings stay.
 - **Signed updates.** A new version counts only if it carries the signature this app knows, and only if the file is exactly the one that was signed.
-- **Leaves cleanly.** Uninstall it like any app, and decide whether your chats and keys go too.
+- **Nothing is left running.** Whatever the app has started ends with it, also after a crash.
+- **Leaves cleanly.** Remove it, and decide whether your keys go too.
 
 ## Under the hood
 

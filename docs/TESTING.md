@@ -96,13 +96,13 @@ The last three try what a model of your own makes of the Brain, of skills and of
 
 The pages are also checked in a hidden browser, with a stand-in provider: every page in the light and the dark theme, contrast of all texts, keyboard, narrow windows, and the whole way of a job with tools and a team. The same pages are looked at as phones show them, upright and sideways: nothing may be wider than the screen or stand out of its card, and what a finger has to hit must be large enough. The installer is tried on a Windows desktop nobody sees: install, start, update over an older version with data, remove with and without data. These scripts are not part of the repository yet.
 
-Two more tests are here, and both need a Windows on which the app is not installed. `scripts/try-install.ps1` refuses a download that was changed, installs, opens the app, asks a question in the terminal, updates, and removes everything again. `scripts/try-update.mjs` lets an installed app find a new version, install it and come back, the way a click does it.
+Three more tests are here, and all of them need a computer on which the app is not installed. `scripts/try-install.ps1` for Windows and `scripts/try-mac.mjs` for a Mac refuse a download that was changed, install, open the app, ask a question in the terminal, update, and remove everything again. `scripts/try-update.mjs`, for both systems, lets an installed app find a new version, install it and come back, the way a click does it. They leave a computer alone on which the app is really in use.
 
 **Speaking** needs a person as well, in the installed app, with loudspeakers and not with headphones:
 
 1. Click on the microphone. Say a long sentence, pause in the middle, and change a word with the keyboard while you go on.
 2. Ask for a long answer. The voice must not be stopped by itself, by a cough or by a door. It must stop when you talk, and your words have to be in the message.
-3. Switch off "Let desktop apps access your microphone" in Windows. The app has to say so. Pull the microphone out while it listens. The app has to say that too.
+3. Forbid the app to use the microphone, in the settings of the system. The app has to say so. Pull the microphone out while it listens. The app has to say that too.
 4. Take VoxCPM2 as the voice while a model on the graphics card answers. Both have to fit, or the app says why not.
 
 **Bots** need an account at Telegram or Discord, so this is tried by hand, in the installed app:
@@ -123,7 +123,7 @@ Two more tests are here, and both need a Windows on which the app is not install
 
 **Several PCs** need at least two with the app:
 
-1. Switch on *Help another PC* on the second one. When Windows asks about the network, say no. Look for it from the main PC with *Add a PC*: it must not be found. Then press *Let my network through* there, say yes to Windows, and look again.
+1. Switch on *Help another PC* on the second one. When the system asks about the network, say no. Look for it from the main PC with *Add a PC*: it must not be found. Then let it through: on Windows press *Let my network through* there and say yes, on a Mac use the settings for the local network. Look again.
 2. Pair the two, first with a wrong code. Bring a model to the helper from the main PC, optimize it, and give it a kind of work. Ask something of that kind: the usage page has to name the helper.
 3. Ask for something long, and switch the helper off in the middle. Another model has to go on. Switch it on again: it has to be back without a click, also after its router gave it a new address.
 4. Let the helper alone for longer than it takes until it falls asleep, with the main PC connected. It has to stay awake. Close the main PC: now it has to fall asleep.
@@ -137,6 +137,14 @@ Two more tests are here, and both need a Windows on which the app is not install
 3. Let it start a long job and go on with something else. Later it has to find the answer. Then stop one here in the app: the other AI has to hear that.
 4. Delete the API. It must not be connected any more.
 
+**The app on a Mac** has a few things that only a person can see, so this is tried by hand, in the installed app:
+
+1. Install it with the line, open it, and connect an account. Update it with the line: macOS has to ask once for the password because of the keys, and never again after *Always Allow*.
+2. Close the window while a job is at work and let it go on. Its icon has to be in the menu bar and not in the Dock. Open it from there, and quit it there.
+3. Speak to it. macOS has to ask for the microphone once, with the reason. Then bring a model and ask something with a picture.
+4. Save a chat as a file, choose a folder in Documents for a project, and copy with Cmd+C and paste with Cmd+V.
+5. Let it help another PC, and look for a helper from it. macOS has to ask about the local network once.
+
 **Windows' question for administrator rights** can only be answered by a person, so this is tried by hand, in the installed app:
 
 1. Switch the rights on with the shield above a chat. The box of Windows has to come to the front. Say no: the app says so, and the rights are off.
@@ -146,4 +154,4 @@ Two more tests are here, and both need a Windows on which the app is not install
 
 ## On every change
 
-GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler ([ci.yml](../.github/workflows/ci.yml)). Two that need administrator rights run only there: one makes the rule for Windows' firewall and takes it away again, the other one asks `powercfg` who keeps the PC awake. Then GitHub builds the installer, and puts it through `try-install.ps1`. For a release, the installed app also has to update itself with the new installer. It goes out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards the app is installed from the website in one line, like a user would do it.
+GitHub runs all tests of this page on a fresh Windows with Microsoft's compiler and on a Mac with a chip by Apple ([ci.yml](../.github/workflows/ci.yml)). Two that need administrator rights run only there: one makes the rule for Windows' firewall and takes it away again, the other one asks `powercfg` who keeps the PC awake. Then GitHub builds both apps, and puts them through `try-install.ps1` and `try-mac.mjs`. For a release, each installed app also has to update itself with the new one. They go out only when all of it passed ([release.yml](../.github/workflows/release.yml)). Afterwards both are installed from the website in one line, like a user would do it. GitHub has few Macs, and gives up on a job that waited too long for one. [again.yml](../.github/workflows/again.yml) then starts that part of the release once more.

@@ -3,7 +3,8 @@
 Everything the app keeps is in one folder on your computer:
 
 ```
-%LOCALAPPDATA%\my.zaimzamzuri.savonius\data
+%LOCALAPPDATA%\my.zaimzamzuri.savonius\data        on Windows
+~/Library/my.zaimzamzuri.savonius/data             on a Mac
 ```
 
 `--data FOLDER` uses another one, for the app and for the command line. *Settings > Data* opens the folder.
@@ -17,7 +18,7 @@ Everything the app keeps is in one folder on your computer:
 | `backups\` | Copies of everything, unless you chose another folder |
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
 | `skills\` | Your own skills, each in a folder with its `SKILL.md` |
-| `models\` | Models that run on this PC, unless you chose another folder |
+| `models\` | Models that run on this computer, unless you chose another folder |
 | `llama.cpp\` | The program that runs them |
 | `updates\` | The note about the newest version, and its installer until it has run |
 | `logs\` | One file a day, kept for 14 days |
@@ -25,7 +26,7 @@ Everything the app keeps is in one folder on your computer:
 | `providers\*.toml`, `prompts.toml`, `roles.toml`, `kits.toml`, `benchmarks.toml` | Your own versions of the app's data files, only if you made some |
 | `lock`, `open.json` | Show that the app is running |
 
-Keys are not here. They are in the Windows Credential Manager.
+Keys are not here. They are in the Windows Credential Manager, and on a Mac in the keychain.
 
 ## Tables
 
@@ -34,7 +35,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | Tables | What they hold |
 |---|---|
 | `settings` | Only what differs from the defaults |
-| `providers`, `provider_accounts`, `models`, `model_routes`, `route_state` | What you connected, what is there, and how it did lately. For a key only the name of its entry in the credential manager |
+| `providers`, `provider_accounts`, `models`, `model_routes`, `route_state` | What you connected, what is there, and how it did lately. For a key only the name under which it lies in the safe of the system |
 | `quota_buckets`, `quota_reservations` | Allowances, and the ledger they are counted from |
 | `projects`, `memories`, `documents`, `document_chunks` | Folders with their rules, the notes of the Brain, and the search index |
 | `meanings`, `chunk_meanings` | What notes and pieces of files mean, as 1,024 small numbers each, with the name of the model that made them |
@@ -48,7 +49,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
 | `search_credits` | What web searches took from the free credits of a search service |
 | `benchmark_runs`, `benchmark_results` | Tests and their marks |
-| `bots`, `bot_chats` | Your bots at Telegram and Discord, whom they listen to, and which chat goes on where. Their tokens are in the credential manager |
+| `bots`, `bot_chats` | Your bots at Telegram and Discord, whom they listen to, and which chat goes on where. Their tokens lie where the keys are |
 | `bot_letters`, `bot_answers` | Messages to a bot that were not asked yet, and how much of an answer has arrived there |
 | `devices` | Devices that may open the app from elsewhere, each with the hash of its key |
 | `pcs` | Your other PCs: those that help this one, and the one that this one helps. Each with the public half of its key, and with what it said about itself the last time |

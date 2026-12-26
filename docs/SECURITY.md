@@ -8,7 +8,7 @@ The app holds keys, reads files and lets models act on your computer. This page 
 - **A program that you allow to run can do whatever you can do**, and with [administrator rights](#administrator-rights) even more. The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
 - **A yes that you let the app remember is about the command, not about the files it reads.** If you allowed `npm test` for good, it still runs after the tests were changed. The same goes for programs that Git starts at a commit.
 - **Models can be wrong or misled.** That is why nothing dangerous happens without your yes.
-- **The data on your disk is not encrypted.** Whoever can open your Windows account can read your chats. Backups have no password either.
+- **The data on your disk is not encrypted.** Whoever can open your account on the computer can read your chats. Backups have no password either.
 
 ## Money
 
@@ -18,7 +18,8 @@ The app never buys anything, never signs up anywhere and never switches a paid s
 
 ## Keys
 
-- Keys are in the **Windows Credential Manager**. The database knows only that a key exists.
+- Keys are in the **Windows Credential Manager**, on a Mac in the **keychain**. The database knows only that a key exists.
+- On a Mac all of them lie in one entry that only this app may read. macOS asks you before any other program gets it. It takes a new version of the app for another program too. An update from inside the app hands the keys over, so it does not ask then.
 - A key is sent only to the provider's own host, over an encrypted connection. Only a service of your own that is on this computer or in your own network may be reached without encryption. Redirects are never followed, because they could carry the key somewhere else.
 - Logs, error messages, tool results and everything a model reads are cleaned: keys in use are hidden whatever they look like, and so is anything that has the usual shape of a key.
 - Keys the app gives to your other programs are stored as a hash only. You see such a key once.
