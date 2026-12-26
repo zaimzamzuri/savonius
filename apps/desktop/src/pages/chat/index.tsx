@@ -103,7 +103,7 @@ export function Chat({ state }: { state: State }) {
   const projects = useProjects().data;
 
   const [open1, setOpen1] = useState<string | null>(null);
-  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", "notes", `run:${open1}`);
+  const { data, error, reload } = useData<OpenConversation>(id ? `/conversations/${id}` : null, "conversations", "runs", "notes", "media", `run:${open1}`);
   const open = id ? data : undefined;
   const run = open?.runs.find((r) => isActive(r.status));
   // Follows the run that is at work, so that the list of messages is read again whenever one of them is stored.

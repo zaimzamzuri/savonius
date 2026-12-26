@@ -1,5 +1,5 @@
 import {
-  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, ClipboardPaste, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
+  Activity, Bot, Boxes, Brain as BrainSign, CircleArrowUp, ClipboardPaste, Cpu, Ellipsis, FlaskConical, FolderOpen, Gauge, Images, type LucideIcon, MessageSquare, Plug, RotateCcw, Settings as Cog, SlidersHorizontal, Smartphone, Wrench,
 } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useEffect, useState } from "react";
 import { Approvals, Asked } from "./approvals";
@@ -21,6 +21,7 @@ import { SetUp } from "./pages/chat/voice";
 
 const Projects = lazy(() => import("./pages/projects"));
 const Runs = lazy(() => import("./pages/runs"));
+const Media = lazy(() => import("./pages/media"));
 const Brain = lazy(() => import("./pages/brain"));
 const Models = lazy(() => import("./pages/models"));
 const Providers = lazy(() => import("./pages/providers"));
@@ -37,6 +38,7 @@ export const PAGES: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "chat", name: "Chat", icon: MessageSquare },
   { id: "projects", name: "Projects", icon: FolderOpen },
   { id: "runs", name: "Agent runs", icon: Bot },
+  { id: "media", name: "Media", icon: Images },
   { id: "brain", name: "Brain", icon: BrainSign },
   { id: "models", name: "Models", icon: Boxes },
   { id: "providers", name: "Providers", icon: Plug },
@@ -182,6 +184,8 @@ function Screen({ page, state }: { page: string; state: State }) {
       return <Projects />;
     case "runs":
       return <Runs />;
+    case "media":
+      return <Media state={state} />;
     case "brain":
       return <Brain state={state} />;
     case "models":

@@ -6,14 +6,16 @@ import { begunWith, isByHand, useByHand } from "../../lib/by-hand";
 import { brief, time, until, when } from "../../lib/format";
 import { unstored, useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
+import { isOpen } from "../../lib/media";
 import { POINTED } from "../../lib/pane";
 import { CALLED } from "../../lib/skills";
 import { whyText } from "../../lib/planned";
 import { go } from "../../lib/route";
-import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, PlannedBy, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
+import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, Piece, PlannedBy, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
 import { canResume, isActive, parseArgs } from "../../lib/words";
 import { Badge, Button, CopyButton, IconButton, Link, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
+import { Made } from "../media/piece";
 import { GoBack, WentBack } from "./back";
 import { Called, Picture, PointedAt } from "./composer";
 import { ErrandCard, NewChat } from "./errand";
@@ -29,6 +31,8 @@ export interface TurnData {
   run: Run | undefined;
   results: Map<string, Stored>;
   pictures: Artifact[];
+  /** What models have made here, or are still making. */
+  made: Piece[];
   /** What was written down for later chats. */
   learned: Note[];
   /** Where the user went back after it, and before the question if nothing older is left. */
@@ -41,14 +45,17 @@ export function turnsOf(open: OpenConversation): TurnData[] {
   const runs = new Map(open.runs.map((r) => [r.id, r]));
   const out: TurnData[] = [];
   for (const m of open.messages) {
-    if (m.role === "user" || !out.length) out.push({ key: m.id, user: m.role === "user" ? m : null, replies: [], run: runs.get(m.run_id ?? ""), results: new Map(), pictures: [], learned: [], backs: [], before: [] });
+    if (m.role === "user" || !out.length) out.push({ key: m.id, user: m.role === "user" ? m : null, replies: [], run: runs.get(m.run_id ?? ""), results: new Map(), pictures: [], made: [], learned: [], backs: [], before: [] });
     if (m.role === "user") continue;
     const turn = out[out.length - 1];
     if (m.role === "tool" && m.tool_call_id) turn.results.set(m.tool_call_id, m);
     else if (m.role === "assistant") turn.replies.push(m);
     turn.run ??= runs.get(m.run_id ?? "");
   }
-  for (const turn of out) turn.pictures = open.pictures.filter((p) => p.run_id === turn.run?.id);
+  for (const turn of out) {
+    turn.pictures = open.pictures.filter((p) => p.run_id === turn.run?.id);
+    turn.made = open.made.filter((p) => p.run_id === turn.run?.id);
+  }
   const last = out.at(-1);
   if (!last) return out;
   // What came from a run whose question is gone, or from none, stands at the end.
@@ -295,7 +302,7 @@ interface Props {
   onAgain: (n: number, text?: string, options?: RunOptions, putBack?: boolean) => Promise<unknown>;
 }
 export const Turn = memo(function Turn({ turn, conversation, steps, approvals, errand, webChats, last, marked, showThinking, inspected, onInspect, onAgain }: Props) {
-  const { user, replies, run, results, pictures, learned, backs, before } = turn;
+  const { user, replies, run, results, pictures, made, learned, backs, before } = turn;
   const [goBack, setGoBack] = useState<{ n: number; what: "step" | "question" } | null>(null);
   const lastCall = replies.findLastIndex((r) => r.tool_calls?.length);
   const live = useRun(run && (last || isActive(run.status)) ? run.id : null);
@@ -375,10 +382,11 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, e
             ))}
           </div>
         )}
+        <Made pieces={made} />
         {approvals.map((a) => (
           <ApprovalCard key={a.id} a={a} />
         ))}
-        {busy && !writing && !approvals.length && !running.some((s) => s.status === "RUNNING") && (
+        {busy && !writing && !approvals.length && !running.some((s) => s.status === "RUNNING") && !made.some(isOpen) && (
           <Thinking chars={showThinking ? (live?.main.thinking ?? 0) : 0} byHand={isByHand(run.options.route_id)} />
         )}
         {busy && live?.note && <p className="text-sm text-soft">{live.note}{live.until ? ` It goes on ${until(live.until)}.` : ""}</p>}

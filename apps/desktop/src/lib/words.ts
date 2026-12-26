@@ -126,7 +126,7 @@ export const tokens = (n: number) => plural(n, "token");
 /** What a tool call is about, in one line: the file, the command, the address. */
 export function gist(args: Record<string, unknown> | null | undefined): string {
   if (!args) return "";
-  for (const key of ["path", "command", "query", "pattern", "url", "expression", "sql", "task", "title", "name", "text", "message", "from", "question"]) {
+  for (const key of ["words", "path", "command", "query", "pattern", "url", "expression", "sql", "task", "title", "name", "text", "message", "from", "question"]) {
     const v = args[key];
     if (typeof v === "string" && v.trim()) return v.trim().split("\n")[0].slice(0, 160);
     if (Array.isArray(v) && v.length) return v.map(String).join(" ").slice(0, 160);

@@ -14,7 +14,7 @@ import { Badge, Button, IconButton, Link, Notice, Select, attempt } from "../ui"
 import { Download } from "./local/download";
 import { forget } from "./local/model";
 
-function Model({ m, used }: { m: VoiceModel; used: boolean }) {
+export function Model({ m, used }: { m: VoiceModel; used: boolean }) {
   const at = useAt();
   const use = () => change({ voice: m.does === "listen" ? { listens: m.id } : { reads: m.id } });
   // Until it is here, the one that is used now goes on.

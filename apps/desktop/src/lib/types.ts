@@ -162,6 +162,8 @@ export interface OpenConversation {
   steps: Step[];
   /** What tools brought back, by run. */
   pictures: Artifact[];
+  /** What models have made here: pictures, sounds and the like, also what is still to be made. The oldest come first. */
+  made: Piece[];
   /** What the app and its models have written down here. */
   learned: Note[];
   /** A text that waits to be taken to a website. */
@@ -706,6 +708,8 @@ export interface Settings {
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
+  /** The builds of the two programs, "auto" for the right one, and the model that is taken for a kind of thing. */
+  media: { pictures: string; sounds: string; models: Partial<Record<Makes, string>> };
   /** Chat websites that the user works with by hand. */
   by_hand: { off: string[]; holds: Record<string, number>; full: number; hours: number };
   api: { on: boolean; port: number; network: boolean; requests_per_minute: number };
@@ -1089,6 +1093,83 @@ export interface VoiceView {
   engine: { state: "ready" } | LocalEngine;
   /** The other PCs that do one of the two, because the user wants it so and they are there. */
   places: Partial<Record<VoiceModel["does"], { id: string; name: string; engine: { state: "ready" } | LocalEngine }>>;
+}
+
+/** What can be made on this computer, apart from answers. */
+export type Makes = "picture" | "video" | "music" | "sound" | "speech";
+/** A value of a model that the user can change. */
+export interface Dial {
+  id: string;
+  name: string;
+  note: string;
+  kind: "whole" | "number" | "text" | "lines" | "choice";
+  /** Null: the model decides. */
+  usual: number | string | null;
+  least: number | null;
+  most: number | null;
+  step: number | null;
+  choices: string[];
+  /** It stands in the form at once. */
+  first: boolean;
+}
+export interface Maker {
+  id: string;
+  makes: Makes;
+  name: string;
+  about: string;
+  licence: string;
+  page: string;
+  /** All of its files. */
+  size: number;
+  /** What of them is not here yet. */
+  missing: number;
+  here: boolean;
+  coming: LocalDownload[];
+  /** The graphics card has the memory that it wants. */
+  suits: boolean;
+  card: number;
+  suggested: boolean;
+  /** It can begin with a picture. */
+  begins: boolean;
+  shapes: [name: string, width: number, height: number][];
+  dials: Dial[];
+  used: boolean;
+}
+export type MediaSide = "pictures" | "sounds";
+/** `lacks`: why it cannot come to this computer, and what helps. */
+export type MediaEngine = LocalEngine & { title: string; lacks: string | null };
+export interface MediaView {
+  models: Maker[];
+  engines: Record<MediaSide, MediaEngine>;
+  /** `share`: 0 as long as the program does not say how far it is. `preview`: when it was painted. */
+  now: { id: string; what: "waiting" | "loading" | "making" | "finishing"; share: number; preview: number | null } | null;
+  /** What is being made, and what comes after it. */
+  waiting: Piece[];
+  ready: Record<Makes, boolean>;
+}
+/** Something that was made, or that is still to be made. */
+export interface Piece {
+  id: string;
+  makes: Makes;
+  model: string;
+  model_name: string;
+  words: string;
+  values: Record<string, number | string | null>;
+  seed: number;
+  first_id: string | null;
+  status: "WAITING" | "WORKING" | "DONE" | "FAILED" | "STOPPED";
+  problem: string | null;
+  artifact_id: string | null;
+  /** How long it plays. */
+  seconds: number | null;
+  conversation_id: string | null;
+  run_id: string | null;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  name: string | null;
+  mime: string | null;
+  size: number | null;
 }
 
 /** Something the app keeps for later chats. */
