@@ -59,6 +59,8 @@ pub struct Crew {
     pub answers_only: bool,
     /// It started by itself. The user may read it much later.
     pub planned: bool,
+    /// Another program has handed it in as a job and reads the answer.
+    pub by_program: bool,
     /// Whatever the rights of the project are, this run changes nothing.
     pub look_only: bool,
     /// Milliseconds a request may wait for an allowance.
@@ -315,6 +317,7 @@ impl Crew {
             workspace: self.workspace.as_ref(),
             copy: self.copy,
             planned: self.planned,
+            by_program: self.by_program,
             look_only: self.look_only,
             tools,
             role,

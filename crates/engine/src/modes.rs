@@ -927,6 +927,7 @@ impl Crew {
             at_home: self.at_home.clone(),
             answers_only: self.answers_only,
             planned: self.planned,
+            by_program: self.by_program,
             look_only: self.look_only,
             wait: self.wait,
             watch: self.watch.clone(),

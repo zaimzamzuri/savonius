@@ -1,8 +1,10 @@
-//! Talks to tool servers of the Model Context Protocol: programs on this computer over their pipes, others over HTTP.
+//! The Model Context Protocol. The app talks to tool servers: programs on this computer over their pipes, others over HTTP.
 //! It knows the version of 2026-07-28 and the older ones that begin with a handshake, and finds out by itself which one
-//! a server speaks. What a server says about itself and its tools is information and never a rule.
+//! a server speaks. What a server says about itself and its tools is information and never a rule. And it is a server
+//! itself for the user's other programs (`serve`).
 
 mod pipe;
+pub mod serve;
 #[cfg(test)]
 mod tests;
 mod web;

@@ -3,6 +3,7 @@ use crate::testkit::{DAILY, Lab, asked, ended, listed, question, results, use_to
 use domain::clock::{Clock, ManualClock};
 use mock::Reply;
 use std::time::Duration;
+use tools::permission::{Rule, Say};
 
 fn say(text: &str) -> Ask {
     Ask { text: text.into(), ..Default::default() }
@@ -606,4 +607,41 @@ async fn a_text_for_a_website_is_only_ready_once_its_run_has_ended() {
     runs.close(&run.id, Err(waits)).unwrap();
     assert_eq!(runs.get(&run.id).unwrap().status, RunStatus::Cancelled);
     assert!(lab.errands.open().unwrap().is_empty());
+}
+
+/// A job that another program has handed in: nobody is asked, nobody sits in front of it, and the user finds it again by the
+/// key it came with.
+#[tokio::test]
+async fn a_job_of_another_program_leaves_nothing_running() {
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let serve =
+        "setInterval(() => require('fs').appendFileSync('server.log', 'x'), 20); setTimeout(process.exit, 60000)";
+    let place = lab.project(&[("serve.js", serve)], "APPROVED_AUTOMATION");
+    let rule = Rule { tool: "run_command".into(), subject: Some("node serve.js".into()), say: Say::Allow };
+    lab.approvals.add_rule(&rule, None, None, None).unwrap();
+    let start = json!({ "program": "node", "args": ["serve.js"], "background": true });
+    lab.mock("open").thinks(move |body| {
+        Some(if results(body) == 0 { use_tool("run_command", start.clone()) } else { Reply::Text("It runs.".into()) })
+    });
+    let runs = lab.runs();
+    let project_id = place.project.map(|p| p.id.clone());
+    let program = |key: &str| Some(Program { key: key.into(), name: "Claude Code".into() });
+    let mut last = String::new();
+    for program in [program("one"), None] {
+        let options = Options { alone: true, program: program.clone(), ..Default::default() };
+        let run = runs.ask(&Ask { project_id: project_id.clone(), options, ..say("Start the server") }).unwrap();
+        assert_eq!(ended(&runs, &run.id).await.status, RunStatus::Completed);
+        let of = |id: &str| lab.toolbox.processes.list().iter().any(|p| p.owner == id && p.running);
+        if program.is_some() {
+            until("its program ends with it", || !of(&run.id)).await;
+            last = run.id;
+        } else {
+            assert!(of(&run.id), "the user's own server goes on");
+            lab.toolbox.processes.stop_all_of(&run.id);
+        }
+    }
+    assert!(!lab.file("server.log").is_empty());
+    let with = |key: &str| runs.list(&RunFilter { key: Some(key.into()), ..Default::default() }).unwrap();
+    assert_eq!(with("one").iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [last.as_str()]);
+    assert!(with("two").is_empty());
 }

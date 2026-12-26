@@ -92,6 +92,8 @@ mod tests {
             "copy",
             "read_only",
             "planned",
+            "by_program",
+            "job_server",
             "look_only",
             "files_changed",
             "instructions",

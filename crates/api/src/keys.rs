@@ -1,5 +1,7 @@
 //! Keys for the user's other programs. Only a hash is stored, and a key can do no more than the user ticked.
 
+use crate::door::bearer;
+use axum::http::HeaderMap;
 use domain::clock::{MINUTE, SharedClock};
 use domain::ids::{new_id, new_secret};
 use serde::{Deserialize, Serialize};
@@ -8,14 +10,15 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use store::{Db, Error, Result, Row, params};
 
-/// The format a program asks in. Both work with every key. What is chosen for a key decides which address and which lines
-/// the window shows to copy.
+/// What a program speaks. The first two both work with every key that asks models, and what is chosen decides which address
+/// and which lines the window shows to copy. A key for MCP hands in jobs and does nothing else.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Format {
     #[default]
     OpenAi,
     Anthropic,
+    Mcp,
 }
 
 /// What a program with this key gets, and what it may do besides asking models.
@@ -29,6 +32,8 @@ pub struct Scopes {
     /// It may work in this project, with the project's own permissions. Nobody is there to answer questions,
     /// so whatever would have to be asked is refused.
     pub project_id: Option<String>,
+    /// The same for jobs over MCP, which say themselves in which of these they work.
+    pub projects: Vec<String>,
     /// It may hand in questions that the user takes to a website by hand.
     pub by_hand: bool,
 }
@@ -144,6 +149,17 @@ impl Keys {
             }
             Ok(key)
         })
+    }
+
+    /// The key that came with a request, in one of the two ways programs send it.
+    pub fn of(&self, headers: &HeaderMap) -> Result<Option<Key>> {
+        let other = headers.get("x-api-key").and_then(|v| v.to_str().ok());
+        for secret in [bearer(headers), other].into_iter().flatten() {
+            if let Some(key) = self.find(secret.trim())? {
+                return Ok(Some(key));
+            }
+        }
+        Ok(None)
     }
 
     /// Err: the moment when the next request may come.

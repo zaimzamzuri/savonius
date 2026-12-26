@@ -10,9 +10,8 @@ mod responses;
 mod work;
 
 use crate::app::{App, held};
-use crate::door::bearer;
 use crate::events::Lines;
-use crate::keys::{Format, Key};
+use crate::keys::{self, Key};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header::{CONTENT_TYPE, HOST, RETRY_AFTER};
@@ -46,16 +45,18 @@ use tokio::sync::mpsc;
 use work::Work;
 
 pub use once::Answered;
-pub use work::settle_all;
+pub use work::{last_words, place, settle_all};
 
 /// Names that stand for a way of working, not for a model.
-const VIRTUAL: &str = "orchestrator/";
+pub const VIRTUAL: &str = "orchestrator/";
 /// Names of websites. Only the user can take a question there.
 const WEB: &str = "web/";
 /// So large may a request be.
 const MOST: usize = 64 * 1024 * 1024;
 /// Libraries wait so long before they ask again by themselves, and no longer.
 const PATIENCE: i64 = MINUTE;
+/// What to do when the model of a key is gone.
+const CHOSEN: &str = "It was chosen for this key in the app under Settings > Other programs. Choose another one there.";
 /// What only a single model can follow. The app's own work asks many, and a website goes by the settings the user has there.
 const OF_A_MODEL: &[&str] = &[
     "max_completion_tokens",
@@ -195,6 +196,13 @@ fn for_good(mut response: Response) -> Response {
     response
 }
 
+/// The format of a request and of its answer. The address decides, and not what was chosen for the key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    OpenAi,
+    Anthropic,
+}
+
 impl Format {
     /// The format a program expects, also for its errors.
     fn of(request: &Request) -> Self {
@@ -240,11 +248,16 @@ impl Format {
     }
 }
 
+/// Whether a name, with or without a port, means this computer.
+pub fn is_here(host: &str) -> bool {
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    matches!(name, "127.0.0.1" | "localhost" | "[::1]")
+}
+
 /// Other sites in a browser reach this address too, under a name of their own.
 async fn only_here(State(inside): State<Arc<Inside>>, request: Request, next: Next) -> Response {
     let host = request.headers().get(HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
-    if !inside.network && !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+    if !inside.network && !is_here(host) {
         let why = "This address answers only to programs on this computer.";
         return Format::of(&request).no(No::new(StatusCode::FORBIDDEN, "forbidden", why));
     }
@@ -270,23 +283,19 @@ async fn ready(State(app): State<Arc<App>>) -> Response {
 
 async fn guard(State(inside): State<Arc<Inside>>, mut request: Request, next: Next) -> Response {
     let format = Format::of(&request);
-    let headers = request.headers();
     let app = &inside.app;
-    let mut key = None;
-    for secret in [bearer(headers), headers.get("x-api-key").and_then(|v| v.to_str().ok())].into_iter().flatten() {
-        match app.keys.find(secret.trim()) {
-            Ok(Some(found)) => {
-                key = Some(found);
-                break;
-            }
-            Ok(None) => {}
-            Err(e) => return format.broken(e),
+    let key = match app.keys.of(request.headers()) {
+        Ok(Some(key)) => key,
+        Ok(None) => {
+            let why = "Send a key as \"Authorization: Bearer …\" or \"x-api-key: …\". You make one in the app under Settings > Other programs.";
+            return format.no(No::new(StatusCode::UNAUTHORIZED, "invalid_api_key", why));
         }
-    }
-    let Some(key) = key else {
-        let why = "Send a key as \"Authorization: Bearer …\" or \"x-api-key: …\". You make one in the app under Settings > Other programs.";
-        return format.no(No::new(StatusCode::UNAUTHORIZED, "invalid_api_key", why));
+        Err(e) => return format.broken(e),
     };
+    if key.scopes.format == keys::Format::Mcp {
+        let why = "This key is for jobs over MCP, at the address that ends with /mcp. Make another one for asking models, in the app under Settings > Other programs.";
+        return format.no(No::new(StatusCode::FORBIDDEN, "forbidden", why));
+    }
     if let Err(at) = app.keys.enter(&key.id, app.desk.settings.get().api.requests_per_minute) {
         let e = ProviderError {
             retry_at: Some(at),
@@ -580,6 +589,16 @@ pub fn check_model(app: &App, name: &str) -> Result<(), String> {
     }
 }
 
+/// Who works on a job when the key names a model: a way of the app itself, or these routes.
+pub fn chosen(app: &App, name: &str) -> Result<(Option<Mode>, Vec<String>), String> {
+    match wanted(app, name) {
+        Ok(Wanted::Mode(mode)) => Ok((Some(mode), vec![])),
+        Ok(Wanted::Routes(only)) => Ok((None, only)),
+        Ok(Wanted::ByHand(site)) => Err(format!("Nobody can take a job to {}. {CHOSEN}", site.name)),
+        Err(no) => Err(format!("{} {CHOSEN}", no.message)),
+    }
+}
+
 /// Somebody has to carry the question, so no program can be answered while it waits.
 fn by_hand(site: &Website) -> No {
     let why = format!(
@@ -616,13 +635,11 @@ struct Chosen {
 
 fn choose(app: &App, key: &Key, name: &str, request: &ChatRequest) -> Read<Chosen> {
     let wanted = wanted(app, name).map_err(|no| {
-        let more = match &key.scopes.model {
-            Some(_) => {
-                " It was chosen for this key in the app under Settings > Other programs. Choose another one there."
-            }
-            None => "",
+        let message = match &key.scopes.model {
+            Some(_) => format!("{} {CHOSEN}", no.message),
+            None => no.message.clone(),
         };
-        No { message: format!("{}{more}", no.message), ..no.at("model") }
+        No { message, ..no.at("model") }
     })?;
     // Also when a program brings its own tools or names the model, its questions are about the project of its key.
     let project = key.scopes.project_id.as_deref().map(|p| app.desk.projects.get(p)).transpose();

@@ -7,12 +7,12 @@ use super::openai::{DECLINED, call_of, choice, part, said, tools, wants};
 use super::reply::{Keep, Reply, Shape, counted};
 use super::work::{self, Work};
 use super::{
-    Chosen, No, Read, VIRTUAL, Way, by_hand, choose, given, model_of, name_results, neutral, number, parsed, plain,
-    tell_ignored, tokens, without_effect, yes_or_no,
+    Chosen, Format, No, Read, VIRTUAL, Way, by_hand, choose, given, model_of, name_results, neutral, number, parsed,
+    plain, tell_ignored, tokens, without_effect, yes_or_no,
 };
 use crate::answers::{Gap, Kept};
 use crate::app::{App, held};
-use crate::keys::{Format, Key};
+use crate::keys::Key;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};

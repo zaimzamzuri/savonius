@@ -2,10 +2,10 @@
 //! "Idempotency-Key" it simply asks again, gets the answer of the first request, and nothing is done a second time.
 
 use super::named::{self, header};
-use super::{MOST, No, Read, work};
+use super::{Format, MOST, No, Read, work};
 use crate::answers::{Kept, Mark, REPEATS};
 use crate::app::{App, held};
-use crate::keys::{Format, Key};
+use crate::keys::Key;
 use axum::Extension;
 use axum::body::{Body, Bytes, HttpBody, to_bytes};
 use axum::extract::{Request, State};

@@ -2,11 +2,11 @@
 
 use super::named::Named;
 use super::once::Once;
-use super::{No, Read, anthropic, openai, responses};
+use super::{Format, No, Read, anthropic, openai, responses};
 use crate::answers::{End, Kept};
 use crate::app::App;
 use crate::events::{ALIVE, Lines};
-use crate::keys::{Format, Key};
+use crate::keys::Key;
 use axum::Json;
 use axum::http::{HeaderName, HeaderValue};
 use axum::response::{IntoResponse, Response};

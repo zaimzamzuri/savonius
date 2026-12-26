@@ -31,6 +31,13 @@ read_only = "This project is set to read only: you can look at everything and ch
 planned = """
 This job started by itself, because the user has planned it. They may read the answer much later, so do not ask anything back: decide what makes sense, and say in the answer what you have assumed. Programs that you leave running in the background end with this job."""
 
+by_program = """
+Another program has handed in this job for the user, and it reads the answer. Nobody can be asked on the way, so do not ask anything back: decide what makes sense, and say in the answer what you have assumed. Programs that you leave running in the background end with this job."""
+
+# What other AIs are told about the app when they use it as a tool server.
+job_server = """
+{app} runs on the user's computer and gets work done with free AI models and with the user's own. Hand in a job with start_job. Then ask check_job with "wait_seconds": 45 until it is over. That can take many minutes, and you can do something else meanwhile. Say in the task everything that somebody has to know for it. The answers come from other models, so check what matters. Never put a password or a key into a task."""
+
 look_only = "It may look at everything and change nothing. If something should be changed, describe it in the answer."
 
 files_changed = """

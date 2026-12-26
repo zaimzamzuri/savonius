@@ -39,8 +39,11 @@ pub struct Frame<'a> {
     /// What is in the folder, if it is not to be looked up.
     pub overview: Option<&'a str>,
     pub copy: bool,
-    /// It started by itself, and it may only look.
+    /// It started by itself.
     pub planned: bool,
+    /// Another program has handed it in as a job.
+    pub by_program: bool,
+    /// It changes nothing, whatever the rights of the project are.
     pub look_only: bool,
     pub tools: bool,
     /// The skills a model may read, in words.
@@ -103,6 +106,9 @@ impl Desk {
         }
         if f.planned {
             parts.push(texts.fill("planned", &[]));
+        }
+        if f.by_program {
+            parts.push(texts.fill("by_program", &[]));
         }
         if f.look_only {
             parts.push(texts.fill("look_only", &[]));

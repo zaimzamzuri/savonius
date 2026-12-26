@@ -1,6 +1,7 @@
 //! Starts the engine and opens its doors: one on this computer for the window, one for other programs, which speaks the
-//! protocols of OpenAI and Anthropic, one for the window on the user's other devices, and one for another computer of the
-//! user that this one runs models for. Both programs around it, the desktop app and the command line, use exactly this.
+//! protocols of OpenAI and Anthropic and takes jobs over MCP, one for the window on the user's other devices, and one for
+//! another computer of the user that this one runs models for. Both programs around it, the desktop app and the command
+//! line, use exactly this.
 
 mod answers;
 pub mod app;
@@ -8,6 +9,7 @@ mod devices;
 mod door;
 mod events;
 mod helping;
+mod jobs;
 mod keys;
 pub mod log;
 mod oops;

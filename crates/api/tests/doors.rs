@@ -3,6 +3,7 @@
 mod away;
 mod brain;
 mod by_hand;
+mod jobs;
 mod pcs;
 mod planned;
 mod programs;

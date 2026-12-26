@@ -12,6 +12,7 @@ engine.workspace = true
 futures-util.workspace = true
 link.workspace = true
 local.workspace = true
+mcp.workspace = true
 minisign-verify.workspace = true
 mock.workspace = true
 providers.workspace = true

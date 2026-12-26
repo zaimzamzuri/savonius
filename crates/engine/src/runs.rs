@@ -55,6 +55,20 @@ pub struct Options {
     /// It started by itself, as the user has planned it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub planned: Option<By>,
+    /// The program that has handed it in as a job.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<Program>,
+    /// Only these models work on it, in the place of `route_id`, because the key of the program names one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
+}
+
+/// Another program of the user, known by the key it came with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Program {
+    pub key: String,
+    /// What the user called it when it handed in the job. The key may be gone by now.
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -120,6 +134,8 @@ pub struct RunFilter {
     pub open: bool,
     /// Only those of this planned job.
     pub planned: Option<String>,
+    /// Only jobs that were handed in with this key.
+    pub key: Option<String>,
     pub before: Option<i64>,
     pub limit: Option<usize>,
 }
@@ -197,10 +213,12 @@ impl Runs {
                 "SELECT * FROM runs WHERE (?1 IS NULL OR conversation_id = ?1) AND (?2 IS NULL OR project_id = ?2) AND (?3 IS NULL OR created_at < ?3)
                    AND (NOT ?4 OR status IN ('CREATED', 'PLANNING', 'RUNNING', 'PAUSED', 'WAITING_FOR_APPROVAL', 'WAITING_FOR_QUOTA', 'WAITING_FOR_ANSWER', 'INTERRUPTED'))
                    AND (?6 IS NULL OR json_extract(budget_json, '$.planned.job') = ?6)
+                   AND (?7 IS NULL OR json_extract(budget_json, '$.program.key') = ?7)
                  ORDER BY created_at DESC, rowid DESC LIMIT ?5",
             )?;
             let limit = f.limit.unwrap_or(50).min(500) as i64;
-            let rows = s.query_map(params![f.conversation_id, f.project_id, f.before, f.open, limit, f.planned], read)?;
+            let which = params![f.conversation_id, f.project_id, f.before, f.open, limit, f.planned, f.key];
+            let rows = s.query_map(which, read)?;
             Ok(rows.collect::<std::result::Result<_, _>>()?)
         })
     }
@@ -514,6 +532,10 @@ impl Runs {
             Some(p) => Some(p.workspace().map_err(|e| ProviderError::not_sent(ErrorKind::InvalidRequest, e))?),
             None => None,
         };
+        let picked = match no_website(&run.options.route_id) {
+            Some(route) => vec![route.clone()],
+            None => run.options.only.clone(),
+        };
         let base = Job {
             mode: run.mode,
             sensitivity: project.as_ref().map(|p| p.sensitivity).unwrap_or_default(),
@@ -521,11 +543,7 @@ impl Runs {
             avoid: project.as_ref().map(|p| p.settings.avoid.clone()).unwrap_or_default(),
             // Teams, helpers and summaries keep to the model the user picked, but never leave strict free mode for it.
             // Several opinions need several models, and a website is none.
-            only: no_website(&run.options.route_id)
-                .filter(|_| run.mode != Mode::Consensus)
-                .cloned()
-                .into_iter()
-                .collect(),
+            only: if run.mode == Mode::Consensus { vec![] } else { picked },
             ..Default::default()
         };
         let conversation = run.conversation_id.as_ref().map(|c| desk.chats.get(c)).transpose().map_err(own)?;
@@ -562,6 +580,7 @@ impl Runs {
             at_home: Arc::new(AtomicBool::new(conversation.is_some_and(|c| c.at_home))),
             answers_only: run.options.no_tools,
             planned: run.options.planned.is_some(),
+            by_program: run.options.program.is_some(),
             look_only: run.options.planned.as_ref().is_some_and(|by| by.look_only),
             wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
             watch: Some(self.watch(&run.id)),
@@ -624,8 +643,8 @@ impl Runs {
             // The user pressed Stop while the last words of the text were written. Nothing waits for them any more.
             *e = crate::agent::stopped();
         }
-        if self.get(id).is_ok_and(|r| r.options.planned.is_some()) {
-            // Nobody sits there who would see its programs or stop them, and its next run would start them once more.
+        if self.get(id).is_ok_and(|r| r.options.planned.is_some() || r.options.program.is_some()) {
+            // Nobody sits there who would see its programs or stop them, and the next run would start them once more.
             self.desk.toolbox.processes.stop_all_of(id);
         }
         if result.as_ref().is_err_and(waits) {

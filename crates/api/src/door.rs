@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::oops::{Answer, Oops};
-use crate::{tailnet, v1, window};
+use crate::{jobs, tailnet, v1, window};
 use axum::Router;
 use axum::body::{Body, HttpBody};
 use axum::extract::{Request, State};
@@ -327,7 +327,7 @@ pub async fn follow(app: &Arc<App>, wanted: &settings::Api) {
         Ok(listener) => {
             let address = format!("http://127.0.0.1:{}/v1", wanted.port);
             let stop = app.stop.child_token();
-            let router = v1::routes(app.clone(), wanted.network);
+            let router = v1::routes(app.clone(), wanted.network).merge(jobs::routes(app.clone(), wanted.network));
             let ends = stop.clone();
             tokio::spawn(async move {
                 tokio::select! {

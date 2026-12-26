@@ -6,7 +6,7 @@ use crate::door::{Far, not_from_there, only_here};
 use crate::keys::KeyInput;
 use crate::log;
 use crate::oops::{Answer, Oops};
-use crate::v1;
+use crate::{jobs, v1};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post, put};
@@ -238,7 +238,7 @@ async fn keys(State(app): Here) -> Answer<Json<Value>> {
 
 /// A key is not tied to something that is not there.
 fn fits(app: &App, input: &KeyInput) -> Answer<()> {
-    if let Some(project) = &input.scopes.project_id {
+    for project in input.scopes.project_id.iter().chain(&input.scopes.projects) {
         app.desk.projects.get(project)?;
     }
     input.scopes.model.as_deref().map_or(Ok(()), |model| v1::check_model(app, model)).map_err(Oops::bad)
@@ -252,11 +252,13 @@ async fn make_key(State(app): Here, Input(input): Input<KeyInput>) -> Answer<Jso
 async fn change_key(State(app): Here, Path(id): Path<String>, Input(input): Input<KeyInput>) -> Answer<StatusCode> {
     fits(&app, &input)?;
     app.keys.change(&id, &input)?;
+    jobs::settle(&app, &id, Some(&input.scopes))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn revoke_key(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
     app.keys.revoke(&id)?;
+    jobs::settle(&app, &id, None)?;
     held(&app.answered).forget(|key, _| key == id);
     Ok(StatusCode::NO_CONTENT)
 }

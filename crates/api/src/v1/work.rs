@@ -81,6 +81,20 @@ fn project(key: &Key, site: Option<&Website>) -> Option<String> {
     key.scopes.project_id.clone().filter(|_| site.is_none())
 }
 
+/// A new conversation for what a program has asked for, out of the way of the user's own ones.
+pub fn place(app: &App, key: &Key, mode: Mode, project_id: Option<String>, text: &str) -> store::Result<String> {
+    let input = ConversationInput {
+        title: Some(format!("{}: {}", key.name, title_of(text))),
+        mode: Some(mode),
+        project_id,
+        archived: Some(true),
+        ..Default::default()
+    };
+    let id = app.desk.chats.create(&input)?.id;
+    app.desk.chats.change(&id, &input)?;
+    Ok(id)
+}
+
 fn begin(app: &App, key: &Key, work: &Work) -> Read<Run> {
     let _one = BEGINNING.lock().unwrap_or_else(|e| e.into_inner());
     let (desk, all) = (&app.desk, &work.request.messages);
@@ -90,19 +104,7 @@ fn begin(app: &App, key: &Key, work: &Work) -> Read<Run> {
     let told = same.as_ref().map_or(0..0, |(_, told)| told.clone());
     let id = match same {
         Some((id, _)) => id,
-        None => {
-            let input = ConversationInput {
-                title: Some(format!("{}: {}", key.name, title_of(&all[at].text()))),
-                mode: Some(work.mode),
-                project_id: project(key, work.site),
-                // Out of the way of the user's own conversations.
-                archived: Some(true),
-                ..Default::default()
-            };
-            let id = desk.chats.create(&input)?.id;
-            desk.chats.change(&id, &input)?;
-            id
-        }
+        None => place(app, key, work.mode, project(key, work.site), &all[at].text())?,
     };
     let mut rules = String::new();
     for (_, m) in all[..at].iter().enumerate().filter(|(i, _)| !told.contains(i)) {
@@ -210,7 +212,7 @@ fn outcome(app: &App, run: &Run) -> Read<Done> {
 
 /// The answer as it was written into the conversation, and who wrote it. A model that was asked to go on may have written
 /// two in a row.
-fn last_words(all: Vec<&Stored>) -> (String, Option<&str>) {
+pub fn last_words(all: Vec<&Stored>) -> (String, Option<&str>) {
     let end = all.iter().rposition(|m| !m.message.text().is_empty()).map_or(0, |i| i + 1);
     let start = all[..end.max(1) - 1].iter().rposition(|m| !m.message.tool_calls.is_empty()).map_or(0, |i| i + 1);
     let words: Vec<String> = all[start..end].iter().map(|m| m.message.text()).filter(|t| !t.is_empty()).collect();
