@@ -31,7 +31,7 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **Goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first, or only when you ask for it.
 - **Pictures, tools and thinking,** where the model can do them. The app reads that from the model itself.
 - **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
-- **Your own files too.** Put model files (GGUF) into the folder, and they are there. The folder can be on any drive.
+- **Your own files too.** Put model files (GGUF) into the folder, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
 
 ## Your PCs together
 

@@ -366,7 +366,9 @@ impl Header {
         if ["adapter", "vocab", "imatrix"].contains(&self.text("general.type")) {
             return Part::Other;
         }
-        if architecture.starts_with("dflash") || architecture.starts_with("eagle") {
+        if ["dflash", "dspark", "eagle"].iter().any(|kind| architecture.starts_with(kind))
+            || architecture.ends_with("-assistant")
+        {
             return Part::Helper;
         }
         if self.number(&format!("{architecture}.pooling_type")).is_some_and(|n| n > 0) {
@@ -556,7 +558,13 @@ mod tests {
         assert_eq!(part("c.gguf", both).part, Part::Model);
         assert!(part("c.gguf", Sample::model("Both").number("llama.nextn_predict_layers", 1)).predicts);
         assert_eq!(part("d.gguf", Sample::empty("clip").tensor("v.blk.0.attn_q.weight", 64)).part, Part::Eyes);
-        assert_eq!(part("e.gguf", Sample::empty("dflash").tensor("blk.0.attn_q.weight", 64)).part, Part::Helper);
+        for kind in ["dflash", "dspark", "gemma4-assistant"] {
+            assert_eq!(
+                part("e.gguf", Sample::empty(kind).tensor("blk.0.attn_q.weight", 64)).part,
+                Part::Helper,
+                "{kind}"
+            );
+        }
         assert_eq!(part("f.gguf", Sample::model("N").number("llama.pooling_type", 3)).part, Part::Embedding);
         let listens = Sample::model("L").text("tokenizer.chat_template", "{{ message.content }}<asr_text>");
         assert_eq!(part("g.gguf", listens).part, Part::Listener);

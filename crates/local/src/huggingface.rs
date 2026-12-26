@@ -115,11 +115,25 @@ pub(crate) enum Use {
     None,
 }
 
+/// Helpers that guess several words in one go. llama.cpp starts all of them as "draft-dflash".
+const BLOCKS: [&str; 4] = ["dflash", "dflash2", "dspark", "lilicorr"];
+
+/// Is it one of the words of this name? "Big-27B-dspark-Q4_1.gguf" has "dspark".
+fn has(name: &str, word: &str) -> bool {
+    name.split(['-', '_', '.']).any(|w| w == word)
+}
+
+pub(crate) fn guesses_blocks(name: &str) -> bool {
+    BLOCKS.iter().any(|word| has(name, word))
+}
+
+/// Some makers put the kind in front of the name of the model, others behind it. "mtp" behind it means something else: such a
+/// model guesses ahead by itself.
 pub(crate) fn use_of(name: &str) -> Use {
     let name = name.to_ascii_lowercase();
-    if name.starts_with("mmproj") {
+    if name.starts_with("mmproj") || has(&name, "mmproj") {
         Use::Eyes
-    } else if ["mtp-", "dflash", "eagle3-", "draft-"].iter().any(|p| name.starts_with(p)) {
+    } else if ["mtp-", "draft-"].iter().any(|p| name.starts_with(p)) || has(&name, "eagle3") || guesses_blocks(&name) {
         Use::Helper
     } else if ["imatrix", "ggml-vocab", "lora-"].iter().any(|p| name.starts_with(p)) {
         Use::None
@@ -318,6 +332,7 @@ mod tests {
             file("mmproj-Big-BF16.gguf", 90, "e"),
             file("mmproj-Big-Q8_0.gguf", 60, "f"),
             file("mtp-Big-Q4_0.gguf", 20, "1"),
+            file("Big-dspark-Q4_1.gguf", 30, "4"),
             file("imatrix-Big.gguf", 5, "2"),
             file("../../evil.gguf", 5, "3"),
             file("without a sum.gguf", 5, ""),
@@ -335,7 +350,7 @@ mod tests {
             "one of two names, and nothing that is not whole"
         );
         assert_eq!(repo.eyes.iter().map(|e| e.label.as_str()).collect::<Vec<_>>(), ["Q8_0", "BF16"]);
-        assert_eq!(repo.helpers.len(), 1);
+        assert_eq!(repo.helpers.len(), 2, "a helper is no small variant of the model");
         assert_eq!(usual(&repo.variants).unwrap().label, "Q4_K_M");
     }
 

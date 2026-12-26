@@ -2,6 +2,7 @@
 //! is free on the card at that moment.
 
 use crate::gguf::Facts;
+use crate::huggingface::guesses_blocks;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::Path;
@@ -241,10 +242,11 @@ impl Tuning {
             // The values llama.cpp uses for --spec-default.
             add(&["--spec-ngram-mod-n-match", "24", "--spec-ngram-mod-n-min", "48", "--spec-ngram-mod-n-max", "64"]);
         }
-        if let Some(kind) = helper.and_then(kind_of_helper) {
-            kinds.push(kind);
-        } else if self.ahead.contains(&Ahead::Own) && start.facts.predicts {
-            kinds.push("draft-mtp");
+        match helper.map(kind_of_helper) {
+            Some(Some(kind)) => kinds.push(kind),
+            Some(None) => kinds.clear(),
+            None if self.ahead.contains(&Ahead::Own) && start.facts.predicts => kinds.push("draft-mtp"),
+            None => {}
         }
         if !kinds.is_empty() {
             add(&["--spec-type", &kinds.join(",")]);
@@ -276,12 +278,12 @@ fn kind_of_helper(file: &Path) -> Option<&'static str> {
     let name = file.file_name()?.to_string_lossy().to_ascii_lowercase();
     if name.starts_with("mtp-") {
         Some("draft-mtp")
-    } else if name.starts_with("eagle3-") {
+    } else if name.contains("eagle3") {
         Some("draft-eagle3")
-    } else if name.starts_with("dflash-") {
+    } else if guesses_blocks(&name) {
         Some("draft-dflash")
     } else {
-        Some("draft-simple")
+        None
     }
 }
 
@@ -477,6 +479,15 @@ mod tests {
         ] {
             assert!(line.contains(part), "{part} in {line}");
         }
+        for (name, kinds) in [
+            ("Big-27B-dspark-Q4_1.gguf", "--spec-type ngram-mod,draft-dflash"),
+            ("Big-27B-eagle3.gguf", "--spec-type ngram-mod,draft-eagle3"),
+        ] {
+            let line = super::tests::line(&tuning, &facts, true, Some(name));
+            assert!(line.contains(kinds), "{name}: {line}");
+        }
+        let unknown = super::tests::line(&tuning, &facts, true, Some("assistant.gguf"));
+        assert!(unknown.contains("--spec-draft-model assistant.gguf") && !unknown.contains("--spec-type"), "{unknown}");
         let own = Tuning { ahead: vec![Ahead::Own], ..Default::default() };
         assert!(super::tests::line(&own, &facts, true, None).contains("--spec-type draft-mtp"));
         let without = super::tests::line(&Tuning::default(), &facts, false, None);

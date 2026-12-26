@@ -156,6 +156,7 @@ Models on your own PC, and new versions with one click. This version has to be i
 
 - **Models on your own PC.** The new page *This PC* brings llama.cpp and open models here. It looks at your graphics card, RAM and drives and says which models fit, before anything is downloaded. What is larger than the card goes into the RAM. Several models stay in memory together as long as they fit.
 - **Everything on Hugging Face.** Search there or paste an address, and see how each variant would run on this PC. Downloads go on where they were cut off.
+- **Your own files too.** Choose the folder in which another program such as LM Studio keeps its models, and they are all here. Nothing is copied.
 - **Optimize.** One click gives a model real work, tries one setting after the other, and keeps what is clearly faster. You choose whether speed or a long memory matters more, and you see the numbers before and after. Every setting can also be changed by hand.
 - **Work goes on at home.** When the free allowances in the cloud are used up, your own PC takes over. Under *Settings > Choosing models* you decide whether it comes last, first, like all others, or only when you pick it.
 - **Services of your own.** *Providers > Add your own* takes an address and a key: Ollama, LM Studio, another PC, or a service on the internet. OpenAI's and Anthropic's format both work, and the app finds out which one it is.

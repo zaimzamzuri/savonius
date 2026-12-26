@@ -122,7 +122,10 @@ impl Library {
             }
         }
         out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.size.cmp(&b.size)));
-        let there: HashSet<Vec<PathBuf>> = out.iter().map(|m| m.paths(folder)).collect();
+        let beside =
+            |m: &Model| m.eyes.iter().chain(&m.helpers).map(|e| vec![below(folder, &e.path)]).collect::<Vec<_>>();
+        let there: HashSet<Vec<PathBuf>> =
+            out.iter().flat_map(|m| std::iter::once(m.paths(folder)).chain(beside(m))).collect();
         self.seen.lock().unwrap_or_else(PoisonError::into_inner).retain(|files, _| there.contains(files));
         out
     }
@@ -136,7 +139,16 @@ impl Library {
         let mut groups: BTreeMap<String, Vec<(u32, u32, &File)>> = BTreeMap::new();
         let mut extras: Vec<(Use, &File)> = Vec::new();
         for f in &files {
-            match use_of(&f.name) {
+            // Not every name tells what a file is for, but the file itself does.
+            let what = match use_of(&f.name) {
+                Use::Model if split_name(&f.name).is_none() => match self.facts(&[f]).map(|facts| facts.part) {
+                    Ok(Part::Eyes) => Use::Eyes,
+                    Ok(Part::Helper) => Use::Helper,
+                    _ => Use::Model,
+                },
+                told => told,
+            };
+            match what {
                 Use::Model => {
                     let (stem, number, count) = split_name(&f.name).unwrap_or((stem(&f.name), 1, 1));
                     groups.entry(stem.to_string()).or_default().push((number, count, f));
@@ -241,7 +253,8 @@ fn collect(folder: &Path, depth: usize, count: &mut usize, into: &mut BTreeMap<P
         // A link to a folder could lead round in a circle.
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_dir() {
-            if depth < DEEPEST && !name.starts_with('.') {
+            // Windows keeps what was deleted in "$RECYCLE.BIN", and the folder can be a whole drive.
+            if depth < DEEPEST && !name.starts_with(['.', '$']) {
                 collect(&entry.path(), depth + 1, count, into);
             }
         } else if name.to_ascii_lowercase().ends_with(".gguf") && *count < MOST_FILES {
@@ -312,12 +325,18 @@ mod tests {
         put("all/mmproj-A-Q8_0.gguf", &eyes);
         put("all/mtp-B-Q4_0.gguf", &eyes);
         put("Big-Q4_K_M-00001-of-00002.gguf", &model.clone().number("split.count", 2));
+        let helper = Sample::empty("dflash").tensor("blk.0.attn_q.weight", 64);
+        put("odd/Odd-GGUF/Odd-27B-Q2_0-mtp.gguf", &model);
+        put("odd/Odd-GGUF/Odd-27B-mmproj-BF16.gguf", &eyes);
+        put("odd/Odd-GGUF/Odd-27B-dspark-Q4_1.gguf", &helper);
+        put("odd/Odd-GGUF/assistant.gguf", &helper);
+        put("$RECYCLE.BIN/S-1-5-21/$RDELETED.gguf", &model);
         std::fs::write(root.join("broken.gguf"), "x").unwrap();
         std::fs::write(root.join("still-coming.gguf.part"), "x").unwrap();
         let library = Library::default();
         let list = library.list(&root);
         let ids: Vec<&str> = list.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids.len(), 7, "{ids:?}");
+        assert_eq!(ids.len(), 8, "{ids:?}");
         for id in
             ["small-1b:q4_k_m", "small-1b:q4_k_m@other", "small-1b:q8_0", "a:q4_0", "b:q4_0", "big:q4_k_m", "broken"]
         {
@@ -327,6 +346,8 @@ mod tests {
         assert_eq!(of("small-1b:q8_0").eyes.len(), 1, "the only model of its folder gets it, whatever its name");
         assert_eq!((of("a:q4_0").eyes.len(), of("a:q4_0").helpers.len()), (1, 0));
         assert_eq!((of("b:q4_0").eyes.len(), of("b:q4_0").helpers.len()), (0, 1));
+        let odd = of("odd-27b-q2_0-mtp");
+        assert_eq!((odd.eyes.len(), odd.helpers.len()), (1, 2), "whatever the makers call these files");
         assert!(of("big:q4_k_m").problem.as_ref().unwrap().contains("Part 2 of 2"));
         assert!(of("broken").problem.is_some() && of("a:q4_0").problem.is_none());
         assert_eq!(library.list(&root), list, "the same again from memory");
