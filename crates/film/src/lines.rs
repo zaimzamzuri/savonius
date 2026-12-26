@@ -108,19 +108,34 @@ impl Spoken {
     }
 }
 
-fn said(words: &[Word]) -> String {
-    let mut out = join(words.iter().filter(|w| !w.um).map(|w| w.text.as_str()));
-    // "Um, today" would leave a small letter, and "today, um." no point at the end.
-    if words.first().is_some_and(|w| w.um && w.text.chars().next().is_some_and(char::is_uppercase)) {
-        let mut all = out.chars();
-        out = all.next().map(|c| c.to_uppercase().chain(all).collect()).unwrap_or_default();
-    }
-    if let Some(end) = words.last().filter(|w| w.um).and_then(|w| w.text.chars().last()).filter(|c| ".?!".contains(*c))
-    {
-        let bare = out.trim_end_matches(',').len();
-        out.truncate(bare);
-        if !out.is_empty() && !out.ends_with(['.', '?', '!']) {
-            out.push(end);
+fn said(line: &[Word]) -> String {
+    join(without_ums(line).iter().map(|w| w.text.as_str()))
+}
+
+/// The words of a whole line, with nothing where an "um" was. If one began or ended a sentence, the word beside it does so
+/// now: "Um, today" would leave a small letter, and "today, um." no point at the end.
+fn without_ums(line: &[Word]) -> Vec<Word> {
+    let ends = |text: &str| text.ends_with(['.', '?', '!']);
+    let small = |w: &Word| !w.text.starts_with(char::is_uppercase);
+    let mut out = line.to_vec();
+    let mut before: Option<usize> = None;
+    let mut begins = false;
+    for n in 0..out.len() {
+        if !out[n].um {
+            if std::mem::take(&mut begins) {
+                let mut all = out[n].text.chars();
+                out[n].text = all.next().map(|c| c.to_uppercase().chain(all).collect()).unwrap_or_default();
+            }
+            before = Some(n);
+            continue;
+        }
+        let um = std::mem::take(&mut out[n].text);
+        begins |= um.starts_with(char::is_uppercase) && before.is_none_or(|b| ends(&out[b].text));
+        // "So, um... let me see" is one sentence.
+        let goes_on = line[n + 1..].iter().find(|w| !w.um).is_some_and(|w| um.ends_with("..") || small(w));
+        if let Some(b) = before.filter(|b| ends(&um) && !goes_on && !ends(&out[*b].text)) {
+            let bare = out[b].text.trim_end_matches(',').len();
+            out[b].text.replace_range(bare.., &um[um.len() - 1..]);
         }
     }
     out
@@ -226,8 +241,9 @@ pub fn shown(cut: &Cut, files: &[File], languages: &[String]) -> Vec<Shown> {
         let Some(spoken) = &file.spoken else { continue };
         for (n, line) in spoken.lines.iter().enumerate() {
             // A word belongs to the part of the film in which its middle is.
-            let here = |w: &&Word| (clip.from..clip.to).contains(&((w.from + w.to) / 2));
-            let words: Vec<Word> = spoken.words[line.first..line.end].iter().filter(here).cloned().collect();
+            let here = |w: &Word| (clip.from..clip.to).contains(&((w.from + w.to) / 2));
+            let mut words = without_ums(&spoken.words[line.first..line.end]);
+            words.retain(here);
             let (Some(a), Some(b)) = (words.first(), words.last()) else { continue };
             let from = start + a.from.max(clip.from) - clip.from;
             let to = start + b.to.min(clip.to) - clip.from;
@@ -249,7 +265,7 @@ pub fn shown(cut: &Cut, files: &[File], languages: &[String]) -> Vec<Shown> {
         let own = line_of(&s.line, files).and_then(|(f, _)| f.spoken.as_ref()).map(|s| s.language.clone());
         let text = |language: &String| match cut.says.get(language).and_then(|all| all.get(&s.line)) {
             Some(text) => text.clone(),
-            None if own.as_ref() == Some(language) => said(&words),
+            None if own.as_ref() == Some(language) => join(words.iter().map(|w| w.text.as_str())),
             None => String::new(),
         };
         s.says = languages.iter().map(text).collect();
@@ -356,6 +372,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_um_in_the_middle_leaves_whole_sentences() {
+        for (heard, reads) in [
+            ("Hi there. Um, today we bake.", "Hi there. Today we bake."),
+            ("We bake, um. Then we eat.", "We bake. Then we eat."),
+            ("So, um... let me see.", "So, let me see."),
+            ("So, Um, let me see.", "So, let me see."),
+            ("Really? Um. Yes, umm, uh!", "Really? Yes!"),
+            ("Um, uh, we bake", "We bake"),
+            ("Um. Uh.", ""),
+        ] {
+            let words =
+                heard.split(' ').enumerate().map(|(n, w)| word(n as Ms * 200, n as Ms * 200 + 200, w)).collect();
+            let spoken = Spoken::new("en", words, &[], 9_000, &ums());
+            let lines: Vec<String> = (0..spoken.lines.len()).map(|n| spoken.text(n)).collect();
+            assert_eq!(lines.join(" ").trim(), reads, "{heard}");
+        }
+    }
+
+    #[test]
     fn subtitles_follow_the_cuts() {
         let (words, quiet) = talk();
         let files =
@@ -387,6 +422,14 @@ pub(crate) mod tests {
         // Of a line that is cut off only what is heard is left.
         film.take_out(1_700, 99_000);
         assert_eq!(all(&film)[1].3[0], "Today, I");
+        // A sentence that began or ended with an "um" is still whole when that is cut out.
+        let words = ["Um,", "open", "it", "now,", "uh."];
+        let words = words.iter().enumerate().map(|(n, w)| word(n as Ms * 500, n as Ms * 500 + 500, w)).collect();
+        let spoken = Some(Spoken::new("en", words, &[], 2_500, &ums()));
+        let file = [File { spoken, ..video("a", 2_500) }];
+        let en = ["en".to_string()];
+        let read = |a, b| shown(&cut(&[("a", a, b)]), &file, &en).remove(0).says.remove(0);
+        assert_eq!([read(0, 2_500), read(500, 2_000), read(1_000, 1_500)], ["Open it now.", "Open it now.", "it"]);
         // The same part twice is said twice.
         let mut twice = cut(&[("a", 0, 1_000), ("a", 0, 1_000)]);
         assert_eq!(all(&twice).len(), 2);

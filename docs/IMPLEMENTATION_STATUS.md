@@ -309,7 +309,7 @@ Version 0.13.0, so far only on 27 December 2026 on a Mac with an M1, with Rust 1
 
 | | |
 |---|---|
-| `cargo test --locked` | 1,122 passed |
+| `cargo test --locked` | 1,123 passed |
 | `cargo test --locked -p desktop` | 14 passed |
 | `cargo clippy --locked --all-targets` for Windows and for the Mac, also for the desktop program | nothing to report |
 | `npm run check`, `npm test` | types are right, 185 passed |

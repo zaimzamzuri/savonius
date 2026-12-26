@@ -398,7 +398,7 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, e
         {errand && !busy && <ErrandCard key={errand.id} e={errand} inChat />}
         {run && last && <RunNote run={run} live={live} untouched={!replies.length} onAgain={() => again(pinned)} />}
         {!busy && replies.length > 0 && (
-          <footer className={cx("flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
+          <footer className={cx("@container flex h-7 items-center gap-1 text-[0.8rem] text-faint transition-opacity", !last && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
             {practice ? <Badge tone="warn" tip="A rule wrote this, not a language model.">practice</Badge> : null}
             <button type="button" onClick={() => run && onInspect(run.id)} className="truncate rounded-md px-1 hover:text-text touch:py-1.5" data-tip="Why this model?">
               {label ?? "Assistant"}
@@ -407,10 +407,11 @@ export const Turn = memo(function Turn({ turn, conversation, steps, approvals, e
             <span className="whitespace-nowrap">{time(replies.at(-1)!.created_at)}</span>
             {used > 0 && (
               <>
-                <span aria-hidden className="max-sm:hidden">
+                {/* Beside a video or a page the chat is narrow. Then the name of the model matters more. */}
+                <span aria-hidden className="@max-md:hidden">
                   ·
                 </span>
-                <span className="whitespace-nowrap max-sm:hidden">{brief(used)} tokens</span>
+                <span className="whitespace-nowrap @max-md:hidden">{brief(used)} tokens</span>
               </>
             )}
             <span className="ml-auto flex items-center">
