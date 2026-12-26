@@ -33,6 +33,7 @@ After a crash, a call that was only requested can still be done. One that was ru
 | **documents** | `extract_text`, `search_document`, `summarize_document` (PDF, Word, Excel, PowerPoint) |
 | **helpers** | `calculator`, `date_time`, `token_counter`, `validate_json`, `transform_text` |
 | **media** | `make_picture`, `make_video`, `make_music`, `make_sound`, `make_speech` |
+| **video** | `open_video`, `read_video`, `edit_video` |
 | **notes** | `remember`, `search_notes` |
 | **skills** | `use_skill` |
 | **plan** | `update_plan` |
@@ -44,6 +45,8 @@ After a crash, a call that was only requested can still be done. One that was ru
 When a model asks for several things at once and they do not fit into its memory together, it gets the first ones whole. In the place of the others it reads that they have to wait, and with which tool it gets them. Asking again for these does not count as going in circles.
 
 The five tools for media are only offered when a model for that kind of thing is on this computer. They cost nothing and change nothing, so they need no yes. With a `path` the file is also saved in the project, and then the rules for changes hold: a question if the project wants one, a claim on the file in a team, and the way back.
+
+The three tools for videos work in the [editor](GUIDE.md#cut-your-videos) beside the chat, and are only offered when FFmpeg is there. `read_video` gives the timeline, the words or the scenes as text, with all times in seconds. `edit_video` takes a list of changes that become one step: either all of them happen or none. They need no yes, because no file of the user is changed and every step can be taken back. The finished video can only be ordered by the user.
 
 The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
 

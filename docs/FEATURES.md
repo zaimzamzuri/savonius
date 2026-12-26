@@ -172,6 +172,22 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **All values are yours:** size, length, steps, tempo, key, what should not be heard, and the seed that brings the same result back.
 - **Free for your work too.** The models have the licences Apache-2.0 and MIT.
 
+## A video editor that the AI can use
+
+- **Say what should happen.** "Cut the silences and the ums", "Make a vertical clip from the best part", "Add Malay and English subtitles". It happens in the timeline, in front of you.
+- **It knows what is in your video:** every line that is said with its time, and one sentence about each scene.
+- **Any model that can use tools can do it,** also a small one on your own computer.
+- **By hand too.** Part clips, pull at their ends, put them in another order, and set the loudness of each.
+- **Pauses and ums** go with one click. You say how long a pause may be and how much of it stays.
+- **What is said, written down,** in 99 languages, on your own computer. A line that you correct is right in the subtitles too.
+- **Subtitles in several languages at once,** translated by a model and corrected by you.
+- **Titles,** at the top, in the middle or at the bottom, in your colour.
+- **Music and sounds** below the video, also those you have just made here.
+- **For telephones, feeds and screens:** tall, square, portrait or wide. You say what has to stay in view, or show the whole picture with blurred sides.
+- **Every step can be taken back,** yours and those of the AI, up to 200 of them.
+- **Your files are never changed.** The finished video is a new MP4 file, from 720p to 4K.
+- **No account, no upload, no watermark.**
+
 ## A live view beside the chat
 
 - **See it grow.** The page your agents build stands beside the chat and shows each change a moment after it was made.
@@ -251,13 +267,14 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
-## 58 tools, and your yes
+## 61 tools, and your yes
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
 - **Git.** Status, differences, history, branches, commits and merges.
 - **Web.** Read a page, or search the web: with a free account at Tavily, which gives 1,000 searches a month and stops there, or with a search server of your own (SearXNG).
 - **Pictures and sounds.** Have them made here and saved into the project.
+- **Videos.** Open one from the project, read what is said in it, and cut it beside the chat.
 - **Exact helpers.** Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.
 - **Only the tools a question needs.** Every tool's description costs allowance, so models get just the groups that fit.
 - **You see it before it happens.** The question shows the whole command, the folder, or every changed line.

@@ -31,6 +31,7 @@ npm test                                          the logic of the window
 - **Planned jobs** start by a clock that only the test moves: a minute, a night without the app, a month back. The files they compare are real ones, and so are the programs that write some of them.
 - **Skills** lie in real folders and come out of real zip files, also out of some that want to write somewhere else or hide something. The programs in them really run. What a model gets of a skill is read in the requests that a stand-in receives.
 - **Pictures and sounds** are made by a stand-in for both programs. It reads the same command, counts its steps in the same way, writes a real file, and can fail as the real ones do: no graphics card, too little memory, nothing at the end. Real models were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#pictures-and-sounds-what-was-really-checked).
+- **Videos** are a few lines of text that say what would be in them: how long they are, when somebody speaks, where a scene changes. A stand-in for FFmpeg reads the same command as the real one and makes such a file again. What a cut does to pictures and sound was tried with the real FFmpeg, see below.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -63,6 +64,7 @@ npm test                                          the logic of the window
 | Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
 | Skills | `engine/skills/tests.rs`, `engine/skills/format.rs`, `tools/process.rs`, `api/tests/skills/mod.rs`, `src/lib/skills.test.tsx` of the window |
 | Pictures, videos, music and sounds | `local/media.rs`, `local/wav.rs`, `engine/media/tests.rs`, `api/tests/media/mod.rs`, `src/lib/media.test.tsx` of the window |
+| The video editor | `film/src`, next to each part, `engine/films/tests.rs`, `api/tests/films/mod.rs`, `src/lib/film.test.ts` and `src/lib/film-words.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -93,6 +95,14 @@ Two more measure how well notes and places in files are found, with the small mo
 The last three try what a model of your own makes of the Brain, of skills and of a long job. `it_learns` shows what it writes into the notebook after five short chats, one of which holds nothing worth a note. `it_follows_skills` asks ten questions beside four skills, and counts how often the model reads the right one by itself, leaves them alone when none fits, and does what they say. `it_keeps_a_long_job_together` has it read sixteen reports one after the other with a memory that is far too small for them, and compares the table it writes at the end with the truth. `REAL_CONTEXT` and `REAL_REPORTS` change the size of both. With two models in the folder, `REAL_CHANGE=1` lets the other one do the steps in the middle.
 
 `REAL_COMPUTER=48,12` says how many GB of RAM and of graphics memory they may count on, and `REAL_MINUTES=5` how long Optimize may take. On Windows' PowerShell, set these with `$env:NAME = "value"` first.
+
+## Tests with the real FFmpeg
+
+```
+REAL_FFMPEG=<path of ffmpeg, with ffprobe beside it> cargo test --locked -p film --test real -- --ignored --nocapture
+```
+
+They make their own small videos. In one a flash and a tone come at the same moment every second. It is cut into many parts, and in the finished film each flash and its tone still have to come together, in the very picture that was worked out. The others open all kinds of videos, and lists of files that pretend to be one.
 
 ## Checks of the window and the installer
 

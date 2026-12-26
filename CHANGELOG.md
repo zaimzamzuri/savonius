@@ -2,6 +2,18 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.13.0, not released yet
+
+A video editor that the AI can read and work in, together with you.
+
+- **Write what you want.** "Cut the silences and the ums", "Make a 30-second vertical clip from the best part", "Add Malay and English subtitles". The model reads what is said and when, looks at stills of the scenes, and changes the timeline in front of you.
+- **Or do it by hand.** Pull at the clips, part them, put them in another order. Titles, music, loudness, and the format for telephones are there too.
+- **Every change can be taken back,** yours and those of the AI, as many as you like.
+- **Your own files are only read.** Everything runs on your computer. The finished video is an MP4 file in the folder you choose, up to 4K.
+- **What is said, written down.** Open models do it on your computer in 99 languages, with the time of every word. Correct a line, and the subtitle is right. Models translate them into other languages.
+- **With every model that can use tools,** also a small one on your own computer.
+- **The new page *Video editor*** keeps your videos. Clips and music from the page *Media* can be used right away.
+
 ## 0.12.0, not released yet
 
 Pictures, videos, music and sounds, made on your own computer.

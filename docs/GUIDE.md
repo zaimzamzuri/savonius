@@ -106,6 +106,39 @@ What you have made stays on this page until you delete it. A click on a picture 
 
 Do not make pictures or recordings that pass for real people or for real events. If somebody could be misled, say that a computer made it.
 
+## Cut your videos
+
+Write what you want, or do it by hand. Both change the same timeline, and you see it at once. Everything runs on your computer, and your own files are only read.
+
+1. **Open *Video editor*** and press *Install it* beside FFmpeg, the free program that cuts videos. That is 65 MB on Windows and 31 MB on a Mac.
+2. **Press *New video*** and choose a video. The editor opens beside a new chat.
+3. **Write into the chat what should happen,** for example:
+   - "Cut the silences and the ums."
+   - "Make a 30-second vertical clip from the best part."
+   - "Put the title Small shops at the top for the first three seconds."
+   - "Add Malay and English subtitles."
+4. **Watch it,** and press *Make the video*. You choose the name, the folder and the size, from 720p to 4K. No other file is written over.
+
+**Take anything back** with the arrow or Ctrl+Z. The clock beside it lists every step, yours and those of the AI. A click on one brings the video back to how it was then.
+
+**By hand** you have these fields below the timeline:
+
+| | |
+|---|---|
+| **Cut** | Click a clip. Pull at its ends to make it shorter or longer, and pull it to another place. *Cut them* takes out pauses and ums, as short as you say |
+| **Words** | *Write down what is said* makes a line for each sentence. Correct a line, and the subtitle is right. Subtitles are switched on here, in as many languages as you like |
+| **Titles** | Words over the picture. Pull them to where they belong |
+| **Sounds** | Music and sounds under the video, with their loudness |
+| **Files** | More videos, pictures and sounds. *Look at its scenes* has a model say what can be seen in each |
+| **Shape** | Wide, tall for telephones, square or portrait. For each clip you say what has to stay in view, or show it whole |
+
+Keys: Space plays, S parts the clip at the red line, Delete takes out what is chosen, the arrows go picture by picture.
+
+- **Words need one more download,** once: Whisper turbo with 0.9 GB, and the program for sounds. Both run on your computer. You say which language is spoken, one of 99.
+- **What the model gets:** the words with their times and the list of your clips. To know what can be seen, a model that understands pictures looks at three stills of each scene. That is the kind of model your chat uses, so with one in the cloud the words and stills go there. For a video that is private, choose a model on your own computer.
+- **From your project:** "Open talk.mp4 in the video editor and cut the pauses." From the page *Media*, a clip goes there with ⋯ > *Cut it in the video editor*.
+- **The model does not watch every moment.** It can miss what happens between two stills. Watch the whole video before you show it to others.
+
 ## Several PCs together
 
 Do you have more than one PC? Work at one of them, and let the others run models for it, all at the same time. This needs no account, and nothing goes through a cloud.
@@ -144,7 +177,7 @@ A project is a folder on your computer plus some rules. Add one under *Projects*
 
 In every mode the app asks before it deletes something, runs any other program, opens a web page or makes a commit, until you have allowed exactly that. Dangerous things, such as pushing code or touching files outside of the folder, ask every time.
 
-Set *Sensitivity* to "Not for training" or "Private" if the text in this folder must not go to services that learn from it or keep it. Fewer models are then available.
+On its page, choose "Not for training" or "Private" under *Who may read from here?* if the text in this folder must not go to services that learn from it or keep it. Fewer models are then available.
 
 **Finding things by meaning.** The app reads the files of a project into a search index on your PC, so models find the right place without reading everything. Usually it goes by words. *Also find places by what they mean*, in the settings of the project, adds a small model on your PC: then a question also finds the place when it uses other words or another language. That model reads all files once, only when nothing else is going on. In a large project this can take hours, and the project's page shows how far it is.
 
@@ -392,6 +425,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | "Every free model that fits is busy or used up" | Wait until the time it names, or connect another service. |
 | A model is "paused" after a charge | The service reported a price. Look at your account there. The app does not use this model again until you allow it. |
 | "There is not enough free memory" for a model on this computer | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
+| "Getting … ready did not work" in the video editor | The message says why. Often the file is damaged, or it is no longer where it was |
 | A picture, a clip or a sound does not get made | The message says why. If there was not enough memory, take a smaller size or a shorter time, or close a game or a video |
 | A model on this computer does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
 | A model on this computer is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Runs fast" or "Runs well". |

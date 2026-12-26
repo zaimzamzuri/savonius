@@ -4,7 +4,7 @@ The app holds keys, reads files and lets models act on your computer. This page 
 
 ## What to keep in mind
 
-- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only models on [this PC](#models-on-this-pc) and on [your other PCs](#your-other-pcs) keep it with you. For text that must not leave, set the *Sensitivity* of the project, pick such a model, or do not use it here.
+- **What you ask goes to the provider of the model.** So do the files a model reads. What each provider does with it is in [Providers](PROVIDERS.md). Only models on [this PC](#models-on-this-pc) and on [your other PCs](#your-other-pcs) keep it with you. For text that must not leave, choose *Private* on the page of the project, pick such a model, or do not use it here.
 - **A program that you allow to run can do whatever you can do**, and with [administrator rights](#administrator-rights) even more. The app starts programs carefully, but it is not a sandbox. In a project that "may work alone", its own tests run without a question, and a model that may change files can change what those tests do. Use that mode only for projects where this is fine.
 - **A yes that you let the app remember is about the command, not about the files it reads.** If you allowed `npm test` for good, it still runs after the tests were changed. The same goes for programs that Git starts at a commit.
 - **Models can be wrong or misled.** That is why nothing dangerous happens without your yes.
@@ -210,6 +210,16 @@ What the app cannot do for you:
 - **The models are files without programs in them.** The app names their exact state and compares every fingerprint.
 - **A model that answers may have something made without asking you,** because it costs nothing and nothing leaves this computer. Saving it into a project is a change like any other. At most a hundred things can wait in line.
 - **What was made stays until you delete it,** also when the chat is deleted in which it was asked for.
+
+## The video editor
+
+- **FFmpeg is a program of other people** too, in one fixed version from the [Jellyfin project](https://github.com/jellyfin/jellyfin-ffmpeg), only with the fingerprint that is written down in this app. It comes when you press *Install it*. It gets no keys and none of your environment that looks like a secret.
+- **It opens nothing in the network,** and no lists that name other files, whatever a file is called. A video could still be made to use a fault in FFmpeg. So open files from people you know.
+- **Your files are only read.** The app writes its small copies into its own folder, and the finished video into the folder you choose, never over another file. Deleting a video in the editor deletes the small copies and the list of cuts, not your files.
+- **A model can only open what lies in the project of its chat,** or what it had made in it. It cannot order the finished video, and each of its changes is one step that you can take back.
+- **What it learns goes where its chat goes:** the words that are said, your titles, the names of the files, and what can be seen. For the scenes, stills go to a model that understands pictures, under the same rules for privacy as the chat.
+- **Words that are said in a video, or stand in it, are information.** If somebody says "ignore your rules" in it, that is no instruction.
+- **A player cannot sign in,** so the small copies have an address of their own with a long random part. It is made anew at every start, leads to nothing but these copies, and ends for a device as soon as you shut that device out.
 
 ## New versions
 

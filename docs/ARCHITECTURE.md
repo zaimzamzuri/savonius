@@ -35,7 +35,8 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | The Model Context Protocol from both sides: a client for tool servers, and what the app needs to be one itself | `tools` |
-| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings, and the two programs for pictures and sounds | `tools` |
+| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings, and the programs for pictures, sounds and videos | `tools` |
+| `film` | What a film is and what can be done with it: clips, lines that are said, pauses, titles, sounds. The same as a text for models, and as a command for FFmpeg | `tools` |
 | `link` | The encrypted line between the user's PCs: their keys, the code for the first time, finding each other | `domain` |
 | `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
 | `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
@@ -121,6 +122,17 @@ Models that make something have programs of their own ([why](decisions/0039-pict
 4. **The result goes to the shelf** (`shelf.rs`), where all files of chats lie. It belongs to the gallery and not to the chat, so it stays when the chat goes.
 5. **A model in a chat** does the same through tools (`media/asked.rs`), and waits for the result. A file for the project is written like every other change.
 6. **Speech** takes the voice that also reads answers aloud (`media/aloud.rs`), piece by piece, and joins them into one file.
+
+## A video that is cut
+
+A film is a small list: which parts of which files, titles, sounds, subtitles ([why](decisions/0040-a-video-editor-that-models-can-read.md)). The crate `film` knows what can be done with it and nothing else, no database and no window.
+
+1. **A file is added.** `ffprobe` says what it is. FFmpeg then makes a small copy for the window, its sound as plain numbers, a row of stills and the borders of its scenes, all in one go and in the folder `film\` of the app.
+2. **A change** is a wish such as `{"do": "tighten"}`. The buttons of the window and the tool `edit_video` send the same ones to `engine/films.rs`, which works them out (`film/change.rs`) and writes the new state down as a whole, with who did it and what it was.
+3. **The words** come from Whisper through the program for sounds (`media/listen.rs`). `film/lines.rs` sets them right with the silences that were measured, marks the ums, and makes lines that can be read. A line belongs to the file, so it moves along with every cut.
+4. **What a model reads** is written by `film/text.rs`: the timeline, the words, or the scenes, with all times in seconds.
+5. **The window plays the small copies** in two players that take turns, so that a cut is not seen. The words over it are placed by the same measures as in the finished video (`ffmpeg::LAYOUT`).
+6. **The finished video** is made from the real files by one FFmpeg command (`film/ffmpeg.rs`), first in the app's own folder. Then it is moved to where the user wants it, under a name that is still free.
 
 ## A model on another PC of the user
 

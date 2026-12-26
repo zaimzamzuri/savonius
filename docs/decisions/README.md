@@ -43,3 +43,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [37](0037-jobs-from-other-ais.md) | Jobs from other AIs | 2026-12-26 |
 | [38](0038-the-app-on-a-mac.md) | The app on a Mac | 2026-12-26 |
 | [39](0039-pictures-and-sounds.md) | Pictures, videos, music and sounds | 2026-12-26 |
+| [40](0040-a-video-editor-that-models-can-read.md) | A video editor that models can read | 2026-12-27 |
