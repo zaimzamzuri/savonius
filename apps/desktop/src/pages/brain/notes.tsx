@@ -64,7 +64,7 @@ export function Waiting({ notes, place }: { notes: Listed[]; place: (n: Listed) 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-56 flex-1">
           <h2 className="text-base">{notes.length === 1 ? "1 note waits for your OK" : `${notes.length} notes wait for your OK`}</h2>
-          <p className="text-sm text-soft">They come from chats in which something from elsewhere was read, such as a web page. That can hide instructions, so no model gets them before you have looked.</p>
+          <p className="text-sm text-soft">From chats in which something from elsewhere was read, such as a web page. That can hide instructions, so no model gets to see it before you have looked.</p>
         </div>
         {notes.length > 1 && (
           <span className="flex gap-2">
