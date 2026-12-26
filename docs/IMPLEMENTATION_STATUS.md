@@ -1,6 +1,6 @@
 # Status
 
-Updated on 27 December 2026, for the versions 0.2.0 to 0.13.0, which are not released yet.
+Updated on 27 December 2026, for version 0.13.0, which is not released yet.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -277,7 +277,7 @@ No fault is known that is not fixed. These limits are:
 - The first start after installing can take a few seconds longer, because the virus scanner looks at the new program.
 - Where Windows' *Controlled folder access* is on, projects in Documents, Pictures and similar folders cannot be changed until the app is allowed there. The app says so.
 - Windows, and Macs with a chip by Apple. On a Mac there are no administrator rights for a chat. Linux has no package and no safe place for keys yet.
-- Version 0.1.0 cannot update itself. Everybody installs 0.2.0 once by hand.
+- Version 0.1.0 cannot update itself. Everybody installs 0.13.0 once by hand.
 - The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
 - The live view has no sound, no downloads, no files for a page, and no pickers for dates and colours. A screen reader is told only the title of the page.
@@ -304,7 +304,7 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.13.0, with everything from 0.2.0 to 0.12.0 in it, so far only on 27 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.13.0, so far only on 27 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|

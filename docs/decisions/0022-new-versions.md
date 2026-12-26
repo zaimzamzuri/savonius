@@ -15,4 +15,4 @@
 
 **Alternatives.** The updater that comes with Tauri does the same with a signature for each file, but it knows nothing about jobs at work, and it would give the page a way into the program besides HTTP. Installing without asking would be easier for the user until the day something breaks.
 
-**Consequences.** Without the signing key there are no more updates, so a copy of it has to be kept in a safe place. Version 0.1.0 has no updater, so everybody installs 0.2.0 once by hand. A copy that runs without an installer cannot replace itself and says what to do instead.
+**Consequences.** Without the signing key there are no more updates, so a copy of it has to be kept in a safe place. Version 0.1.0 has no updater, so everybody installs 0.13.0 once by hand. A copy that runs without an installer cannot replace itself and says what to do instead.

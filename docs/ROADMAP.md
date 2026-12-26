@@ -4,7 +4,7 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next
 
-1. **Everything on Windows.** The versions 0.2.0 to 0.13.0 were built and tested on a Mac. They still have to run on a Windows PC with a graphics card.
+1. **Everything on Windows.** Version 0.13.0 was built and tested on a Mac. It still has to run on a Windows PC with a graphics card.
 2. **The releases,** one after the other.
 
 And all the time: **check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
