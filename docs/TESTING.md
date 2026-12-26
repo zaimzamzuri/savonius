@@ -84,7 +84,7 @@ After such a check, write its date and outcome into [the status](IMPLEMENTATION_
 
 ## Tests with a real model on this computer
 
-Two tests start the real llama.cpp with models that are already here. They ask questions, use a tool, fill in a form, show a picture, stop in mid-answer, and run Optimize. They keep the graphics card busy, so nothing starts them by itself:
+Two tests start the real llama.cpp with models that are already here. They ask questions, use a tool, fill in a form, show a picture, stop in mid-answer, and run Optimize. They keep the graphics card busy, so nothing starts them by itself. `REAL_ONLY=qwen,gemma-4-12b` takes only the models whose names begin like that:
 
 ```
 REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --locked -p engine --lib local_models::real -- --ignored --nocapture --test-threads 1

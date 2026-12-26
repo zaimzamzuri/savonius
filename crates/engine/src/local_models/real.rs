@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsAtx/ZMZxgi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBK7CqxUDx1l2TpwAAAABJRU5ErkJggg==";
 
 /// The app with a folder of real models. REAL_COMPUTER plays another computer than this one, in GB of RAM and of the graphics
-/// card: "8,5".
+/// card: "8,5". REAL_ONLY names the models that are tried, by the beginning of their ids.
 async fn lab() -> (Lab, Vec<String>) {
     let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("say where it is: {name}"));
     let computer = std::env::var("REAL_COMPUTER").ok().map(|told| {
@@ -52,8 +52,12 @@ async fn lab() -> (Lab, Vec<String>) {
     lab.local.look().await;
     let view = lab.local.view().await;
     println!("computer: {}", view["machine"]);
-    let ids: Vec<String> =
+    let mut ids: Vec<String> =
         view["models"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_string()).collect();
+    // Out of a folder with many of them, only these.
+    if let Ok(only) = std::env::var("REAL_ONLY") {
+        ids.retain(|id| only.split(',').any(|o| id.starts_with(o.trim())));
+    }
     assert!(!ids.is_empty(), "there is no model in the folder");
     (lab, ids)
 }

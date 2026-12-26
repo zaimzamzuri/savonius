@@ -189,7 +189,7 @@ sha256 = "d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f"
 #
 # part: a file, and the word with which the program is told about it. answers: this file is also a model that answers in the
 # chat. dial: a value that the user can change. goes: where the program takes it. first: it stands in the form at once and
-# not under "More". What is not said here the program decides.
+# not under "More". What is not said here the program decides. adds: what the program is given for one of the choices.
 
 [[model]]
 id = "z-image-turbo"
@@ -340,6 +340,17 @@ path = "split_files/vae/wan2.2_vae.safetensors"
 size = 1409400960
 sha256 = "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
 
+# A small stand-in for the part above, by Ollin Boer Bohan (TAEHV, MIT). On a Mac with an M1 it painted 73 pictures of 832 x 480
+# in 8 seconds, where the large one took nine minutes for 5 of 256 x 256.
+[[model.part]]
+option = "--taesd"
+what = "the part that paints quickly"
+repo = "lightx2v/Autoencoders"
+revision = "043793f3b3a2ea8db7d0ed8b5a0e8134436d529b"
+path = "taew2_2.safetensors"
+size = 22848048
+sha256 = "5243c5c9d77ecf2d74800d672bac3678c0d72462899f1b3b10aa1bbc11eae461"
+
 [[model.dial]]
 id = "seconds"
 name = "Seconds"
@@ -372,6 +383,16 @@ most = 1280
 step = 32
 goes = "-H"
 first = true
+
+[[model.dial]]
+id = "finish"
+name = "Finish"
+note = "How its pictures are painted at the end. Fine shows more detail and takes many times as long."
+kind = "choice"
+usual = "Quick"
+choices = ["Quick", "Fine"]
+goes = "adds"
+adds = { Fine = ["--taesd-preview-only"] }
 
 [[model.dial]]
 id = "fps"

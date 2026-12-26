@@ -11,7 +11,7 @@ use crate::server::{Program, cannot_run, short};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -213,8 +213,10 @@ pub struct Dial {
     /// What the model is told when it stays empty.
     #[serde(default)]
     pub none: String,
-    /// Where the program takes it.
+    /// Where the program takes it. "adds": only what stands there for the value.
     pub goes: String,
+    #[serde(default, skip_serializing)]
+    pub adds: BTreeMap<String, Vec<String>>,
     /// It belongs to what everybody sets.
     #[serde(default)]
     pub first: bool,
@@ -407,6 +409,7 @@ impl Order<'_> {
                     let count = frames(value.as_f64().unwrap_or(1.0), self.number("fps").unwrap_or(24.0));
                     add(&["--video-frames".as_ref(), count.to_string().as_ref()]);
                 }
+                "adds" => dial.adds.get(&text).into_iter().flatten().for_each(|word| add(&[word.as_ref()])),
                 option => add(&[option.as_ref(), text.as_ref()]),
             }
         }
@@ -798,6 +801,8 @@ mod tests {
                 assert_eq!(d.check(None).unwrap(), d.usual, "{}: {}", m.id, d.id);
                 assert!(d.usual.is_null() || d.usual == "" || d.check(Some(&d.usual)).is_ok(), "{}: {}", m.id, d.id);
                 assert_eq!(d.kind == Kind::Choice, !d.choices.is_empty(), "{}: {}", m.id, d.id);
+                assert_eq!(d.goes == "adds", !d.adds.is_empty(), "{}: {}", m.id, d.id);
+                assert!(d.adds.keys().all(|choice| d.choices.contains(choice)), "{}: {}", m.id, d.id);
             }
             assert_eq!(m.languages.contains(&"ms".to_string()), m.makes == Makes::Words, "{}", m.id);
             let seen = |id: &str| m.dials.iter().any(|d| d.id == id && d.first);
@@ -906,6 +911,18 @@ mod tests {
         assert!(!words.iter().any(|w| w.contains("fox")), "other programs could read it there");
         assert_eq!(std::fs::read_to_string(work.join("words.txt")).unwrap(), "A \"red\" fox\n--steps 1");
         std::fs::remove_dir_all(work).unwrap();
+
+        // Both parts that paint are named. The small one does it, unless the user wants the other one.
+        let slowly = "--taesd-preview-only".to_string();
+        let (fine, work) = command("fastwan", json!({ "finish": "Fine" }), None);
+        std::fs::remove_dir_all(work).unwrap();
+        for all in [&words, &fine] {
+            assert!(
+                after(all, "--vae").ends_with("wan2.2_vae.safetensors") && after(all, "--taesd").contains("taew2_2")
+            );
+            assert!(!all.iter().any(|w| w == "adds" || w == "Quick" || w == "Fine"), "{all:?}");
+        }
+        assert_eq!([&words, &fine].map(|all| all.contains(&slowly)), [false, true]);
 
         let (words, work) = command("ace-step", json!({ "seconds": 30, "bpm": 90 }), None);
         assert_eq!(

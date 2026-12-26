@@ -38,7 +38,7 @@ Updated on 27 December 2026, for version 0.13.0, which is not released yet.
 | 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
 | 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
-| 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **Pictures and sounds were made on a Mac.** Videos and music were not tried to their end yet |
+| 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **Pictures, videos and sounds were made on a Mac.** Music was not tried to its end yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on a Mac with the real FFmpeg, the real Whisper and a small real model** |
 
 ## Packaging and release
@@ -227,7 +227,7 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 
 ## Pictures and sounds: what was really checked
 
-On 26 December 2026, on the same Mac with 8 GB, with the real programs in the versions that the app installs:
+On 26 and 27 December 2026, on the same Mac with 8 GB, with the real programs in the versions that the app installs:
 
 | | |
 |---|---|
@@ -236,11 +236,11 @@ On 26 December 2026, on the same Mac with 8 GB, with the real programs in the ve
 | A model in a chat that has a picture made | Works. The picture stands below the answer |
 | A sound with MOSS-SoundEffect 2.0 | Works. 4 seconds of rain with 30 steps took 212 seconds, 2 seconds with 10 steps 78 |
 | Music with ACE-Step 1.5 | Does not fit into 8 GB, and the app says so. What it is asked was compared with the program's source |
-| A video with FastWan 2.2 | The model works through its steps. The last part, turning them into pictures, did not come to an end within eight minutes, not even for 5 pictures of 256 × 256 |
+| A video with FastWan 2.2, in a smaller file (Q6) than the app brings, so that it has room on this Mac | Works. 3 seconds in 832 × 480 took 3 minutes 42 seconds, and 1.4 seconds that begin with a picture, in 512 × 512, took 71 seconds. *Fine*, where the large part paints the pictures, needed almost ten minutes for 5 pictures of 256 × 256 |
 | A Mac with an older macOS than the program for pictures needs (26) | The app says so before it loads anything. Tested with a stand-in |
 | Everything else: the line, stopping, a restart in between, all kinds of failure, saving into a project | Tested with a stand-in for both programs |
 
-**Still to be tried:** all of it on Windows with a graphics card, videos and music to their end, and speech through this page with a real voice.
+**Still to be tried:** all of it on Windows with a graphics card, music to its end, and speech through this page with a real voice.
 
 ## The video editor: what was really checked
 

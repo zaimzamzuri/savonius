@@ -103,6 +103,7 @@ What you have made stays on this page until you delete it. A click on a picture 
 - **One thing after the other.** What you order in the meantime waits in line. You can stop each of them.
 - **Your card is shared.** While something is being made, the models that answer on this computer wait. They come back when you ask them something. Models in the cloud go on answering.
 - **The same again:** each piece has a number, its *seed*. On the same computer the same words, values and seed give the same result. Leave it empty, and it is another one each time.
+- **Quick or fine.** The frames of a video are painted by a small model at the end. Under *More > Finish* you can choose *Fine*: the large one shows more detail, and takes many times as long.
 - **Chats take the model that you use on this page.** With two for one kind of thing you choose under *More*.
 - **On a Mac** the program for pictures and videos needs macOS 26 or newer. With 8 GB of memory, pictures and sounds work. Videos and music need more.
 

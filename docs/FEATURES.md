@@ -160,7 +160,7 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 
 - **Made on your own computer.** Open models do it, for free and as often as you like. No account and no service.
 - **Pictures** from a description: photos, drawings, posters, and signs with words that can be read.
-- **Short videos** from words, or from one of your pictures that begins to move.
+- **Short videos** from words, or from one of your pictures that begins to move. Finished quickly, or slowly with more detail.
 - **Music and songs.** Say how it should sound, and write the words if somebody should sing. 20 languages.
 - **Sounds** such as rain, footsteps, engines or a crowd, up to 30 seconds.
 - **Texts read aloud into a file,** in 30 languages and up to 10,000 letters at once.
