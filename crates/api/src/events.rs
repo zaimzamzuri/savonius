@@ -63,6 +63,7 @@ fn line(item: &Item) -> String {
 }
 
 pub async fn all(State(app): State<Arc<App>>, Query(q): Query<After>) -> Response {
+    tracing::info!("a window is there");
     let (lines, response) = Lines::new();
     let after = match q.after {
         None if q.running => app.desk.hub.before_runs(&app.runs.at_work_ids()),

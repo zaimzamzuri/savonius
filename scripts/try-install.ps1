@@ -74,6 +74,8 @@ Test-That 'it is in the Start menu and in the list of programs' ((Test-Path $lin
 $null = Wait-For 'the window' { Get-Window }
 $state = Wait-For 'the engine' { Get-Answer '/state' }
 Test-That 'the app is open and its engine answers' ([bool]$state.desktop)
+# An engine can answer beside a window that stays empty. The log says when the page in it has come up and asked for news.
+$null = Wait-For 'the page of its window' { Select-String -Path (Join-Path $own 'data\logs\*') -SimpleMatch 'a window is there' -Quiet } 40
 Write-Host "    from the line to the open app: $([math]::Round(((Get-Date) - $from).TotalSeconds, 1)) s"
 $version = (Get-ItemProperty $key).DisplayVersion
 $told = "$(& $line version)"

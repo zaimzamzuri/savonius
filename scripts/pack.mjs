@@ -62,10 +62,20 @@ function forWindows() {
 }
 
 /** The app in a zip file. It is the command line as well. */
+/** The version of Apple's SDK that a program was built with, as it stands in its load commands (LC_BUILD_VERSION). */
+function builtWith(program) {
+  const bytes = readFileSync(program);
+  for (let n = bytes.readUInt32LE(16), at = 32; n > 0; n--, at += bytes.readUInt32LE(at + 4)) if (bytes.readUInt32LE(at) === 0x32) return bytes.readUInt16LE(at + 18);
+  return 0;
+}
+
 function forMac() {
   build({});
   const made = join(bundles, `${brand.name}.app`);
-  clean(join(made, "Contents", "MacOS", brand.name));
+  const program = join(made, "Contents", "MacOS", brand.name);
+  // WebKit leaves out what is newer than the SDK of a program, such as popovers. Then the window stays empty, on every Mac.
+  if (builtWith(program) < 15) throw new Error("This was built with an old SDK by Apple. Get the newest Xcode or its command line tools.");
+  clean(program);
   run("/usr/bin/codesign", ["--verify", "--deep", "--strict", made]);
   const to = join(pack, `${brand.name}-mac.zip`);
   // Only the files themselves. What this Mac has noted about them would come along as files of its own.

@@ -1,6 +1,6 @@
 // What try-update.mjs and try-mac.mjs share: how the app is installed, opened, asked and removed on this system.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,11 @@ export async function ask(method, path) {
   return { status: answer.status, body: text ? JSON.parse(text) : null };
 }
 export const engine = () => until("the engine", async () => (await ask("GET", "/state"))?.status === 200);
+/** An engine can answer beside a window that stays empty. The log says when the page in it has come up and asked for news. */
+export function page() {
+  const logs = join(here.own, "data", "logs");
+  return until("the page of its window", () => readdirSync(logs).some((name) => readFileSync(join(logs, name), "utf8").includes("a window is there")), 40);
+}
 
 /** Takes away the data as well, which stays when somebody removes the app, and says how it went. */
 export async function finish() {

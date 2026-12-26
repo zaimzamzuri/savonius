@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { ask, brand, door, engine, finish, folder, here, pause, that, until, version } from "./trial.mjs";
+import { ask, brand, door, engine, finish, folder, here, page, pause, that, until, version } from "./trial.mjs";
 
 const line = join(here.own, "bin", brand.slug);
 const agent = join(homedir(), "Library", "LaunchAgents", `${brand.identifier}.plist`);
@@ -51,6 +51,7 @@ here.open();
 await engine();
 const state = (await ask("GET", "/state"))?.body;
 that("the app is open and its engine answers", state?.desktop === true);
+that("its window is not empty", !!(await page()));
 console.log(`    from the start to the first answer: ${((Date.now() - began) / 1000).toFixed(1)} s`);
 
 console.log("-- what it leaves in the system");
