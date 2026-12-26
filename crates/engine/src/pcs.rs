@@ -451,15 +451,10 @@ impl Pcs {
             about.name = Some(tidy(&about.name)).filter(|n| !n.is_empty()).unwrap_or(helper.pc.name.clone());
             helper.pc.name.clone_from(&about.name);
             helper.pc.seen_at = Some(self.clock.now());
-            (std::mem::replace(&mut helper.about, about.clone()), std::mem::replace(&mut helper.reach, Reach::On))
+            (std::mem::replace(&mut helper.about, about.clone()), helper.reach.clone())
         };
         let (name, back) = (&about.name, was != Reach::On);
-        let busy = about.trying.as_ref().map(|title| {
-            format!("Optimize is trying out {title} on {name}. The models there answer again when that is done.")
-        });
-        let home = Home { awake: about.awake.clone(), busy, off: None };
-        let moved = self.registry.home(id) != home;
-        self.registry.set_home(id, home);
+        // First its models are known, then it counts as there, and only then can one of them be chosen.
         let new = back || before.models != about.models || before.name != about.name;
         if new && let Err(e) = self.registry.set_other_pc(id, name, about.models.clone()) {
             tracing::error!("the models on {name} could not be written down: {e}");
@@ -473,6 +468,15 @@ impl Pcs {
                 }
             }
         }
+        if let Some(helper) = self.state().helpers.get_mut(id) {
+            helper.reach = Reach::On;
+        }
+        let busy = about.trying.as_ref().map(|title| {
+            format!("Optimize is trying out {title} on {name}. The models there answer again when that is done.")
+        });
+        let home = Home { awake: about.awake.clone(), busy, off: None };
+        let moved = self.registry.home(id) != home;
+        self.registry.set_home(id, home);
         self.note(id);
         drop(books);
         self.tell(new, moved);
