@@ -270,6 +270,13 @@ fn collect(folder: &Path, depth: usize, count: &mut usize, into: &mut BTreeMap<P
     }
 }
 
+/// Whether models lie there already. No file is opened for that.
+pub fn holds_models(folder: &Path) -> bool {
+    let mut found = BTreeMap::new();
+    collect(folder, 0, &mut 0, &mut found);
+    !found.is_empty()
+}
+
 /// Only what is harmless in the name of a route.
 fn plain(text: &str) -> String {
     let ok =

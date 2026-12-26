@@ -936,6 +936,10 @@ impl LocalModels {
             return Ok(());
         }
         let folder = Path::new(to);
+        // Somebody else's models: they are only read, so the drive need not take anything, and no trace stays on it.
+        if library::holds_models(folder) {
+            return Ok(());
+        }
         let mark = folder.join(".can-write");
         let tried = std::fs::create_dir_all(folder)
             .and_then(|()| std::fs::write(&mark, ""))

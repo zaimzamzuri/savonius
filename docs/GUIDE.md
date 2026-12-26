@@ -73,7 +73,7 @@ What the marks mean:
 
 **Other models:** type a name or paste an address from Hugging Face at the bottom of the page. You see the licence, the size, and how each variant would run here, before anything is downloaded. Model files (GGUF) that you put into the folder yourself show up too. The folder can be on any drive.
 
-**Do you have models already?** Under *Folder for models* choose the folder in which another program keeps them, for example LM Studio. They are used where they lie, and nothing is copied. What you download from then on goes there as well.
+**Do you have models already?** Under *Folder for models* choose the folder in which another program keeps them, for example LM Studio. They are used where they lie, nothing is copied, and nothing is written there until you download a model: what comes from then on goes there as well.
 
 **Everything by hand:** ⋯ > *Settings* beside a model has every value that Optimize works with, and more. A field that you leave empty is decided at each start, from what is free at that moment.
 

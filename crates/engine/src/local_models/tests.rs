@@ -114,6 +114,19 @@ pub(crate) async fn shown(desk: &Desk, id: &str) -> Value {
     all["models"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("{all}")).clone()
 }
 
+/// The drive with somebody's models may be one that can only be read, and by choosing it nothing is written there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_holds_models_is_taken_as_it_is() {
+    let lab = lab(&[], 1).await;
+    let shelf = lab.data.join("shelf");
+    // With a folder of this name the app cannot write its trial file, as on a drive that takes nothing.
+    std::fs::create_dir_all(shelf.join(".can-write")).unwrap();
+    let to = shelf.to_str().unwrap();
+    assert!(!lab.local.may_move(to).unwrap_err().message.is_empty(), "an empty one is tried out first");
+    sample("Small").write(&shelf.join("maker").join("Small-GGUF").join("Small-Q4_K_M.gguf"));
+    lab.local.may_move(to).unwrap();
+}
+
 /// A Mac does not say how much its graphics part has in use, and all of it is in the one memory of the computer.
 #[tokio::test(flavor = "multi_thread")]
 async fn on_a_mac_our_own_models_count_and_the_memory_that_is_free() {
