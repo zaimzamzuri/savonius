@@ -156,6 +156,22 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **It reads like a person.** Code and signs are left out. Of a long address you hear only the site, and of a long path only the name of the file.
 - **One click to set up.** The app brings everything it needs, and says how much that is.
 
+## Pictures, videos, music and sounds
+
+- **Made on your own computer.** Open models do it, for free and as often as you like. No account and no service.
+- **Pictures** from a description: photos, drawings, posters, and signs with words that can be read.
+- **Short videos** from words, or from one of your pictures that begins to move.
+- **Music and songs.** Say how it should sound, and write the words if somebody should sing. 20 languages.
+- **Sounds** such as rain, footsteps, engines or a crowd, up to 30 seconds.
+- **Texts read aloud into a file,** in 30 languages and up to 10,000 letters at once.
+- **Just ask in a chat.** "Make a banner for this page and save it in the project." The model writes the description, has it made here and puts the file where it belongs.
+- **Any model can do that,** also a free one in the cloud that cannot draw itself. It only sees that it is done.
+- **One click to set it up.** The app picks the model that suits your graphics card and says how much there is to download.
+- **You see how far it is.** A picture shows up early and gets clearer. You can stop at any time.
+- **A gallery** keeps everything, with the words and values it was made with. Use them again, change a little, and compare.
+- **All values are yours:** size, length, steps, tempo, key, what should not be heard, and the seed that brings the same result back.
+- **Free for your work too.** The models have the licences Apache-2.0 and MIT.
+
 ## A live view beside the chat
 
 - **See it grow.** The page your agents build stands beside the chat and shows each change a moment after it was made.
@@ -235,12 +251,13 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
-## 53 tools, and your yes
+## 58 tools, and your yes
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
 - **Git.** Status, differences, history, branches, commits and merges.
 - **Web.** Read a page, or search the web: with a free account at Tavily, which gives 1,000 searches a month and stops there, or with a search server of your own (SearXNG).
+- **Pictures and sounds.** Have them made here and saved into the project.
 - **Exact helpers.** Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.
 - **Only the tools a question needs.** Every tool's description costs allowance, so models get just the groups that fit.
 - **You see it before it happens.** The question shows the whole command, the folder, or every changed line.

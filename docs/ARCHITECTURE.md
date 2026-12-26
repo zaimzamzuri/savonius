@@ -35,7 +35,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | The Model Context Protocol from both sides: a client for tool servers, and what the app needs to be one itself | `tools` |
-| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings | `tools` |
+| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings, and the two programs for pictures and sounds | `tools` |
 | `link` | The encrypted line between the user's PCs: their keys, the code for the first time, finding each other | `domain` |
 | `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
 | `engine` | Everything that decides and works: accounts and routes, allowances, routing, requests, context, agents, teams, benchmarks, backups | all above |
@@ -110,6 +110,17 @@ To the router and the gateway it is a provider like any other, with the id `this
 4. **The request goes there.** Afterwards the model stays until nobody has asked it for a while.
 
 llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
+
+## A picture or a sound
+
+Models that make something have programs of their own ([why](decisions/0039-pictures-and-sounds.md)). Which ones, and everything that is known about them, stands in [config/media.toml](../config/media.toml): the files, the values a user can change, and where the program takes each of them.
+
+1. **`engine/media.rs` keeps the line and the gallery.** An order is written down first, then one is made after the other. After a restart nothing begins by itself.
+2. **`local_models/lend.rs` gives it the graphics card.** Models that answer finish what they are at and leave. As long as something is being made, none is loaded.
+3. **`local/media.rs` writes the command and starts the program,** in a folder that is there for this one job. It reads from its output how far it is, and what went wrong.
+4. **The result goes to the shelf** (`shelf.rs`), where all files of chats lie. It belongs to the gallery and not to the chat, so it stays when the chat goes.
+5. **A model in a chat** does the same through tools (`media/asked.rs`), and waits for the result. A file for the project is written like every other change.
+6. **Speech** takes the voice that also reads answers aloud (`media/aloud.rs`), piece by piece, and joins them into one file.
 
 ## A model on another PC of the user
 

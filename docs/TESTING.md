@@ -30,6 +30,7 @@ npm test                                          the logic of the window
 - **Other programs** are played by requests in the shape that the official libraries send. They break off in mid-answer, read too slowly, ask twice, and ask for things that nobody here can do. The libraries themselves were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#other-programs-and-websites-by-hand-what-was-really-checked).
 - **Planned jobs** start by a clock that only the test moves: a minute, a night without the app, a month back. The files they compare are real ones, and so are the programs that write some of them.
 - **Skills** lie in real folders and come out of real zip files, also out of some that want to write somewhere else or hide something. The programs in them really run. What a model gets of a skill is read in the requests that a stand-in receives.
+- **Pictures and sounds** are made by a stand-in for both programs. It reads the same command, counts its steps in the same way, writes a real file, and can fail as the real ones do: no graphics card, too little memory, nothing at the end. Real models were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#pictures-and-sounds-what-was-really-checked).
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -61,6 +62,7 @@ npm test                                          the logic of the window
 | Jobs of other AIs | `mcp/serve/tests.rs`, `api/tests/jobs/mod.rs`, `api/jobs.rs`, `src/lib/outside.test.tsx` of the window |
 | Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
 | Skills | `engine/skills/tests.rs`, `engine/skills/format.rs`, `tools/process.rs`, `api/tests/skills/mod.rs`, `src/lib/skills.test.tsx` of the window |
+| Pictures, videos, music and sounds | `local/media.rs`, `local/wav.rs`, `engine/media/tests.rs`, `api/tests/media/mod.rs`, `src/lib/media.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |

@@ -42,3 +42,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [36](0036-skills.md) | Skills | 2026-12-26 |
 | [37](0037-jobs-from-other-ais.md) | Jobs from other AIs | 2026-12-26 |
 | [38](0038-the-app-on-a-mac.md) | The app on a Mac | 2026-12-26 |
+| [39](0039-pictures-and-sounds.md) | Pictures, videos, music and sounds | 2026-12-26 |

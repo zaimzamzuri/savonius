@@ -202,6 +202,15 @@ What the app cannot do for you:
 - **Model files come from Hugging Face**, and each one has to match the fingerprint that is written there. That proves the file is whole. It does not prove that its maker is honest: a file could be made to use a fault in llama.cpp, and a model can be trained to answer badly. So take models from people you know. The ones the app recommends are published by the makers of llama.cpp or by Unsloth, and the app names their exact state, so that nobody can swap them later.
 - **A model on this PC gets no more rights than others.** The same tools, the same questions, the same rules.
 
+## Pictures, videos, music and sounds
+
+- **Two more programs of other people** make them, [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) and [audio.cpp](https://github.com/0xShug0/audio.cpp). For both holds what is said about llama.cpp above: one fixed version, straight from its makers, only with the fingerprint that is written down in this app ([config/media.toml](../config/media.toml)). They come when you press *Get it*, never by themselves.
+- **They run for one piece at a time and then end.** They open no door on this computer and get no keys and none of your environment that looks like a secret. Everything they write goes into one folder, which is deleted afterwards.
+- **Your words reach them in a file of that folder,** not on the command line, where other programs could read them. They are not hidden in the finished picture either.
+- **The models are files without programs in them.** The app names their exact state and compares every fingerprint.
+- **A model that answers may have something made without asking you,** because it costs nothing and nothing leaves this computer. Saving it into a project is a change like any other. At most a hundred things can wait in line.
+- **What was made stays until you delete it,** also when the chat is deleted in which it was asked for.
+
 ## New versions
 
 - Once a day the app asks GitHub for a small note about the newest version. Nothing about you goes along. As with every web page, GitHub sees the address of your internet connection. *Settings > General* switches that off.
@@ -257,7 +266,7 @@ A tool call that was running is reported as "outcome unknown" and never repeated
 - What you write to a bot of yours, and what it answers, through Telegram or Discord, if you have connected one.
 - What the app shows on your other devices, encrypted, through Tailscale, if you have opened that door.
 - What another PC of yours needs for a task, encrypted and only to that PC, if you have paired one.
-- What you look for on the page *My PCs*, to Hugging Face. Models come from there, and llama.cpp from GitHub.
+- What you look for on the page *My PCs*, to Hugging Face. Models come from there, and the programs that run them from GitHub.
 - Once a day the question whether there is a new version, to GitHub.
 
 Nothing else. There is no tracking, no crash report and no account with us.

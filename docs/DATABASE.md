@@ -19,7 +19,7 @@ Everything the app keeps is in one folder on your computer:
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
 | `skills\` | Your own skills, each in a folder with its `SKILL.md` |
 | `models\` | Models that run on this computer, unless you chose another folder |
-| `llama.cpp\` | The program that runs them |
+| `llama.cpp\`, `stable-diffusion.cpp\`, `audio.cpp\` | The programs that run them |
 | `updates\` | The note about the newest version, and its installer until it has run |
 | `logs\` | One file a day, kept for 14 days |
 | `servers\` | Working folders of tool servers |
@@ -30,7 +30,7 @@ Keys are not here. They are in the Windows Credential Manager, and on a Mac in t
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql), [migrations/0008_planned.sql](../migrations/0008_planned.sql) and [migrations/0009_skills.sql](../migrations/0009_skills.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql), [migrations/0008_planned.sql](../migrations/0008_planned.sql), [migrations/0009_skills.sql](../migrations/0009_skills.sql) and [migrations/0010_media.sql](../migrations/0010_media.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -47,6 +47,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `project_skills` | Skills in projects that have your yes, each with the fingerprint of what you saw |
 | `artifacts` | Names and hashes of the files in `artifacts\` |
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
+| `media` | What was made here, or is still to be made: the words, the values and the seed. The files are in `artifacts\` |
 | `search_credits` | What web searches took from the free credits of a search service |
 | `benchmark_runs`, `benchmark_results` | Tests and their marks |
 | `bots`, `bot_chats` | Your bots at Telegram and Discord, whom they listen to, and which chat goes on where. Their tokens lie where the keys are |
@@ -75,7 +76,7 @@ Each file in `migrations/` is applied once, in order, in one transaction. Before
 
 A backup is one SQLite file with everything, and any program for SQLite can open it ([decision 14](decisions/0014-backups.md)). To look into the live database, make a backup first and open that.
 
-Models on this PC and llama.cpp are not in it, because they can be downloaded again. Bringing a backup back leaves them, and what is known about them, as they are. The same goes for your bots, devices and other PCs: who may come in from elsewhere is decided by today, not by the backup.
+Models on this PC and the programs that run them are not in it, because they can be downloaded again. Bringing a backup back leaves them, and what is known about them, as they are. The same goes for your bots, devices and other PCs: who may come in from elsewhere is decided by today, not by the backup.
 
 ## How long things are kept
 
@@ -83,6 +84,7 @@ Models on this PC and llama.cpp are not in it, because they can be downloaded ag
 |---|---|---|
 | Chats | Until you delete them | Settings > Data |
 | Notes of the Brain | Until you delete them | The page *Brain* |
+| What was made on the page *Media* | Until you delete it | The page itself |
 | Details of jobs (steps, events) | 90 days | Settings > Data |
 | Answers for other programs | As long as details of jobs, counted from their last use, and at most 100 MB for each key | Settings > Data |
 | Log | 14 days | Settings > Data |

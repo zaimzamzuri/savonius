@@ -1,6 +1,6 @@
 # Status
 
-Updated on 26 December 2026, for the versions 0.2.0 to 0.11.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.12.0, which are not released yet.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -13,7 +13,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.11.0, which are not rel
 | 2 Quota engine | Every allowance held before a request and settled after it, in every kind of time window, strict free mode, pauses after refusals |
 | 3 Providers | Profiles for all eleven. **Implemented, awaiting credentials**, see below |
 | 4 Routing | Reasons first, then points, no model call to choose a model, an explanation for every choice, other providers of the same model as a way out |
-| 5 Tools | 53 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
+| 5 Tools | 58 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
 | 6 Teams | Plans with dependencies, agents side by side in a copy of the project, a check by another line of models, repairs, one question at the end |
 | 7 Context and recovery | A budget for every request, project search, notes, summaries, going on after a crash or an empty allowance without doing anything twice |
 | 8 Window | Chat, Projects, Agent runs, Models, Providers, Tools, Playground, Benchmarks, Usage, Settings, all on the real engine |
@@ -38,6 +38,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.11.0, which are not rel
 | 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
 | 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
+| 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **Pictures and sounds were made on a Mac.** Videos and music were not tried to their end yet |
 
 ## Packaging and release
 
@@ -223,6 +224,23 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 
 **You can help with this.** Connect an account, press *Full check* (or run `savonius try`), and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said. It asks at most four small questions, on free models only. Never post your key.
 
+## Pictures and sounds: what was really checked
+
+On 26 December 2026, on the same Mac with 8 GB, with the real programs in the versions that the app installs:
+
+| | |
+|---|---|
+| The program for pictures, brought from GitHub with one click | Works |
+| A picture with Z-Image-Turbo, the smaller one, 512 × 512 in 8 steps | Works, in 87 seconds from the click. The words on the sign can be read |
+| A model in a chat that has a picture made | Works. The picture stands below the answer |
+| A sound with MOSS-SoundEffect 2.0 | Works. 4 seconds of rain with 30 steps took 212 seconds, 2 seconds with 10 steps 78 |
+| Music with ACE-Step 1.5 | Does not fit into 8 GB, and the app says so. What it is asked was compared with the program's source |
+| A video with FastWan 2.2 | The model works through its steps. The last part, turning them into pictures, did not come to an end within eight minutes, not even for 5 pictures of 256 × 256 |
+| A Mac with an older macOS than the program for pictures needs (26) | The app says so before it loads anything. Tested with a stand-in |
+| Everything else: the line, stopping, a restart in between, all kinds of failure, saving into a project | Tested with a stand-in for both programs |
+
+**Still to be tried:** all of it on Windows with a graphics card, videos and music to their end, and speech through this page with a real voice.
+
 ## Remaining
 
 1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date. The same for a bot at Telegram and at Discord, and for Tailscale with a phone.
@@ -253,6 +271,8 @@ No fault is known that is not fixed. These limits are:
 - One model runs on one PC and is not spread over several.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
+- Music and sounds show no percentage while they are being made, because the program does not say how far it is.
+- Pictures, music and the rest are made on this computer only, not on a helper. Reading aloud can be given to one.
 - Planned jobs need the app to be open and the PC to be on. A start can be about fifteen seconds late.
 - A yes for a skill in a project covers its files, but not what a link or a folder such as `node_modules` in it holds. Before the yes the app says when there is something like that.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
@@ -264,14 +284,14 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.11.0, with everything from 0.2.0 to 0.10.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.12.0, with everything from 0.2.0 to 0.11.0 in it, so far only on 26 and 27 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 1055 passed |
+| `cargo test --locked` | 1084 passed |
 | `cargo test --locked -p desktop` | 14 passed |
 | `cargo clippy --locked --all-targets` for Windows and for the Mac, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 167 passed |
+| `npm run check`, `npm test` | types are right, 176 passed |
 | The seven tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.

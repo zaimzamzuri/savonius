@@ -2,6 +2,19 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.12.0, not released yet
+
+Pictures, videos, music and sounds, made on your own computer.
+
+- **The new page *Media*.** Say what you want to have, and an open model on your computer makes it: a picture, a clip of a few seconds, a song, a sound, or a text that is read aloud into a file. It costs nothing, and nothing is sent to a service.
+- **Ask for it in a chat.** "Draw a fox for the start page and put it into the folder images." Every model that can use tools can have it made this way, also one in the cloud that cannot draw itself.
+- **One click to set up.** The app names the model that suits your graphics card, says how much there is to download, and brings the program along.
+- **Videos can begin with a picture,** one of yours or one that you have just made.
+- **Songs with your own words,** in 20 languages, or music without singing.
+- **All values by hand:** size, length, steps, tempo and more. The same seed brings the same result back.
+- **A gallery** keeps everything until you delete it, with the words it was made with.
+- **Free for work too.** All of these models have the licences Apache-2.0 or MIT.
+
 ## 0.11.0, not released yet
 
 For the Mac too.

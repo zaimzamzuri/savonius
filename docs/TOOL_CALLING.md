@@ -32,6 +32,7 @@ After a crash, a call that was only requested can still be done. One that was ru
 | **database** | `inspect_schema`, `execute_read_query`, `execute_write_query` (SQLite files) |
 | **documents** | `extract_text`, `search_document`, `summarize_document` (PDF, Word, Excel, PowerPoint) |
 | **helpers** | `calculator`, `date_time`, `token_counter`, `validate_json`, `transform_text` |
+| **media** | `make_picture`, `make_video`, `make_music`, `make_sound`, `make_speech` |
 | **notes** | `remember`, `search_notes` |
 | **skills** | `use_skill` |
 | **plan** | `update_plan` |
@@ -41,6 +42,8 @@ After a crash, a call that was only requested can still be done. One that was ru
 `read_result` belongs to no group. It comes along whenever a tool is offered whose results can be long, and reads on in any earlier result of the conversation: from a line on, or the lines with some words.
 
 When a model asks for several things at once and they do not fit into its memory together, it gets the first ones whole. In the place of the others it reads that they have to wait, and with which tool it gets them. Asking again for these does not count as going in circles.
+
+The five tools for media are only offered when a model for that kind of thing is on this computer. They cost nothing and change nothing, so they need no yes. With a `path` the file is also saved in the project, and then the rules for changes hold: a question if the project wants one, a claim on the file in a team, and the way back.
 
 The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
 

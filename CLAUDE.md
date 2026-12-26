@@ -33,7 +33,7 @@ npm run pack                        the installer, on a Mac the zip file with th
 
 Where Windows' Controlled folder access is on, new programs cannot write under Documents. Then the build folder has to be elsewhere (`CARGO_TARGET_DIR`). Never switch that protection off.
 
-Tests never download a model, never start llama.cpp and never put anything on the graphics card: `local::pretend` stands in for it. The seven in `local_models/real.rs` do, and only by hand ([docs/TESTING.md](docs/TESTING.md)). Tests also call nobody in the network around them: several PCs are played on this one (`StandIn::pcs`).
+Tests never download a model, never start llama.cpp and never put anything on the graphics card: `local::pretend` stands in for it, and for the programs that make pictures and sounds. The seven in `local_models/real.rs` do, and only by hand ([docs/TESTING.md](docs/TESTING.md)). Tests also call nobody in the network around them: several PCs are played on this one (`StandIn::pcs`).
 
 **A release:** raise the version in `Cargo.toml` and `apps/desktop/package.json`, give its section in `CHANGELOG.md` a date, and push a tag such as `v0.2.1`. GitHub then runs all checks, builds for Windows and for the Mac, tries both on fresh computers, lets the app update itself with them, publishes them with a signed note, and installs each once more from the website in one line. The website carries copies of `scripts/install.ps1` (as `win`) and `scripts/install.sh` (as `mac`).
 
@@ -42,7 +42,7 @@ The note is signed with the secrets `UPDATE_KEY` and `UPDATE_KEY_PASSWORD` of th
 ## Conventions
 
 - The name of the product stands only in [config/brand.json](config/brand.json). Crates are named after what they do.
-- Knowledge about providers, the version of llama.cpp, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for llama.cpp, the recommended models, the small ones for speech and for finding by meaning, and the chat websites.
+- Knowledge about providers, the versions of llama.cpp and of the programs for pictures and sounds, recommended models, starting guesses about models, roles, tool groups and everything said to models are data in [config/](config/), not code. The user can replace each of them, except for those programs, the recommended models, the small ones for speech and for finding by meaning, those for media, and the chat websites.
 - Few dependencies. Comments say why, not what. No numbers without a source.
 - Words for users: plain English, short, and always what to do next.
 - Every fault that is fixed gets a test that would have caught it.

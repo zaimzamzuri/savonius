@@ -77,6 +77,35 @@ What the marks mean:
 
 **Ollama, LM Studio and others:** *Providers > Add your own* takes the address of any program that speaks OpenAI's or Anthropic's format, as many as you like, also on another PC. More in [Providers](PROVIDERS.md#add-a-service-of-your-own).
 
+## Pictures, videos, music and sounds
+
+Open models on your own computer make them. That needs no account, nothing is sent to a service, and you may use what comes out for your work too.
+
+1. **Open *Media*** and choose what you want: *Pictures*, *Videos*, *Music*, *Sounds* or *Speech*.
+2. **Press *Get it*** beside the model that is "Right for this computer". The first time, the program that runs it comes along. The button says how much all of that is.
+3. **Say what you want to have,** and press the button at the bottom of the form. Of a picture you see a first look while it is being made.
+
+What you have made stays on this page until you delete it. A click on a picture or a clip shows it large, with everything that belongs to it. Behind ⋯ you find *Use its words again* and, for a picture, *Begin a video with it*.
+
+**Or ask for it in a chat:** "Draw a fox in the snow for the start page and put it into the folder images." Every model that can use tools has it made this way, also one in the cloud. It writes the description, your own computer makes the picture, and the picture itself is not sent to it.
+
+| | Made by | Size | Made for a card with |
+|---|---|---|---|
+| **Pictures** | Z-Image-Turbo. It also writes readable words on signs | 8.8 GB, or 6.2 GB for the smaller one | 10 GB, or 4 GB |
+| **Videos** | FastWan 2.2: clips of up to five seconds without sound, from words or from a picture | 10 GB | 8 GB |
+| **Music** | ACE-Step 1.5: songs with singing in 20 languages, and music without | 5.8 GB | 8 GB |
+| **Sounds** | MOSS-SoundEffect 2.0: up to 30 seconds, described in English or Chinese | 3.7 GB | 6 GB |
+| **Speech** | The [voices](#speak-and-listen) that read answers aloud, up to 10,000 letters in one file | From 0.3 GB | None for English |
+
+- **With a smaller card** it is slow, or it does not fit. The page says so before you download anything.
+- **One thing after the other.** What you order in the meantime waits in line. You can stop each of them.
+- **Your card is shared.** While something is being made, the models that answer on this computer wait. They come back when you ask them something. Models in the cloud go on answering.
+- **The same again:** each piece has a number, its *seed*. On the same computer the same words, values and seed give the same result. Leave it empty, and it is another one each time.
+- **Chats take the model that you use on this page.** With two for one kind of thing you choose under *More*.
+- **On a Mac** the program for pictures and videos needs macOS 26 or newer. With 8 GB of memory, pictures and sounds work. Videos and music need more.
+
+Do not make pictures or recordings that pass for real people or for real events. If somebody could be misled, say that a computer made it.
+
 ## Several PCs together
 
 Do you have more than one PC? Work at one of them, and let the others run models for it, all at the same time. This needs no account, and nothing goes through a cloud.
@@ -363,6 +392,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | "Every free model that fits is busy or used up" | Wait until the time it names, or connect another service. |
 | A model is "paused" after a charge | The service reported a price. Look at your account there. The app does not use this model again until you allow it. |
 | "There is not enough free memory" for a model on this computer | Close other programs, take another model out, or choose a smaller one. ⋯ > *Load it anyway* tries it in spite of that. |
+| A picture, a clip or a sound does not get made | The message says why. If there was not enough memory, take a smaller size or a shorter time, or close a game or a video |
 | A model on this computer does not start | The message has llama.cpp's own reason. Often it is an old graphics driver: bring it up to date, or take another build under llama.cpp > ⋯. |
 | A model on this computer is slow | Press *Optimize* with games and videos closed. If it stays slow, take one that says "Runs fast" or "Runs well". |
 | Your main PC does not find the other one | Is *Help another PC* switched on there, and are both in the same network? On Windows, open *If it cannot be reached* there and press *Let my network through*. On a Mac, switch the app on under System Settings > Privacy & Security > Local Network. Networks for guests often keep devices apart: use the usual one, or a cable. |
