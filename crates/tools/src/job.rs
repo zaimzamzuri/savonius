@@ -107,30 +107,135 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+#[allow(unsafe_code)]
 mod imp {
-    use std::io;
+    use std::io::{self, Write};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Child, Command, Stdio};
+    use std::sync::Mutex;
 
     /// On these systems the program leads a process group of its own.
-    pub struct Job(u32);
+    pub struct Job(pub(super) u32);
 
     impl Job {
         pub fn hold(pid: Option<u32>) -> io::Result<Self> {
-            pid.map(Self).ok_or_else(|| io::Error::other("the program has already ended"))
+            let group = pid.ok_or_else(|| io::Error::other("the program has already ended"))?;
+            tell_guard(|groups| groups.push(group));
+            Ok(Self(group))
         }
+
         pub fn kill(&self) {
-            let _ = std::process::Command::new("/bin/kill")
-                .args(["-KILL", "--", &format!("-{}", self.0)])
-                .stderr(std::process::Stdio::null())
-                .status();
+            // SAFETY: takes two numbers. A group that is not there any more is no problem.
+            unsafe { libc::killpg(self.0 as libc::pid_t, libc::SIGKILL) };
         }
     }
 
     impl Drop for Job {
         fn drop(&mut self) {
             self.kill();
+            tell_guard(|groups| groups.retain(|g| *g != self.0));
         }
+    }
+
+    /// Ends what is still running when this app is gone without having done that itself, after a fault of its own or because
+    /// the system needed its memory. Windows sees to that by itself. Here a shell waits for the end of a pipe, which comes
+    /// in any case. Every line before that is the whole list.
+    const GUARD: &str = r#"while read -r next; do all=$next; done
+for group in $all; do kill -KILL -- "-$group"; done"#;
+
+    /// The groups that are running, and the shell that knows them.
+    pub(super) static GUARDED: Mutex<(Vec<u32>, Option<Child>)> = Mutex::new((Vec::new(), None));
+
+    fn tell_guard(change: impl FnOnce(&mut Vec<u32>)) {
+        let mut now = GUARDED.lock().unwrap_or_else(|e| e.into_inner());
+        let (groups, guard) = &mut *now;
+        change(groups);
+        let line = groups.iter().map(u32::to_string).collect::<Vec<_>>().join(" ") + "\n";
+        if guard.as_mut().is_some_and(|shell| tell(shell, &line)) {
+            return;
+        }
+        // It is the first time, or somebody has ended it.
+        if let Some(mut gone) = guard.take() {
+            let _ = gone.wait();
+        }
+        // In a group of its own, so that Ctrl+C in a terminal does not reach it.
+        let mut shell = Command::new("/bin/sh");
+        shell.args(["-c", GUARD]).env_clear().current_dir("/").process_group(0);
+        *guard = shell.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
+        guard.as_mut().map(|shell| tell(shell, &line));
+    }
+
+    fn tell(shell: &mut Child, line: &str) -> bool {
+        shell.stdin.as_mut().is_some_and(|pipe| pipe.write_all(line.as_bytes()).is_ok())
     }
 }
 
 pub use imp::*;
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    /// A program that starts another one, and both would go on for a while.
+    fn start() -> Job {
+        let mut two = Command::new("/bin/sh");
+        Job::hold(Some(two.args(["-c", "sleep 60 & sleep 60"]).process_group(0).spawn().unwrap().id())).unwrap()
+    }
+
+    fn all_gone(groups: &[String]) -> bool {
+        let there = Command::new("/bin/ps").args(["-axo", "pgid=,stat="]).output().unwrap().stdout;
+        let there = String::from_utf8_lossy(&there).into_owned();
+        // What has ended, and only waits for somebody who asks how, does not count.
+        let mut alive =
+            there.lines().filter_map(|l| l.trim().split_once(' ')).filter(|(_, s)| !s.trim().starts_with('Z'));
+        !alive.any(|(group, _)| groups.iter().any(|g| g == group))
+    }
+
+    #[test]
+    fn what_the_app_has_started_ends_with_it_even_when_it_is_killed() {
+        let mut app = Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "job::tests::an_app_at_work", "--nocapture"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let said = BufReader::new(app.stdout.take().unwrap()).lines().map_while(Result::ok);
+        let groups: Vec<String> = said.filter_map(|l| Some(l.split_once("group ")?.1.to_string())).take(2).collect();
+        assert!(groups.len() == 2 && !all_gone(&groups[..1]) && !all_gone(&groups[1..]), "{groups:?}");
+        app.kill().unwrap();
+        app.wait().unwrap();
+        for _ in 0..200 {
+            if all_gone(&groups) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("something is still running: {groups:?}");
+    }
+
+    #[test]
+    #[ignore = "started by the test above, which kills it"]
+    fn an_app_at_work() {
+        let first = start();
+        let ended = start();
+        let gone = ended.0;
+        drop(ended);
+        // Somebody ends the guard as well.
+        {
+            let mut now = GUARDED.lock().unwrap();
+            assert_eq!(now.0, [first.0], "{gone} has ended, and its number may belong to somebody else soon");
+            let guard = now.1.as_mut().unwrap();
+            guard.kill().unwrap();
+            while guard.try_wait().unwrap().is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let second = start();
+        println!("\ngroup {}\ngroup {}", first.0, second.0);
+        std::thread::sleep(Duration::from_secs(50));
+    }
+}

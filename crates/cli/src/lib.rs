@@ -47,6 +47,28 @@ const HELP: &str = "
   With text from another program: type notes.txt | SLUG ask -
 ";
 
+/// Waits until this program is wanted no longer: Ctrl+C and, except on Windows, also a terminal that was closed, the end of
+/// the session, or somebody's `kill`.
+pub async fn told_to_end() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let other = |kind| async move {
+            match signal(kind) {
+                Ok(mut signal) => drop(signal.recv().await),
+                Err(_) => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            () = other(SignalKind::terminate()) => {}
+            () = other(SignalKind::hangup()) => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+}
+
 /// Starts the engine in this program.
 async fn open(data: &Path, verbose: bool) -> Result<Arc<App>, StartError> {
     if api::will_ask_for_keys(&brand().identifier) {
@@ -88,7 +110,7 @@ async fn serve(args: &Args, data: PathBuf) -> Result<(), String> {
     let address = api::open(&app, window, port).await.map_err(|e| format!("Port {port} cannot be used: {e}"))?;
     show(&address);
     println!("Keep the part behind the # to yourself: it is the key to this window.\nCtrl+C ends the app.");
-    let _ = tokio::signal::ctrl_c().await;
+    told_to_end().await;
     app.close();
     Ok(())
 }

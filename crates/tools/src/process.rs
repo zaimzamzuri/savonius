@@ -318,7 +318,7 @@ impl Alone {
         })?;
         #[cfg(windows)]
         let job = Job::hold(child.raw_handle(), child.id());
-        #[cfg(not(windows))]
+        #[cfg(unix)]
         let job = Job::hold(child.id());
         // Without the job nothing could stop what it starts, so then it does not run at all.
         let job = job.map_err(|e| Failure::failed(format!("{name} could not be started: {e}")))?;
@@ -1059,7 +1059,7 @@ pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
     plan.details = json!({ "program": ready.program.to_string_lossy(), "args": ready.args, "folder": folder, "line": line, "background": stays });
     if name == admin::NAME {
         plan.summary.push_str(", with administrator rights");
-        let all = "With administrator rights it can change everything on this PC.";
+        let all = "With administrator rights it can change everything on this computer.";
         plan.risk = Some(plan.risk.take().map_or_else(|| all.into(), |more| format!("{all} {more}")));
         plan.stamp = Some(stamp(&ready, w)?);
         plan.details["admin"] = true.into();

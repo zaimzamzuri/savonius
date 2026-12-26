@@ -198,10 +198,11 @@ pub async fn ask(engine: &Engine, args: &Args, usual_mode: &str) -> Result<u8, S
     let id = text(&run["id"]).to_string();
     let as_json = args.has("json");
     let mut screen = Screen { live: std::io::stdout().is_terminal() && !as_json, open_line: false, said: false };
+    let mut told_to_end = std::pin::pin!(crate::told_to_end());
     let status = loop {
         let event = tokio::select! {
             event = events.next() => event.ok_or("The engine has ended.")?,
-            _ = tokio::signal::ctrl_c() => {
+            () = &mut told_to_end => {
                 engine.post(&format!("/runs/{id}/cancel"), &json!({})).await?;
                 screen.note("Stopped.");
                 return Ok(1);
