@@ -849,7 +849,9 @@ async fn a_long_chat_makes_room_for_several_steps_at_once() {
             _ => Reply::Text("They work out the bill.".into()),
         })
     });
-    let all = t.ask("What do the parts do?").await;
+    let mut all = t.ask("What do the parts do?").await;
+    // The summary for the next question begins after the answer, and may have been asked for already.
+    all.retain(|body| !body["tools"].is_null());
     let anew = all.windows(2).filter(|pair| !goes_on(&pair[1], &pair[0])).count();
     assert!(all.len() > 8 && anew < 4, "{anew} of {} are read anew", all.len());
 }
