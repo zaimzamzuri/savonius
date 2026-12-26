@@ -1,6 +1,6 @@
 # Interface for other programs
 
-Editors, chat programs, agents and scripts that speak OpenAI's Chat Completions or Responses, or Anthropic's Messages, can use all your free models through one address on your computer. The app has to run for this, also in the background.
+Editors, chat programs, agents and scripts that speak OpenAI's Chat Completions or Responses, or Anthropic's Messages, can use all your free models through one address on your computer. Other AIs, such as Claude Code, can hand in whole jobs: see [Jobs over MCP](#jobs-over-mcp). The app has to run for this, also in the background.
 
 ## Switch it on
 
@@ -24,7 +24,7 @@ Make as many as you like, one for each program. They all work at the same time, 
 - **The app chooses**, in one of its five ways, whatever name the program sends.
 - **One model** answers, whatever name the program sends. That helps with programs that only know the names of one company. `GET /v1/models` then lists just this one.
 
-Name, format, model and project can be changed later, and the key stays the same. All formats work with every key. The one you choose only decides which address and which lines the window shows to copy.
+Name, format, model and project can be changed later, and the key stays the same. Both formats, OpenAI's and Anthropic's, work with every key that is made for one of them. The one you choose only decides which address and which lines the window shows to copy. A key for MCP hands in jobs and does nothing else.
 
 ## Models
 
@@ -203,6 +203,38 @@ A key can be tied to one project. Requests with it that bring no tools of their 
 
 The model also gets the notes of that project from [the Brain](GUIDE.md#the-brain), but never private ones, and none that hold everywhere. Nothing is learned from what programs ask. [Skills](GUIDE.md#skills) that lie in the project and have your yes are there as well, and never your own ones.
 
+## Jobs over MCP
+
+An AI that works with tools can use the app as a tool server, over the [Model Context Protocol](https://modelcontextprotocol.io). It hands in a job, goes on with its own work, and reads the answer later. So the AI you pay for can leave work to free models and to those on your PCs.
+
+1. *Settings > Other programs*: switch on *Open for other programs*.
+2. *New API*: choose *MCP* as what the program speaks, and tick the projects it may work in.
+3. Copy the lines for your program. The window has them for Claude Code, Codex, Gemini CLI and others, with address and key filled in.
+
+For Claude Code it is one line in a terminal:
+
+```
+claude mcp add --transport http savonius --scope user http://127.0.0.1:8080/mcp --header "Authorization: Bearer YOUR-KEY"
+```
+
+Then ask that AI for it, for example: "Let Savonius look for mistakes in the documents, and tell me what it found."
+
+| Tool | What it does |
+|---|---|
+| `start_job` | Hands in a job: `task` in words, `project` where the key has several, and `way`: one agent, one for programming, a team, several opinions, or a quick answer. With `after` it goes on in the conversation of an earlier job. The id comes back at once |
+| `check_job` | How far a job is, with its plan and its last steps. When it is over: the answer, the files it has changed, and how the tests went. With `wait_seconds`, 50 at most, it answers as soon as the job is over |
+| `stop_job` | Ends a job. What it has done so far stays |
+| `list_jobs` | The newest 20 jobs of this key |
+
+- **A job works in the projects you ticked,** with the app's own tools and the rights of that project. Nobody is there to say yes, so whatever would have to ask you is refused. To let jobs change files, choose *May change files* for the project, and *May work alone* if they are to run its tests as well. Where a project says *Ask me first*, they only look. What a team has written there is kept for you with the job, as `changes.patch`.
+- **Without a project** it answers questions, without files and without tools.
+- **It never costs money,** whatever you have allowed elsewhere.
+- **You see every job** under *Agent runs*, with the name of the program, and its conversation in the archived chats. When you write there yourself, the program can no longer go on with it.
+- **Each key knows only its own jobs,** and up to eight can be open at once. When you delete the key or take a project away from it, its open jobs there stop.
+- **A key for MCP** cannot ask models, and the other keys cannot hand in jobs.
+
+It speaks the versions 2024-11-05 to 2026-07-28 of the protocol over HTTP. Every request is a `POST` of up to 4 MB with the key as `Authorization: Bearer …`. There are tools and nothing else: no sessions, no streams, no prompts, no resources, and no page to sign in.
+
 ## Errors
 
 In the shape of the format that was asked in: `{"error": {"message", "type", "code", "param"}}`, or `{"type": "error", "error": {"type", "message"}}` for Anthropic's. The message says what to do.
@@ -233,7 +265,7 @@ Where asking again by itself is of no use, the answer has the header `X-Should-R
 
 ## Limits and safety
 
-- 60 requests a minute for each key. You can change that.
+- 60 requests a minute for each key, to ask models or to look at jobs. You can change that.
 - Only programs on this computer can connect, unless you open it to your network.
 - **Nothing sent to this address can make the app spend money.** There is no switch for it.
 - Requests use the same allowances as the chat and show up on the *Usage* page.

@@ -40,3 +40,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [34](0034-what-other-programs-can-rely-on.md) | What other programs can rely on | 2026-12-25 |
 | [35](0035-jobs-that-start-by-themselves.md) | Jobs that start by themselves | 2026-12-26 |
 | [36](0036-skills.md) | Skills | 2026-12-26 |
+| [37](0037-jobs-from-other-ais.md) | Jobs from other AIs | 2026-12-26 |

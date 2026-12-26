@@ -2,6 +2,15 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.10.0, not released yet
+
+Other AIs can hand in jobs.
+
+- **Work for free models, from the AI you use already.** Claude Code, Codex, Gemini CLI, editors and every other AI that knows MCP can start a job here, go on with something else, and read the answer later. One agent does it, or a whole team.
+- **Connected in one line.** Make a new API under *Settings > Other programs*, choose *MCP*, and copy the line for your program.
+- **Only in the projects you tick,** with the rights each of them has. Nobody is there to say yes, so whatever would need it is refused. Jobs never cost money.
+- **You see all of them** under *Agent runs*, with the name of the program. Stop one, read it, or take its changes back.
+
 ## 0.9.0, not released yet
 
 Jobs that start by themselves, and skills: say once how something is done.

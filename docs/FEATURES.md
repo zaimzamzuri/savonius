@@ -313,6 +313,15 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **It cannot spend money.** No request from outside can switch the free rules off.
 - **Closed until you open it.** Then only this computer can reach it, unless you allow your network.
 
+## For your other AIs
+
+- **Let them hand in jobs.** Claude Code, Codex, Gemini CLI, editors and every other AI that knows MCP can give work to this app, do something else meanwhile, and fetch the answer. So the AI you pay for leaves work to free models.
+- **Everything a job has here.** One agent or a whole team, with the app's tools, a plan, and tests at the end. The other AI sees how far it is.
+- **Only where you allow it.** Tick the projects for each program. Below each one stands what a job can do there. What would need your yes is refused.
+- **You see it all.** Every job stands in your list with the name of the program, and you can stop it, read it and take its changes back.
+- **It goes on by itself.** Nobody has to wait for a job, and one that ran out of free allowance goes on when there is some again.
+- **Connected in one line.** The app shows what to copy for each program, with address and key filled in.
+
 ## In the terminal
 
 - **Ask from anywhere.** `savonius ask "What is a rotor?"` answers in the terminal, and text from other programs can be piped in.

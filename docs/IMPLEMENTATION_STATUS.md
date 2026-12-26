@@ -1,8 +1,8 @@
 # Status
 
-Updated on 26 December 2026, for the versions 0.2.0 to 0.9.0, which are not released yet.
+Updated on 26 December 2026, for the versions 0.2.0 to 0.10.0, which are not released yet.
 
-**In short:** models on your own PC work with the real llama.cpp, and other programs reach the app through the official libraries of OpenAI and Anthropic. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
+**In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
 ## Finished
 
@@ -36,6 +36,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.9.0, which are not rele
 | 25 An interface that programs can rely on | OpenAI's Responses beside the other two formats, conversations that go on, the same request twice without doing anything twice, errors that say whether to ask again. **Tried with the official libraries, against practice models** |
 | 26 Jobs that start by themselves | At a time, when files of a project have changed, or when a free allowance is back. They may only look unless the user allows more, never cost money, and never run twice at once. **Tested with a clock that the tests move**, not yet over real days |
 | 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
+| 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
 
 ## Packaging and release
 
@@ -168,6 +169,20 @@ On 26 December 2026, on the same Mac, with practice models unless it says otherw
 
 **Still to be tried:** skills with larger models, and on Windows.
 
+## Jobs from other AIs: what was really checked
+
+On 26 December 2026, on the same Mac, with practice models:
+
+| | |
+|---|---|
+| Both of MCP's official libraries for JavaScript (`@modelcontextprotocol/sdk` 1.32.3 and `@modelcontextprotocol/client` 2.6.0), in the versions 2025-11-25 and 2026-07-28 of the protocol: the tools, a job from its start to its answer, two at once, stopping one while somebody waits for it, a wrong key | Works |
+| The app's own client for tool servers in the place of the other AI | Works |
+| What a job may do in a project with each of the four rights, and what becomes of it when its project or its key is taken away | Works, in the tests |
+| Making a key, the lines to copy, changing and deleting it, and a job as the user sees it, in Chrome, also as a phone shows it | Works |
+| Safeguards | 128 were taken out one by one. Each time a test failed |
+
+**Still to be tried:** Claude Code, Codex and Gemini CLI themselves.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -195,7 +210,8 @@ What the offers are worth stands in [PROVIDERS.md](PROVIDERS.md). There are no b
 1. A check of every provider with a real key, and of Tavily. Each result goes into the table above with its date. The same for a bot at Telegram and at Discord, and for Tailscale with a phone.
 2. Several real PCs in one network.
 3. A question to each of the five websites, taken there by a person.
-4. The checks of the window in the repository.
+4. A job from Claude Code, Codex and Gemini CLI.
+5. The checks of the window in the repository.
 
 What comes after that is in the [roadmap](ROADMAP.md).
 
@@ -230,13 +246,13 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.9.0, with everything from 0.2.0 to 0.8.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.10.0, with everything from 0.2.0 to 0.9.0 in it, so far only on 26 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
 
 | | |
 |---|---|
-| `cargo test --locked` | 1002 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 1025 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 162 passed |
+| `npm run check`, `npm test` | types are right, 166 passed |
 | The seven tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.

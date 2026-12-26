@@ -321,6 +321,14 @@ Settings > Other programs opens an address on your computer that works like Open
 
 A program can go on from an earlier answer, and when it loses its connection it can ask again without anything being done twice. If you allow it, it can also hand you a question for [a website](#questions-that-you-take-to-a-website). How all of this works, and what to enter in DeepSeek Harness, is in [API.md](API.md).
 
+### Let another AI hand in jobs
+
+If you use Claude Code, Codex, Gemini CLI or an editor with an AI in it, that AI can give work to this app: "Let Savonius write the tests for this file, and go on meanwhile." The job is done here by free models or your own, and the other AI fetches the answer.
+
+Make a new API and choose *MCP*. Tick the projects it may work in, and copy the lines for your program. Below each project stands what a job can do there. Nobody is there to say yes, so a project that asks first can only be looked at.
+
+You find the jobs under *Agent runs*, each with the name of the program. More in [API.md](API.md#jobs-over-mcp).
+
 ## New versions
 
 Once a day the app looks whether there is a new version. A line at the top says so, and *What is new* shows what changed. *Install and restart* brings it here, checks who made it, waits until nothing is at work, and opens the app again. Your chats, keys and settings stay. If you do not want the app to look by itself, switch that off under Settings > General. *Look now* is under Settings > About.

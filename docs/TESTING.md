@@ -58,6 +58,7 @@ npm test                                          the logic of the window
 | What a local model reads only once | `engine/warm_tests.rs` |
 | Websites by hand | `engine/errands_tests.rs`, `engine/websites.rs`, `api/tests/by_hand/mod.rs`, `src/lib/by-hand.test.tsx` of the window |
 | Other programs | `api/tests/programs`, `api/answers.rs`, next to each part in `api/v1`, `src/lib/outside.test.tsx` of the window |
+| Jobs of other AIs | `mcp/serve/tests.rs`, `api/tests/jobs/mod.rs`, `api/jobs.rs`, `src/lib/outside.test.tsx` of the window |
 | Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
 | Skills | `engine/skills/tests.rs`, `engine/skills/format.rs`, `tools/process.rs`, `api/tests/skills/mod.rs`, `src/lib/skills.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
@@ -128,6 +129,13 @@ Two more tests are here, and both need a Windows on which the app is not install
 4. Let the helper alone for longer than it takes until it falls asleep, with the main PC connected. It has to stay awake. Close the main PC: now it has to fall asleep.
 5. Let two agents work at the same time, one on each PC, and read an answer aloud with the voice of the helper.
 6. Try it through Tailscale, with the helper in another network.
+
+**Another AI** such as Claude Code needs an account of yours there, so this is tried by hand:
+
+1. Make an API for *MCP* with two projects, one that may change files and one that asks first. Copy the line, and look with `claude mcp list` whether it is connected.
+2. Let it hand in a job in each of them that writes a file. In the first one the file has to be there, and in the second one it must not. Both stand under *Agent runs* with the name of the program.
+3. Let it start a long job and go on with something else. Later it has to find the answer. Then stop one here in the app: the other AI has to hear that.
+4. Delete the API. It must not be connected any more.
 
 **Windows' question for administrator rights** can only be answered by a person, so this is tried by hand, in the installed app:
 

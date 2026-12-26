@@ -34,7 +34,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `providers` | Three protocols (Chat Completions, Messages, Gemini), one data file per provider | `domain` |
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
-| `mcp` | A client for tool servers | `tools` |
+| `mcp` | The Model Context Protocol from both sides: a client for tool servers, and what the app needs to be one itself | `tools` |
 | `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, finding the best settings | `tools` |
 | `link` | The encrypted line between the user's PCs: their keys, the code for the first time, finding each other | `domain` |
 | `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
@@ -169,6 +169,8 @@ It is the same window and the same `/api`, through a third door that is closed u
 3. **What was said before is put in front of it,** if it goes on from an answer, or from a conversation with a name (`v1/named.rs`). `api/answers.rs` keeps them.
 4. **A plain question goes straight to the gateway.** Work of the app itself, and questions that the user takes to a website, become runs (`v1/work.rs`).
 5. **`v1/reply.rs` writes the answer** in the format of the program, whole or piece by piece.
+
+`/mcp` stands beside it, for other AIs that hand in jobs ([why](decisions/0037-jobs-from-other-ais.md)). `api/jobs.rs` looks who asks and does what the four tools say, and `mcp/serve.rs` knows the protocol. A job is a run with a note from which program it came, so everything that holds for runs holds for it.
 
 ## A command with administrator rights
 

@@ -4,10 +4,9 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next, one release after the other
 
-1. **The app as a tool server (MCP),** so that other AIs such as Claude Code can give it work, follow it and read what came of it.
-2. **The Mac**, for Apple's own chips.
-3. **Pictures, video, music and sounds**, with open models on your PC.
-4. **A video editor that the AI can read and work in**, together with you.
+1. **The Mac**, for Apple's own chips.
+2. **Pictures, video, music and sounds**, with open models on your PC.
+3. **A video editor that the AI can read and work in**, together with you.
 
 And all the time: **check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
 
