@@ -71,6 +71,16 @@ The models never change. What grows is a notebook beside them ([why](decisions/0
 4. **`library.rs` and `library/meaning.rs` do the same for the files of a project.** Files are cut into pieces, and only pieces that say something new are read again. Then two lists become one: the pieces that fit by their words, and those that fit by what they mean.
 5. **`brain/carry.rs` takes it all to another computer** in one file, and merges what comes from there.
 
+## Instructions for one kind of work
+
+A skill is a folder with a `SKILL.md`, as [agentskills.io](https://agentskills.io) describes it ([why](decisions/0036-skills.md)).
+
+1. **`engine/skills.rs` knows which ones there are:** the user's own in the data folder, and those that lie in a project and have the user's yes for exactly what is in them. `skills/format.rs` reads and writes the file, and `skills/carry.rs` brings skills in and gives them away.
+2. **Every model learns the names** and what each skill is for. The list depends only on the skills, never on the question. So a local model does not read it twice.
+3. **A model reads one** with the tool `use_skill`, or the user calls it with `/name`. Then its words go along with the question, as they were at that moment.
+4. **The words stay whole** (`context.rs`, `agent.rs`) while the results of other tools get shorter around them.
+5. **Programs get its files by name.** `tools/process.rs` puts the real place there only at the start, and takes it out of whatever the program says.
+
 ## Long work
 
 The app holds the session, never the model ([why](decisions/0031-long-work-with-changing-models.md)).

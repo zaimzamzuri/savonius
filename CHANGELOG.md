@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## 0.9.0, not released yet
 
-Jobs that start by themselves.
+Jobs that start by themselves, and skills: say once how something is done.
 
 - **Plan a job.** Say what should be done and when: every morning, on Mondays, on the last day of the month, once, or every two hours. The new tab *Planned* under *Agent runs* shows all of them, when each one starts next, and what came of it the last time.
 - **When files change.** A job can start as soon as files of a project have changed and nobody has touched them for a moment. It gets their names. What planned jobs change themselves does not start them again.
@@ -12,6 +12,9 @@ Jobs that start by themselves.
 - **They may only look,** unless you allow more. Then the rules of the project count, and questions wait for you. Administrator rights are never part of it.
 - **They never cost money,** whatever you have allowed elsewhere.
 - **Nothing is forgotten.** If the app was closed at that time, the job is made up for once. If one is left out, the list says why.
+- **Skills.** Write down once how a kind of work is done, such as your release notes or a report. Models read it by themselves when it fits, or you call it: begin a message with `/` and its name. The new tab *Skills* is under *Tools*.
+- **They work elsewhere too.** Skills have the same open format as in Claude Code and other programs. Bring them in from a file, a folder or straight from Claude Code, and give your own away as one file.
+- **You look first.** Before a skill comes in, you see what it says, which programs it brings and whether something is hidden in it. Skills that came with a project wait for your yes, and wait again when anything in them changes. None of them can allow itself anything.
 
 ### Fixed
 

@@ -4,7 +4,7 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next, one release after the other
 
-1. **Skills** in the open SKILL.md format, to use, write, bring in and pass on.
+1. **The app as a tool server (MCP),** so that other AIs such as Claude Code can give it work, follow it and read what came of it.
 2. **The Mac**, for Apple's own chips.
 3. **Pictures, video, music and sounds**, with open models on your PC.
 4. **A video editor that the AI can read and work in**, together with you.

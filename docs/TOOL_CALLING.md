@@ -33,6 +33,7 @@ After a crash, a call that was only requested can still be done. One that was ru
 | **documents** | `extract_text`, `search_document`, `summarize_document` (PDF, Word, Excel, PowerPoint) |
 | **helpers** | `calculator`, `date_time`, `token_counter`, `validate_json`, `transform_text` |
 | **notes** | `remember`, `search_notes` |
+| **skills** | `use_skill` |
 | **plan** | `update_plan` |
 | **team** | `delegate_task`, `delegate_parallel`, `check_progress`, `cancel_task`, `merge_results`, `review_result` |
 | **engine** | `check_quota`, `request_approval` |
@@ -42,6 +43,16 @@ After a crash, a call that was only requested can still be done. One that was ru
 When a model asks for several things at once and they do not fit into its memory together, it gets the first ones whole. In the place of the others it reads that they have to wait, and with which tool it gets them. Asking again for these does not count as going in circles.
 
 The description of a tool costs tokens with every request, so a model gets only the groups its question needs. Words in the question open a group, and a model can ask for another one. Groups and words are in [config/kits.toml](../config/kits.toml), and you can change them under Settings > Texts and roles.
+
+## Skills
+
+`use_skill` shows the instructions of a [skill](GUIDE.md#skills), or one of its other files ([why it is made like this](decisions/0036-skills.md)).
+
+- **When it is there:** as soon as there is one skill that can be used. Their names are a fixed list in the description of the tool, so a model cannot ask for one that does not exist. A quick answer (Instant) goes without, unless the question speaks of skills or you have called one in this chat.
+- **What goes along with every question** is the list of names and what each skill is for: at most 1,500 tokens, or what you choose under Settings > Tools > *Room for the list of skills*. If that is too little, every description gets shorter by the same measure. The names always stay.
+- **Long ones** come page by page, like every long text.
+- **For programs** a file of a skill has a name such as `skill:pdf/scripts/fill.py`. `run_command` puts the real place there when the program starts. The model, your rules and the ledger only know the name.
+- **What the head of a `SKILL.md` may have:** `name` and `description` are needed. `license`, `compatibility` and `allowed-tools` are shown to you, and the last one has no effect. `disable-model-invocation: true` is the switch *Only when I call it*. Everything else stays in the file as it is.
 
 ## The browser
 

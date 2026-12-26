@@ -13,7 +13,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.9.0, which are not rele
 | 2 Quota engine | Every allowance held before a request and settled after it, in every kind of time window, strict free mode, pauses after refusals |
 | 3 Providers | Profiles for all eleven. **Implemented, awaiting credentials**, see below |
 | 4 Routing | Reasons first, then points, no model call to choose a model, an explanation for every choice, other providers of the same model as a way out |
-| 5 Tools | 52 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
+| 5 Tools | 53 tools with checked arguments, permissions, a ledger that is written before a tool starts, a way back for changed files. The browser tools were tried with Edge and Chrome, on test pages and on public ones |
 | 6 Teams | Plans with dependencies, agents side by side in a copy of the project, a check by another line of models, repairs, one question at the end |
 | 7 Context and recovery | A budget for every request, project search, notes, summaries, going on after a crash or an empty allowance without doing anything twice |
 | 8 Window | Chat, Projects, Agent runs, Models, Providers, Tools, Playground, Benchmarks, Usage, Settings, all on the real engine |
@@ -35,6 +35,7 @@ Updated on 26 December 2026, for the versions 0.2.0 to 0.9.0, which are not rele
 | 24 Chat websites by hand | The app writes a text for ChatGPT, Qwen, DeepSeek, Kimi or GLM, the user takes it there and brings the answer back. One conversation over many chats there, and questions that wait for a day. **Tried with a test in the place of the user.** No text was taken to a real website yet |
 | 25 An interface that programs can rely on | OpenAI's Responses beside the other two formats, conversations that go on, the same request twice without doing anything twice, errors that say whether to ask again. **Tried with the official libraries, against practice models** |
 | 26 Jobs that start by themselves | At a time, when files of a project have changed, or when a free allowance is back. They may only look unless the user allows more, never cost money, and never run twice at once. **Tested with a clock that the tests move**, not yet over real days |
+| 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
 
 ## Packaging and release
 
@@ -152,6 +153,21 @@ On 26 December 2026, on the same Mac, with practice models:
 
 **Still to be tried:** some real days and nights on a Windows PC, one that was asleep at the time of a job, and the start together with Windows.
 
+## Skills: what was really checked
+
+On 26 December 2026, on the same Mac, with practice models unless it says otherwise:
+
+| | |
+|---|---|
+| Making one, changing it, switching it off, deleting it, bringing it in from a file and from a folder, giving it away, and the yes for one that came with a project | Works, in the tests and in Chrome, also as a phone shows it |
+| Calling one with `/`: in the chat, for a team, through a bot, and for a question that goes to a website by hand | Works. The bots and the websites were played by tests |
+| Work that is longer than the memory of the model | The instructions still stand there at the end, whole or not at all |
+| Programs that belong to a skill | Work, with Node.js. What they say does not tell a model where they lie on the PC |
+| Ten questions beside four skills, three times, for a real small model, Qwen3.5 4B | It read the right one, or none where none fitted, in 28 of 30 answers, and did what the skill says in 27. In the others it looked into the files of the project instead, or left out the first line that the skill asks for |
+| Safeguards | 206 were taken out one by one. Each time a test failed |
+
+**Still to be tried:** skills with larger models, and on Windows.
+
 ## Providers: what was really checked
 
 "Pages" means that the public pages and, where there is one without a key, the public model list were read on 23 December 2026. "Account" means a check with a real key.
@@ -204,6 +220,7 @@ No fault is known that is not fixed. These limits are:
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
 - Planned jobs need the app to be open and the PC to be on. A start can be about fifteen seconds late.
+- A yes for a skill in a project covers its files, but not what a link or a folder such as `node_modules` in it holds. Before the yes the app says when there is something like that.
 - The browser tools give models the page as text. The picture of a page is only for the user. What the app cannot recognise on a page stands in [Security](SECURITY.md).
 - Not tried by hand: a click on the icon beside the clock (its menu commands were tried), opening a link in the everyday browser, and saving a file from inside the desktop window (it works in Chrome).
 
@@ -217,14 +234,14 @@ Version 0.9.0, with everything from 0.2.0 to 0.8.0 in it, so far only on 26 Dece
 
 | | |
 |---|---|
-| `cargo test --locked` | 953 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
+| `cargo test --locked` | 996 passed. 9 cannot pass there: eight need Git, which this Mac does not have, and one reads the memory of a Windows PC |
 | `cargo clippy --locked --all-targets` for Windows, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 153 passed |
-| The six tests by hand with the real llama.cpp | each of them passed when its part was built |
+| `npm run check`, `npm test` | types are right, 162 passed |
+| The seven tests by hand with the real llama.cpp | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
 
-Most tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start. Six start the real llama.cpp and run only by hand ([Tests](TESTING.md#tests-with-a-real-model-on-this-computer)).
+Most tests that Cargo calls "ignored" are not skipped checks: they are small servers that other tests start. Seven start the real llama.cpp and run only by hand ([Tests](TESTING.md#tests-with-a-real-model-on-this-computer)).
 
 ## Next recommended action
 

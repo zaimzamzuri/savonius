@@ -16,6 +16,7 @@ Everything the app keeps is in one folder on your computer:
 | `mirror\` | The files of projects as they were at the last look, to see what a program changes there |
 | `backups\` | Copies of everything, unless you chose another folder |
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
+| `skills\` | Your own skills, each in a folder with its `SKILL.md` |
 | `models\` | Models that run on this PC, unless you chose another folder |
 | `llama.cpp\` | The program that runs them |
 | `updates\` | The note about the newest version, and its installer until it has run |
@@ -28,7 +29,7 @@ Keys are not here. They are in the Windows Credential Manager.
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql) and [migrations/0008_planned.sql](../migrations/0008_planned.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql), [migrations/0008_planned.sql](../migrations/0008_planned.sql) and [migrations/0009_skills.sql](../migrations/0009_skills.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -42,6 +43,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `model_requests` | Every request: route, reasons for it, tokens, times, outcome |
 | `tool_executions`, `approvals`, `permissions` | Every tool call, every question to you, and your rules |
 | `planned_jobs` | What starts by itself and when, and what it compares the files or allowances with |
+| `project_skills` | Skills in projects that have your yes, each with the fingerprint of what you saw |
 | `artifacts` | Names and hashes of the files in `artifacts\` |
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
 | `search_credits` | What web searches took from the free credits of a search service |

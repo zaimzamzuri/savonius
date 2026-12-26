@@ -39,3 +39,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [33](0033-websites-by-hand.md) | Chat websites, used by hand | 2026-12-25 |
 | [34](0034-what-other-programs-can-rely-on.md) | What other programs can rely on | 2026-12-25 |
 | [35](0035-jobs-that-start-by-themselves.md) | Jobs that start by themselves | 2026-12-26 |
+| [36](0036-skills.md) | Skills | 2026-12-26 |

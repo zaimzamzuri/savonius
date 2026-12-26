@@ -201,6 +201,17 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **Real differences only.** Models of the same family count as one opinion.
 - **What they agree on.** You get one answer, and you see where the models agree and where they do not.
 
+## Skills: say once how it is done
+
+- **Write it down once.** How your release notes are written, how a report has to look, what has to be checked before something goes out. From then on every model can follow it.
+- **Used when it fits.** Models know what each skill is for and read it only when your question needs it. So your allowance is not used up by instructions that nobody needs.
+- **Or when you say so.** Begin a message with "/" and its name. A list appears while you type. It works through Telegram and Discord too.
+- **More than words.** A skill can bring texts to look something up in, templates, and programs that a model can run after your yes.
+- **An open format.** The same files work in Claude Code and other programs. Bring them in from a file, a folder or straight from Claude Code, and give your own away as one file.
+- **Look before it comes in.** You read what a skill says, which programs it brings, and whether something is hidden in it.
+- **Skills of a project wait for your yes.** They came with somebody's files. If a single letter in one changes, you are asked again.
+- **Never more rights.** A skill cannot allow itself anything. The rules of your project count as always.
+
 ## Planned jobs: work that starts by itself
 
 - **By the clock.** Every day or only on Mondays, several times a day, once a month, once at a moment you choose, or again and again after so many minutes, hours or days.
@@ -224,7 +235,7 @@ Savonius is a free Windows app that brings the free parts of many AI services to
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
-## 52 tools, and your yes
+## 53 tools, and your yes
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.

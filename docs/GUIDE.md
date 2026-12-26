@@ -150,6 +150,23 @@ Models remember nothing from one chat to the next. The app does it for them: the
 
 How much it learns, and what waits for you, is under Settings > Brain. A single project can be left out in its own settings.
 
+## Skills
+
+A skill holds the instructions for one kind of work: how your release notes are written, how a report has to look, what has to be checked before something goes out. You write it down once, and every model can follow it.
+
+1. **Open *Tools > Skills*** and press *New skill*.
+2. **Say what it is for.** At first models read only this, so say when it is the right one: "Writes the release notes of a version. For every question about what is new."
+3. **Write the instructions,** as you would explain it to somebody who has never done it.
+
+- **Models use it by themselves** when it fits. In the chat you then see *Read a skill*.
+- **Or you call it:** begin a message with `/` and its name, such as `/release-notes for version 1.4`. A list shows what there is while you type. That also works through Telegram and Discord, and for questions that you take to a website.
+- ***Only when I call it*** keeps a skill to yourself. Models are not told about it.
+- **More than instructions.** A skill is a folder. It can also hold texts to look something up in, templates, and programs that a model can run. Such a program asks you like any other command. ⋯ > *Show its folder* opens it.
+- **The same skills elsewhere.** The format is the open one of [agentskills.io](https://agentskills.io), which Claude Code and other programs use too. *Bring in* takes a zip file, a folder, or the skills that Claude Code has on this PC. ⋯ > *Save as a file* gives one away.
+- **Skills that came with a project** lie in its folder `.agents/skills` or `.claude/skills`. Models use one only after you have looked at it on the page of the project and said yes. If anything in it changes, you are asked again.
+
+Bring in only skills from people you trust. Before one comes in, you see what it says, which programs it brings, and whether there are signs in it that nobody can see.
+
 ## Long jobs
 
 - **The plan.** An agent that works on something longer writes a plan. You see it above the message box, with the step it is at. Click on it to see all of it.
@@ -241,6 +258,7 @@ If you switch on topics for your bot in BotFather, each chat gets a topic of its
 | `/chats` | Your chats there. Choose one and go on with it |
 | `/mode` | Instant, Smart, Coding, Deep Work or Consensus |
 | `/project` | The folder this chat works in |
+| `/` and the name of a skill | Uses this [skill](#skills) for the question: `/release-notes for version 1.4` |
 | `/help` | All of this |
 
 - **The same chats are in the app.** You can begin on your phone and go on at your PC, and the other way round.
@@ -290,7 +308,7 @@ With the shield above the messages you can switch them on yourself beforehand. I
 The app makes a copy of everything once a week and keeps the last five. *Back up now* and *Bring back* are under Settings > Data. Bringing one back restarts the app and keeps the present state as a backup first.
 
 - Keys are never in a backup. On a new computer the app asks for them once more.
-- A backup from another computer brings your chats, notes, projects and texts along. What you had allowed there you allow here once more: projects wait until you choose their folder and then ask before they change files, tool servers wait for your yes, and providers that do not come with the app are switched off. Afterwards the app shows a list of it.
+- A backup from another computer brings your chats, notes, projects and texts along. What you had allowed there you allow here once more: projects wait until you choose their folder and then ask before they change files, skills are switched off, tool servers wait for your yes, and providers that do not come with the app are switched off. Afterwards the app shows a list of it.
 - Take only a backup file from somebody you trust. Its texts tell models how to behave.
 - A backup has no password. Whoever has the file can read your chats.
 - Put the folder on another drive if you want to be safe when this one breaks.
@@ -325,6 +343,7 @@ Once a day the app looks whether there is a new version. A line at the top says 
 | It remembers something wrong | Change or delete the note on the page *Brain*. |
 | A step cannot be taken back | The file was changed again since then. *Go back to before this step* shows you what would happen to it. |
 | A planned job did not start | The line below it says why. Often the app was closed or the PC asleep. *Agent runs > Planned* offers both switches that help. |
+| A model does not use a skill | Is it switched on under *Tools > Skills*? One that came with a project waits for your yes on the page of the project. If it is on, say more clearly in *What is it for?* when it is the right one, or begin your message with `/` and its name. |
 | A key is refused | Make a new one at the service and enter it under *Providers* > ⋯ > *Change*. |
 | A website says that you have reached its limit | Wait as long as it says, or press *Let a model answer*. A new chat there does not help. |
 | "Something else has happened in this conversation" when you paste an answer | You asked something new in this chat before the answer came. Ask the question again, and paste the answer there. |

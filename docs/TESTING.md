@@ -29,6 +29,7 @@ npm test                                          the logic of the window
 - **Websites that the user works with by hand** are never opened by a test either. The test plays the user: it takes the text, and brings answers that are whole, broken off, too late, doubled or for another question. What would go to the network is counted, and has to be nothing.
 - **Other programs** are played by requests in the shape that the official libraries send. They break off in mid-answer, read too slowly, ask twice, and ask for things that nobody here can do. The libraries themselves were tried by hand, see [the status](IMPLEMENTATION_STATUS.md#other-programs-and-websites-by-hand-what-was-really-checked).
 - **Planned jobs** start by a clock that only the test moves: a minute, a night without the app, a month back. The files they compare are real ones, and so are the programs that write some of them.
+- **Skills** lie in real folders and come out of real zip files, also out of some that want to write somewhere else or hide something. The programs in them really run. What a model gets of a skill is read in the requests that a stand-in receives.
 - **Crashes** are acted out by starting the engine again on the same data.
 - **Every fault that was fixed** has a test that would have caught it.
 - **The documents too:** links must lead somewhere, commands must exist, and the example profile must load.
@@ -58,6 +59,7 @@ npm test                                          the logic of the window
 | Websites by hand | `engine/errands_tests.rs`, `engine/websites.rs`, `api/tests/by_hand/mod.rs`, `src/lib/by-hand.test.tsx` of the window |
 | Other programs | `api/tests/programs`, `api/answers.rs`, next to each part in `api/v1`, `src/lib/outside.test.tsx` of the window |
 | Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
+| Skills | `engine/skills/tests.rs`, `engine/skills/format.rs`, `tools/process.rs`, `api/tests/skills/mod.rs`, `src/lib/skills.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |
 | Real providers | *Full check* in the app or `savonius try` |
@@ -85,7 +87,7 @@ REAL_LLAMA=<path of llama-server> REAL_MODELS=<folder of models> cargo test --lo
 
 Two more measure how well notes and places in files are found, with the small model that the app would download. `it_finds_notes` asks 55 questions about 30 notes and 20 about something else. `it_finds_places` asks 80 questions about this project's own files, 20 of them in other languages, and looks for 120 names that stand in one file only. The questions are in [tests/fixtures/finding](../tests/fixtures/finding). Put the model into `Qwen/Qwen3-Embedding-0.6B-GGUF` below `REAL_MODELS`, as the app does. The second test wants `REAL_FOLDER`, an unpacked copy of this repository, and takes long on a slow processor.
 
-The last two try what a model of your own makes of the Brain and of a long job. `it_learns` shows what it writes into the notebook after five short chats, one of which holds nothing worth a note. `it_keeps_a_long_job_together` has it read sixteen reports one after the other with a memory that is far too small for them, and compares the table it writes at the end with the truth. `REAL_CONTEXT` and `REAL_REPORTS` change the size of both. With two models in the folder, `REAL_CHANGE=1` lets the other one do the steps in the middle.
+The last three try what a model of your own makes of the Brain, of skills and of a long job. `it_learns` shows what it writes into the notebook after five short chats, one of which holds nothing worth a note. `it_follows_skills` asks ten questions beside four skills, and counts how often the model reads the right one by itself, leaves them alone when none fits, and does what they say. `it_keeps_a_long_job_together` has it read sixteen reports one after the other with a memory that is far too small for them, and compares the table it writes at the end with the truth. `REAL_CONTEXT` and `REAL_REPORTS` change the size of both. With two models in the folder, `REAL_CHANGE=1` lets the other one do the steps in the middle.
 
 `REAL_COMPUTER=48,12` says how many GB of RAM and of graphics memory they may count on, and `REAL_MINUTES=5` how long Optimize may take. On Windows' PowerShell, set these with `$env:NAME = "value"` first.
 

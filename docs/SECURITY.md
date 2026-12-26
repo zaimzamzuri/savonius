@@ -62,6 +62,20 @@ What the app cannot see: a script behind an ordinary link that shows no sign of 
 
 **Web search.** With Tavily, the words that are searched for go there, and nothing else of the chat. A model chooses these words, so they can give away what a project is about. Tavily keeps them and may use parts of them to get better, says [its privacy policy](https://www.tavily.com/privacy). So a project marked "Not for training" or "Private" never searches there. It can only use a SearXNG server of your own.
 
+## Skills
+
+A [skill](GUIDE.md#skills) tells models what to do, and it can bring programs. That is more than any other text from outside may do, so it has rules of its own ([why](decisions/0036-skills.md)):
+
+- **Nothing comes in unseen.** Before a skill is written to your PC you see its instructions, its files, which of them are programs, and whether there are signs in it that nobody can see. One with such signs is not ticked by itself, and neither is one that would take the place of yours.
+- **Those in a project wait.** A folder from the internet can have skills in it. Each one counts only after your yes, and only as it was when you looked at it: the app keeps a fingerprint of all its files. If anything changes, it waits again, also in the middle of a job.
+- **A skill gives no rights.** What it says about tools that it wants to use without a question is shown to you and has no effect. The rules of the project count, and what has to ask you asks you.
+- **Its programs ask like every other command.** A yes that you let the app remember for one of them ends when the skill changes.
+- **It leads nowhere else.** Links in a skill are left out, names that lead out of its folder stay out, and what a zip file can unpack to has a limit.
+- **Keys** that the app knows are hidden in a skill before a model reads it.
+- **Your other programs** get only the skills of the project that their key belongs to, and never your own ones.
+
+**What you should know:** the app shows what a skill says. It cannot tell whether its maker is honest. Folders that programs fill by themselves, such as `node_modules`, are not part of the fingerprint. Where a skill in a project has one, the app says so before you say yes.
+
 ## Jobs that start by themselves
 
 When a [planned job](GUIDE.md#planned-jobs) starts, nobody may be sitting there. So it can do less than a question that you ask yourself ([why](decisions/0035-jobs-that-start-by-themselves.md)):
@@ -205,6 +219,7 @@ A backup is a whole state of the app: besides your chats it says what is allowed
 - Remembered yeses, the projects' own commands, keys for other programs and the yes for every tool server are gone. A "no" stays.
 - Bots, the devices that were signed in and your other PCs are left out, and no project is open to a bot. The doors for other devices and for a main PC stay as they are here.
 - Costs, sites that may be opened, the browser of agents, the address for other programs, the folder for models and the settings for backups stay as they are here.
+- Skills come along switched off, because you have not read here what they tell models. Those in projects wait for your yes again.
 - Jobs that were not finished are ended, and nothing can be "taken back" with files that lie on this computer.
 - A file with parts that the app never makes is refused.
 
