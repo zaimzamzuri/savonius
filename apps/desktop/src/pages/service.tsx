@@ -90,7 +90,7 @@ function Form({ id, hasKey, start, onClose, onMade, onProfile }: Props & { start
           {(field) => <Input id={field} value={s.address} placeholder="https://…" onChange={(e) => set({ address: e.target.value })} onKeyDown={send} className="font-mono text-[0.85rem]" />}
         </Field>
         <Field label="Your name for it">{(field) => <Input id={field} value={s.name} maxLength={60} placeholder="My service" onChange={(e) => set({ name: e.target.value })} onKeyDown={send} />}</Field>
-        <Field label="Key" note={hasKey ? "Leave it empty to keep the present one." : "Only if the service wants one. It goes into Windows' own safe, and only to this address."}>
+        <Field label="Key" note={hasKey ? "Leave it empty to keep the present one." : "Only if the service wants one. It goes into your system's own safe for passwords, and only to this address."}>
           {(field) => <Input id={field} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={send} />}
         </Field>
         <fieldset className="flex flex-col gap-2">

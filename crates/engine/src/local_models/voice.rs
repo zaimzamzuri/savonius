@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(large(&lab), Some(4 * GIB));
         lab.settings.change(|s| s.voice.reads = "large".into()).unwrap();
         let e = lab.local.say("Hello", &how(&lab)).await.unwrap_err();
-        assert!(e.message.contains("needs a graphics card with 4.0 GB"), "{e:?}");
+        assert!(e.message.contains("needs graphics with 4.0 GB of memory"), "{e:?}");
         assert_eq!(lab.local.small_view(&how(&lab)).await["models"][2]["fits"], false);
 
         // Large enough, and a model that answers takes most of it.
@@ -222,7 +222,7 @@ mod tests {
             until("it writes", || lab.local.loaded(SMALL).is_some_and(|m| m.is_busy())).await;
             lab.local.say("Hello", &how(&lab)).await
         });
-        assert!(heard.unwrap_err().message.contains("free memory on the graphics card"));
+        assert!(heard.unwrap_err().message.contains("not enough free graphics memory"));
         answer.0.unwrap();
         lab.local.say("Hello", &how(&lab)).await.unwrap();
         assert_eq!((in_memory(&lab), awake(&lab).len()), (1, 0), "a model without work leaves");

@@ -401,7 +401,7 @@ fn no_writing(place: &Path, e: &std::io::Error) -> Failure {
     let hint = match e.kind() {
         std::io::ErrorKind::StorageFull => " The drive is full: make room, or choose a folder on another drive.",
         std::io::ErrorKind::PermissionDenied => {
-            " Windows does not let the app write there. Choose another folder: Windows protects some, such as Documents."
+            " The system does not let the app write there. Choose another folder: some are protected, such as Documents."
         }
         _ => "",
     };

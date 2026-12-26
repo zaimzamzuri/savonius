@@ -32,7 +32,7 @@ export function PcCard({ name, about, state, here, chosen, to }: { name: string;
           <span className="truncate">{name}</span>
           {!here && <Dot tone={tone} pulse={state === "looking"} label={word} />}
         </span>
-        {here && <span className="block text-[0.8125rem] text-faint">This PC</span>}
+        {here && <span className="block text-[0.8125rem] text-faint">{HERE.title}</span>}
         {state === "on" ? (
           <>
             <span className="block text-[0.8125rem] text-soft">{hardware(about.machine)}</span>
@@ -114,7 +114,7 @@ function Other({ h, brand, onAdd }: { h: Helper; brand: string; onAdd: () => voi
   const forget = async () => {
     const yes = await ask({
       title: `Remove ${h.name}?`,
-      text: `It then no longer runs models for this PC. Its models and settings stay there. To use it again, the two have to be paired once more.`,
+      text: `It then no longer runs models for this computer. Its models and settings stay there. To use it again, the two have to be paired once more.`,
       yes: "Remove",
       bad: true,
     });
@@ -152,7 +152,7 @@ function Other({ h, brand, onAdd }: { h: Helper; brand: string; onAdd: () => voi
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <p className="min-w-56 flex-1 text-[0.8125rem] text-faint">
               At {h.address}, paired {moment(h.created_at)}
-              {h.about.version && `, with version ${h.about.version} of the app`}. It gets the text of a task and gives back the answer. Your files, commands, keys and chats stay on this PC.
+              {h.about.version && `, with version ${h.about.version} of the app`}. It gets the text of a task and gives back the answer. Your files, commands, keys and chats stay on this computer.
             </p>
             <Button small kind="bad" icon={Trash2} onClick={forget}>
               Remove {h.name}

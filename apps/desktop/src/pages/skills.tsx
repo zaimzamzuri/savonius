@@ -19,7 +19,7 @@ const show = (what: "skill" | "skills", id = "") => attempt(() => post("/system/
 export function SkillLine({ skill, onEdit }: { skill: Skill; onEdit: () => void }) {
   const { name, files } = skill;
   const facts = [files.length > 0 && plural(files.length, "other file"), skill.needs].filter(Boolean);
-  const gone = files.length > 0 ? `Its instructions and ${plural(files.length, "other file")} are deleted from this PC.` : "Its instructions are deleted from this PC.";
+  const gone = files.length > 0 ? `Its instructions and ${plural(files.length, "other file")} are deleted from this computer.` : "Its instructions are deleted from this computer.";
   return (
     <li className="flex items-start gap-3.5 border-b border-line px-4 py-3 last:border-0">
       <span className="mt-0.5">
@@ -326,7 +326,7 @@ function BringIn({ onClose }: { onClose: () => void }) {
       />
       {found ? (
         <>
-          <Notice tone="warn">A skill tells models what to do, and its programs can run on this PC. Only bring in those you trust.</Notice>
+          <Notice tone="warn">A skill tells models what to do, and its programs can run on this computer. Only bring in those you trust.</Notice>
           <ul className="mt-1">
             {found.map((s) => (
               <FoundLine key={s.name} skill={s} on={names.includes(s.name)} onPick={(on) => setNames(on ? [...names, s.name] : names.filter((n) => n !== s.name))} />
@@ -344,7 +344,7 @@ function BringIn({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Browse start="" onPick={(folder) => look({ folder })} />
-            <span className="text-faint">A folder on the PC, with one skill or with many.</span>
+            <span className="text-faint">A folder on the computer, with one skill or with many.</span>
           </div>
           {PROGRAMS.map(([program, title, where]) => (
             <div key={program} className="flex flex-wrap items-center gap-2">

@@ -5,6 +5,7 @@ import { useData } from "../lib/data";
 import { CodeBlock, Outside } from "../lib/markdown";
 import { go, usePlace } from "../lib/route";
 import { MODES, change, useModels, useTools } from "../lib/state";
+import { CTRL } from "../lib/system";
 import type { Mode, State } from "../lib/types";
 import { languages, useVoice } from "../lib/voice";
 import { Badge, Button, Card, CopyButton, Empty, Fold, IconButton, Input, Link, Loading, Notice, Page, Search, Segments, Select, Switch, Tabs, TextArea, Trouble, ask, attempt, cx, toast } from "../ui";
@@ -170,15 +171,15 @@ const General = () => (
   <>
     <Long path="data.instructions" label="What every model should know" note="Goes along with every question: who you are, how you like your answers, which language." placeholder="For example: I sell online. Keep answers short and in simple English." />
     <Pick path="look.start_mode" label="Mode of a new chat" options={MODES.map((m) => [m.id, m.name] as [Mode, string])} />
-    <Pick path="look.send_with" label="Send a message with" options={[["enter", "Enter"], ["ctrl_enter", "Ctrl+Enter"]]} note="The other one makes a new line." />
+    <Pick path="look.send_with" label="Send a message with" options={[["enter", "Enter"], ["ctrl_enter", `${CTRL}+Enter`]]} note="The other one makes a new line." />
     <Toggle path="look.show_thinking" label="Show that a model is thinking" note="A small line with how much it has thought so far. The thoughts themselves are not kept." />
     <Toggle path="data.practice" label="Practice answers" note="While no real account is connected, simple rules on this computer answer, so that you can try everything. They are always marked as practice." />
     {useContext(Here).state.desktop && (
       <>
         <Toggle path="desktop.stay" label="Keep going in the background" note="When the window is closed, jobs, tool servers and the local API go on. An icon beside the clock brings the window back." />
-        <Toggle path="desktop.call" label="Blink in the taskbar" note="When a job is done or has a question while you are in another window." />
-        <Toggle path="desktop.autostart" label="Start together with Windows" note="In the background, only with the icon beside the clock." />
-        <Toggle path="desktop.awake" label="Stay awake while it works" note="Windows does not put the PC to sleep in the middle of an answer, a download or a test. The screen may still go dark." />
+        <Toggle path="desktop.call" label="Call me" note="Its sign in the taskbar or in the Dock moves when a job is done or has a question while you are in another window." />
+        <Toggle path="desktop.autostart" label="Start when I sign in" note="In the background, only with the icon beside the clock." />
+        <Toggle path="desktop.awake" label="Stay awake while it works" note="The computer does not fall asleep in the middle of an answer, a download or a test. The screen may still go dark." />
       </>
     )}
     <Toggle path="desktop.look_for_updates" label="Look for new versions" note="Asks GitHub once a day whether there is a newer version, and says nothing about you. Nothing is installed before you click on it." />
@@ -187,7 +188,7 @@ const General = () => (
 function LookPart() {
   return (
     <>
-      <Pick path="look.theme" label="Theme" options={[["system", far ? "Like the device" : "Like Windows"], ["light", "Light"], ["dark", "Dark"]]} />
+      <Pick path="look.theme" label="Theme" options={[["system", far ? "Like the device" : "Like the system"], ["light", "Light"], ["dark", "Dark"]]} />
       <Row<string> path="look.accent" label="Colour" note="For buttons, links and marks. Light and dark each get a shade that can be read well.">
         {(value, save) => (
           <span className="flex items-center gap-1.5">
@@ -200,7 +201,7 @@ function LookPart() {
       </Row>
       <Number path="look.text_size" label="Text size" unit="pixels" note="From 11 to 24. Everything in the window grows with it." />
       <Pick path="look.density" label="Space" options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} />
-      <Toggle path="look.reduce_motion" label="Less movement" note={`Follows ${far ? "the device" : "Windows"} by itself. Switch it on to have less here anyway.`} />
+      <Toggle path="look.reduce_motion" label="Less movement" note={`Follows ${far ? "the device" : "the system"} by itself. Switch it on to have less here anyway.`} />
     </>
   );
 }
@@ -352,7 +353,7 @@ const BrainPart = () => (
     />
     <Pick path="brain.ask" label="Wait for my OK" note="A web page or a file from elsewhere can hide instructions. Notes from such chats wait until you have read them." options={[["outside", "When something from elsewhere was read"], ["all", "Always"]]} />
     <Number path="brain.tokens" label="Room for notes" unit="tokens" note="The most of them that go along with a question. 0: none." />
-    <Toggle path="brain.meaning" label="Find by meaning" note="Finds notes, and places in projects that want it, also when they use other words or another language. A small model on your PC does that. You get it on the Brain page." />
+    <Toggle path="brain.meaning" label="Find by meaning" note="Finds notes, and places in projects that want it, also when they use other words or another language. A small model on your computer does that. You get it on the Brain page." />
     <Aside>
       The notes are on the <Link to="/brain">Brain page</Link>, with export and import. Learning can also be switched off for a single project, in its settings.
     </Aside>
@@ -437,7 +438,7 @@ function Api() {
         path="api.network"
         label="Also for other computers on your network"
         note="Off: only programs on this computer can reach it."
-        sure={async (on) => !on || (await ask({ title: "Open it to your network?", text: "Every computer and phone in the same network can then try to connect. They still need a key. Windows may ask you about its firewall.", yes: "Open it" })) !== null}
+        sure={async (on) => !on || (await ask({ title: "Open it to your network?", text: "Every computer and phone in the same network can then try to connect. They still need a key. Your system may ask you about its firewall.", yes: "Open it" })) !== null}
       />
     </>
   );
@@ -650,7 +651,7 @@ const ThisPc = () => (
     <Number path="local.idle_minutes" label="Take a model out of the memory after" unit="minutes" note="When nobody asked it anything for so long. The next question brings it back. 0: it stays until you stop it." />
     <Number path="local.optimize_minutes" label="Time for Optimize" unit="minutes" note="The most it takes for one model. With more time it can try more." />
     <Aside>
-      The models, their folder and llama.cpp are on the page <Link to="/pcs">My PCs</Link>, and so is letting this PC help another one. When the app takes these models by itself is under <Link to="/settings/choosing">Choosing models</Link>.
+      The models, their folder and llama.cpp are on the page <Link to="/pcs">My PCs</Link>, and so is letting this computer help another PC. When the app takes these models by itself is under <Link to="/settings/choosing">Choosing models</Link>.
     </Aside>
   </>
 );
@@ -681,8 +682,8 @@ const SECTIONS: [string, string, () => ReactNode, string][] = [
   ["look", "Look", LookPart, ""],
   ["costs", "Costs", Costs, "The app never uses anything that is not proven to be free. Here you say what that means for you."],
   ["choosing", "Choosing models", Choosing, "How the app picks a model when you do not pick one yourself."],
-  ["this-pc", "This PC", ThisPc, "For models that run on this computer."],
-  ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on your own PC: your voice goes nowhere else, and only the text goes to the model that you use."],
+  ["this-pc", "This computer", ThisPc, "For models that run on this computer."],
+  ["voice", "Voice", VoicePart, "Speak instead of typing, and have the answers read aloud. Both happen on your own computer: your voice goes nowhere else, and only the text goes to the model that you use."],
   ["agents", "Agents", Agents, "Limits for Deep Work, Coding and Consensus, so that a job cannot run away with your allowance."],
   ["memory", "Long chats", Memory, "What a model gets to read with every question."],
   ["brain", "Brain", BrainPart, "What the app keeps from one chat for the next."],

@@ -34,7 +34,7 @@ export function Main({ main }: { main: NonNullable<PcsView["helping"]["main"]> }
         <Dot tone={main.there ? "good" : "plain"} label={main.there ? "It is there" : "It is away"} />
       </span>
       <div className="min-w-0 flex-1">
-        <span className="font-medium wrap-anywhere">{main.name}</span> uses the models of this PC.
+        <span className="font-medium wrap-anywhere">{main.name}</span> uses the models of this computer.
         <div className="text-[0.8125rem] text-faint">{main.there ? "It is connected now." : main.seen_at ? `It was last here ${moment(main.seen_at)}.` : "It was never here."}</div>
       </div>
       <Button small kind="quiet" icon={Unlink} onClick={forget}>
@@ -59,12 +59,12 @@ export function Help({ v, state }: { v: PcsView; state: State }) {
   const turn = async (on: boolean) => {
     if (on) {
       const yes = await ask({
-        title: "Let this PC help another one?",
+        title: "Let this computer help another PC?",
         text: (
           <div className="flex flex-col gap-2">
-            <p>Your main PC can then use the models here and look after them. It gets no files, no chats and no keys of this PC, and nothing that it asks is kept here.</p>
-            <p>Windows may ask whether the app may be called from your network. Say yes, or your main PC cannot reach it.</p>
-            {state.desktop && <p>The app starts together with Windows from now on, and goes on beside the clock when you close the window. While your main PC is connected, this one does not fall asleep. You can change all of that.</p>}
+            <p>Your main PC can then use the models here and look after them. It gets no files, no chats and no keys of this computer, and nothing that it asks is kept here.</p>
+            <p>Your system may ask whether the app may be called from your network. Say yes, or your main PC cannot reach it.</p>
+            {state.desktop && <p>The app starts when you sign in from now on, and goes on beside the clock when you close the window. While your main PC is connected, this one does not fall asleep. You can change all of that.</p>}
           </div>
         ),
         yes: "Let it help",
@@ -86,14 +86,14 @@ export function Help({ v, state }: { v: PcsView; state: State }) {
     setBusy(false);
   };
   const text = (children: ReactNode) => <p className="max-w-2xl text-sm text-soft">{children}</p>;
-  if (state.far) return text("This is set on the PC itself.");
+  if (state.far) return text("This is set at the computer itself.");
   const holds = code && (code.lost || code.until > Date.now()) ? code : null;
   const at = (ip: string) => (helping.port === USUAL ? ip : `${ip}:${helping.port}`);
   return (
     <>
       {text("If you work at another PC, this one can run models for it. Both then work at the same time, and only text goes from one to the other, encrypted and without a cloud in between.")}
       <Card className="flex flex-col gap-4 p-4">
-        <Switch label="This PC helps another one" note="It gives its models and nothing else." on={pcs.help} onChange={turn} />
+        <Switch label="This computer helps another PC" note="It gives its models and nothing else." on={pcs.help} onChange={turn} />
         {pcs.help && helping.problem && <Notice tone={helping.port ? "warn" : "bad"}>{helping.problem}</Notice>}
         {pcs.help && main && <Main main={main} />}
         {pcs.help && helping.port && (
@@ -111,7 +111,7 @@ export function Help({ v, state }: { v: PcsView; state: State }) {
               </div>
             )}
             <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-              <Field label="What it is called on your main PC" note={`Empty: ${v.usual_name}, as Windows calls it.`}>
+              <Field label="What it is called on your main PC" note={`Empty: ${v.usual_name}, the name it has in your network.`}>
                 {(id) => <Kept id={id} value={pcs.name} placeholder={v.usual_name} onSave={(name) => change({ pcs: { name } })} />}
               </Field>
               {!!helping.addresses?.length && (
@@ -127,7 +127,7 @@ export function Help({ v, state }: { v: PcsView; state: State }) {
                   </ul>
                 </div>
               )}
-              {state.desktop && <Switch label="Stay awake for it" note="While your main PC is connected, Windows does not put this one to sleep." on={pcs.awake} onChange={(awake) => attempt(() => change({ pcs: { awake } }))} />}
+              {state.desktop && <Switch label="Stay awake for it" note="While your main PC is connected, this one does not fall asleep." on={pcs.awake} onChange={(awake) => attempt(() => change({ pcs: { awake } }))} />}
             </div>
           </>
         )}
@@ -147,7 +147,7 @@ export function Help({ v, state }: { v: PcsView; state: State }) {
               </Field>
               {state.desktop && !(desktop.stay && desktop.autostart) && (
                 <p className="text-soft">
-                  A helper should start together with Windows and go on without its window. Both are under <Link to="/settings/general">Settings, General</Link>.
+                  A helper should start when you sign in and go on without its window. Both are under <Link to="/settings/general">Settings, General</Link>.
                 </p>
               )}
             </div>

@@ -69,7 +69,8 @@ function Builds({ e, wish, onClose }: { e: LocalEngine; wish: string; onClose: (
   );
 }
 
-export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: string; held: boolean; card?: string }) {
+/** `inside`: the graphics are a part of the chip, as in a Mac. */
+export function EngineCard({ e, wish, held, card, inside }: { e: LocalEngine; wish: string; held: boolean; card?: string; inside: boolean }) {
   const at = useAt();
   const [choosing, setChoosing] = useState(false);
   const first = e.choices.find((c) => c.id === (wish === "auto" ? e.first : wish));
@@ -121,7 +122,7 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
                 <Menu
                   close={close}
                   items={[
-                    { label: "Take another build", icon: Repeat, note: "For another card, or for the processor alone", pick: () => setChoosing(true) },
+                    { label: "Take another build", icon: Repeat, note: inside ? "If the usual one does not run" : "For another card, or for the processor alone", pick: () => setChoosing(true) },
                     e.state === "ready" && { label: "Install it again", icon: Download, pick: () => void install(at) },
                     e.state !== "missing" && { label: "Remove it", icon: Trash2, bad: true, line: true, pick: () => void forget() },
                   ]}
@@ -142,7 +143,8 @@ export function EngineCard({ e, wish, held, card }: { e: LocalEngine; wish: stri
             </Button>
           }
         >
-          llama.cpp did not find the {card}, so the processor does all the work, and that is slow. Get the newest driver from the maker of the card, then install llama.cpp again.
+          llama.cpp did not find the {inside ? `graphics part of the ${card}` : card}, so the processor does all the work, and that is slow. {!inside && "Get the newest driver from the maker of the card, then "}
+          {inside ? "Installing llama.cpp again may help." : "install llama.cpp again."}
         </Notice>
       )}
       {choosing && <Builds e={e} wish={wish} onClose={() => setChoosing(false)} />}

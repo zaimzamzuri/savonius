@@ -416,7 +416,7 @@ fn explain(log: &str, code: Option<i32>) -> String {
         "bad allocation",
         "not enough memory",
     ]) {
-        return "There was not enough memory for the model. Let it remember less (a smaller context), close other programs that use the graphics card, or choose a smaller model.".into();
+        return "There was not enough memory for the model. Let it remember less (a smaller context), close other programs, above all games and videos, or choose a smaller model.".into();
     }
     if has(&[
         "not within the file bounds",

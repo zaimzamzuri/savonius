@@ -117,7 +117,7 @@ async fn start(app: &Arc<App>, stop: CancellationToken) -> io::Result<(u16, Opti
     let sign = Arc::new(move || pcs.sign(port));
     let problem = link::answer(from, sign_at, sign, stop.clone()).await.err().map(|e| {
         tracing::warn!("nobody will find this computer: {e}");
-        "Your main PC cannot find this one by itself right now. Type the address of this PC there.".to_string()
+        "Your main PC cannot find this one by itself right now. Type the address of this computer there.".to_string()
     });
     let router = routes(app).into_make_service_with_connect_info::<Who>();
     tokio::spawn(async move {
@@ -172,7 +172,7 @@ fn routes(app: &Arc<App>) -> Router {
         .route("/voice/say", post(say))
         .route("/meaning", post(meaning))
         .merge(window::local::everywhere())
-        .fallback(async || Oops::missing("The app on this PC does not know that."))
+        .fallback(async || Oops::missing("The app on this computer does not know that."))
         .layer(DefaultBodyLimit::max(window::MOST))
         .layer(from_fn_with_state(app.clone(), guard))
         .with_state(app.clone())
@@ -185,7 +185,9 @@ async fn guard(State(app): Here, ConnectInfo(Who(caller)): From, request: Reques
     let good = word.zip(bearer(request.headers())).is_some_and(|(word, said)| same(word, said));
     match app.desk.pcs.is_main(&caller.key).filter(|_| good) {
         Some(over) => until(over, next.run(request).await),
-        None => Oops::new(StatusCode::UNAUTHORIZED, "stranger", "This PC does not help that one.").into_response(),
+        None => {
+            Oops::new(StatusCode::UNAUTHORIZED, "stranger", "This computer does not help that one.").into_response()
+        }
     }
 }
 

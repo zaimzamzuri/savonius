@@ -96,14 +96,16 @@ impl Devices {
         {
             let mut open = lock(&self.code);
             let Some(code) = open.as_mut().filter(|c| c.until > now) else {
-                return Err(Error::other("There is no open code. Make one in the app on your PC, under On the go."));
+                return Err(Error::other(
+                    "There is no open code. Make one in the app on your computer, under On the go.",
+                ));
             };
             if code.is_lost() {
-                return Err(Error::other("This code was tried too often. Make a new one in the app on your PC."));
+                return Err(Error::other("This code was tried too often. Make a new one in the app on your computer."));
             }
             if typed != code.text {
                 code.tries += 1;
-                return Err(Error::other("This is not the code. Look at it once more in the app on your PC."));
+                return Err(Error::other("This is not the code. Look at it once more in the app on your computer."));
             }
             *open = None;
         }

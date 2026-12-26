@@ -2,7 +2,7 @@
 
 import type { Tone } from "../ui";
 import { number, size } from "./format";
-import type { Fit, Goal, LocalDownload, Outcome, Remote, Taken, Trial } from "./types";
+import type { Fit, Goal, LocalDownload, Machine, Outcome, Remote, Taken, Trial } from "./types";
 
 /** The part of a card's or a processor's name that people know it by. */
 export const known = (name: string) =>
@@ -14,14 +14,22 @@ export const known = (name: string) =>
     .replace(/ +/g, " ")
     .trim() || name;
 
-/** What the size of a model means on a PC. */
-export const FIT: Record<Fit, [Tone, string, string]> = {
+/** The graphics part of a Mac works in the RAM, so there is only one memory to speak of. */
+export const oneMemory = (m: Pick<Machine, "cards">) => !!m.cards[0]?.shared;
+
+const FIT: Record<Fit, [Tone, string, string]> = {
   card: ["good", "Runs fast", "All of it fits on the graphics card."],
   shared: ["good", "Runs well", "The graphics card does the heavy part and the RAM holds the rest. This model is made for that."],
   slow: ["warn", "Runs slowly", "It does not fit on the graphics card, and the part in RAM makes it slow."],
   ram: ["plain", "Without a card", "The processor does all the work, from RAM."],
-  too_large: ["bad", "Too large", "This PC does not have enough memory for it."],
+  too_large: ["bad", "Too large", "There is not enough memory for it."],
 };
+const FIT_IN_ONE: Partial<typeof FIT> = {
+  card: ["good", "Runs well", "All of it fits where the graphics part of the chip works."],
+  slow: ["warn", "Runs slowly", "It is large for this chip and its memory, so it writes slowly."],
+};
+/** What the size of a model means on this computer. */
+export const fitOf = (fit: Fit, machine: Machine) => (oneMemory(machine) && FIT_IN_ONE[fit]) || FIT[fit];
 
 export const GOALS: [Goal, string, string][] = [
   ["balanced", "Balanced", "Fast, and it remembers as much as costs no speed."],
@@ -54,8 +62,9 @@ export function places(t: Taken, eyesInRam: boolean): { card: number; ram: numbe
   const eyesOnCard = !eyesInRam && t.card > 0;
   return { card: t.card + (eyesOnCard ? t.eyes : 0), ram: t.ram + (eyesOnCard ? 0 : t.eyes) };
 }
-export function lies(t: Taken, eyesInRam: boolean): string {
+export function lies(t: Taken, eyesInRam: boolean, one: boolean): string {
   const { card, ram } = places(t, eyesInRam);
+  if (one) return `${size(card + ram)} of memory`;
   return [card > 0 && `${size(card)} on the card`, ram > 0 && `${size(ram)} in RAM`].filter(Boolean).join(", ");
 }
 

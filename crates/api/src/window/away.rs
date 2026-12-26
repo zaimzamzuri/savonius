@@ -131,7 +131,7 @@ async fn look(State(app): Here) -> StatusCode {
 }
 
 async fn invite(State(app): Here, far: From) -> Answer<StatusCode> {
-    only_here(far, "Codes for new devices are only made on the PC itself.")?;
+    only_here(far, "Codes for new devices are only made at the computer itself.")?;
     if !matches!(app.tailnet.way(), Way::Open { .. }) {
         return Err(refused("The way for your other devices is not open yet.".into()));
     }

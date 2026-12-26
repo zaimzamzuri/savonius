@@ -145,7 +145,7 @@ impl From {
             None => self.folder.clone().unwrap_or_default(),
         };
         if !folder.is_absolute() || !folder.is_dir() {
-            return Err(Oops::missing(&format!("There is no folder \"{}\" on this PC.", folder.display())));
+            return Err(Oops::missing(&format!("There is no folder \"{}\" on this computer.", folder.display())));
         }
         Ok(work(&Source::Folder(&folder))?)
     }

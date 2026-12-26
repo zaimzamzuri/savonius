@@ -63,13 +63,13 @@ function PracticeNote({ state }: { state: State }): ReactNode {
         action={
           <span className="flex shrink-0 flex-col font-medium">
             <Link to="/providers">Connect one for free</Link>
-            <Link to="/pcs">Run one on this PC</Link>
+            <Link to="/pcs">Run one on this computer</Link>
             <Link to="/pcs/help">Help another PC of mine</Link>
             <Link to="/by-hand">Ask a website by hand</Link>
           </span>
         }
       >
-        Practice mode: simple rules answer, not a language model. Real models need a free account at one of the providers, or they run on this PC.
+        Practice mode: simple rules answer, not a language model. Real models need a free account at one of the providers, or they run on this computer.
       </Notice>
     );
   return (

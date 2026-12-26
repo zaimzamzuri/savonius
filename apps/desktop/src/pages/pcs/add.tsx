@@ -4,6 +4,7 @@ import { Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Problem, asProblem, post } from "../../lib/api";
 import { go } from "../../lib/route";
+import { oneLine } from "../../lib/system";
 import type { FoundPc, State } from "../../lib/types";
 import { Badge, Button, CopyButton, Dialog, Field, Input, Trouble, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
@@ -27,7 +28,7 @@ export function Places({ found, chosen, onPick }: { found: FoundPc[] | null; cho
       <legend className="mb-1 flex items-center gap-2 text-[0.8125rem] font-medium">
         Which PC? <span className="flex items-center gap-1.5 font-normal text-faint"><Rotor size={13} turning /> looking in your network</span>
       </legend>
-      {found?.map((f) => one(f.address, f.name, [f.address, f.ours && "helps this PC already"].filter(Boolean).join(", "), f.open))}
+      {found?.map((f) => one(f.address, f.name, [f.address, f.ours && "helps this computer already"].filter(Boolean).join(", "), f.open))}
       {found?.length === 0 && <p className="text-[0.8125rem] text-soft">None was found so far. Is it switched on, and does it help? Then give its address.</p>}
       {one(ELSEWHERE, "Another address", "")}
     </fieldset>
@@ -60,13 +61,12 @@ export function AddPc({ brand, onClose }: { brand: State["brand"]; onClose: () =
   const fresh = found?.filter((f) => !f.ours) ?? [];
   const chosen = picked ?? (fresh.find((f) => f.open) ?? fresh[0])?.address ?? ELSEWHERE;
   const address = chosen === ELSEWHERE ? typed.trim() : chosen;
-  const line = `irm ${brand.website}win | iex`;
   const pair = async () => {
     setBusy(true);
     setError(null);
     try {
       const pc = await post<{ id: string; name: string }>("/pcs", { address, code });
-      toast(`${pc.name} helps this PC now.`);
+      toast(`${pc.name} helps this computer now.`);
       go(`/pcs/${pc.id}`);
       onClose();
     } catch (e) {
@@ -99,11 +99,24 @@ export function AddPc({ brand, onClose }: { brand: State["brand"]; onClose: () =
       >
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 marker:text-faint">
           <li>
-            Install {brand.name} on the other PC. In PowerShell there:
-            <span className="mt-1 flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-3">
-              <code className="min-w-0 flex-1 text-[0.82rem] break-all select-all">{line}</code>
-              <CopyButton text={line} label="Copy the line" />
-            </span>
+            Install {brand.name} on the other PC, with this line there:
+            {[
+              ["Windows", "windows"],
+              ["Mac", "macos"],
+            ].map(([name, system]) => {
+              const { where, line } = oneLine(brand.website, system);
+              return (
+                <span key={system} className="mt-1 flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-soft">
+                      {name}, in {where}
+                    </span>
+                    <code className="text-[0.82rem] break-all select-all">{line}</code>
+                  </span>
+                  <CopyButton text={line} label={`Copy the line for ${name}`} />
+                </span>
+              );
+            })}
           </li>
           <li>Open My PCs there, choose Help another PC, and switch it on.</li>
           <li>It shows a code. Type it here.</li>

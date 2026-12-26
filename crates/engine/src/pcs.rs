@@ -185,7 +185,7 @@ fn faulty(e: store::Error) -> Failure {
 /// Why a computer that helps cannot be asked, and what to do about it.
 fn off(name: &str, why: Option<Trouble>) -> String {
     match why {
-        Some(Trouble::Stranger) => format!("{name} does not know this PC any more. Pair the two again."),
+        Some(Trouble::Stranger) => format!("{name} does not know this computer any more. Pair the two again."),
         Some(Trouble::OtherVersion) => too_different(name, ""),
         Some(Trouble::Other | Trouble::NotOurs) => format!("Something else answers where {name} was the last time."),
         _ => format!("{name} does not answer. It may be switched off, asleep or in another network."),
@@ -880,7 +880,7 @@ fn of(who: &str) -> &str {
 }
 
 fn gone() -> Failure {
-    Failure::new(FailureKind::NotFound, "This PC is no longer in the list.")
+    Failure::new(FailureKind::NotFound, "This one is no longer in the list of your PCs.")
 }
 
 /// The main computer hears the news.

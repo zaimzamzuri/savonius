@@ -2,7 +2,7 @@
 
 import { Cpu, Plus } from "lucide-react";
 import type { ReactNode } from "react";
-import { all, away, choices } from "../../lib/pcs";
+import { HERE, all, away, choices } from "../../lib/pcs";
 import { change } from "../../lib/state";
 import type { PcsView, State } from "../../lib/types";
 import { Button, Card, Empty, Link, Select, attempt } from "../../ui";
@@ -72,7 +72,7 @@ export function Work({ v, state, onAdd }: { v: PcsView; state: State; onAdd: () 
             </Button>
           }
         >
-          Get one for this PC under <Link to="/pcs">PCs and models</Link>, or let another PC of yours help. Then you can say here who does what.
+          Get one for this computer under <Link to="/pcs">PCs and models</Link>, or let another PC of yours help. Then you can say here who does what.
         </Empty>
       </Card>
     );
@@ -90,7 +90,7 @@ export function Work({ v, state, onAdd }: { v: PcsView; state: State; onAdd: () 
             <section key={title} aria-label={title} className="flex flex-col gap-3">
               <h2 className="text-base">{title}</h2>
               <Card>
-                <ul>{works.map((w) => line(w, [["", "This PC"], ...v.helpers.map((h): [string, string] => [h.id, h.name])]))}</ul>
+                <ul>{works.map((w) => line(w, [["", HERE.title], ...v.helpers.map((h): [string, string] => [h.id, h.name])]))}</ul>
               </Card>
             </section>
           ))}
@@ -100,7 +100,7 @@ export function Work({ v, state, onAdd }: { v: PcsView; state: State; onAdd: () 
         <h2 className="text-base">Everything else</h2>
         <Card>
           <ul>
-            <Line label="Models on your own PCs answer" note="They cost nothing and need no internet, but your PC does the work. A model that you pick yourself always answers.">
+            <Line label="Models on your own PCs answer" note="They cost nothing and need no internet, but your computer does the work. A model that you pick yourself always answers.">
               <Select aria-label="Models on your own PCs answer" className={WIDE} value={routing.own_computers} options={WHEN} onPick={(when) => attempt(() => change({ routing: { own_computers: when } }))} />
             </Line>
           </ul>

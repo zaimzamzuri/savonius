@@ -22,7 +22,7 @@ export interface At {
   /** Where the engine is asked about the models there. */
   base: string;
 }
-export const HERE: At = { id: null, name: "this PC", title: "This PC", base: "/local" };
+export const HERE: At = { id: null, name: "this computer", title: "This computer", base: "/local" };
 export const there = ({ id, name }: { id: string; name: string }): At => ({ id, name, title: name, base: `/pcs/${id}/local` });
 
 const Place = createContext(HERE);
@@ -43,6 +43,7 @@ export const changeLocal = async (at: At, what: { [K in keyof Local]?: Local[K] 
 /** What does the work, and how much of its memory is free. */
 export function hardware({ cards: [card], memory }: Machine): string {
   if (!card) return memory.total ? `No graphics card, ${size(memory.free)} RAM free` : "";
+  if (card.shared) return `${known(card.name)}, ${size(memory.free)} of ${size(memory.total)} free`;
   return [known(card.name), card.free === null ? size(card.memory) : `${size(card.free)} free`].join(", ");
 }
 export function models({ models, awake, trying }: About): string {
@@ -60,12 +61,12 @@ export function choices(v: PcsView, work: string, now: string): [string, string]
   for (const { id, name, about } of all(v)) {
     const able = about.models.filter((m) => work !== "vision" || m.caps.input.includes("image"));
     if (!able.length) continue;
-    list.push([id, id === THIS_PC ? "This PC, any model" : `${name}, any model`]);
-    for (const m of able) list.push([`${id}:${m.id}`, `${id === THIS_PC ? "This PC" : name}: ${m.name ?? m.id}`]);
+    list.push([id, id === THIS_PC ? `${HERE.title}, any model` : `${name}, any model`]);
+    for (const m of able) list.push([`${id}:${m.id}`, `${id === THIS_PC ? HERE.title : name}: ${m.name ?? m.id}`]);
   }
   if (now && !list.some(([id]) => id === now)) {
     const [pc, ...model] = now.split(":");
-    const name = pc === THIS_PC ? "This PC" : (v.helpers.find((h) => h.id === pc)?.name ?? "Another PC");
+    const name = pc === THIS_PC ? HERE.title : (v.helpers.find((h) => h.id === pc)?.name ?? "Another PC");
     list.push([now, model.length ? `${name}: ${model.join(":")}, not there now` : `${name}, has no model for it`]);
   }
   return list;

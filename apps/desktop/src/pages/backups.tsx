@@ -69,7 +69,7 @@ export function Backups({ state }: { state: State }) {
       <div>
         <div className="text-sm">Backups</div>
         <div className="max-w-2xl text-[0.8125rem] text-faint">
-          A copy of everything in one file: chats, settings, numbers, your own texts and attached files. Your API keys are never in it, they stay in Windows' own safe. The file has no password, so keep it where only you can read it.
+          A copy of everything in one file: chats, settings, numbers, your own texts and attached files. Your API keys are never in it, they stay in your system's own safe for passwords. The file has no password, so keep it where only you can read it.
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

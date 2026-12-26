@@ -977,9 +977,12 @@ export interface LocalEngine {
 export interface Machine {
   processor: { name: string; cores: number; fast_cores: number; threads: number };
   memory: { total: number; free: number };
-  cards: { name: string; memory: number; free: number | null; driver: string; busy: number | null }[];
+  /** `shared`: the graphics part of a Mac. It has no memory of its own, and `memory` is how much of the RAM it may use. */
+  cards: { name: string; memory: number; free: number | null; shared: boolean; driver: string; busy: number | null }[];
 }
 export interface Drive {
+  /** What people call it. */
+  name: string;
   path: string;
   total: number;
   free: number;
@@ -1029,7 +1032,7 @@ export interface Helper {
 }
 export interface PcsView {
   here: About;
-  /** What Windows calls this PC. */
+  /** What the system calls this computer. */
   usual_name: string;
   helpers: Helper[];
   /** This PC as one that helps. */
@@ -1281,6 +1284,8 @@ export interface State {
   defaults: Settings;
   ui: Record<string, unknown>;
   desktop: boolean;
+  /** Of the computer where the app runs: "windows", "macos" or "linux". */
+  system: string;
   /** This window is on another device of the user. */
   far: boolean;
   /** Somebody may ask from elsewhere at any time, through a bot or from another device. */

@@ -159,7 +159,7 @@ export function SetUpDialog({ v, state, voice, onWait, onClose }: { v: VoiceView
       <div className="flex flex-col gap-4 text-sm">
         <p className="text-soft">
           {alone ? (
-            "Two small models do this on your PC: one writes down what you say, the other one reads answers aloud. Your voice stays here. Only the text goes to the model that you use."
+            "Two small models do this on your computer: one writes down what you say, the other one reads answers aloud. Your voice stays here. Only the text goes to the model that you use."
           ) : (
             <>
               Two small models do this: on {doer(v, "listen").name} one writes down what you say, and on {doer(v, "read").name} the other one reads answers aloud. Your voice stays on your own PCs. Only the text goes to the model that you use.

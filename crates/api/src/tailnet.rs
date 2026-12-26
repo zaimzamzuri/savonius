@@ -183,7 +183,7 @@ fn me(said: &Value) -> Result<Me, Way> {
         "Stopped" => return Err(Way::Stopped),
         "Starting" => return Err(Way::Starting),
         "NeedsMachineAuth" => {
-            let why = "The owner of your Tailscale network has to accept this PC first.";
+            let why = "The owner of your Tailscale network has to accept this computer first.";
             return Err(Way::Trouble { why: why.into() });
         }
         other => return Err(Way::Trouble { why: format!("Tailscale is in a state this app does not know: {other}.") }),
@@ -358,7 +358,9 @@ mod tests {
         ] {
             assert_eq!(me(&status(state)), Err(way));
         }
-        assert!(matches!(me(&status("NeedsMachineAuth")), Err(Way::Trouble { why }) if why.contains("accept this PC")));
+        assert!(
+            matches!(me(&status("NeedsMachineAuth")), Err(Way::Trouble { why }) if why.contains("accept this computer"))
+        );
         assert!(matches!(me(&status("Something")), Err(Way::Trouble { why }) if why.contains("Something")));
         let mut off = status("Running");
         off["CurrentTailnet"]["MagicDNSEnabled"] = false.into();

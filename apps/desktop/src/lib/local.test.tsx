@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 import { EngineCard, Wrong } from "../pages/local/engine";
 import { Recommended } from "../pages/local/find";
 import { ModelCard, SmallCard } from "../pages/local/model";
-import { OptimizeDialog } from "../pages/local/optimize";
-import { gain, known, lies, onItsWay, repoOf, smallest } from "./local";
+import { FoundDialog, OptimizeDialog } from "../pages/local/optimize";
+import { fitOf, gain, known, lies, onItsWay, oneMemory, repoOf, smallest } from "./local";
 import { OnPc, there as pc } from "./pcs";
 import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
 
@@ -68,9 +68,9 @@ test("a download says how much is there and how long the rest takes", () => {
 
 test("where a model lies counts the part that sees pictures", () => {
   const taken = { card: 8 * GB, ram: 3 * GB, eyes: GB, layers: null };
-  expect(lies(taken, false)).toBe("9 GB on the card, 3 GB in RAM");
-  expect(lies(taken, true)).toBe("8 GB on the card, 4 GB in RAM");
-  expect(lies({ ...taken, card: 0 }, false), "without a card it is in RAM too").toBe("4 GB in RAM");
+  expect(lies(taken, false, false)).toBe("9 GB on the card, 3 GB in RAM");
+  expect(lies(taken, true, false)).toBe("8 GB on the card, 4 GB in RAM");
+  expect(lies({ ...taken, card: 0 }, false, false), "without a card it is in RAM too").toBe("4 GB in RAM");
   const file = (size: number) => ({ label: "", file: { path: String(size), size } });
   expect([smallest([file(3), file(1), file(2)])?.file.size, smallest([])]).toEqual([1, undefined]);
 });
@@ -86,7 +86,7 @@ test("measured numbers are shown only with the settings they belong to", () => {
   expect(now).toContain("Reads 900 and writes 42 tokens a second");
   expect(now).toContain("25% faster since Optimize");
   expect(card({ ...tuned, tuning: { ...found, threads: 2 } })).not.toContain("tokens a second");
-  expect(card({ ...tuned, tuning: found, tuned_here: false })).toContain("has changed since Optimize ran");
+  expect(card({ ...tuned, tuning: found, tuned_here: false })).toContain("have changed since Optimize ran");
 });
 
 test("a model says how it stands", () => {
@@ -102,8 +102,27 @@ test("a model says how it stands", () => {
   expect(card({ problem: "The file is broken." })).toContain("The file is broken.");
 });
 
+test("the graphics part of a Mac works in the RAM, so there is one memory to speak of", () => {
+  const cards = [{ name: "Apple M1", memory: 5 * GB, free: 4 * GB, shared: true, driver: "", busy: null }];
+  const mac = { machine: { ...view.machine, cards } };
+  expect([oneMemory(mac.machine), oneMemory(view.machine)]).toEqual([true, false]);
+  const ran = { taken: { card: 3 * GB, ram: GB, eyes: GB, layers: [32, 32] as [number, number] }, loading: 4, engine: "b1" };
+  const text = card({ state: "ready", ran }, mac);
+  expect(text).toContain("remembers 32,768 tokens · 5 GB of memory");
+  expect(text).not.toMatch(/the card|graphics card|in RAM/);
+  for (const fit of ["card", "slow", "too_large"] as const) {
+    expect(fitOf(fit, mac.machine)[2], fit).not.toMatch(/card|RAM/);
+    expect(fitOf(fit, view.machine)).not.toBe(undefined);
+  }
+  expect(fitOf("card", view.machine)[2]).toContain("graphics card");
+  const outcome: Outcome = { goal: "balanced", before: { ...trial(tuning, 10), taken: ran.taken }, after: { ...trial(tuning, 8), taken: ran.taken }, tried: [], cut: false };
+  const found = (one: boolean) => renderToStaticMarkup(<FoundDialog m={{ ...model, outcome }} one={one} onClose={() => {}} />);
+  expect(found(true)).not.toMatch(/On the card|In RAM/);
+  expect(found(false)).toMatch(/On the card.*In RAM/s);
+});
+
 test("llama.cpp says what to do next", () => {
-  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...engine, ...more }} wish="auto" held={false} />);
+  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...engine, ...more }} wish="auto" held={false} inside={false} />);
   expect(show({})).toContain("For NVIDIA cards · CUDA0: a card");
   expect(show({ state: "missing", there: null })).toContain("For NVIDIA cards, 600 MB. Free, MIT licence.");
   expect(show({ state: "old", there: null, old: "b0" })).toContain("Bring it up to date");
@@ -131,11 +150,13 @@ test("a model for speech is no broken model that answers", () => {
 
 test("a card that llama.cpp does not find is not passed over in silence", () => {
   const there = { build: "cpu", name: "Without a graphics card", card: false, devices: [] };
-  const show = (wish: string, card?: string, more: Partial<LocalEngine> = {}) => renderToStaticMarkup(<EngineCard e={{ ...engine, there, ...more }} wish={wish} held={false} card={card} />);
+  const show = (wish: string, card?: string, more: Partial<LocalEngine> = {}, inside = false) => renderToStaticMarkup(<EngineCard e={{ ...engine, there, ...more }} wish={wish} held={false} card={card} inside={inside} />);
   expect(show("auto", "RTX 3080 Ti")).toContain("did not find the RTX 3080 Ti");
   expect(show("cpu", "RTX 3080 Ti"), "the user wants it so").not.toContain("did not find");
   expect(show("auto"), "there is no card").not.toContain("did not find");
   expect(show("auto", "RTX 3080 Ti", { there: engine.there })).not.toContain("did not find");
+  expect(show("auto", "RTX 3080 Ti")).toContain("newest driver");
+  expect(show("auto", "Apple M1", {}, true), "a Mac has no driver to look for").not.toContain("driver");
 });
 
 test("the way to a missing part of Windows can be clicked, and no other address", () => {
@@ -151,25 +172,25 @@ test("the best models come first, and one that is on its way cannot be ordered t
   });
   const picks = [pick("other", {}), pick("huge", { fit: "too_large" }), pick("small", { best: "quick" }), pick("good", { best: "overall", fit: "shared" })];
   const show = (more: Partial<LocalView>) => renderToStaticMarkup(<Recommended v={{ ...view, picks, ...more }} bring={async () => true} />);
-  expect(show({})).toContain("Best for this PC");
-  expect(show({})).toContain("Too large for this PC");
+  expect(show({})).toContain("Best for this computer");
+  expect(show({})).toContain("Too large for this computer");
   expect(show({})).not.toContain("On its way");
   expect(show({ downloads: [{ id: "d", repo: "maker/good", name: "good", size: GB, state: "waiting", problem: null }] })).toContain("On its way");
-  expect(show({ picks: [picks[1]] })).toContain("None of the models in this list runs on this PC");
+  expect(show({ picks: [picks[1]] })).toContain("None of the models in this list runs on this computer");
   // The same list for another PC of the user speaks of that one.
   const there = at(<Recommended v={{ ...view, picks }} bring={async () => true} />);
   expect(there).toContain("Models that fit BEDROOM");
   expect(there).toContain("Best for BEDROOM");
   expect(there).toContain("Too large for BEDROOM");
-  expect(there).not.toContain("this PC");
+  expect(there).not.toContain("this computer");
 });
 
 test("Optimize on another PC says where, and leads to no setting of this one", () => {
   const dialog = <OptimizeDialog m={model} minutes={10} onClose={() => {}} />;
   const here = renderToStaticMarkup(dialog);
-  expect(here).toContain("no model on this PC answers");
+  expect(here).toContain("no model on this computer answers");
   expect(here).toContain('href="/settings/this-pc"');
   const there = at(dialog);
   expect(there).toContain("no model on BEDROOM answers");
-  expect(there).not.toMatch(/this-pc|this PC/);
+  expect(there).not.toMatch(/this-pc|this computer/);
 });

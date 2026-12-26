@@ -341,7 +341,7 @@ async fn a_new_main_pc_takes_the_place_of_the_old_one() {
     let here = new.takes(&helper, &at).await;
     assert_eq!(helper.get("/pcs").await["helping"]["main"]["name"], "NEW");
     assert_ne!(old.ended(&run).await["status"], "COMPLETED", "what it wrote for the old one ends");
-    old.is_off(&there, "BEDROOM does not know this PC any more. Pair the two again.").await;
+    old.is_off(&there, "BEDROOM does not know this computer any more. Pair the two again.").await;
     assert!(new.asks("Hello").await.contains("This is bedroom"));
 
     // The helper is asked to forget its main one, and then the other way round.

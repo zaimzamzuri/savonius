@@ -1,7 +1,7 @@
 # The models in the user's own folder, run by llama.cpp. The app writes the list of models itself.
 schema = 1
 id = "this-pc"
-name = "This PC"
+name = "This computer"
 version = "2026-12-25"
 summary = "Models that run on this computer. They need no account and no internet."
 website = "http://127.0.0.1"

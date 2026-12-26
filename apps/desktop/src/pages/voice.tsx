@@ -34,7 +34,7 @@ function Model({ m, used }: { m: VoiceModel; used: boolean }) {
         <div className="max-w-xl text-[0.8125rem] text-faint">
           {m.about} {size(m.size)}, licence {m.licence}, <Outside href={m.page}>its page</Outside>.
         </div>
-        {!m.fits && <div className="text-[0.8125rem] text-warn">{at.title} has no graphics card with that much to spare.</div>}
+        {!m.fits && <div className="text-[0.8125rem] text-warn">{at.title} does not have enough graphics memory to spare.</div>}
       </div>
       {!m.here ? (
         <Button small icon={Get} disabled={!m.fits} onClick={get}>
@@ -127,5 +127,5 @@ export function Microphones({ value, desktop, onPick }: { value: string; desktop
       </Button>
     );
   const gone: [string, string][] = value && !names.includes(value) ? [[value, `${value} (not there now)`]] : [];
-  return <Select aria-label="Microphone" className="w-72!" value={value} options={[["", "The one that Windows uses"], ...names.map((n): [string, string] => [n, n]), ...gone]} onPick={onPick} />;
+  return <Select aria-label="Microphone" className="w-72!" value={value} options={[["", "The one that the system uses"], ...names.map((n): [string, string] => [n, n]), ...gone]} onPick={onPick} />;
 }

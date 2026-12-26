@@ -51,7 +51,7 @@ export function OptimizeDialog({ m, minutes, onClose }: { m: LocalModel; minutes
         </fieldset>
         <ul className="flex list-disc flex-col gap-1 pl-4.5 text-[0.8375rem] text-soft marker:text-faint">
           <li>It gives this model real work and tries one setting after the other. Only what is clearly faster stays.</li>
-          <li>What could make answers worse is never tried. Windows, the driver and the speed of your card stay as they are.</li>
+          <li>What could make answers worse is never tried. The system, its drivers and the speed of your hardware stay as they are.</li>
           <li>
             It takes {minutes} minutes at most{!at.id && <> (<Link to="/settings/this-pc">change that</Link>)</>}. Until then no model on {at.name} answers.
           </li>
@@ -107,7 +107,7 @@ export function Optimizing({ o }: { o: NonNullable<LocalView["optimizing"]> }) {
 }
 
 /** What came out of it: before, now, and everything that was tried. */
-export function FoundDialog({ m, onClose }: { m: LocalModel; onClose: () => void }) {
+export function FoundDialog({ m, one, onClose }: { m: LocalModel; one: boolean; onClose: () => void }) {
   const at = useAt();
   const o = m.outcome!;
   const { before, after } = o;
@@ -119,8 +119,12 @@ export function FoundDialog({ m, onClose }: { m: LocalModel; onClose: () => void
     ["Writes code again with changes, tokens a second", perSecond(before.speed.rewriting), perSecond(after.speed.rewriting)],
     ["One step of an agent", took(before.step * 1000), took(after.step * 1000)],
     ["Remembers, in tokens", brief(before.tuning.context ?? m.context), brief(after.tuning.context ?? m.context)],
-    ["On the card", size(was.card), size(is.card)],
-    ["In RAM", size(was.ram), size(is.ram)],
+    ...((one
+      ? [["Memory", size(was.card + was.ram), size(is.card + is.ram)]]
+      : [
+          ["On the card", size(was.card), size(is.card)],
+          ["In RAM", size(was.ram), size(is.ram)],
+        ]) as [string, string, string][]),
   ];
   return (
     <Dialog

@@ -50,12 +50,12 @@ export function Enter() {
         <Rotor size={40} turning={busy} />
         <div>
           <h1 className="text-2xl">Sign in on this device</h1>
-          <p className="mt-1 text-sm text-soft">In the app on your PC, open On the go and let a device in. It shows a code. You do this once on each device.</p>
+          <p className="mt-1 text-sm text-soft">In the app on your computer, open On the go and let a device in. It shows a code. You do this once on each device.</p>
         </div>
         <Field label="Code">
           {(id) => <Input id={id} autoComplete="one-time-code" autoCapitalize="none" autoCorrect="off" placeholder="xxxx-xxxx" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono tracking-widest" />}
         </Field>
-        <Field label="Name of this device" note="So that you know it in the list on your PC.">
+        <Field label="Name of this device" note="So that you know it in the list on your computer.">
           {(id) => <Input id={id} autoComplete="off" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />}
         </Field>
         {error && <Trouble error={error} />}

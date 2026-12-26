@@ -5,7 +5,7 @@ import { type ReactNode, useState } from "react";
 import { query } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { brief, compact, dayOf, size } from "../../lib/format";
-import { FIT, repoOf, smallest, sum } from "../../lib/local";
+import { fitOf, repoOf, smallest, sum } from "../../lib/local";
 import { Outside } from "../../lib/markdown";
 import { useAt } from "../../lib/pcs";
 import type { FoundRepo, LocalPick, LocalView, Remote, RepoPage } from "../../lib/types";
@@ -16,11 +16,11 @@ import { Abilities } from "./model";
 export type Bring = (name: string, repo: string, files: Remote[]) => Promise<boolean>;
 
 const best = (which: string, pc: string): [string, string] =>
-  which === "quick" ? ["Quickest", "Smaller, and all of it fits on the graphics card."] : [`Best for ${pc}`, "The strongest one in this list that still runs well there."];
+  which === "quick" ? ["Quickest", "Smaller, and it answers faster."] : [`Best for ${pc}`, "The strongest one in this list that still runs well there."];
 
-function Pick({ p, coming, bring }: { p: LocalPick; coming: boolean; bring: Bring }) {
+function Pick({ p, v, coming, bring }: { p: LocalPick; v: LocalView; coming: boolean; bring: Bring }) {
   const [busy, setBusy] = useState(false);
-  const [tone, fit, note] = FIT[p.fit];
+  const [tone, fit, note] = fitOf(p.fit, v.machine);
   const at = useAt();
   const title = p.best && best(p.best, at.name);
   const files = [...p.files, p.eyes, p.helper].filter((f) => f !== null);
@@ -70,7 +70,7 @@ export function Recommended({ v, bring }: { v: LocalView; bring: Bring }) {
   const list = (all: LocalPick[]) => (
     <ul>
       {all.map((p) => (
-        <Pick key={p.id} p={p} bring={bring} coming={v.downloads.some((d) => d.repo === p.repo && d.state !== "failed")} />
+        <Pick key={p.id} p={p} v={v} bring={bring} coming={v.downloads.some((d) => d.repo === p.repo && d.state !== "failed")} />
       ))}
     </ul>
   );
@@ -89,7 +89,7 @@ export function Recommended({ v, bring }: { v: LocalView; bring: Bring }) {
     <section aria-label={`Models that fit ${name}`} className="flex flex-col gap-3">
       <div>
         <h2 className="text-base">Models that fit {name}</h2>
-        <p className="text-sm text-soft">Chosen for its graphics card and memory. All of them are free, also for work. Get one, then click Optimize.</p>
+        <p className="text-sm text-soft">Chosen for its graphics and its memory. All of them are free, also for work. Get one, then click Optimize.</p>
       </div>
       <Card>
         {first.length > 0 ? list(first) : <p className="px-4 py-3 text-sm text-soft">None of the models in this list runs on {name}. Smaller ones are on Hugging Face, below.</p>}
@@ -152,7 +152,7 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-[0.8125rem] font-medium">Which one? The smaller, the less exact.</legend>
             {data.variants.map((x, i) => {
-              const [tone, fit, note] = FIT[x.fit];
+              const [tone, fit, note] = fitOf(x.fit, v.machine);
               const on = i === (at ?? usual);
               return (
                 <label key={x.files[0]?.path ?? i} className={cx("flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors", on ? "border-accent bg-tint" : "border-line hover:bg-sunken")}>
@@ -168,7 +168,7 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
             })}
           </fieldset>
           {eyes && <Switch on={sees} onChange={setSees} label={`It can see pictures (${size(eyes.size)} more)`} />}
-          {helper && <Switch on={helped} onChange={setHelped} label={`A small model that helps it to be faster (${size(helper.size)} more)`} note="Optimize tries out whether it does that on this PC." />}
+          {helper && <Switch on={helped} onChange={setHelped} label={`A small model that helps it to be faster (${size(helper.size)} more)`} note="Optimize tries out whether it really does." />}
           <p className="text-[0.8125rem] text-faint">What a page says about a model comes from whoever put it there. Take models from people you know, and read the licence before you use one for work.</p>
         </div>
       )}

@@ -9,6 +9,7 @@ import { Ear, RATE, join } from "./ear";
 import { follow, stay } from "./live";
 import pieces from "./pieces.js?url";
 import { type At, HERE, there } from "./pcs";
+import { CTRL } from "./system";
 import type { LocalEngine, Settings, VoiceModel, VoiceView } from "./types";
 import { fail, toast } from "../ui";
 
@@ -137,7 +138,7 @@ export function enter(to: string, from?: string) {
 
 async function microphone(name: string): Promise<MediaStream> {
   const media = navigator.mediaDevices;
-  if (!media?.getUserMedia) throw new Problem("microphone", "The microphone cannot be used at this address.", "Open the app in its own window, or at 127.0.0.1 in a browser on this PC.");
+  if (!media?.getUserMedia) throw new Problem("microphone", "The microphone cannot be used at this address.", "Open the app in its own window, or at 127.0.0.1 in a browser on this computer.");
   const ask = (id?: string) => media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(id && { deviceId: { exact: id } }) } });
   const find = async () => (await microphones()).find((d) => d.label === name)?.deviceId;
   const known = name ? await find() : undefined;
@@ -171,7 +172,9 @@ export function whyNot(e: unknown, desktop: boolean): unknown {
       return problem(
         "The microphone may not be used.",
         desktop
-          ? "Windows decides that: Settings, Privacy & security, Microphone. “Let desktop apps access your microphone” has to be on."
+          ? CTRL === "Cmd"
+          ? "macOS decides that: System Settings, Privacy & Security, Microphone. Switch the app on there."
+          : "Windows decides that: Settings, Privacy & security, Microphone. “Let desktop apps access your microphone” has to be on."
           : "Allow it with the sign in the address bar of the browser, and then click on the microphone again.",
       );
     case "NotFoundError":
@@ -230,7 +233,7 @@ class Speaker implements Loudspeaker<Spoken> {
     this.playing.clear();
     this.rest(200);
   };
-  /** While a context runs, Windows does not go to sleep. */
+  /** While a context runs, the computer does not go to sleep. */
   private rest(after: number) {
     clearTimeout(this.rests);
     this.rests = window.setTimeout(() => void this.context.suspend(), after);

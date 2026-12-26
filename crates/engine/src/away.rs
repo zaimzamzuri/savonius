@@ -757,7 +757,7 @@ impl Away {
         };
         if !right {
             if hint {
-                let hint = words::say("Send me the code that the app on your PC shows.");
+                let hint = words::say("Send me the code that the app on your computer shows.");
                 bot.say(&letter.place, hint, &[], true).await;
                 self.desk.hub.changed("bots");
             }

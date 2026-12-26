@@ -24,7 +24,7 @@ test("whoever sees no page reads why, and what to do", () => {
   expect(instead(live({ shown: null, starting: true }))).toContain("Opening the page");
   expect(instead(live({ shown: null }))).toContain("As soon as an agent starts your app");
   expect(instead(live({ shown: null }), { project: false })).toContain("Choose a project below the message");
-  expect(instead(live({ shown: null, trouble: "There is no Chrome or Edge on this PC." }))).toMatch(/no Chrome or Edge.*Try again/);
+  expect(instead(live({ shown: null, trouble: "There is no Chrome or Edge on this computer." }))).toMatch(/no Chrome or Edge.*Try again/);
   expect(instead(live({ shown: shown({ lost: true }) }))).toMatch(/broke down.*Load it again/);
   expect(instead(null, { problem: new Problem("not_found", "This chat is gone.") })).toContain("This chat is gone.");
 });

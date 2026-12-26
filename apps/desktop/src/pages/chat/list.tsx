@@ -5,6 +5,7 @@ import { useData } from "../../lib/data";
 import { era, plural } from "../../lib/format";
 import { go } from "../../lib/route";
 import { useAppState, useProjects } from "../../lib/state";
+import { CTRL } from "../../lib/system";
 import type { Conversation, OpenConversation } from "../../lib/types";
 import { isActive, runWord } from "../../lib/words";
 import { ALSO, Dot, IconButton, Link, Menu, Pop, Select, Trouble, ask, attempt, cx } from "../../ui";
@@ -60,7 +61,7 @@ export function ConversationList({ id, project, onProject, onHide }: { id: strin
           <SquarePen size={15} aria-hidden />
           New conversation
         </Link>
-        <IconButton small icon={Glass} label="Search (Ctrl+K)" onClick={() => dispatchEvent(new Event("palette"))} />
+        <IconButton small icon={Glass} label={`Search (${CTRL}+K)`} onClick={() => dispatchEvent(new Event("palette"))} />
         <IconButton small icon={PanelLeftClose} label="Hide the list" onClick={onHide} />
       </div>
       <div className="px-2.5 pb-1.5">

@@ -115,7 +115,7 @@ function Connect({ p, account, onClose }: { p: Provider; account?: Account; onCl
       footer={
         <>
           <span className="mr-auto flex items-center gap-1.5 text-[0.8125rem] text-faint">
-            <KeyRound size={13} aria-hidden /> The key goes into Windows' own safe, not into the app's files.
+            <KeyRound size={13} aria-hidden /> The key goes into your system's own safe for passwords, not into the app's files.
           </span>
           <Button kind="quiet" onClick={onClose}>
             Cancel
@@ -676,7 +676,7 @@ export default function Providers({ state }: { state: State }) {
         <h2 className="text-base">Your accounts</h2>
         {real.length === 0 && (
           <Empty icon={Plug} title="No account yet">
-            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/pcs">on this PC</Link>.
+            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/pcs">on this computer</Link>.
           </Empty>
         )}
         <div className="grid gap-3 lg:grid-cols-2">

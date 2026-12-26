@@ -30,7 +30,7 @@ function Connect() {
         label="Key for Tavily"
         note={
           <>
-            Free: 1,000 searches a month without a card. When they are used up, searching stops until the next month. You make the key at <Outside href="https://app.tavily.com">app.tavily.com</Outside>. It goes into Windows' own safe.
+            Free: 1,000 searches a month without a card. When they are used up, searching stops until the next month. You make the key at <Outside href="https://app.tavily.com">app.tavily.com</Outside>. It goes into your system's own safe for passwords.
           </>
         }
       >

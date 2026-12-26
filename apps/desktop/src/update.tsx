@@ -6,6 +6,7 @@ import { post, remove } from "./lib/api";
 import { useData } from "./lib/data";
 import { dayOf, percent, size, when } from "./lib/format";
 import { Markdown, Outside } from "./lib/markdown";
+import { oneLine } from "./lib/system";
 import type { State, UpdateView, VersionChange } from "./lib/types";
 import { Button, CopyButton, Dialog, attempt, cx } from "./ui";
 
@@ -41,7 +42,7 @@ function Changes({ title, changes, onClose, footer }: { title: string; changes: 
 
 /** For a copy that cannot replace itself. */
 function ByHand({ state, why, onClose }: { state: State; why: string; onClose: () => void }) {
-  const line = `irm ${state.brand.website}win | iex`;
+  const { where, line } = oneLine(state.brand.website, state.system);
   return (
     <Dialog
       title="Get the new version"
@@ -54,7 +55,7 @@ function ByHand({ state, why, onClose }: { state: State; why: string; onClose: (
     >
       <div className="flex flex-col gap-3 text-sm">
         <p>{why}</p>
-        <p>Open PowerShell and run this line. Your chats, keys and settings stay.</p>
+        <p>Open {where} and run this line. Your chats, keys and settings stay.</p>
         <div className="flex items-center gap-2 rounded-lg bg-sunken py-1 pr-1 pl-3">
           <code className="min-w-0 flex-1 break-all select-all">{line}</code>
           <CopyButton text={line} label="Copy the line" />

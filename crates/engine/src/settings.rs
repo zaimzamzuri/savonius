@@ -617,9 +617,9 @@ impl Settings {
                     .into(),
             );
         }
-        within("The port of this PC for your other PCs", self.pcs.port as f64, 1024.0, 65535.0)?;
+        within("The port of this computer for your other PCs", self.pcs.port as f64, 1024.0, 65535.0)?;
         if self.pcs.name.chars().count() > 60 || self.pcs.name.contains(char::is_control) {
-            return Err("The name of this PC may have up to 60 letters.".into());
+            return Err("The name of this computer may have up to 60 letters.".into());
         }
         for (work, who) in &self.pcs.work {
             let known = TaskKind::ALL.iter().any(|k| k.as_str() == work);

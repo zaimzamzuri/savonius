@@ -145,7 +145,7 @@ impl LocalModels {
         }
         if !engine.card || !fits(model, &self.machine(false).await) {
             return Err(Failure::failed(format!(
-                "{} needs a graphics card with {} to spare. Choose another voice in Settings, on the page Voice.",
+                "{} needs graphics with {} of memory to spare. Choose another voice in Settings, on the page Voice.",
                 model.name,
                 size_words(model.memory)
             )));
@@ -157,7 +157,7 @@ impl LocalModels {
             }
             if self.state().left_at.is_none_or(|at| at.elapsed() >= SETTLES) {
                 return Err(Failure::failed(format!(
-                    "There is not enough free memory on the graphics card: {} needs about {}, and {} are free right now. Close other programs that use the card, or choose another voice in Settings.",
+                    "There is not enough free graphics memory: {} needs about {}, and {} are free right now. Close other programs, or choose another voice in Settings.",
                     model.name,
                     size_words(model.memory),
                     size_words(free)

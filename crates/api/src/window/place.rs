@@ -58,7 +58,7 @@ async fn state(State(app): Here, far: From) -> Answer<Json<Value>> {
         "brand": brand(), "version": VERSION, "now": desk.clock.now(), "started_at": app.started_at,
         "settings": &*settings, "defaults": Settings::default(), "ui": desk.db.setting::<Value>("ui")?.unwrap_or(json!({})),
         // Another device shows the window in a browser, whatever this computer does.
-        "desktop": app.shell.is_desktop() && far.is_none(), "far": far.is_some(), "reached": app.is_reached(), "data": desk.data,
+        "desktop": app.shell.is_desktop() && far.is_none(), "system": std::env::consts::OS, "far": far.is_some(), "reached": app.is_reached(), "data": desk.data,
         "practice": practice,
         // The models on this computer are there as long as one is in the folder.
         "accounts": accounts.iter().filter(|a| a.id != PRACTICE && desk.registry.profile(&a.provider_id).is_ok()).count(),
@@ -107,19 +107,21 @@ pub async fn change(app: &Arc<App>, change: &Value, far: bool) -> Answer<()> {
     let new: Settings =
         serde_json::from_value(value).map_err(|e| Oops::bad(format!("This setting cannot be used: {e}")))?;
     if far && (new.away.remote, new.away.port) != (before.away.remote, before.away.port) {
-        return Err(not_from_there("Change this on the PC itself. From here you would lock yourself out."));
+        return Err(not_from_there("Change this at the computer itself. From here you would lock yourself out."));
     }
     if far && (new.pcs.help, new.pcs.port) != (before.pcs.help, before.pcs.port) {
-        return Err(not_from_there("Change this on the PC itself. Windows may ask something there."));
+        return Err(not_from_there("Change this at the computer itself. The system may ask something there."));
     }
     let browser = &new.tools.browser;
     if *browser != app.desk.settings.get().tools.browser
         && !browser.is_empty()
         && tools::browser::find(browser).is_none()
     {
-        return Err(Oops::bad(
-            "There is no such program. Write the whole place, like C:\\Program Files\\…\\chrome.exe, or leave it empty.",
-        ));
+        let like =
+            if cfg!(target_os = "macos") { "/Applications/Chromium.app" } else { r"C:\Program Files\…\chrome.exe" };
+        return Err(Oops::bad(format!(
+            "There is no such program. Write the whole place, like {like}, or leave it empty."
+        )));
     }
     let moves = new.local.folder != app.desk.settings.get().local.folder;
     if moves {
@@ -293,7 +295,7 @@ struct Open {
 
 /// Opens a folder of the app or of a project, or a web page, with the system's own programs.
 async fn open(State(app): Here, far: From, Input(o): Input<Open>) -> Answer<StatusCode> {
-    only_here(far, "This opens on the PC itself, so it only works there.")?;
+    only_here(far, "This opens at the computer itself, so it only works there.")?;
     let desk = &app.desk;
     let folder = match o.what.as_str() {
         "data" => desk.data.clone(),
@@ -338,7 +340,7 @@ fn show(what: &str, web: bool) -> Answer<()> {
 }
 
 async fn pick_folder(State(app): Here, far: From) -> Answer<Json<Value>> {
-    only_here(far, "The system's folder chooser would open on the PC.")?;
+    only_here(far, "The system's folder chooser would open at the computer itself.")?;
     match app.shell.pick_folder() {
         Some(asking) => Ok(Json(json!({ "path": asking.await }))),
         None => Err(Oops::new(
@@ -362,7 +364,7 @@ struct Leave {
 
 /// The answer to the question the window asks when it is closed while something is at work.
 async fn leave(State(app): Here, far: From, Input(l): Input<Leave>) -> Answer<StatusCode> {
-    only_here(far, "The app is closed on the PC itself.")?;
+    only_here(far, "The app is closed at the computer itself.")?;
     app.shell.leave(l.stay);
     Ok(StatusCode::NO_CONTENT)
 }

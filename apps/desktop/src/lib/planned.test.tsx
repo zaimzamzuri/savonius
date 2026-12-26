@@ -107,9 +107,9 @@ test("whoever plans a job hears what would keep it from starting", () => {
   const show = (desktop: boolean, planned: number, stay: boolean, autostart: boolean) =>
     renderToStaticMarkup(<Needs state={{ desktop, planned, settings: { desktop: { stay, autostart } } } as State} />);
   const both = show(true, 1, false, false);
-  for (const part of ["Keep going in the background", "Start together with Windows", "nothing starts any more"]) expect(both).toContain(part);
+  for (const part of ["Keep going in the background", "Start when I sign in", "nothing starts any more"]) expect(both).toContain(part);
   const one = show(true, 1, true, false);
-  expect(one).toContain("until you open it");
+  expect(one).toContain("until you open the app");
   expect(one).not.toContain("Keep going in the background");
   for (const quiet of [show(true, 1, true, true), show(true, 0, false, false), show(false, 1, false, false)]) expect(quiet).toBe("");
 });

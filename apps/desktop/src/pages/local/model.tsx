@@ -4,7 +4,7 @@ import { Brain, CircleStop, Eye, FileText, Gauge, ListChecks, MessageSquare, Mor
 import { useState } from "react";
 import { get, post, query } from "../../lib/api";
 import { brief, percent, size, when } from "../../lib/format";
-import { FIT, gain, lies, speeds } from "../../lib/local";
+import { fitOf, gain, lies, oneMemory, speeds } from "../../lib/local";
 import { type At, routeOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { Facts, LocalModel, LocalView } from "../../lib/types";
@@ -73,7 +73,8 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const [log, setLog] = useState<string | null>(null);
   const close = () => setOpen(null);
   const [tone, word] = STATES[m.state];
-  const [fitTone, fit, fitNote] = FIT[m.fit];
+  const [fitTone, fit, fitNote] = fitOf(m.fit, v.machine);
+  const one = oneMemory(v.machine);
   const here = m.state === "ready" || m.state === "busy";
   const able = v.engine.state === "ready" && !v.optimizing && !m.coming;
   const load = (anyway = false) => attempt(() => post(`${at.base}/models/start`, { id: m.id, anyway }));
@@ -82,7 +83,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const o = m.outcome;
   const measured = o && JSON.stringify(o.after.tuning) === JSON.stringify(m.tuning) ? o : null;
   const faster = measured ? gain(measured) : 0;
-  const where = m.ran ? lies(m.ran.taken, m.tuning.eyes_in_ram) : "";
+  const where = m.ran ? lies(m.ran.taken, m.tuning.eyes_in_ram, one) : "";
   return (
     <Card className="flex flex-col gap-2.5 p-4">
       <div className="flex flex-wrap items-start gap-3">
@@ -126,7 +127,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
                 close={shut}
                 items={[
                   { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(routeOf(at, m.id))}`) },
-                  { label: "Settings", icon: SlidersHorizontal, note: "Memory, card, threads and more, by hand", disabled: !!v.optimizing, pick: () => setOpen("settings") },
+                  { label: "Settings", icon: SlidersHorizontal, note: "Memory, graphics, threads and more, by hand", disabled: !!v.optimizing, pick: () => setOpen("settings") },
                   o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
                   !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
                   here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`${at.base}/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
@@ -146,12 +147,12 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
             </Button>
           }
         >
-          The graphics card, its driver or llama.cpp has changed since Optimize ran. Other settings may be better now.
+          The graphics, their driver or llama.cpp have changed since Optimize ran. Other settings may be better now.
         </Notice>
       )}
       {open === "optimize" && <OptimizeDialog m={m} minutes={minutes} onClose={close} />}
-      {open === "found" && o && <FoundDialog m={m} onClose={close} />}
-      {open === "settings" && <TuningDialog m={m} idle={idle} onClose={close} />}
+      {open === "found" && o && <FoundDialog m={m} one={one} onClose={close} />}
+      {open === "settings" && <TuningDialog m={m} one={one} idle={idle} onClose={close} />}
       {log !== null && (
         <Dialog title={`What llama.cpp wrote about ${m.title}`} width="52rem" onClose={() => setLog(null)}>
           <pre className="max-h-[60vh] overflow-auto rounded-lg bg-sunken p-3 text-[0.78rem] whitespace-pre-wrap">{log || "Nothing so far."}</pre>

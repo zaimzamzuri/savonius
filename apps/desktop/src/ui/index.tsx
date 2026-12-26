@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -131,9 +132,18 @@ export function Field({ label, note, error, children, wide }: { label: string; n
 export const Input = ({ className, ...rest }: ComponentProps<"input">) => <input spellCheck={false} className={cx("field", className)} {...rest} />;
 
 /** Grows with its text. */
-export const TextArea = ({ className, most = 420, rows, style, ...rest }: ComponentProps<"textarea"> & { most?: number }) => (
-  <textarea className={cx("field resize-none", className)} style={{ maxHeight: most, minHeight: rows && `calc(${rows}lh + 1.1rem)`, ...style }} {...rest} />
-);
+/** A box that is as high as its text. `field-sizing` in the styles does that, but the browser part of macOS 15 does not know it. */
+export function TextArea({ className, most = 420, rows, style, ref, ...rest }: ComponentProps<"textarea"> & { most?: number }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => box.current!);
+  useLayoutEffect(() => {
+    if (!box.current || CSS.supports("field-sizing", "content")) return;
+    const { style, offsetHeight, clientHeight } = box.current;
+    style.height = "auto";
+    style.height = `${box.current.scrollHeight + offsetHeight - clientHeight}px`;
+  });
+  return <textarea ref={box} className={cx("field resize-none", className)} style={{ maxHeight: most, minHeight: rows && `calc(${rows}lh + 1.1rem)`, ...style }} {...rest} />;
+}
 
 export function Select<T extends string>({ value, options, onPick, className, ...rest }: Omit<ComponentProps<"select">, "value"> & { value: T; options: [T, string][] | Record<T, string>; onPick: (v: T) => void }) {
   const all = Array.isArray(options) ? options : (Object.entries(options) as [T, string][]);

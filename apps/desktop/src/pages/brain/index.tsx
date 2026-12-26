@@ -55,7 +55,7 @@ export function FindingCard({ state, v }: { state: State; v: Finder }) {
         Finding by meaning {v.works && <Badge tone="good">On</Badge>}
       </h2>
       <p className="text-[0.8375rem] text-soft">
-        Notes are found by their words. With a small model on {pc ? pc.name : "this PC"} they are also found when you say it in other words or in another language, and so are places in the files of a project.
+        Notes are found by their words. With a small model on {pc ? pc.name : HERE.name} they are also found when you say it in other words or in another language, and so are places in the files of a project.
       </p>
       {!wanted ? (
         <Button small className="mt-2.5" onClick={() => attempt(() => change({ brain: { meaning: true } }))}>

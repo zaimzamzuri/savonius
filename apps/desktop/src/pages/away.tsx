@@ -100,7 +100,7 @@ function Connect({ service }: { service: Service }) {
           <li key={i}>{step}</li>
         ))}
       </ol>
-      <Field label="Token of your bot" note="It goes into Windows' own safe. Whoever has it can write as your bot, so do not show it to anybody.">
+      <Field label="Token of your bot" note="It goes into your system's own safe for passwords. Whoever has it can write as your bot, so do not show it to anybody.">
         {(id) => (
           <div className="flex gap-2">
             <Input id={id} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} onKeyDown={(e) => e.key === "Enter" && token.trim() && !busy && void connect()} />
@@ -281,9 +281,9 @@ export function WayNow({ way }: { way: Way }) {
     case "off":
       return null;
     case "missing":
-      return missing("Tailscale is not on this PC yet. Install it here and on your other device, and sign in to the same account on both.", TAILSCALE, "Get Tailscale");
+      return missing("Tailscale is not on this computer yet. Install it here and on your other device, and sign in to the same account on both.", TAILSCALE, "Get Tailscale");
     case "signed_out":
-      return missing("Tailscale is on this PC, but nobody is signed in. Click its icon beside the clock and sign in.");
+      return missing("Tailscale is on this computer, but nobody is signed in. Click its icon beside the clock and sign in.");
     case "stopped":
       return missing("Tailscale is switched off. Click its icon beside the clock and choose Connect.");
     case "no_names":
@@ -309,7 +309,7 @@ export function WayNow({ way }: { way: Way }) {
           </div>
           {way.problem && (
             <Notice tone="warn" action={again}>
-              This PC could not open the address itself: {way.problem}. The first certificate can take a minute. If your device cannot open it either, look at Tailscale on this PC.
+              This computer could not open the address itself: {way.problem}. The first certificate can take a minute. If your device cannot open it either, look at Tailscale on this computer.
             </Notice>
           )}
         </>
@@ -322,7 +322,7 @@ export function DeviceRow({ d }: { d: Device }) {
   const forget = async () => {
     const yes = await ask({
       title: d.this ? "Sign out here?" : `Shut out ${d.name}?`,
-      text: d.this ? "To come in again, this device needs a new code from your PC." : "It is cut off at once. To come in again it needs a new code.",
+      text: d.this ? "To come in again, this device needs a new code from your computer." : "It is cut off at once. To come in again it needs a new code.",
       yes: d.this ? "Sign out" : "Shut out",
       bad: true,
     });
@@ -351,8 +351,8 @@ function Devices({ state, v }: { state: State; v: AwayView }) {
         title: "Open the app for your other devices?",
         text: (
           <div className="flex flex-col gap-2">
-            <p>Whoever is signed in there can do what you can do here: read your files and run commands on this PC. Only devices in your own Tailscale network can reach it, and each one needs a code from this PC first.</p>
-            <p>The address gets a real certificate. Those are listed in public, so the name of this PC in your Tailscale network can be read there. Nothing else.</p>
+            <p>Whoever is signed in there can do what you can do here: read your files and run commands on this computer. Only devices in your own Tailscale network can reach it, and each one needs a code from here first.</p>
+            <p>The address gets a real certificate. Those are listed in public, so the name of this computer in your Tailscale network can be read there. Nothing else.</p>
           </div>
         ),
         yes: "Open it",
@@ -380,7 +380,7 @@ function Devices({ state, v }: { state: State; v: AwayView }) {
         </p>
       </div>
       <Card className="flex flex-col gap-3 p-4">
-        <Switch label="Open the app for my other devices" note={state.far ? "You are using it right now. Only the PC itself can switch it off." : "Every device signs in once, with a code from this PC."} disabled={state.far} on={away.remote} onChange={turn} />
+        <Switch label="Open the app for my other devices" note={state.far ? "You are using it right now, so it can only be switched off at the computer itself." : "Every device signs in once, with a code from this computer."} disabled={state.far} on={away.remote} onChange={turn} />
         <WayNow way={v.way} />
         {v.way.state === "open" && !state.far && (v.code ? (
           <CodeBox code={v.code} picture="Opens the app on your phone" renew={invite} busy={busy}>
@@ -423,7 +423,7 @@ function Stays({ state }: { state: State }) {
         </Button>
       }
     >
-      When you close this window, the app ends and nobody answers any more. It can go on in the background instead. <Link to="/settings/general">It can also start together with Windows.</Link>
+      When you close this window, the app ends and nobody answers any more. It can go on in the background instead. <Link to="/settings/general">It can also start when you sign in.</Link>
     </Notice>
   );
 }
@@ -439,7 +439,7 @@ export default function Away({ state }: { state: State }) {
   }, [ends, reload]);
   if (!v) return <main className="flex-1">{error ? <Trouble error={error} retry={reload} /> : <Loading />}</main>;
   return (
-    <Page title="On the go" about="Use the app when you are not at this PC. The PC has to be on and awake, with the app open.">
+    <Page title="On the go" about="Use the app when you are somewhere else. This computer has to be on and awake, with the app open.">
       {error && <Trouble error={error} retry={reload} />}
       <Stays state={state} />
       <div className="grid items-start gap-3 lg:grid-cols-2">
@@ -451,8 +451,8 @@ export default function Away({ state }: { state: State }) {
       {state.desktop && (v.bots.telegram || v.bots.discord || state.settings.away.remote) && (
         <Card className="p-4">
           <Switch
-            label="Keep this PC awake"
-            note="Windows puts a PC to sleep that nobody touches, and then nothing from outside reaches the app. The screen may still go dark."
+            label="Keep this computer awake"
+            note="A computer that nobody touches falls asleep, and then nothing from outside reaches the app. The screen may still go dark."
             on={state.settings.away.awake}
             onChange={(awake) => attempt(() => change({ away: { awake } }))}
           />

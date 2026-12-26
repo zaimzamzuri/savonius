@@ -604,7 +604,7 @@ export function LiveView({ state, ready, conversation, project, onPoint, onHide 
           <IconButton
             small
             icon={Smartphone}
-            label={phone ? "As large as on a PC" : "As on a phone"}
+            label={phone ? "As large as on a computer" : "As on a phone"}
             on={phone}
             onClick={() => {
               setPhone(!phone);
@@ -700,7 +700,7 @@ export function LiveView({ state, ready, conversation, project, onPoint, onHide 
                   </span>
                 }
               >
-                This link leads away from your PC, to {siteOf(shown.leads)}.
+                This link leads away from your computer, to {siteOf(shown.leads)}.
               </Notice>
             )}
             {shown.note && (

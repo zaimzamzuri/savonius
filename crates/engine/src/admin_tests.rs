@@ -91,7 +91,7 @@ async fn every_command_is_asked_about_and_windows_asks_once() {
     let (done, first) = call(&lab, &scope, echo("one"), true, |_| {}).await;
     assert!(done.ok() && done.text.contains("one") && done.text.contains("exit code 0"), "{}", done.text);
     let q = &first.question;
-    assert!(!q.can_remember && q.why.contains("everything on this PC"), "{}", q.why);
+    assert!(!q.can_remember && q.why.contains("everything on this computer"), "{}", q.why);
     assert!(q.summary.contains("with administrator rights"), "{}", q.summary);
     assert_eq!((&q.details["admin"], &q.details["windows_asks"]), (&json!(true), &json!(true)));
     assert_eq!((asked.load(Ordering::SeqCst), lab.admin.is_on(&chat)), (1, true));

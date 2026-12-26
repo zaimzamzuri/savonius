@@ -100,7 +100,7 @@ export const purposeWord: Record<string, string> = {
 };
 const ERRORS: Record<string, string> = {
   authentication_failed: "Key refused",
-  local_model_failed: "Did not run on your PC",
+  local_model_failed: "Did not run on your computer",
   account_not_eligible: "Account not allowed",
   payment_required: "Wanted money",
   paid_route_blocked: "Stopped: could cost money",

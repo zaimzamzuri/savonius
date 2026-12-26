@@ -5,6 +5,7 @@ import { brief, plural, took } from "../lib/format";
 import { CodeBlock, Markdown } from "../lib/markdown";
 import { usePlace } from "../lib/route";
 import { byTouch } from "../lib/screen";
+import { CTRL } from "../lib/system";
 import { useModels, useTools } from "../lib/state";
 import type { Model, State, ToolCall, Usage } from "../lib/types";
 import { Badge, Button, Card, CopyButton, Dialog, Empty, Field, Fold, IconButton, Input, Link, Notice, Page, Segments, Select, Switch, TextArea, Trouble, cx } from "../ui";
@@ -332,7 +333,7 @@ export default function Playground(_: { state: State }) {
                   aria-label={m.role === "user" ? "Your message" : "The model's message"}
                   autoFocus={!byTouch() && i === s.said.length - 1}
                   value={m.text}
-                  placeholder={i ? "" : byTouch() ? "Your message" : "Your message. Ctrl+Enter sends it."}
+                  placeholder={i ? "" : byTouch() ? "Your message" : `Your message. ${CTRL}+Enter sends it.`}
                   style={{ minHeight: "4.2em" }}
                   onChange={(e) => set({ said: s.said.with(i, { ...m, text: e.target.value }) })}
                   onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready && !busy && run()}

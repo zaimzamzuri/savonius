@@ -48,7 +48,7 @@ pub fn hello(service: Service, topics: bool) -> Vec<Block> {
         false => "/new starts a new chat.",
     };
     vec![
-        led("It works.", &format!("Write something, and {} on your PC answers here. {chats}", brand().name)),
+        led("It works.", &format!("Write something, and {} on your computer answers here. {chats}", brand().name)),
         words(&format!(
             "You find the same chats in the app. Your PC has to be on for an answer, with the app open. {} can read what is written here.",
             service.name()
@@ -79,7 +79,7 @@ pub fn trouble(service: Service, t: &Trouble) -> String {
     match t {
         Trouble::Token => format!("{name} does not know this token. Copy it once more, all of it."),
         Trouble::Elsewhere => {
-            "Another program reads the messages of this bot, maybe the app on another PC. Close it there, or make a bot of its own for this PC.".into()
+            "Another program reads the messages of this bot, maybe the app on another PC. Close it there, or make a bot of its own for this computer.".into()
         }
         Trouble::Wait(s) => format!("{name} wants a pause of {s} seconds. It goes on by itself."),
         Trouble::Away(why) => format!("{name} cannot be reached: {why}. It is tried again by itself."),
@@ -92,7 +92,7 @@ pub fn trouble(service: Service, t: &Trouble) -> String {
 pub fn no_file(service: Service, name: &str, t: Option<&Trouble>) -> String {
     match t {
         None => format!(
-            "{name} is larger than 20 MB, which is more than I can take from {}. Add it in the app on your PC.",
+            "{name} is larger than 20 MB, which is more than I can take from {}. Add it in the app on your computer.",
             service.name()
         ),
         Some(t) => format!("I could not get {name}: {t}. So I did not ask yet. Please send it again."),

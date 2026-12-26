@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { far, post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
-import { known } from "../../lib/local";
+import { known, oneMemory } from "../../lib/local";
 import { type Local, changeLocal, topicOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { LocalView } from "../../lib/types";
@@ -23,18 +23,19 @@ const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
 function Computer({ v }: { v: LocalView }) {
   const { cards, memory, processor } = v.machine;
   const [card] = cards;
-  const drive = v.drives.find((d) => v.folder.path.toLowerCase().startsWith(d.path.toLowerCase()));
+  // The longest one: on a Mac every other drive lies in a folder of the first.
+  const drive = v.drives.filter((d) => v.folder.path.toLowerCase().startsWith(d.path.toLowerCase())).sort((a, b) => b.path.length - a.path.length)[0];
   const tiles: [LucideIcon, string, string, string, string?][] = [
     [
       Gpu,
-      "Graphics card",
+      card?.shared ? "Graphics part" : "Graphics card",
       card ? known(card.name) : "None for models",
-      card ? [size(card.memory), card.free !== null && `${size(card.free)} free`, cards.length > 1 && plural(cards.length - 1, "more card")].filter(Boolean).join(", ") : "The processor does the work",
+      card?.shared ? `Works in the RAM, with up to ${size(card.memory)} of it` : card ? [size(card.memory), card.free !== null && `${size(card.free)} free`, cards.length > 1 && plural(cards.length - 1, "more card")].filter(Boolean).join(", ") : "The processor does the work",
       card && [`${card.name}${card.driver && `, driver ${card.driver}`}`, ...cards.slice(1).map((c) => c.name)].join("\n"),
     ],
     [MemoryStick, "RAM", size(memory.total), `${size(memory.free)} free`],
     [Cpu, "Processor", known(processor.name) || "Not known", plural(processor.cores, "core"), processor.name],
-    [HardDrive, "Drive for models", drive?.path ?? v.folder.path, [v.folder.room !== null && `${size(v.folder.room)} free`, drive && KINDS[drive.kind]].filter(Boolean).join(", ")],
+    [HardDrive, "Drive for models", drive?.name || drive?.path || v.folder.path, [v.folder.room !== null && `${size(v.folder.room)} free`, drive && KINDS[drive.kind]].filter(Boolean).join(", ")],
   ];
   return (
     <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -56,7 +57,7 @@ function Computer({ v }: { v: LocalView }) {
   );
 }
 
-/** The system's folder chooser only knows this PC, so a folder on another one is typed. */
+/** The system's folder chooser only knows this computer, so a folder on another one is typed. */
 function Typed({ v, onPick }: { v: LocalView; onPick: (path: string) => void }) {
   const { path } = v.folder;
   const [text, setText] = useState(path);
@@ -75,7 +76,7 @@ function Typed({ v, onPick }: { v: LocalView; onPick: (path: string) => void }) 
           Use it
         </Button>
       </div>
-      {v.drives.length > 0 && <p className="text-[0.8125rem] text-faint">Drives there: {v.drives.map((d) => `${d.path} with ${size(d.free)} free`).join(", ")}.</p>}
+      {v.drives.length > 0 && <p className="text-[0.8125rem] text-faint">Drives there: {v.drives.map((d) => `${d.name && d.name !== d.path ? `${d.name} (${d.path})` : d.path} with ${size(d.free)} free`).join(", ")}.</p>}
     </form>
   );
 }
@@ -141,7 +142,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
     <>
       {error && <Trouble error={error} retry={reload} />}
       <Computer v={v} />
-      <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} />
+      <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} inside={oneMemory(v.machine)} />
       {v.optimizing && <Optimizing o={v.optimizing} />}
       {v.downloads.length > 0 && (
         <section aria-label="On their way" className="flex flex-col gap-3">
@@ -182,7 +183,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
         <section aria-label="Models in other programs" className="flex flex-col gap-3">
           <h2 className="text-base">Models in other programs</h2>
           <Card className="flex flex-wrap items-center gap-3 p-4 text-sm">
-            <p className="min-w-64 flex-1 text-soft">Ollama, LM Studio, another llama.cpp: a program on this PC or on another one in your network joins with its address, as many as you like.</p>
+            <p className="min-w-64 flex-1 text-soft">Ollama, LM Studio, another llama.cpp: a program on this computer or on another one in your network joins with its address, as many as you like.</p>
             <Button small icon={Plug} onClick={() => go("/providers?own")}>
               Add its address
             </Button>

@@ -115,15 +115,15 @@ export function Needs({ state }: { state: State }) {
             </Button>
           )}
           {!autostart && (
-            <Button small onClick={() => attempt(() => change({ desktop: { autostart: true } }), "The app starts together with Windows from now on.")}>
-              Start together with Windows
+            <Button small onClick={() => attempt(() => change({ desktop: { autostart: true } }), "The app starts when you sign in from now on.")}>
+              Start when I sign in
             </Button>
           )}
         </span>
       }
     >
       Planned jobs need the app. {!stay && "When you close its window, it ends, and nothing starts any more. "}
-      {!autostart && "After Windows has started, nothing starts until you open it."}
+      {!autostart && "After a restart of the computer nothing starts until you open the app."}
     </Notice>
   );
 }
@@ -166,8 +166,8 @@ export function Plans() {
         )}
       </Card>
       <p className="text-[0.8125rem] text-faint">
-        They start while this PC is on and awake, and the app is open. They never cost money, whatever is allowed elsewhere.
-        {isElsewhere(data.zone) && ` All times here are those of the PC (${data.zone}).`}
+        They start while this computer is on and awake, and the app is open. They never cost money, whatever is allowed elsewhere.
+        {isElsewhere(data.zone) && ` All times here are those of the computer (${data.zone}).`}
       </p>
       {(edit || place.query.has("new")) && <PlanDialog key={edit?.id} job={edit} zone={data.zone} onClose={close} />}
     </>

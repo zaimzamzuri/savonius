@@ -9,7 +9,8 @@ import { Button, Dialog, Field, Fold, Input, Notice, Select, Switch, Trouble, to
 
 type Numbers = { [K in keyof Tuning]: Tuning[K] extends number | null ? K : never }[keyof Tuning];
 
-export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number; onClose: () => void }) {
+/** `one`: the graphics part has no memory of its own. */
+export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: boolean; idle: number; onClose: () => void }) {
   const at = useAt();
   const [t, setAll] = useState(m.tuning);
   const [busy, setBusy] = useState(false);
@@ -89,31 +90,35 @@ export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number
           {amount("idle_minutes", "Leaves the memory after", "When nobody asks it anything. 0: it stays until you stop it.", { unit: "minutes", usual: String(idle) })}
           {m.eyes.length > 0 && file("eyes", "The part that sees pictures", m.eyes, "None")}
         </div>
-        {m.eyes.length > 0 && t.eyes !== "" && <Switch on={t.eyes_in_ram} onChange={(eyes_in_ram) => set({ eyes_in_ram })} label="The processor looks at pictures" note="Leaves more of the graphics card to the rest. Pictures then take longer." />}
-        <Fold title="More" note="graphics card, processor, guessing ahead">
+        {m.eyes.length > 0 && t.eyes !== "" && <Switch on={t.eyes_in_ram} onChange={(eyes_in_ram) => set({ eyes_in_ram })} label="The processor looks at pictures" note={`Leaves more of ${one ? "what the graphics part may use" : "the graphics card"} to the rest. Pictures then take longer.`} />}
+        <Fold title="More" note="graphics, processor, guessing ahead">
           <div className="flex flex-col gap-5 pt-1">
             <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-              {amount("card_layers", "Layers on the graphics card", `It has ${facts.layers}. Empty: as many as fit. 0: the card is not used.`)}
-              {amount("card_spare", "Stays free on the card", "For Windows and other programs.", { unit: "MB", usual: "1024" })}
+              {amount("card_layers", one ? "Layers for the graphics part" : "Layers on the graphics card", `It has ${facts.layers}. Empty: as many as fit. 0: only the processor works.`)}
+              {amount("card_spare", one ? "Stays free for the rest" : "Stays free on the card", "For the system and other programs.", { unit: "MB", usual: one ? "512" : "1024" })}
               {m.need.experts && (
                 <>
-                  <Field label="Where its experts are" note="Only a few of them work on each word, so they can stay in RAM.">
+                  <Field label="Where its experts are" note={one ? "Only a few of them work on each word." : "Only a few of them work on each word, so they can stay in RAM."}>
                     {(id) => (
                       <Select<Tuning["experts"]>
                         id={id}
                         value={t.experts}
-                        options={[["auto", "On the card if they fit, otherwise in RAM"], ["ram", "In RAM"], ["layers", "On the card, layer by layer, as many as fit"]]}
+                        options={
+                          one
+                            ? [["auto", "With the graphics part if they fit"], ["ram", "With the processor"], ["layers", "With the graphics part, as many as fit"]]
+                            : [["auto", "On the card if they fit, otherwise in RAM"], ["ram", "In RAM"], ["layers", "On the card, layer by layer, as many as fit"]]
+                        }
                         onPick={(experts) => set({ experts })}
                       />
                     )}
                   </Field>
-                  {amount("processor_share", "Experts the processor works on", "Of those that are in RAM. Empty: llama.cpp decides.", { unit: "%", per: 100 })}
+                  {amount("processor_share", "Experts the processor works on", one ? "Of those that are with it. Empty: llama.cpp decides." : "Of those that are in RAM. Empty: llama.cpp decides.", { unit: "%", per: 100 })}
                 </>
               )}
               {amount("threads", "Threads for writing", "Matters when the processor works on it too.")}
               {amount("reading_threads", "Threads for reading", "Empty: as many as for writing.")}
-              {amount("micro_batch", "Tokens read at once on the card", "More reads faster and needs more memory on the card.")}
-              {amount("batch", "Tokens given to it in one go", "At least as many as at once on the card.")}
+              {amount("micro_batch", "Tokens read at once", "More reads faster and needs more memory.")}
+              {amount("batch", "Tokens given to it in one go", "At least as many as it reads at once.")}
             </div>
             <fieldset className="flex flex-col gap-2.5">
               <legend className="mb-1 text-[0.8125rem] font-medium">Guess the next words</legend>
@@ -142,7 +147,7 @@ export function TuningDialog({ m, idle, onClose }: { m: LocalModel; idle: number
                   <Select<"" | "map" | "read" | "lock">
                     id={id}
                     value={t.load ?? ""}
-                    options={[["", "llama.cpp decides"], ["map", "As a mapped file, quick to start"], ["read", "Read into memory once"], ["lock", "Read, and Windows keeps it in memory"]]}
+                    options={[["", "llama.cpp decides"], ["map", "As a mapped file, quick to start"], ["read", "Read into memory once"], ["lock", "Read, and it stays in memory"]]}
                     onPick={(v) => set({ load: v || null })}
                   />
                 )}

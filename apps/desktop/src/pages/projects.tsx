@@ -404,7 +404,7 @@ function Change({ open }: { open: Open }) {
           label="Also find places by what they mean"
           note={
             <>
-              Then a question also finds the right place when it uses other words or another language. A small model on your PC reads all files once for that, only when nothing else is going on. With thousands of files this can take hours.{" "}
+              Then a question also finds the right place when it uses other words or another language. A small model on your computer reads all files once for that, only when nothing else is going on. With thousands of files this can take hours.{" "}
               {!open.meaning.works && <Link to="/brain">Get the small model on the Brain page</Link>}
             </>
           }

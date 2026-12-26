@@ -71,10 +71,10 @@ test("the settings show what is used, what is here and what can be brought", () 
   expect(usual).not.toContain("Use it");
   expect(show(view({}, { ...HERE, world: { here: true, file: "w" } }))).toContain("Use it");
   expect(show(view()), "nothing is here").not.toMatch(/In use|Delete/);
-  expect(show(view({ engine }, HERE))).toContain("llama.cpp, which runs these models, is not on this PC.");
-  expect(show(view({ engine }))).not.toContain("is not on this PC.");
+  expect(show(view({ engine }, HERE))).toContain("llama.cpp, which runs these models, is not on this computer.");
+  expect(show(view({ engine }))).not.toContain("is not on this computer.");
   const small = show(view({}, { world: { fits: false, card: true } }));
-  expect(small).toContain("no graphics card with that much to spare");
+  expect(small).toContain("does not have enough graphics memory to spare");
   expect(show(view({}, { ear: { coming: coming({}) } }))).toContain("300 MB of 900 MB");
 });
 
@@ -85,17 +85,17 @@ test("another PC of the user may do one of the two, and then it is the one that 
   const settings = show(view(there(engine), { ...HERE, ...small }));
   expect(settings).toContain('<a href="/pcs/work">BEDROOM</a>');
   expect(settings).toContain("is not on BEDROOM.");
-  expect(settings).not.toContain("is not on this PC.");
-  expect(settings).toContain("BEDROOM has no graphics card with that much to spare");
+  expect(settings).not.toContain("is not on this computer.");
+  expect(settings).toContain("BEDROOM does not have enough graphics memory to spare");
   const missing = (v: VoiceView) => engines(v).map((e) => e.at.id);
   expect(missing(view({ engine, ...there(engine) }))).toEqual([null, "pc_1"]);
   expect(missing(view({ engine })), "one PC does both, and needs it once").toEqual([null]);
   expect(missing(view({ engine, ...there({ state: "ready" }) }))).toEqual([null]);
   const both = dialog(view({ engine, ...there(engine) }));
-  expect(both).toContain("on this PC one writes down what you say, and on BEDROOM the other one reads");
+  expect(both).toContain("on this computer one writes down what you say, and on BEDROOM the other one reads");
   expect(both, "llama.cpp has to come to both").toContain("comes along: 1.2 GB");
   expect(dialog(view(there(engine), HERE)), "it is here, and not where it is needed").not.toContain("Start speaking");
-  expect(dialog(view({ engine, places: { listen: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } }, read: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } } } }, HERE)), "this PC needs nothing for it").toContain("Start speaking");
+  expect(dialog(view({ engine, places: { listen: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } }, read: { id: "pc_1", name: "BEDROOM", engine: { state: "ready" } } } }, HERE)), "this computer needs nothing for it").toContain("Start speaking");
 });
 
 test("answers are read aloud only if that is wanted and possible", () => {

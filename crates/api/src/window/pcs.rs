@@ -106,12 +106,12 @@ async fn pass_on(
 // This computer as a helper --------------------------------------------------------------------------
 
 async fn invite(State(app): Here, far: From) -> Answer<StatusCode> {
-    only_here(far, "The code is only made on the PC itself.")?;
+    only_here(far, "The code is only made at the computer itself.")?;
     if app.helping.port().is_none() {
         return Err(Oops::new(
             StatusCode::CONFLICT,
             "refused",
-            "This PC does not help another one yet. Switch that on first.",
+            "This computer does not help another PC yet. Switch that on first.",
         ));
     }
     app.desk.pcs.invite();

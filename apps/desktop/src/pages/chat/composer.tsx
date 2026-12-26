@@ -6,6 +6,7 @@ import { join } from "../../lib/ear";
 import { size } from "../../lib/format";
 import { POINTED } from "../../lib/pane";
 import { byTouch } from "../../lib/screen";
+import { CTRL } from "../../lib/system";
 import { type Usable, call as callSkill, fitting, typing, useSkills } from "../../lib/skills";
 import type { Artifact, Settings } from "../../lib/types";
 import { finish, heard, hold, mic, taken } from "../../lib/voice";
@@ -313,7 +314,7 @@ export function Composer({ place, project, busy, look, hint, onSend, onStop, bes
               onClick={submit}
               disabled={sending || loading > 0 || (!shown.trim() && !files.length)}
               aria-label="Send"
-              data-tip={withCtrl ? "Send (Ctrl+Enter)" : "Send (Enter). Shift+Enter starts a new line."}
+              data-tip={withCtrl ? `Send (${CTRL}+Enter)` : "Send (Enter). Shift+Enter starts a new line."}
               className="grid size-8 place-items-center rounded-full bg-accent text-on hover:brightness-110 disabled:bg-sunken disabled:text-faint"
             >
               {sending ? <Rotor size={16} turning /> : <ArrowUp size={17} aria-hidden />}

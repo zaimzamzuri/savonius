@@ -526,7 +526,9 @@ pub(super) fn missing(address: &str, why: &str, refused: Option<(String, String)
             let at = url.as_ref().and_then(|u| u.port()).map_or(host.clone(), |p| format!("{host}:{p}"));
             return Some(match url.is_some_and(|u| is_local(&u)) {
                 true => (format!("Nothing answers at {at}. The program behind it may not be running."), true),
-                false => (format!("{at} cannot be reached. Check the address, and whether this PC is online."), false),
+                false => {
+                    (format!("{at} cannot be reached. Check the address, and whether this computer is online."), false)
+                }
             });
         }
         Some((_, why)) => why,
