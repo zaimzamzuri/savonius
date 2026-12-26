@@ -68,6 +68,7 @@ impl Folder {
             site: None,
             search: None,
             admin: None,
+            skills: None,
             hosts: vec![],
             keep: self.shelf.clone(),
             owner: "test".into(),

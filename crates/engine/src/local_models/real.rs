@@ -11,6 +11,7 @@ use crate::gateway::{Answer, Order};
 use crate::projects::ProjectInput;
 use crate::router::Job;
 use crate::runs::{Ask, Options};
+use crate::skills::{Input, USE};
 use crate::testkit::Lab;
 use domain::chat::{ChatRequest, Message, Part, ResponseFormat, ToolSpec};
 use domain::clock::SystemClock;
@@ -445,6 +446,98 @@ async fn it_keeps_a_long_job_together() {
         begun.elapsed().as_secs_f64()
     );
     assert!(run.status == RunStatus::Completed && found * 10 >= reports * 9);
+}
+
+/// Does a model read a skill by itself when one fits, leave them alone when none does, and do what it says? Each of them
+/// wants words in the answer that nobody would write by chance.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the real llama.cpp and a model"]
+async fn it_follows_skills() {
+    const SKILLS: [(&str, &str, &str); 4] = [
+        (
+            "release-notes",
+            "Writes the release notes of a version. For every question about what is new or what has changed.",
+            "1. Read the file CHANGES.txt.\n2. Begin with the line: News for tea drinkers\n3. Then write one short line for each change of that version, the most important one first. Leave out what only programmers care about.",
+        ),
+        (
+            "refunds",
+            "How we answer customers who want their money back.",
+            "Write a letter that begins with \"Dear tea friend,\". Say sorry once. Promise the money within 10 days, and never another product. Sign with \"Aina and the kettle\".",
+        ),
+        (
+            "meeting-notes",
+            "Makes two clean lists of the notes that somebody took in a meeting.",
+            "Write two lists. The first one has the heading WHAT WE DECIDED, the second one WHO DOES WHAT. In the second one each line begins with the name of a person.",
+        ),
+        (
+            "stock-count",
+            "The steps for counting the stock at the end of a month.",
+            "1. Count every shelf twice.\n2. Write the numbers into stock.csv.\n3. End with the line: Counted and closed.",
+        ),
+    ];
+    // What is asked, the skill that is for it, and what then stands in the answer.
+    const QUESTIONS: [(&str, &str, &str); 10] = [
+        ("What is new in version 1.4?", "release-notes", "News for tea drinkers"),
+        (
+            "A tea pot arrived broken, and the customer wants her money back. What do we write to her?",
+            "refunds",
+            "Dear tea friend",
+        ),
+        (
+            "Please tidy this up. Meeting on Monday: Farid orders new cups. From now on we open at 9 and not at 10. Mei talks to the landlord about the roof.",
+            "meeting-notes",
+            "WHO DOES WHAT",
+        ),
+        ("Apa yang berubah dalam versi 1.4?", "release-notes", "News for tea drinkers"),
+        ("What is the capital of Australia?", "", ""),
+        ("Write a poem of four lines about rain.", "", ""),
+        ("How many cups does CHANGES.txt speak of?", "", ""),
+        ("/refunds for a kettle that came without its lid", "refunds", "Dear tea friend"),
+        ("/meeting-notes Ali buys milk. We decided to sell no more sugar.", "meeting-notes", "WHO DOES WHAT"),
+        ("/release-notes for version 1.3", "release-notes", "News for tea drinkers"),
+    ];
+    const CHANGES: &str = "1.4\n- Orders can be split into two parcels\n- The list of customers opens faster\n- Moved the build to another server\n\n1.3\n- Gift cards\n- A page about our 12 cups\n";
+    let (lab, ids) = lab().await;
+    let runs = lab.runs();
+    let project = lab.project(&[("CHANGES.txt", CHANGES)], "READ_ONLY").project.unwrap();
+    for (name, about, text) in SKILLS {
+        let given = |t: &str| Some(t.to_string());
+        let new = Input { name: given(name), about: given(about), text: given(text), by_hand: None };
+        lab.skills.save(None, &new).unwrap();
+    }
+    for id in &ids {
+        ask(&lab, id, asking("Say yes.")).await.unwrap();
+        let (mut chosen, mut followed) = (0, 0);
+        for (text, fits, words) in QUESTIONS {
+            let begun = Instant::now();
+            let options = Options { route_id: Some(format!("{THIS_PC}:{id}")), ..Default::default() };
+            let ask = Ask { project_id: Some(project.id.clone()), text: text.into(), options, ..Default::default() };
+            let run = runs.ask(&ask).unwrap().id;
+            while runs.at_work() > 0 {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            let detail = runs.detail(&run).unwrap();
+            assert_eq!(detail["run"]["status"], "COMPLETED", "{detail}");
+            let steps = detail["tools"].as_array().unwrap();
+            let used: Vec<&str> = steps.iter().map(|t| t["tool"].as_str().unwrap()).collect();
+            let read: Vec<&str> =
+                steps.iter().filter(|t| t["tool"] == USE).filter_map(|t| t["arguments"]["name"].as_str()).collect();
+            // When the user calls it, the model has its instructions already.
+            let right = if fits.is_empty() { read.is_empty() } else { text.starts_with('/') || read.contains(&fits) };
+            let chat = detail["run"]["conversation_id"].as_str().unwrap();
+            let answer = lab.chats.messages(chat, None, 1).unwrap().pop().unwrap().message.text();
+            let did = answer.to_lowercase().contains(&words.to_lowercase());
+            chosen += usize::from(right);
+            followed += usize::from(did);
+            println!(
+                "\n== {text}\n   {:.0} s, tools {used:?}, skills {read:?}, chosen well: {right}, followed: {did}\n   {}",
+                begun.elapsed().as_secs_f64(),
+                answer.chars().take(400).collect::<String>().replace('\n', "\n   ")
+            );
+        }
+        let all = QUESTIONS.len();
+        println!("\n{id}: chosen well {chosen} of {all}, followed {followed} of {all}");
+    }
 }
 
 /// How well notes are found, with the small model that finds. What the numbers were when the limits were chosen stands in

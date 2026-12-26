@@ -673,6 +673,24 @@ fn known_as(program: &str) -> String {
     if cfg!(windows) { stem(program) } else { program.to_string() }
 }
 
+/// "skill:pdf/scripts/fill.py" is the file scripts/fill.py of the skill pdf, and "skill:pdf/" its whole folder.
+fn in_skill(text: &str) -> Option<(&str, &str)> {
+    let (skill, file) = text.strip_prefix("skill:")?.split_once(['/', '\\'])?;
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    (!skill.is_empty() && skill.bytes().all(plain)).then_some((skill, file))
+}
+
+fn skill_file(skill: &str, file: &str, ctx: &Ctx) -> Result<PathBuf> {
+    let none = || Failure::invalid(format!("There is no skill \"{skill}\" here."));
+    ctx.skills.as_ref().ok_or_else(none)?.find(skill, file)
+}
+
+/// An argument that is such a name, or has one behind a "=": what stands before it, the skill, and the file.
+fn names_a_file(arg: &str) -> Option<(&str, &str, &str)> {
+    let (option, name) = arg.split_at(arg.find("=skill:").map_or(0, |at| at + 1));
+    in_skill(name).map(|(skill, file)| (option, skill, file))
+}
+
 /// What a remembered yes covers: exactly this command, in this folder. One more word can change everything about it, so a yes
 /// for "cargo test" says nothing about "cargo test --config x".
 fn subject(line: &str, folder: &str) -> String {
@@ -923,6 +941,8 @@ struct Ready {
     program: PathBuf,
     name: String,
     args: Vec<String>,
+    /// The same as the program gets them: with the places of files that belong to skills.
+    given: Vec<OsString>,
     /// How many of the arguments a yes has to name.
     fixed: usize,
     folder: PathBuf,
@@ -930,12 +950,31 @@ struct Ready {
 
 fn prepare(name: &str, args: &Value, ctx: &Ctx) -> Result<Ready> {
     let w = ctx.workspace()?;
-    let (program_name, list, fixed) = line(name, args, ctx)?;
+    let (program_name, mut list, fixed) = line(name, args, ctx)?;
     let folder = w.existing(text_of(args, "folder"))?;
     if !folder.is_dir() {
         return Err(Failure::invalid("\"folder\" must be a folder."));
     }
-    let (program, name) = if program_name.contains(['/', '\\']) {
+    let mut given: Vec<OsString> = list.iter().map(OsString::from).collect();
+    let mut of_skill = None;
+    if name == "run_command" {
+        of_skill = in_skill(&program_name);
+        for (arg, given) in list.iter_mut().zip(&mut given) {
+            let Some((option, skill, file)) = names_a_file(arg) else { continue };
+            *given = OsString::from(option);
+            given.push(skill_file(skill, file, ctx)?);
+            // A file has one name, or a remembered yes would not hold for it the next time.
+            *arg = format!("{option}skill:{skill}/{}", file.replace('\\', "/"));
+        }
+    }
+    let (program, name) = if let Some((skill, file)) = of_skill {
+        let path = runnable(&skill_file(skill, file, ctx)?).ok_or_else(|| {
+            Failure::invalid(format!(
+                "This computer cannot run \"{program_name}\" by itself. Run the program it is written for, such as python or node, and give this name as its first argument."
+            ))
+        })?;
+        (path, program_name.replace('\\', "/"))
+    } else if program_name.contains(['/', '\\']) {
         // A program of the project itself, such as vendor/bin/pint. On Windows its runnable twin has another ending.
         let inside = w.existing(&program_name).or_else(|e| w.target(&program_name).map_err(|_| e));
         let path = inside?;
@@ -956,7 +995,7 @@ fn prepare(name: &str, args: &Value, ctx: &Ctx) -> Result<Ready> {
         })?;
         (path, known_as(&program_name))
     };
-    Ok(Ready { program, name, args: list, fixed, folder })
+    Ok(Ready { program, name, args: list, given, fixed, folder })
 }
 
 pub fn plan(name: &str, args: &Value, ctx: &Ctx) -> Result<Plan> {
@@ -1038,7 +1077,7 @@ fn launch_of(ready: &Ready, name: &str, args: &Value, ctx: &Ctx) -> Launch {
         _ => crate::spec(name).map_or(ctx.seconds, |s| s.timeout_ms / 1000).max(ctx.seconds),
     });
     Launch {
-        args: ready.args.iter().map(OsString::from).collect(),
+        args: ready.given.clone(),
         timeout: Duration::from_secs(seconds),
         allow: ctx.env.clone(),
         ..Launch::new(ready.program.clone(), &[], &ready.folder)
@@ -1084,7 +1123,18 @@ pub async fn with_rights(args: &Value, plan: &Plan, ctx: &Ctx) -> Result<Output>
     Ok(report(&shown(&ready.name, &ready.args), &done))
 }
 
+/// Programs like to print where their files lie. The names of folders on this computer are no business of a provider when
+/// they have nothing to do with the project.
 pub async fn tool(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
+    let done = work(name, args, ctx).await;
+    let Some(skills) = &ctx.skills else { return done };
+    match done {
+        Ok(out) => Ok(Output { text: skills.hide(out.text), ..out }),
+        Err(e) => Err(Failure { message: skills.hide(e.message), ..e }),
+    }
+}
+
+async fn work(name: &str, args: &Value, ctx: &Ctx) -> Result<Output> {
     let describe = |b: &Background| {
         let state = if b.running {
             format!("running for {} s", b.seconds)
@@ -1355,6 +1405,91 @@ mod tests {
             f.call("run_command", json!({ "program": "no-such-program-x" })).await.unwrap_err().kind,
             FailureKind::NotFound
         );
+    }
+
+    /// A skill that lies beside the project.
+    struct One(PathBuf);
+    impl crate::SkillFiles for One {
+        fn find(&self, skill: &str, file: &str) -> Result<PathBuf> {
+            let path = self.0.join(file.replace('\\', "/"));
+            if skill != "pdf" || !path.exists() {
+                return Err(Failure::invalid(format!("The skill {skill} has no file {file}.")));
+            }
+            Ok(path)
+        }
+        fn hide(&self, text: String) -> String {
+            text.replace(&*self.0.to_string_lossy(), "skill:pdf")
+        }
+    }
+
+    #[tokio::test]
+    async fn programs_can_use_the_files_of_a_skill_and_nobody_sees_where_they_lie() {
+        let f = Folder::new(&[("a.txt", "")]);
+        let place = f.beside("Somebody Private");
+        std::fs::create_dir_all(place.join("scripts")).unwrap();
+        let script = "console.log(process.argv.slice(1).join('\\n')); if (process.argv[3] === 'stay') setInterval(() => {}, 1000)";
+        std::fs::write(place.join("scripts").join("say.js"), script).unwrap();
+        let mut ctx = f.ctx();
+        let args = |list: &[&str]| json!({ "program": "node", "args": list });
+        let node = args(&[
+            "skill:pdf/scripts/say.js",
+            "--from=skill:pdf\\scripts\\say.js",
+            "stay?",
+            "skill:pdf/",
+            "skill: pdf/x",
+        ]);
+        let why = plan("run_command", &node, &ctx).unwrap_err().message;
+        assert_eq!(why, "There is no skill \"pdf\" here.");
+        ctx.skills = Some(Arc::new(One(place.clone())));
+        let asked = plan("run_command", &node, &ctx).unwrap();
+        // The question, the rule and the ledger have the names, and there is nothing in them that leads out of the project.
+        assert!(
+            asked.subject.unwrap().starts_with("node skill:pdf/scripts/say.js --from=skill:pdf/scripts/say.js stay?")
+        );
+        assert_eq!(asked.risk, None);
+        assert!(!asked.details["args"].to_string().contains("Private"));
+        let out = tool("run_command", &node, &ctx).await.unwrap();
+        let lines: Vec<String> = out.text.lines().skip(2).map(|l| l.replace('\\', "/")).collect();
+        let expected =
+            ["skill:pdf/scripts/say.js", "--from=skill:pdf/scripts/say.js", "stay?", "skill:pdf/", "skill: pdf/x"];
+        assert_eq!(lines, expected, "{}", out.text);
+        // Also of one that keeps running, whenever somebody looks.
+        let mut stays = args(&["skill:pdf/scripts/say.js", "skill:pdf/scripts/say.js", "stay"]);
+        stays["background"] = true.into();
+        let id = tool("run_command", &stays, &ctx).await.unwrap().data["process"].clone();
+        let mut said = String::new();
+        for _ in 0..100 {
+            said = tool("inspect_process", &json!({ "id": id }), &ctx).await.unwrap().text;
+            if said.contains("stay\n") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(said.contains("stay\n") && said.contains("skill:pdf") && !said.contains("Private"), "{said}");
+        let end = tool("cancel_process", &json!({ "id": id }), &ctx).await.unwrap().text;
+        assert!(!end.contains("Private"), "{end}");
+        // And of one that had to be stopped. A busy computer needs longer to start it.
+        stays["background"] = false.into();
+        for seconds in [2, 10, 40] {
+            stays["timeout_seconds"] = seconds.into();
+            let why = tool("run_command", &stays, &ctx).await.unwrap_err();
+            assert_eq!(why.kind, FailureKind::Timeout);
+            assert!(!why.message.contains("Private"), "{}", why.message);
+            if why.message.contains("skill:pdf/scripts/say.js\nstay") {
+                break;
+            }
+            assert!(seconds < 40, "{}", why.message);
+        }
+        // What is no program itself, what is not there, and what leads out of it.
+        let alone = |program: &str| plan("run_command", &json!({ "program": program }), &ctx);
+        assert_eq!(alone("skill:pdf/scripts/say.js").is_ok(), cfg!(unix));
+        assert!(alone("skill:pdf/no.js").unwrap_err().message.contains("has no file no.js"));
+        assert!(alone("skill:word/x").unwrap_err().message.contains("skill word"));
+        let out = plan("run_command", &args(&["skill:pdf/../../x"]), &ctx);
+        assert!(out.is_err() || out.unwrap().risk.is_some());
+        // With administrator rights nothing of a skill is run.
+        let raised = json!({ "program": "node", "args": ["skill:pdf/scripts/say.js"] });
+        assert_eq!(prepare(admin::NAME, &raised, &ctx).unwrap().given, ["skill:pdf/scripts/say.js"]);
     }
 
     #[tokio::test]

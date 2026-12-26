@@ -49,15 +49,18 @@ impl From<Error> for Not {
     }
 }
 
+fn is_known(name: &str) -> bool {
+    name == "start" || words::COMMANDS.iter().any(|c| c.0 == name)
+}
+
 /// A command, and what follows it. None: it is a question.
 fn command(what: &What) -> Option<(String, String)> {
     let What::Words { text, .. } = what else { return None };
     let (name, more) = text.strip_prefix('/')?.split_once(char::is_whitespace).unwrap_or((&text[1..], ""));
     let name = name.split('@').next().unwrap_or("").to_ascii_lowercase();
-    let known = name == "start" || words::COMMANDS.iter().any(|c| c.0 == name);
     // Something like "/etc/hosts" is not meant as one, and neither is a sentence.
     let looks_so = more.is_empty() && !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
-    (known || looks_so).then(|| (name, more.trim().to_string()))
+    (is_known(&name) || looks_so).then(|| (name, more.trim().to_string()))
 }
 
 fn is_long(letter: &Waiting) -> bool {
@@ -164,7 +167,8 @@ impl Away {
         // Where an earlier question waits already, and in which chat. None: a new one begins with it.
         let mut behind = HashSet::new();
         while let Some(letter) = left.pop_front() {
-            if let Some((name, more)) = command(&letter.what) {
+            let given = command(&letter.what);
+            if let Some((name, more)) = given.filter(|(name, _)| !self.calls_a_skill(bot, &letter.place, name)) {
                 if let Some(question) = self.command(bot, letter, &name, more).await? {
                     left.push_front(question);
                 }
@@ -214,6 +218,20 @@ impl Away {
             tokio::spawn(self.clone().put(bot.clone(), place, chat, all));
         }
         Ok(again)
+    }
+
+    /// "/pdf" and nothing else is no command, but there can be a skill of that name. Then it is a question like others.
+    fn calls_a_skill(&self, bot: &Bot, place: &Place, name: &str) -> bool {
+        if is_known(name) {
+            return false;
+        }
+        let project = match self.current(bot, place) {
+            Ok(Some(chat)) => self.desk.chats.get(&chat).ok().and_then(|c| c.project_id),
+            _ => bot.now().fresh.get(place).and_then(|f| f.project.clone()),
+        };
+        let project = project.and_then(|id| self.desk.projects.get(&id).ok());
+        // Also one that cannot be used right now: the answer to the question says why.
+        !matches!(self.desk.skills.called(&format!("/{name}"), project.as_ref()), Ok(None))
     }
 
     /// The run that is at work in a chat.

@@ -14,6 +14,7 @@ use crate::library::Shelves;
 use crate::projects::Project;
 use crate::results::READ_ON;
 use crate::router::Job;
+use crate::skills::{Book, USE};
 use crate::tasks::{Permits, Task, TaskOutput, Tasks};
 use crate::toolbox::{Claims, Helper, Offer, Scope, Work};
 use domain::chat::{ChatRequest, Message, ResponseFormat};
@@ -27,7 +28,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
-use tools::{Access, Category, Failure, Output, Plan, SideEffect, Workspace, middle_cut};
+use tools::{Access, Category, Failure, Output, Plan, SideEffect, SkillFiles, Workspace, middle_cut};
 
 pub type Watch = Arc<dyn Fn(TaskStatus) + Send + Sync>;
 
@@ -65,6 +66,7 @@ pub struct Crew {
     pub watch: Option<Watch>,
     /// Files the user attached, for every agent to read in.
     pub files: Option<Arc<dyn Helper>>,
+    pub skills: Arc<Book>,
     /// How often the user had the finished run done again.
     pub tries: u32,
     pub live: Mutex<HashMap<String, CancellationToken>>,
@@ -255,6 +257,7 @@ impl Crew {
         }
         helpers.push(Arc::new(House(self.clone())));
         helpers.extend(self.files.clone());
+        helpers.push(self.skills.clone());
         helpers.push(self.desk.servers.clone());
         if depth < self.desk.settings.get().agents.depth {
             helpers.push(Arc::new(Team(self.clone())));
@@ -281,6 +284,7 @@ impl Crew {
             task_id: task.map(|t| t.id.clone()),
             only: None,
             helpers,
+            skills: (!self.skills.is_empty()).then(|| self.skills.clone() as Arc<dyn SkillFiles>),
             cancel,
             copy: self.copy,
             alone: self.alone,
@@ -369,7 +373,7 @@ impl Crew {
         let job = self.job(role.kind, role.hard);
         let mut scope = self.scope(Some(task), cancel);
         let mut names = words.kits.tools(&role.kits);
-        names.extend(["read_attachment", READ_ON].map(String::from));
+        names.extend(["read_attachment", USE, READ_ON].map(String::from));
         let project = self.project.as_ref().map(|p| p.id.as_str());
         names.extend(desk.servers.called_for(project, &format!("{}\n{}", self.goal, task.objective)));
         scope.only = Some(names);
@@ -386,7 +390,8 @@ impl Crew {
             room = desk.router.room(&job, false, false).map_err(own)?;
         }
         let part = words.texts.fill("worker", &[("role", &role.title), ("duty", &role.duty), ("goal", &self.goal)]);
-        let system = desk.system(&Frame { notes: &notes, ..self.frame(!offers.is_empty(), &part) });
+        let skills = self.skills.list(&offers);
+        let system = desk.system(&Frame { skills, notes: &notes, ..self.frame(!offers.is_empty(), &part) });
         let start = || Message::user(self.task_text(task).unwrap_or_else(|_| task.objective.clone()));
         let kept = self.tasks.last_checkpoint(&self.run_id, &task.id).map_err(own)?;
         let folded = kept.as_ref().and_then(|k| serde_json::from_value(k["folded"].clone()).ok()).unwrap_or_default();
@@ -502,13 +507,17 @@ impl Crew {
         if let Some(room) = desk.router.room(&job, true, false).map_err(own)? {
             let mut scope = self.scope(Some(&task), self.control.cancel.clone());
             let mut names = words.kits.tools(&e.kits);
-            names.extend([e.form.tool, "read_attachment", READ_ON].map(String::from));
+            names.extend([e.form.tool, "read_attachment", USE, READ_ON].map(String::from));
             scope.only = Some(names);
             scope.helpers.push(handover.clone());
             let offers = desk.toolbox.offers(&scope);
             let role = format!("{}\nWhen you are ready, hand it over with the tool {}.", e.role, e.form.tool);
             let brief = Brief {
-                system: desk.system(&Frame { notes: &e.notes, ..self.frame(true, &role) }),
+                system: desk.system(&Frame {
+                    skills: self.skills.list(&offers),
+                    notes: &e.notes,
+                    ..self.frame(true, &role)
+                }),
                 before: e.before.clone(),
                 whole: None,
                 turn: vec![Message::user(&e.question)],

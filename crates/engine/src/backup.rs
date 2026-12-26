@@ -22,7 +22,7 @@ use store::{Db, Error, Result, params};
 /// The user's own texts.
 const TEXTS: [&str; 4] = ["prompts.toml", "roles.toml", "kits.toml", "benchmarks.toml"];
 /// Folders in which everything is the user's own.
-const OWN: [&str; 2] = ["providers", "benchmarks"];
+const OWN: [&str; 3] = ["providers", "benchmarks", "skills"];
 /// Files of chats and jobs. Each has a name of its own, so one more does no harm.
 const KEPT: &str = "artifacts";
 /// Says at the next start which copy is to be brought back.
@@ -503,6 +503,10 @@ fn place(data: &Path, part: &Path) -> Result<()> {
     now.extend(TEXTS.iter().map(|t| t.to_string()));
     for name in now.iter().filter(|n| !part.join(n).exists() && data.join(n).exists()) {
         std::fs::remove_file(data.join(name))?;
+        // An empty folder would still look like something of this name. One that is not empty stays by itself.
+        for folder in Path::new(name).ancestors().skip(1).filter(|f| f.components().count() > 1) {
+            let _ = std::fs::remove_dir(data.join(folder));
+        }
     }
     for name in files(part) {
         let to = data.join(&name);
@@ -577,6 +581,8 @@ fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
                SELECT * FROM today.bot_chats WHERE conversation_id IN (SELECT id FROM main.conversations);
              UPDATE main.mcp_servers AS s SET enabled = 0, approved_at = NULL, approved_hash = NULL
                WHERE NOT EXISTS (SELECT 1 FROM today.mcp_servers t WHERE t.id = s.id AND t.approved_hash IS s.approved_hash);
+             DELETE FROM main.project_skills AS p
+               WHERE NOT EXISTS (SELECT 1 FROM today.project_skills t WHERE t.project_id = p.project_id AND t.name = p.name AND t.hash = p.hash);
              UPDATE main.projects AS p SET permission_mode = (SELECT t.permission_mode FROM today.projects t WHERE t.id = p.id)
                WHERE EXISTS (SELECT 1 FROM today.projects t WHERE t.id = p.id AND {} < {});",
             rank("t.permission_mode"),
@@ -596,6 +602,8 @@ fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
         then.away.remote &= now.away.remote;
         then.away.projects.retain(|p| now.away.projects.contains(p));
         then.pcs.help &= now.pcs.help;
+        let more: Vec<String> = now.skills.off.iter().filter(|n| !then.skills.off.contains(n)).cloned().collect();
+        then.skills.off.extend(more);
         if then != before {
             let text = serde_json::to_string(&then)?;
             tx.execute("UPDATE main.settings SET value_json = ?1 WHERE key = 'settings'", [text])?;

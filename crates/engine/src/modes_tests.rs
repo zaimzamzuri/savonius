@@ -1,5 +1,6 @@
 use super::*;
 use crate::runs::{Ask, Run, Runs};
+use crate::skills::Input;
 use crate::testkit::{DAILY, Lab, asked, browser, ended, has_tool, listed, question, results, site, use_tool, yes};
 use mock::Reply;
 use std::time::Duration;
@@ -116,6 +117,79 @@ async fn without_a_model_that_uses_tools_there_is_still_an_answer() {
     assert!(events.iter().any(|e| matches!(&e.event, RunEvent::Warning { code, .. } if code == "no_tools")));
     // It cannot open files, so the places that fit go along whole.
     assert!(asked(&lab.mock("plain").seen().last().unwrap().body).contains("largest animal of all"));
+}
+
+#[tokio::test]
+async fn a_team_follows_the_skill_that_the_user_calls() {
+    const RULE: &str = "Every file ends with a full stop.";
+    let lab = Lab::with(&[("open", "alpha")]).await;
+    let runs = lab.runs();
+    let scope = lab.project(&[], "WORKSPACE_WRITE");
+    let words = |t: &str| Some(t.to_string());
+    let style = Input { name: words("style"), about: words("How files look"), text: words(RULE), by_hand: Some(true) };
+    lab.skills.save(None, &style).unwrap();
+    let mut plays = team(vec![step("a", "coder", &[], "a.txt")], vec![]);
+    lab.mock("open").thinks(move |body| {
+        // Whoever gets a part of the work reads the skill before anything else.
+        let reads = part(&asked(body)).is_some() && results(body) == 0;
+        if reads { Some(use_tool(USE, json!({ "name": "style" }))) } else { plays(body) }
+    });
+    let run = ended(&runs, &runs.ask(&ask(&scope, Mode::DeepWork, "/style Build part a")).unwrap().id).await;
+    assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&run.id));
+    let seen: Vec<Value> =
+        lab.mock("open").seen().into_iter().map(|s| s.body).filter(|b| b["messages"].is_array()).collect();
+    let find = |test: &dyn Fn(&Value) -> bool| seen.iter().find(|b| test(b)).unwrap().clone();
+    let plans = find(&|b| has_tool(b, "submit_plan"));
+    assert!(asked(&plans).contains(RULE), "whoever plans has read it: {plans}");
+    let works = find(&|b| part(&asked(b)).is_some());
+    let goal = works["messages"].to_string();
+    assert!(
+        goal.contains("The user calls the skill \\\"style\\\" for this. use_skill shows its instructions."),
+        "{goal}"
+    );
+    assert!(has_tool(&works, USE) && !goal.contains(RULE));
+    let read = find(&|b| part(&asked(b)).is_some() && results(b) == 1);
+    assert!(read["messages"].to_string().contains(RULE));
+    let tells = find(&|b| asked(b).contains("A team of agents worked on this goal"));
+    assert!(asked(&tells).contains(RULE), "it can also say how the answer has to look: {tells}");
+}
+
+#[tokio::test]
+async fn whoever_plans_works_checks_or_has_an_opinion_can_read_skills() {
+    let lab = three_lines().await;
+    let runs = lab.runs();
+    let scope = lab.project(&[], "WORKSPACE_WRITE");
+    let words = |t: &str| Some(t.to_string());
+    let tea = Input { name: words("tea"), about: words("Brews tea"), text: words("Boil it."), by_hand: None };
+    lab.skills.save(None, &tea).unwrap();
+    for on in [true, false] {
+        // It is a tool like others: the user can switch it off. Then nobody hears of any skills.
+        lab.settings.change(|s| s.tools.off = if on { vec![] } else { vec![USE.into()] }).unwrap();
+        for mode in [Mode::DeepWork, Mode::Consensus] {
+            let part = if on { "a" } else { "b" };
+            for m in ["one", "two", "three"] {
+                let mut plays = team(vec![step(part, "coder", &[], &format!("{part}.txt"))], vec![]);
+                lab.mock(m).thinks(move |body| plays(body).or(Some(Reply::Text("Seven.".into()))));
+            }
+            let run = ended(&runs, &runs.ask(&ask(&scope, mode, "Build it")).unwrap().id).await;
+            assert_eq!(run.status, RunStatus::Completed, "{:?}", runs.detail(&run.id));
+        }
+    }
+    let sent: Vec<Value> = ["one", "two", "three"].iter().flat_map(|m| lab.mock(m).seen()).map(|s| s.body).collect();
+    let knows = |b: &Value| (has_tool(b, USE), b["messages"][0].to_string().contains("- tea: Brews tea"));
+    let of = |test: &dyn Fn(&Value) -> bool| -> Vec<(bool, bool)> {
+        let mut all: Vec<_> = sent.iter().filter(|b| b["tools"].is_array() && test(b)).map(knows).collect();
+        all.sort();
+        all
+    };
+    let (yes, no) = ((true, true), (false, false));
+    assert_eq!(of(&|b| has_tool(b, "submit_plan")), [no, yes]);
+    assert_eq!(of(&|b| has_tool(b, "submit_review")), [no, yes]);
+    let works = of(&|b| part(&asked(b)).is_some());
+    assert!(works.contains(&yes) && works.contains(&no) && works.iter().all(|w| [yes, no].contains(w)), "{works:?}");
+    let speaks = of(&|b| part(&asked(b)).is_none() && !has_tool(b, "submit_plan") && !has_tool(b, "submit_review"));
+    assert!(speaks.iter().filter(|s| **s == yes).count() == 3, "each of the three opinions: {speaks:?}");
+    assert!(speaks.iter().all(|s| [yes, no].contains(s)), "{speaks:?}");
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ mod by_hand;
 mod pcs;
 mod planned;
 mod programs;
+mod skills;
 
 use api::app::Plain;
 use api::update::Source;

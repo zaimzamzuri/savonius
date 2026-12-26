@@ -12,6 +12,7 @@ use crate::library::Hit;
 use crate::live::{POINTED, in_words};
 use crate::modes::Ending;
 use crate::projects::Project;
+use crate::skills::{CALLED, for_a_website};
 use crate::websites::{self, SIGN, Website};
 use domain::chat::{Message, Part, Role};
 use domain::clock::HOUR;
@@ -666,6 +667,10 @@ impl Crew {
                 let bytes = desk.shelf.bytes(&kept.id)?;
                 if mime == POINTED {
                     out.push(desk.words().texts.fill("pointed", &[("text", &in_words(&bytes))]).trim().to_string());
+                    continue;
+                }
+                if mime == CALLED {
+                    out.push(for_a_website(&desk.words().texts, &bytes).trim().to_string());
                     continue;
                 }
                 let text = document_text(name, bytes).unwrap_or_default();

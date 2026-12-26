@@ -201,6 +201,21 @@ impl Default for Brain {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct Skills {
+    /// The user's own ones that are switched off, by name.
+    pub off: Vec<String>,
+    /// The most tokens that go along to tell models which skills there are.
+    pub tokens: u32,
+}
+
+impl Default for Skills {
+    fn default() -> Self {
+        Self { off: vec![], tokens: 1_500 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tools {
     pub command_seconds: u32,
     pub output_kb: u32,
@@ -511,6 +526,7 @@ pub struct Settings {
     pub agents: Agents,
     pub context: Context,
     pub brain: Brain,
+    pub skills: Skills,
     pub tools: Tools,
     pub bench: Bench,
     pub local: Local,
@@ -578,6 +594,7 @@ impl Settings {
             return Err("What waits for your yes is what comes from \"outside\", or \"all\".".into());
         }
         within("Tokens for notes", self.brain.tokens as f64, 0.0, 20_000.0)?;
+        within("Tokens for the list of skills", self.skills.tokens as f64, 0.0, 20_000.0)?;
         within("Seconds for one command", self.tools.command_seconds as f64, 1.0, 3600.0)?;
         within("Kilobytes of tool output", self.tools.output_kb as f64, 4.0, 1024.0)?;
         within("Minutes until administrator rights end", self.tools.admin_minutes as f64, 0.0, 1440.0)?;

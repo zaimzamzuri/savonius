@@ -75,6 +75,13 @@ tools = ["remember", "search_notes"]
 words = ["remember", "remembered", "recall", "note", "notes", "memory", "last time", "earlier chat", "ingat", "catat", "nota", "kali lepas", "recuerda", "recuerdas", "merke", "erinnere", "notiz", "letztes mal", "souviens", "rappelle"]
 
 [[kit]]
+id = "skills"
+about = "read the instructions that the user has for certain kinds of work"
+tools = ["use_skill"]
+project = true
+words = ["skill", "skills", "kemahiran", "fähigkeit", "fähigkeiten", "habilidad", "habilidades", "compétence", "compétences"]
+
+[[kit]]
 id = "plan"
 about = "keep a plan with steps that the user sees"
 tools = ["update_plan"]

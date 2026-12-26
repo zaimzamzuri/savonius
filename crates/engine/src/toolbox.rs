@@ -38,7 +38,8 @@ use tools::permission::{Decision, PermissionMode, READ_ONLY, decide};
 use tools::process::Processes;
 use tools::web::{Searcher, listed};
 use tools::{
-    Access, Category, Change, Ctx, Failure, FailureKind, Output, Plan, SideEffect, Spec, Workspace, middle_cut,
+    Access, Category, Change, Ctx, Failure, FailureKind, Output, Plan, SideEffect, SkillFiles, Spec, Workspace,
+    middle_cut,
 };
 
 /// Why a planned job that may only look changes nothing, in whatever project.
@@ -115,6 +116,8 @@ pub struct Scope {
     /// The only tools a role may use. None: all that are switched on.
     pub only: Option<Vec<String>>,
     pub helpers: Vec<Arc<dyn Helper>>,
+    /// The files of skills, for programs. None: there are none.
+    pub skills: Option<Arc<dyn SkillFiles>>,
     pub cancel: CancellationToken,
     /// The folder is a copy made for this run. Changes in it reach the user's files only after a yes to all of them.
     pub copy: bool,
@@ -469,6 +472,7 @@ impl Toolbox {
             browser: settings.tools.browser.clone(),
             search: self.reach(scope).map(|r| Arc::new(r) as Arc<dyn Searcher>),
             admin: self.admin.of(scope.in_person()),
+            skills: scope.skills.clone(),
             site: scope.site().map(Arc::new),
             hosts: settings.tools.hosts.clone(),
             keep: self.shelf.for_owner(scope.owner()),

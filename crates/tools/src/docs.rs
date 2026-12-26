@@ -35,6 +35,32 @@ fn archive(bytes: Vec<u8>) -> Result<ZipArchive<Cursor<Vec<u8>>>> {
         .map_err(|_| Failure::invalid("The document is damaged or protected with a password."))
 }
 
+/// The files of a zip file that are `wanted`, with their names as they stand there: nobody has looked yet whether these lead
+/// somewhere else. At most so many files, and at most so many bytes together, because a small one can unpack to an enormous
+/// one.
+pub fn unpack(bytes: &[u8], files: usize, most: u64, wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>> {
+    let broken = || Failure::invalid("This is no zip file, or it is damaged or protected with a password.");
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| broken())?;
+    let (mut out, mut left) = (Vec::new(), most);
+    for n in 0..zip.len() {
+        let mut file = zip.by_index(n).map_err(|_| broken())?;
+        let name = file.name().map_err(|_| broken())?.into_owned();
+        if !file.is_file() || !wanted(&name) {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        // What it says about its size does not have to be true.
+        (&mut file).take(left + 1).read_to_end(&mut bytes).map_err(|_| broken())?;
+        if out.len() == files || bytes.len() as u64 > left {
+            let size = most >> 20;
+            return Err(Failure::invalid(format!("There are more than {files} files in it, or more than {size} MB.")));
+        }
+        left -= bytes.len() as u64;
+        out.push((name, bytes));
+    }
+    Ok(out)
+}
+
 fn entry(zip: &mut ZipArchive<Cursor<Vec<u8>>>, name: &str) -> Option<String> {
     let file = zip.by_name(name).ok()?;
     let mut bytes = Vec::new();
@@ -302,6 +328,25 @@ mod tests {
             zip.write_all(text.as_bytes()).unwrap();
         }
         zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_zip_file_gives_no_more_than_is_allowed() {
+        let files = [("a/one.txt", "1"), ("a/two.txt", "22"), ("../out.txt", "x"), ("b/", "")];
+        let bytes = zipped(&files);
+        let get = |bytes: &[u8], files: usize, most: u64| unpack(bytes, files, most, |n| !n.starts_with("a/one"));
+        let names: Vec<String> = get(&bytes, 9, 99).unwrap().into_iter().map(|f| f.0).collect();
+        // Who writes them down has to look where the names lead. This only says what stands there.
+        assert_eq!(names, ["a/two.txt", "../out.txt"]);
+        assert_eq!(get(&bytes, 2, 3).unwrap()[0].1, b"22");
+        assert!(get(&bytes, 1, 99).unwrap_err().message.contains("more than 1 files"));
+        assert!(get(&bytes, 9, 2).is_err());
+        assert!(get(b"PK or not", 9, 99).unwrap_err().message.contains("no zip file"));
+        // A link could lead anywhere.
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.add_symlink("link", "/etc/passwd", zip::write::SimpleFileOptions::default()).unwrap();
+        let bytes = zip.finish().unwrap().into_inner();
+        assert!(unpack(&bytes, 9, 99, |_| true).unwrap().is_empty());
     }
 
     #[test]

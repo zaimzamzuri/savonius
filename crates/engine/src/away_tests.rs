@@ -3,6 +3,7 @@ use crate::away::{Addresses, Away, Service};
 use crate::chats::Stored;
 use crate::runs::{RunFilter, Runs};
 use crate::shelf::Owner;
+use crate::skills::Input;
 use crate::testkit::{DAILY, Lab, asked, ended, listed, question, results, use_tool};
 use bots::pretend::{self, CHAT, DISCORD, TELEGRAM};
 use domain::clock::{DAY, HOUR, ManualClock};
@@ -472,6 +473,54 @@ async fn with_topics_a_new_chat_gets_one_of_its_own() {
     // Not everything with a stroke is a command.
     far.telegram.says("/etc/hosts is what?");
     has(&far.said(10, 1).await[0], &["You said: /etc/hosts is what?"]);
+}
+
+#[tokio::test]
+async fn a_skill_is_called_there_by_its_name_alone() {
+    let far = Far::at_telegram().await;
+    let words = |t: &str| Some(t.to_string());
+    let tea =
+        Input { name: words("tea"), about: words("Brews tea"), text: words("Boil the water first."), by_hand: None };
+    far.lab.skills.save(None, &tea).unwrap();
+    far.telegram.says("/tea");
+    has(&far.said(1, 1).await[0], &["You said: /tea", "Boil the water first."]);
+    far.telegram.says("/coffee");
+    has(&far.said(2, 1).await[0], &["I do not know /coffee"]);
+    // One that cannot be used right now says why, and what the user can do.
+    far.lab.skills.switch("tea", false).unwrap();
+    far.telegram.says("/tea");
+    has(&far.said(3, 1).await[0], &["is switched off", "Tools &gt; Skills"]);
+    let cake = [(".claude/skills/cake/SKILL.md", "---\ndescription: Bakes\n---\nUse flour.")];
+    let project = far.open_project(&cake, "READ_ONLY");
+    far.telegram.says("/cake");
+    has(&far.said(4, 1).await[0], &["I do not know /cake"]);
+    far.telegram.says("/project");
+    far.said(5, 1).await;
+    far.telegram.presses(&format!("project:{project}"), 5);
+    far.telegram.until("editMessageText", 1).await;
+    far.telegram.says("/cake");
+    has(&far.said(6, 1).await[0], &["waits for your yes"]);
+    // What the bot knows itself is no question, whatever the skills are called.
+    let help = Input { name: words("help"), about: words("Helps"), text: words("Call the doctor."), by_hand: None };
+    far.lab.skills.save(None, &help).unwrap();
+    far.telegram.says("/help");
+    has(&far.said(7, 1).await[0], &["/project"]);
+}
+
+#[tokio::test]
+async fn a_skill_of_the_project_that_was_chosen_first_is_called_as_well() {
+    let far = Far::new().await;
+    far.telegram.topics(false);
+    let cake = [(".claude/skills/cake/SKILL.md", "---\ndescription: Bakes\n---\nUse flour.")];
+    let project = far.open_project(&cake, "READ_ONLY");
+    far.pair().await;
+    far.telegram.says("/project");
+    far.said(1, 1).await;
+    far.telegram.presses(&format!("project:{project}"), 5);
+    far.telegram.until("editMessageText", 1).await;
+    assert!(far.conversations().is_empty());
+    far.telegram.says("/cake");
+    has(&far.said(2, 1).await[0], &["waits for your yes"]);
 }
 
 #[tokio::test]

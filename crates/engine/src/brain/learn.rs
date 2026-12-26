@@ -10,6 +10,7 @@ use crate::gateway::Order;
 use crate::quota::Level;
 use crate::registry::Which;
 use crate::router::{Job, SPARE};
+use crate::skills::CALLED;
 use crate::websites::no_website;
 use domain::chat::{ChatRequest, Message, Part, ResponseFormat, Role};
 use domain::clock::{MINUTE, format_time};
@@ -354,6 +355,7 @@ fn attached(part: &Part) -> Option<&str> {
         Part::Text { .. } => None,
         Part::Image { .. } => Some("a picture"),
         Part::Audio { .. } => Some("a recording"),
+        Part::File { mime, .. } if mime == CALLED => None,
         Part::File { name, .. } => Some(name),
     }
 }

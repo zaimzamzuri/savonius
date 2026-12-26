@@ -1,5 +1,6 @@
 //! Conversations and their messages. A message is stored exactly as every provider can get it again.
 
+use crate::skills::CALLED;
 use domain::chat::{Message, Part, Role, Usage};
 use domain::clock::SharedClock;
 use domain::ids::new_id;
@@ -411,7 +412,10 @@ impl Chats {
                 .message
                 .parts
                 .iter()
-                .filter_map(|p| if let Part::File { name, .. } = p { Some(name.as_str()) } else { None })
+                .filter_map(|p| match p {
+                    Part::File { name, mime, .. } if mime != CALLED => Some(name.as_str()),
+                    _ => None,
+                })
                 .collect();
             if text.is_empty() && files.is_empty() {
                 continue;

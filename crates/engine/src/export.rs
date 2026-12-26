@@ -2,6 +2,7 @@
 
 use crate::chats::{Conversation, KEPT};
 use crate::desk::Desk;
+use crate::skills::CALLED;
 use domain::chat::Part;
 use domain::clock::local_fields;
 use std::collections::HashSet;
@@ -10,7 +11,7 @@ use store::{Error, Result};
 
 /// Writes a zip file piece by piece. Nothing in it is made smaller, which keeps this short and lets every system open it.
 #[derive(Default)]
-struct Zip {
+pub(crate) struct Zip {
     size: u64,
     list: Vec<u8>,
     count: u32,
@@ -42,7 +43,7 @@ fn fields(all: &[(u64, usize)]) -> Vec<u8> {
 }
 
 impl Zip {
-    fn add(&mut self, name: &str, at: i64, content: &[u8]) -> Result<Vec<u8>> {
+    pub(crate) fn add(&mut self, name: &str, at: i64, content: &[u8]) -> Result<Vec<u8>> {
         let end = self.size + (content.len() + name.len() + 30) as u64;
         if self.count >= 65_000 || end > 0xf000_0000 || name.len() > 60_000 {
             return Err(Error::other("There is more than fits into one file. Make a backup instead: it has no limit."));
@@ -77,7 +78,7 @@ impl Zip {
         Ok(out)
     }
 
-    fn end(&mut self) -> Vec<u8> {
+    pub(crate) fn end(&mut self) -> Vec<u8> {
         let count = u64::from(self.count);
         let mut out = std::mem::take(&mut self.list);
         let list = out.len() as u64;
@@ -135,6 +136,7 @@ impl Chats {
             for part in &m.message.parts {
                 let data = match part {
                     Part::Text { .. } => continue,
+                    Part::File { mime, .. } if mime == CALLED => continue,
                     Part::Image { data, .. } | Part::Audio { data, .. } | Part::File { data, .. } => data,
                 };
                 let Some(id) = data.strip_prefix(KEPT) else { continue };

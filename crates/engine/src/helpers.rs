@@ -168,6 +168,7 @@ pub fn known(kits: &Kits) -> Vec<Offer> {
     all.extend(crate::library::offers());
     all.extend(crate::brain::notebook::offers());
     all.push(crate::context::attachment_offer(&[]));
+    all.push(crate::skills::offer(&[], true, true));
     all
 }
 

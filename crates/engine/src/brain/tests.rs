@@ -379,6 +379,15 @@ async fn what_comes_from_outside_waits_for_a_yes() {
     let known = b.lab.brain.add(Note { text: bad.into(), source: YOU.into(), ..Default::default() }).unwrap();
     assert_eq!((known.id, known.state), (note.id, State::On), "whoever writes the same means yes");
 
+    // A skill is no file that the user has attached. What it says comes from them.
+    let words = |t: &str| Some(t.to_string());
+    let tea = crate::skills::Input { name: words("tea"), about: words("x"), text: words("Boil it."), by_hand: None };
+    b.lab.skills.save(None, &tea).unwrap();
+    let with_skill = b.say(None, &format!("/tea {TALK}"), &b.cloud()).await;
+    let told = b.lab.in_words(&b.lab.chats.messages(&with_skill, None, 9).unwrap(), "User", 900).unwrap();
+    assert!(told.contains(TALK) && !told.contains("Attached") && !told.contains("Boil it."), "{told}");
+    assert_eq!(b.lab.why_it_waits(&b.chat(&with_skill), false), None);
+
     // A chat with files, one through a messenger, and everything, if the user wants that.
     let waits = |b: &Bench, c: &str| b.lab.why_it_waits(&b.chat(c), false).unwrap_or_default();
     let file = b.lab.shelf.add(&Default::default(), "a.txt", "text/plain", b"x").unwrap();

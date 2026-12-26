@@ -19,6 +19,7 @@ use crate::search::Searches;
 use crate::servers::Servers;
 use crate::settings::Shared;
 use crate::shelf::Shelf;
+use crate::skills::Skills;
 use crate::suite::Suite;
 use crate::texts::Texts;
 use crate::toolbox::Toolbox;
@@ -77,6 +78,7 @@ pub struct Desk {
     pub errands: Arc<Errands>,
     pub library: Arc<Library>,
     pub brain: Arc<Brain>,
+    pub skills: Arc<Skills>,
     pub shelf: Shelf,
     pub toolbox: Arc<Toolbox>,
     pub servers: Arc<Servers>,
@@ -192,6 +194,7 @@ impl Desk {
             errands: Arc::new(Errands::new(db.clone())),
             library: Arc::new(Library::new(db.clone(), clock.clone())),
             brain: Arc::new(Brain::new(db.clone(), clock.clone(), redactor.clone())),
+            skills: Arc::new(Skills::new(db.clone(), clock.clone(), settings.clone(), &data)),
             words: RwLock::default(),
             db,
             clock,

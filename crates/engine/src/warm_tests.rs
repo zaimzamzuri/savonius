@@ -306,6 +306,28 @@ async fn finished_steps_that_have_to_be_read_again_are_told_in_short() {
     assert_eq!(fourth.to_string().matches("+ later.txt").count(), 1, "what it was told stays: {fourth:#}");
 }
 
+/// When everything is told once more anyway, its words stand in the question that calls it now and nowhere else.
+#[tokio::test]
+async fn a_skill_that_is_called_again_is_told_once() {
+    let mut t = Talk::with("qwen3.5-9b").await;
+    let rule = "Boil the water first.";
+    let words = |t: &str| Some(t.to_string());
+    let tea = crate::skills::Input { name: words("tea"), about: words("Brews tea"), text: words(rule), by_hand: None };
+    t.lab.skills.save(None, &tea).unwrap();
+    let mut work = vec![];
+    for n in 0..4 {
+        t.write(&format!("long{n}.txt"), &"A line about tea.\n".repeat(400));
+        work.push(use_tool("read_file", json!({ "path": format!("long{n}.txt") })));
+    }
+    work.push(Reply::Text("They are about tea.".into()));
+    t.will(work);
+    let first = t.ask("/tea What is in these files?").await;
+    let again = t.ask("/tea And now?").await.pop().unwrap();
+    assert!(!goes_on(&again, &first[0]), "{again:#}");
+    assert!(again.to_string().contains("What is in these files?") && question(&again).contains(rule), "{again:#}");
+    assert_eq!(again.to_string().matches(rule).count(), 1, "{again:#}");
+}
+
 /// After so much work llama.cpp has let go of the place at the last question.
 #[tokio::test]
 async fn after_much_work_everything_that_is_read_once_more_is_told_in_short() {

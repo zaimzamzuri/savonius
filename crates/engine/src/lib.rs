@@ -50,6 +50,7 @@ pub mod servers;
 mod servers_tests;
 pub mod settings;
 pub mod shelf;
+pub mod skills;
 pub mod suite;
 pub mod tasks;
 #[cfg(test)]

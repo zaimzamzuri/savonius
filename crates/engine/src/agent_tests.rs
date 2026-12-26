@@ -1,4 +1,5 @@
 use super::*;
+use crate::skills::{Book, Input, USE};
 use crate::testkit::{DAILY, Lab, listed};
 use domain::task::TaskKind;
 use mock::Reply;
@@ -351,6 +352,45 @@ fn next_file(body: &Value, files: usize) -> Reply {
         n if n < files => tool("read_file", json!({ "path": format!("f{n}.txt") })),
         _ => Reply::Text("I have read them all.".into()),
     }
+}
+
+#[tokio::test]
+async fn the_instructions_of_a_skill_hold_until_long_work_is_done() {
+    const FILES: usize = 40;
+    const LONG: &str = "Use flour first.";
+    let (lab, mut scope) = long_work(14_000, FILES).await;
+    let words = "word ".repeat(2_600);
+    for (name, text) in [("tea", "Boil the water first.".to_string()), ("cake", format!("{LONG} {words}"))] {
+        let [name, about, text] = [name, "For this", &text].map(|t| Some(t.to_string()));
+        lab.skills.save(None, &Input { name, about, text, by_hand: None }).unwrap();
+    }
+    scope.helpers.push(Arc::new(Book::of(&lab.desk, scope.project.as_deref(), None, false).unwrap()));
+    lab.mock("open").thinks(|b| {
+        Some(match said(b) {
+            _ if b["tools"].is_null() => Reply::Text("Only words.".into()),
+            text if !text.contains("the skill \\\"tea\\\"") => tool(USE, json!({ "name": "tea" })),
+            text if !text.contains("the skill \\\"cake\\\"") && !text.contains("the skill cake") => {
+                tool(USE, json!({ "name": "cake" }))
+            }
+            _ => next_file(b, FILES),
+        })
+    });
+    let mut b = brief(&lab, scope, "Read all the files");
+    b.limits = Limits { model_calls: 100, tool_calls: 100, minutes: 5 };
+    let out = work(&lab, b).await;
+    let report = out.report.unwrap();
+    assert_eq!((report.text.as_str(), report.tool_calls), ("I have read them all.", FILES as u32 + 2));
+    let steps: Vec<Value> =
+        lab.mock("open").seen().into_iter().filter(|s| !s.body["tools"].is_null()).map(|s| s.body).collect();
+    let times = |b: &Value, words: &str| said(b).matches(words).count();
+    assert!(steps[2..].iter().all(|b| times(b, "Boil the water first.") == 1), "it stands there in every step");
+    let last = steps.last().unwrap();
+    assert!(results_in(last) < 25 && out.folded.upto > 10, "the first steps are gone");
+    // There is no room for the long one beside the work. So a word stands there how to get it again.
+    assert_eq!(
+        (times(last, LONG), times(last, "The instructions of the skill cake do not stand here any more.")),
+        (0, 1)
+    );
 }
 
 #[tokio::test]

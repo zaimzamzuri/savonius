@@ -15,6 +15,7 @@ mod planned;
 mod projects;
 mod runs;
 mod servers;
+mod skills;
 pub mod tools;
 mod update;
 mod voice;
@@ -54,6 +55,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(planned::routes())
         .merge(tools::routes())
         .merge(servers::routes())
+        .merge(skills::routes())
         .merge(bench::routes())
         .merge(update::routes())
         .merge(voice::routes())

@@ -15,6 +15,7 @@ use crate::merge::Merge;
 use crate::priors::rewrites;
 use crate::router::Job;
 use crate::runs::Options;
+use crate::skills::{CALLED, KIT, USE, all_called};
 use crate::tasks::{NewTask, Plan, Step, Task, TaskOutput, TaskSpec};
 use crate::toolbox::Offer;
 use crate::warm::Read;
@@ -68,6 +69,8 @@ impl<'a> ChatDiary<'a> {
 #[derive(Default)]
 struct Begins {
     tools: bool,
+    /// The tool that reads skills is among them.
+    skills: bool,
     notes: Vec<Note>,
     folder: String,
     /// Places in the project that fit the question. They stand under it.
@@ -231,17 +234,29 @@ impl Crew {
         scope.helpers.extend(Attachments::of(desk, all.iter().map(|m| &m.message), OLD_FILE));
         let mut offers = if options.no_tools { vec![] } else { desk.toolbox.offers(&scope) };
         let conversation = self.conversation_id.as_ref().map(|id| desk.chats.get(id)).transpose().map_err(own)?;
-        let opened = self.groups_in_use(&[]).map_err(own)?;
+        let mut opened = self.groups_in_use(&[]).map_err(own)?;
+        if self.skills.called {
+            opened.insert(KIT.into());
+        }
         let mut pick = Pick { text: text.clone(), mode: self.mode, opened };
         let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
-        let bare = |tools: bool| self.instructions(summary, &Begins { tools, ..Default::default() });
+        let chosen =
+            |offers: &[Offer], pick: &Pick| words.kits.choose(offers.to_vec(), &pick.text, pick.mode, &pick.opened);
+        let reads = |offers: &[Offer], pick: &Pick| chosen(offers, pick).iter().any(|o| o.name == USE);
+        let bare = |offers: &[Offer], pick: &Pick| {
+            let (tools, skills) = (!offers.is_empty(), reads(offers, pick));
+            self.instructions(summary, &Begins { tools, skills, ..Default::default() })
+        };
         let earlier = self.earlier(&all).filter(|_| settings.context.read_once);
         let known = |offers: &[Offer], pick: &mut Pick| match earlier {
-            Some(e) => self.read_before(e, &raw, &bare(!offers.is_empty()), offers, pick, &job).map_err(own),
+            Some(e) => {
+                let bare = bare(offers, pick);
+                self.read_before(e, &raw, &bare, offers, pick, &job).map_err(own)
+            }
             None => Ok(None),
         };
         let mut before = known(&offers, &mut pick)?;
-        let wants = !words.kits.choose(offers.clone(), &pick.text, pick.mode, &pick.opened).is_empty();
+        let wants = !chosen(&offers, &pick).is_empty();
         let mut room = desk.router.room(&job, wants, pictures).map_err(own)?;
         if room.is_none() && wants {
             room = desk.router.room(&job, false, pictures).map_err(own)?;
@@ -267,9 +282,10 @@ impl Crew {
             (Some(p), Some(w)) if self.mode != Mode::Instant => desk.look_up(p, w, &text, &self.control.cancel).await,
             _ => vec![],
         };
+        let called = all_called(raw.iter());
         let mut turn = desk.unpack(raw, usize::MAX, FILE);
         let folder = self.workspace.as_ref().map(overview).unwrap_or_default();
-        let begins = Begins { tools, notes, folder, hint: desk.hints(&hits, tools) };
+        let begins = Begins { tools, skills: reads(&offers, &pick), notes, folder, hint: desk.hints(&hits, tools) };
         let budget = self.fill(room);
         if let Some(read) = &before {
             job.stay.get_or_insert_with(|| read.route_id.clone());
@@ -285,7 +301,7 @@ impl Crew {
                     let upto = conversation.as_ref().map_or(0, |c| c.summary_upto);
                     let since = since.into_iter().filter(|m| m.n > upto).collect();
                     let all = left.saturating_sub(estimate_text(&read.system)).min(settings.context.summarize_above);
-                    let short = desk.told(since, if from > 0 { left } else { all }).map_err(own)?;
+                    let short = desk.told(since, called, if from > 0 { left } else { all }).map_err(own)?;
                     read.before.extend(short.messages);
                     read.left_out = read.left_out.filter(|_| from > 0).max(short.left_out);
                 }
@@ -366,7 +382,8 @@ impl Crew {
 
     fn instructions(&self, summary: &str, b: &Begins) -> String {
         let (notes, overview) = (b.notes.as_slice(), Some(b.folder.as_str()));
-        self.desk.system(&Frame { notes, summary, overview, ..self.frame(b.tools, "") })
+        let skills = if b.skills { self.skills.words() } else { "" };
+        self.desk.system(&Frame { skills, notes, summary, overview, ..self.frame(b.tools, "") })
     }
 
     /// The conversation as somebody gets it who has read nothing of it yet. `room`: for the instructions and what was said
@@ -377,7 +394,7 @@ impl Crew {
         let summary = conversation.as_ref().map_or("", |c| c.summary.as_str());
         let mut read = Read {
             system: self.instructions(summary, b),
-            bare: self.instructions(summary, &Begins { tools: b.tools, ..Default::default() }),
+            bare: self.instructions(summary, &Begins { tools: b.tools, skills: b.skills, ..Default::default() }),
             overview: b.folder.clone(),
             notes: b.notes.clone(),
             asked: Some(b.hint.clone()).filter(|h| !h.is_empty()).map(|text| Part::Text { text }).into_iter().collect(),
@@ -540,7 +557,9 @@ impl Crew {
         let mut scope = self.scope(Some(&task), self.control.cancel.clone());
         // An opinion may look at anything and change nothing.
         let kits = ["look", "documents", "helpers"].map(String::from);
-        scope.only = Some(desk.words().kits.tools(&kits));
+        let mut names = desk.words().kits.tools(&kits);
+        names.push(USE.into());
+        scope.only = Some(names);
         let mut offers = desk.toolbox.offers(&scope);
         let mut room = desk.router.room(&job, !offers.is_empty(), false).map_err(own)?;
         if room.is_none() {
@@ -549,7 +568,11 @@ impl Crew {
         }
         let role = desk.words().texts.fill("voice", &[]);
         let brief = Brief {
-            system: desk.system(&Frame { notes, ..self.frame(!offers.is_empty(), &role) }),
+            system: desk.system(&Frame {
+                skills: self.skills.list(&offers),
+                notes,
+                ..self.frame(!offers.is_empty(), &role)
+            }),
             whole: None,
             before,
             turn,
@@ -686,9 +709,14 @@ impl Crew {
             &[("goal", &self.goal), ("reports", &reports.join("\n\n")), ("evidence", evidence.text.trim())],
         );
         // After a crash the answer may be there already. After another try it has to be a new one.
-        let answers = self.messages()?.iter().filter(|m| m.role == Role::Assistant).count();
+        let mine = self.messages()?;
+        let answers = mine.iter().filter(|m| m.role == Role::Assistant).count();
         if answers <= self.tries as usize {
-            self.speak(vec![Message::user(text)], &notes, before, TaskKind::Writing).await?;
+            let mut last = Message::user(text);
+            // A skill that the user has called can also say how the answer has to look.
+            let called = |p: &Part| matches!(p, Part::File { mime, .. } if mime == CALLED);
+            last.parts.extend(mine.into_iter().take(1).flat_map(|m| m.parts).filter(called));
+            self.speak(desk.unpack(vec![last], 0, FILE), &notes, before, TaskKind::Writing).await?;
         }
         let whole = |t: &Task| t.status == TaskStatus::Completed;
         // A clean check after a repair counts more than what went wrong before it.
@@ -903,6 +931,7 @@ impl Crew {
             wait: self.wait,
             watch: self.watch.clone(),
             files: self.files.clone(),
+            skills: self.skills.clone(),
             tries: self.tries,
             live: Mutex::default(),
         };

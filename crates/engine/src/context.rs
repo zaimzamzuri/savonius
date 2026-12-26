@@ -13,6 +13,7 @@ use crate::projects::Project;
 use crate::results::{has_to_wait, not_shown, only_a_part, part};
 use crate::router::Job;
 use crate::shelf::Shelf;
+use crate::skills::{self, CALLED};
 use crate::toolbox::{Helper, Offer, Scope, Work};
 use base64::Engine;
 use domain::brand::brand;
@@ -42,6 +43,8 @@ pub struct Frame<'a> {
     pub planned: bool,
     pub look_only: bool,
     pub tools: bool,
+    /// The skills a model may read, in words.
+    pub skills: &'a str,
     pub notes: &'a [Note],
     pub summary: &'a str,
     /// What only this agent is told.
@@ -111,6 +114,9 @@ impl Desk {
         if let Some(text) = f.project.map(|p| p.instructions.trim()).filter(|t| !t.is_empty()) {
             parts.push(texts.fill("project_instructions", &[("text", text)]));
         }
+        if !f.skills.is_empty() {
+            parts.push(f.skills.to_string());
+        }
         if !f.notes.is_empty() {
             let list: Vec<String> = f.notes.iter().map(as_line).collect();
             parts.push(texts.fill("notes", &[("text", &list.join("\n"))]));
@@ -127,14 +133,15 @@ impl Desk {
     /// What was said before the question of this run.
     pub fn past(&self, conversation: &Conversation, run_id: &str, room: u32) -> Result<Past> {
         let all = self.chats.messages(&conversation.id, None, 2_000)?;
-        let earlier =
-            all.into_iter().filter(|m| m.n > conversation.summary_upto && m.run_id.as_deref() != Some(run_id));
-        self.told(earlier.collect(), room)
+        let (mine, mut earlier): (Vec<Stored>, Vec<Stored>) =
+            all.into_iter().partition(|m| m.run_id.as_deref() == Some(run_id));
+        earlier.retain(|m| m.n > conversation.summary_upto);
+        self.told(earlier, skills::all_called(mine.iter().map(|m| &m.message)), room)
     }
 
     /// Earlier turns, newest first until the room is full. Of old ones only the words stay: what the tools said then
-    /// can be asked for again.
-    pub fn told(&self, earlier: Vec<Stored>, room: u32) -> Result<Past> {
+    /// can be asked for again. `called`: the skills whose words stand in the question already.
+    pub fn told(&self, earlier: Vec<Stored>, mut called: HashSet<String>, room: u32) -> Result<Past> {
         let undone = match earlier.first() {
             Some(m) => self.toolbox.undone(&m.conversation_id)?,
             None => HashSet::new(),
@@ -150,7 +157,17 @@ impl Desk {
             let messages = turn.into_iter().map(|m| m.message);
             let mut messages: Vec<Message> = if age == 0 {
                 let mut last: Vec<Message> = messages.collect();
-                last.iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, OLD_RESULT));
+                let read = skills::read_in(&last);
+                for m in last.iter_mut().filter(|m| m.role == Role::Tool) {
+                    match m.tool_call_id.as_ref().and_then(|id| read.get(id)) {
+                        // They still hold for the next question, and half of them would lead astray.
+                        Some(name) if m.text().len() > OLD_FILE => {
+                            m.parts = vec![Part::Text { text: skills::gone(&self.words().texts, &[name]) }];
+                        }
+                        Some(_) => {}
+                        None => shorten(m, OLD_RESULT),
+                    }
+                }
                 self.taken_back(&mut last, &mut gone);
                 self.in_short(mend(last), run.as_deref(), room / 3)?
             } else {
@@ -162,6 +179,12 @@ impl Desk {
             {
                 // The steps themselves are not told any more, but the answer still says what was done.
                 answer.parts.push(Part::Text { text: self.words().texts.fill("taken_back", &[]) });
+            }
+            for m in messages.iter_mut().rev() {
+                // The words of a skill that was called more than once go along once, where it was called last.
+                m.parts.retain(
+                    |p| !matches!(p, Part::File { name, mime, .. } if mime == CALLED && !called.insert(name.clone())),
+                );
             }
             let messages = self.unpack(messages, if age + 1 < PICTURES_FOR { usize::MAX } else { 0 }, OLD_FILE);
             let cost = weight(&messages);
@@ -195,10 +218,13 @@ impl Desk {
         found: &str,
         most: u32,
     ) -> Result<String> {
-        let card = Card::of(&turn[..upto], &turn[upto..], &self.toolbox.lines(run_id, task_id)?);
+        let lines = self.toolbox.lines(run_id, task_id)?;
+        let card = Card::of(&turn[..upto], &turn[upto..], &lines);
         let texts = &self.words().texts;
         let found = if found.is_empty() { String::new() } else { texts.fill("found", &[("text", found)]) };
-        Ok(texts.fill("handover", &[("card", &card.words(most.min(CARD))), ("found", &found)]))
+        let good = lines.iter().filter(|l| l.status == "SUCCEEDED").map(|l| l.call_id.as_str()).collect();
+        let skills = skills::still_hold(texts, turn, upto, &good, most + most / 2);
+        Ok(texts.fill("handover", &[("card", &card.words(most.min(CARD))), ("found", &found)]) + &skills)
     }
 
     /// Finished work, with a card instead of its first steps if they would fill more than `room`.
@@ -242,6 +268,9 @@ impl Desk {
                     Some(id) => match self.shelf.bytes(&id) {
                         Ok(bytes) if mime == POINTED => {
                             Part::Text { text: self.words().texts.fill("pointed", &[("text", &in_words(&bytes))]) }
+                        }
+                        Ok(bytes) if mime == CALLED => {
+                            Part::Text { text: skills::in_words(&self.words().texts, &bytes, most) }
                         }
                         Ok(bytes) => Part::Text { text: file_text(&name, bytes, most) },
                         Err(_) => gone(&name),
@@ -496,7 +525,10 @@ pub fn mend(messages: Vec<Message>) -> Vec<Message> {
 pub fn shorten_old(turn: &mut [Message]) {
     let asks: Vec<usize> = turn.iter().enumerate().filter(|(_, m)| !m.tool_calls.is_empty()).map(|(i, _)| i).collect();
     let upto = if asks.len() > 2 { asks[asks.len() - 2] } else { 0 };
-    turn[..upto].iter_mut().filter(|m| m.role == Role::Tool).for_each(|m| shorten(m, OLD_RESULT));
+    let read = skills::read_in(&turn[..upto]);
+    let instructions = |m: &Message| m.tool_call_id.as_ref().is_some_and(|id| read.contains_key(id));
+    let results = turn[..upto].iter_mut().filter(|m| m.role == Role::Tool && !instructions(m));
+    results.for_each(|m| shorten(m, OLD_RESULT));
 }
 
 /// Takes away the oldest turns until the rest fits. Whole turns, so that no result is left without its call.
@@ -537,6 +569,7 @@ impl Attachments {
         for part in messages.rev().flat_map(|m| &m.parts) {
             if let Part::File { name, data, mime } = part
                 && mime != POINTED
+                && mime != CALLED
                 && let Some(id) = data.strip_prefix(KEPT)
                 && files.iter().all(|f| f.0 != *name)
                 && desk.shelf.get(id).is_ok_and(|a| a.size > most as i64)

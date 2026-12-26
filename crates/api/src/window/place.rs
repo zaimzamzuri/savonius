@@ -281,7 +281,7 @@ async fn read_log(State(app): Here, Words(q): Words<Lines>) -> Json<Value> {
 
 #[derive(Deserialize)]
 struct Open {
-    /// "data", "logs", "backups", "models", "project", "copy" or "url".
+    /// "data", "logs", "backups", "models", "skills", "skill", "project", "copy" or "url".
     what: String,
     #[serde(default)]
     id: String,
@@ -303,6 +303,12 @@ async fn open(State(app): Here, far: From, Input(o): Input<Open>) -> Answer<Stat
             std::fs::create_dir_all(&folder).map_err(store::Error::Io)?;
             folder
         }
+        "skills" => {
+            let folder = desk.skills.folder().to_path_buf();
+            std::fs::create_dir_all(&folder).map_err(store::Error::Io)?;
+            folder
+        }
+        "skill" => desk.skills.get(&o.id)?.folder,
         "project" => desk.projects.get(&o.id)?.workspace().map_err(Oops::bad)?.root().to_path_buf(),
         "copy" => engine::modes::copy_of(&desk.data, &app.runs.get(&o.id)?.id)
             .ok_or_else(|| Oops::missing("This run has no copy."))?,

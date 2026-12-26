@@ -6,6 +6,7 @@ use crate::errands::{About, Brought, Errand, WebChat};
 use crate::projects::ProjectInput;
 use crate::runs::{Ask, Options, Run, Runs};
 use crate::shelf::Owner;
+use crate::skills::Input;
 use crate::testkit::{DAILY, Lab, ended, listed};
 use domain::chat::{Message, Role};
 use domain::clock::{DAY, HOUR, MINUTE, ManualClock};
@@ -581,6 +582,24 @@ async fn small_text_files_go_along_and_all_others_are_attached_there_by_hand() {
         &e.text,
         &["Me: What does sencha cost?\n[Attached: prices.csv, a picture, book.txt, broken.pdf]\n\nAssistant: Twelve."],
     );
+}
+
+#[tokio::test]
+async fn a_skill_the_user_calls_goes_along_in_words() {
+    let b = Bench::bare();
+    let words = |t: &str| Some(t.to_string());
+    let tea =
+        Input { name: words("tea"), about: words("Brews tea"), text: words("Boil the water first."), by_hand: None };
+    let place = b.lab.skills.save(None, &tea).unwrap().folder;
+    std::fs::write(place.join("cups.md"), "Two.").unwrap();
+    let e = b.carry(None, "/tea for two").await;
+    has(
+        &e.text,
+        &["/tea for two", "The user calls the skill \"tea\"", "Boil the water first.", "[End of the skill \"tea\"."],
+    );
+    // Nobody there can open its files, and nobody has to attach any.
+    assert!(!e.text.contains("cups.md") && !e.text.contains("use_skill"), "{}", e.text);
+    assert_eq!(e.about, About::default());
 }
 
 #[tokio::test]

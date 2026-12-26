@@ -27,7 +27,7 @@ mod text;
 pub mod web;
 
 pub use data::try_query;
-pub use docs::extract as document_text;
+pub use docs::{extract as document_text, unpack};
 pub use files::{decode, write_whole};
 pub use path::Workspace;
 pub use reqwest::Url;
@@ -105,6 +105,16 @@ pub trait Keep: Send + Sync {
     fn keep(&self, name: &str, mime: &str, bytes: &[u8]) -> std::result::Result<String, String>;
 }
 
+/// Files of skills. They lie outside of the project, and programs may use them all the same, because the user has switched
+/// their skill on. A command names them as "skill:pdf/scripts/fill.py", so no question, no rule and no provider sees where
+/// they lie.
+pub trait SkillFiles: Send + Sync {
+    /// Where the file lies. Empty: the folder of the skill itself.
+    fn find(&self, skill: &str, file: &str) -> Result<PathBuf>;
+    /// Puts such names into a text for the places of these files.
+    fn hide(&self, text: String) -> String;
+}
+
 /// The project's own commands. An empty one is worked out from the files in the project.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -133,6 +143,8 @@ pub struct Ctx {
     pub search: Option<Arc<dyn web::Searcher>>,
     /// Gives administrator rights after Windows has asked the user. None: not here.
     pub admin: Option<Arc<dyn admin::Rights>>,
+    /// The files of the skills that may be used here. None: there are no skills.
+    pub skills: Option<Arc<dyn SkillFiles>>,
     /// Web hosts the user listed in Settings. Only these may be on this computer or its network.
     pub hosts: Vec<String>,
     pub keep: Arc<dyn Keep>,

@@ -9,8 +9,11 @@ use crate::desk::Desk;
 use crate::errands::{Brought, close_chats, settle, take};
 use crate::modes::{Ending, copy_of, remove_copy};
 use crate::planned::By;
+use crate::projects::Project;
 use crate::router::Job;
+use crate::skills::{Book, CALLED, call, called_with};
 use crate::tasks::{Permits, Tasks};
+use crate::toolbox::Scope;
 use crate::toolbox::back::Back;
 use crate::websites::{is_one, no_website};
 use domain::chat::{Finish, Message, Part, Role};
@@ -253,6 +256,19 @@ impl Runs {
             self.may_leave_home(id, &ask.options)?;
         }
         self.may_go_by_hand(ask)?;
+        // Another program does not know the user's skills, so "/pdf" is an ordinary word there.
+        if !ask.options.alone {
+            let project = self.project_of(ask)?;
+            if let Some(skill) = desk.skills.called(text, project.as_ref())? {
+                let scope = Scope {
+                    workspace: project.as_ref().and_then(|p| p.workspace().ok()),
+                    look_only: ask.options.planned.as_ref().is_some_and(|by| by.look_only),
+                    project: project.map(Arc::new),
+                    ..Default::default()
+                };
+                parts.push(call(desk, &skill, &scope)?);
+            }
+        }
         let conversation = match &ask.conversation_id {
             Some(id) => {
                 let old =
@@ -331,9 +347,17 @@ impl Runs {
         if mode == Mode::Consensus {
             return Ok(());
         }
-        let project = ask.project_id.clone().or(old.and_then(|c| c.project_id)).filter(|p| !p.is_empty());
-        let project = project.map(|p| self.desk.projects.get(&p)).transpose()?;
-        self.desk.website(route, mode, project.as_ref(), &ask.options.through).map(|_| ())
+        self.desk.website(route, mode, self.project_of(ask)?.as_ref(), &ask.options.through).map(|_| ())
+    }
+
+    /// The project a question belongs to: the one that comes with it, or else the one of its conversation.
+    fn project_of(&self, ask: &Ask) -> Result<Option<Project>> {
+        let project = match (&ask.project_id, &ask.conversation_id) {
+            (Some(p), _) => Some(p.clone()).filter(|p| !p.is_empty()),
+            (None, Some(id)) => self.desk.chats.get(id)?.project_id,
+            (None, None) => None,
+        };
+        project.map(|p| self.desk.projects.get(&p)).transpose()
     }
 
     /// Asks a question again, as it was or in other words. What came after it is taken away.
@@ -354,6 +378,8 @@ impl Runs {
         }
         if files.is_empty() {
             let kept = |p: &Part| match p {
+                // It is called anew, by the words as they are then.
+                Part::File { mime, .. } if mime == CALLED => None,
                 Part::Image { data, .. } | Part::Audio { data, .. } | Part::File { data, .. } => {
                     data.strip_prefix(KEPT).map(str::to_string)
                 }
@@ -503,14 +529,17 @@ impl Runs {
             ..Default::default()
         };
         let conversation = run.conversation_id.as_ref().map(|c| desk.chats.get(c)).transpose().map_err(own)?;
-        let files = match (&run.conversation_id, run.mode) {
-            (Some(c), Mode::DeepWork | Mode::Consensus) => {
-                let mine = desk.chats.messages(c, None, 2_000).map_err(own)?;
-                let mine = mine.iter().filter(|m| m.run_id.as_ref() == Some(&run.id)).map(|m| &m.message);
-                Attachments::of(desk, mine, 0)
-            }
-            _ => None,
+        let mine = match (&run.conversation_id, run.mode) {
+            (Some(c), Mode::DeepWork | Mode::Consensus) => desk.chats.messages(c, None, 2_000).map_err(own)?,
+            _ => vec![],
         };
+        let mine = || mine.iter().filter(|m| m.run_id.as_ref() == Some(&run.id)).map(|m| &m.message);
+        let mut goal = middle_cut(&run.objective, 6_000);
+        if let Some(name) = mine().find_map(called_with) {
+            // Whoever gets a part of the work sees neither the question nor what came with it.
+            goal.push_str(&desk.words().texts.fill("skill_goal", &[("name", name)]));
+        }
+        let skills = Book::of(desk, project.as_deref(), run.conversation_id.as_deref(), run.options.alone);
         // Agents have time. Somebody who waits in front of a chat does not.
         let patience = if run.mode == Mode::DeepWork { 10 } else { 1 };
         Ok(Arc::new(Crew {
@@ -520,7 +549,7 @@ impl Runs {
             control,
             run_id: run.id.clone(),
             conversation_id: run.conversation_id.clone(),
-            goal: middle_cut(&run.objective, 6_000),
+            goal,
             mode: run.mode,
             project,
             workspace,
@@ -536,7 +565,8 @@ impl Runs {
             look_only: run.options.planned.as_ref().is_some_and(|by| by.look_only),
             wait: settings.routing.max_wait_seconds as i64 * 1_000 * patience,
             watch: Some(self.watch(&run.id)),
-            files,
+            files: Attachments::of(desk, mine(), 0),
+            skills: Arc::new(skills.map_err(own)?),
             tries: run.options.tries,
             live: Mutex::default(),
         }))

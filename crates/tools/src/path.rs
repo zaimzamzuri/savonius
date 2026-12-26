@@ -38,7 +38,7 @@ pub fn plain(path: PathBuf) -> PathBuf {
 const DEVICES: [&str; 6] = ["con", "prn", "aux", "nul", "conin$", "conout$"];
 
 /// Names that Windows would read as something other than a plain file, on every system: a project is often shared.
-fn good_name(name: &str) -> bool {
+pub fn good_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_lowercase();
     let port = (stem.starts_with("com") || stem.starts_with("lpt"))
         && stem.chars().count() == 4

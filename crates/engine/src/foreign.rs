@@ -8,7 +8,8 @@ use crate::planned::Ways;
 use crate::projects::ProjectSettings;
 use crate::registry::{PRACTICE, THIS_PC};
 use crate::servers::Config;
-use crate::settings::{Agents, Away, Data, Settings, Tools};
+use crate::settings::{Agents, Away, Data, Settings, Skills, Tools};
+use crate::skills::{FOLDER, SHEET, folders};
 use domain::cost::AccountFacts;
 use domain::ids::{is_plain, new_id};
 use domain::task::{RunStatus, TaskStatus};
@@ -26,6 +27,9 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         return Err(Error::other("It has parts in it that the app never makes."));
     }
     let (strangers, changed) = providers_of(files)?;
+    let place = files.join(FOLDER);
+    let skills: Vec<String> =
+        folders(&place, false).into_iter().filter(|n| place.join(n).join(SHEET).is_file()).collect();
     let mut out = Vec::new();
     db.write(|tx| {
         // An index can say something else than its table, and then every question gets the answer that suits the file. So
@@ -42,7 +46,7 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
         // Rows that belong together get new names one after the other.
         tx.pragma_update(None, "defer_foreign_keys", true)?;
         names(tx)?;
-        settings(tx, today, at)?;
+        let skills = settings(tx, today, skills, at)?;
         let jobs = planned(tx, at)?;
         let mut say = |n: usize, one: &str, more: &str| match n {
             0 => {}
@@ -69,6 +73,17 @@ pub fn tame(db: &Db, files: &Path, today: &Settings, at: i64) -> Result<Vec<Stri
             jobs,
             "One planned job is switched off until you have looked at it.",
             "{n} planned jobs are switched off until you have looked at them.",
+        );
+        say(
+            skills,
+            "One skill is switched off until you have looked at it.",
+            "{n} skills are switched off until you have looked at them.",
+        );
+        let of_projects = tx.execute("DELETE FROM project_skills", [])?;
+        say(
+            of_projects,
+            "One skill in a project waits for your yes again.",
+            "{n} skills in projects wait for your yes again.",
         );
         say(servers(tx)?, "One tool server waits for your yes.", "{n} tool servers wait for your yes.");
         let rules = tx.execute("DELETE FROM permissions WHERE decision NOT IN ('ask', 'deny')", [])?;
@@ -106,8 +121,8 @@ fn names(tx: &Transaction) -> Result<()> {
     Ok(())
 }
 
-/// How the app looks and works comes along. What it may do does not.
-fn mix(mut then: Settings, today: &Settings) -> Settings {
+/// How the app looks and works comes along. What it may do does not. `skills`: those that lie in the file.
+fn mix(mut then: Settings, today: &Settings, skills: Vec<String>) -> Settings {
     let mut off = std::mem::take(&mut then.tools.off);
     off.extend(today.tools.off.iter().cloned());
     off.sort();
@@ -138,6 +153,8 @@ fn mix(mut then: Settings, today: &Settings) -> Settings {
             instructions: then.data.instructions,
             ..today.data.clone()
         },
+        // They tell models what to do, and the user has not read them here.
+        skills: Skills { off: skills, ..then.skills },
         // A project in the file can have the name of one here, and nobody said that a messenger may read that one.
         away: Away { projects: vec![], ..today.away.clone() },
         pcs: today.pcs.clone(),
@@ -146,17 +163,20 @@ fn mix(mut then: Settings, today: &Settings) -> Settings {
     }
 }
 
-fn settings(tx: &Transaction, today: &Settings, at: i64) -> Result<()> {
+/// Returns how many of the skills were switched on there.
+fn settings(tx: &Transaction, today: &Settings, skills: Vec<String>, at: i64) -> Result<usize> {
     let text: Option<String> =
         optional(tx.query_row("SELECT value_json FROM settings WHERE key = 'settings'", [], |r| r.get(0)))?;
     let then = text.and_then(|t| serde_json::from_str(&t).ok()).filter(|s: &Settings| s.check().is_ok());
-    let now = mix(then.unwrap_or_default(), today);
+    let then = then.unwrap_or_default();
+    let on = skills.iter().filter(|s| !then.skills.off.contains(s)).count();
+    let now = mix(then, today, skills);
     tx.execute("DELETE FROM settings", [])?;
     let mut put = tx.prepare("INSERT INTO settings(key, value_json, updated_at) VALUES (?1, ?2, ?3)")?;
     put.execute(params!["settings", serde_json::to_string(&now)?, at])?;
     // From here on this is data of its own, and nothing that was made before belongs to it.
     put.execute(params!["born", serde_json::to_string(&new_id("data"))?, at])?;
-    Ok(())
+    Ok(on)
 }
 
 /// Every account gets a new name. Its key is kept under that name in the credential manager, so no name in a file can
