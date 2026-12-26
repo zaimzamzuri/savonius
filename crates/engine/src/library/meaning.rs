@@ -3,7 +3,7 @@
 //! or another language.
 //!
 //! How both searches are put together was tried on 2026-12-26 with the 468 files of this project. For 69 of 80 questions the
-//! right file was among the first six places, by words alone for 36. 20 of them were in other languages: 18 instead of 3. But
+//! right file was among the first six places, by words alone for 35. 20 of them were in other languages: 18 instead of 2. But
 //! a name means nothing to a model. Of 120 names that stand in one file only the plain sum of both lists lost 44, so the best
 //! places by words always come along, and 119 of them are found.
 
@@ -26,6 +26,8 @@ const TRIES: u8 = 2;
 const CLOSE: f64 = 0.36;
 /// So many of the best places by words always come along.
 const SURE: usize = 2;
+/// So many words of a question have to stand in a place that nobody has asked for.
+const IN_COMMON: usize = 2;
 
 /// A piece without numbers.
 pub(crate) struct Unread {
@@ -66,11 +68,30 @@ impl Before {
     }
 }
 
+/// The words that say what a question is about.
+fn telling(query: &str) -> BTreeSet<String> {
+    let all = words(query).filter(|w| w.chars().count() > 1).map(str::to_lowercase);
+    all.filter(|w| !common().contains(w.as_str())).collect()
+}
+
 /// A name from code, or just a word or two. Whoever asks like that wants the place where it stands.
 fn is_exact(query: &str) -> bool {
-    let telling: BTreeSet<String> = words(query).map(str::to_lowercase).collect();
-    let telling = telling.iter().filter(|w| w.chars().count() > 1 && !common().contains(w.as_str())).count();
-    telling < 3 || words(query).any(|w| !parts_of(w).is_empty())
+    telling(query).len() < 3 || words(query).any(|w| !parts_of(w).is_empty())
+}
+
+/// "order" and "orders", "prices" and "pricing": they begin in the same way and end soon after.
+fn alike(a: &str, b: &str) -> bool {
+    let same = a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
+    let (a, b) = (a.chars().count() - same, b.chars().count() - same);
+    let (least, most) = (a.min(b), a.max(b));
+    most == 0 || (same >= 4 && most <= 3) || (same >= 3 && least == 0 && most <= 1)
+}
+
+/// How many of these words stand in a place, in its path or in the names there.
+fn in_common(telling: &BTreeSet<String>, hit: &Hit) -> usize {
+    let all = || words(&hit.path).chain(words(&hit.text));
+    let there: BTreeSet<String> = all().map(str::to_lowercase).chain(all().flat_map(parts_of)).collect();
+    telling.iter().filter(|w| there.iter().any(|t| alike(w, t))).count()
 }
 
 /// A piece counts by its place in each list, twice as much for its meaning as for its words. Then the best ones by words get
@@ -197,15 +218,32 @@ impl Desk {
     /// The places in a project that fit a question best: by their words and, where the user wants that, by what they mean.
     /// `patience`: how long the numbers of the question may take. Without them the words have to do.
     pub async fn places(&self, project: &Project, text: &str, most: usize, patience: Duration) -> Result<Vec<Hit>> {
-        let asked = if project.settings.meaning && self.library.has_numbers(&project.id)? {
-            self.numbers_of(text, patience).await
-        } else {
-            None
-        };
+        let asked = self.asked(project, text, patience).await?;
+        self.library.search(&project.id, text, asked.as_ref(), most)
+    }
+
+    /// The places that come along with a question although nobody has asked for any. Nearly every question shares a word with
+    /// some file, and a small model goes wherever it is pointed. So by words alone, one of them is not enough.
+    pub async fn along(&self, project: &Project, text: &str, most: usize, patience: Duration) -> Result<Vec<Hit>> {
+        let asked = self.asked(project, text, patience).await?;
+        let mut hits = self.library.search(&project.id, text, asked.as_ref(), most)?;
+        if asked.is_none() && !is_exact(text) {
+            let telling = telling(text);
+            hits.retain(|h| in_common(&telling, h) >= IN_COMMON);
+        }
+        Ok(hits)
+    }
+
+    /// The numbers of a question about this project, and the model that made them.
+    async fn asked(&self, project: &Project, text: &str, patience: Duration) -> Result<Option<(String, Numbers)>> {
+        if !project.settings.meaning || !self.library.has_numbers(&project.id)? {
+            return Ok(None);
+        }
+        let asked = self.numbers_of(text, patience).await;
         if let Some((model, _)) = &asked {
             self.library.only_numbers_of(model)?;
         }
-        self.library.search(&project.id, text, asked.as_ref(), most)
+        Ok(asked)
     }
 
     /// The next piece of a file that has no numbers yet, in the projects where the user wants that.
@@ -462,6 +500,37 @@ mod tests {
         shop.read().await;
         assert_eq!((how_many(dream).await, how_many(checks).await), (2, 6));
         assert_eq!(how_many("night cookie").await, 6, "whoever looks for a word gets it");
+    }
+
+    #[test]
+    fn only_telling_words_count() {
+        assert_eq!(telling("What's the Roof's colour, and who's in it?"), ["colour", "roof"].map(String::from).into());
+        assert!(
+            is_exact("What's the roof's colour?")
+                && is_exact("openDrawer")
+                && is_exact("What does openDrawer do here?")
+        );
+        assert!(!is_exact("Which colour has the roof of that house?"));
+    }
+
+    #[test]
+    fn words_that_mean_the_same_look_alike() {
+        for (a, b, same) in [
+            ("order", "orders", true),
+            ("prices", "pricing", true),
+            ("sleep", "sleeping", true),
+            ("jobs", "job", true),
+            ("tax", "tax", true),
+            ("ui", "ui", true),
+            ("größe", "größen", true),
+            ("user", "used", false),
+            ("word", "work", false),
+            ("order", "orderliness", false),
+            ("pay", "price", false),
+            ("to", "tos", false),
+        ] {
+            assert_eq!((alike(a, b), alike(b, a)), (same, same), "{a} and {b}");
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@
 
 - Descriptions of tools are sent in groups. The words of the question open a group, and the model can ask for another one.
 - Of older turns only the words are kept, not what tools said. Longer conversations are summed up in the background by a small model.
-- Places in the project that fit the question are found by a word search (SQLite FTS5) and sent as file and line. A model without tools gets the text itself.
+- Places in the project that fit the question are found by a word search (SQLite FTS5) and sent as file and line. A model without tools gets the text itself. Since version 0.9.0 a place needs two words of the question for that ([decision 30](0030-finding-by-meaning.md)).
 - The order of everything that stays the same never changes, so that providers can reuse what they have read before.
 - An agent of a team gets its own task and the reports it depends on, nothing else.
 

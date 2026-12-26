@@ -206,3 +206,27 @@ async fn a_question_about_the_project_comes_with_places_to_look() {
     let system = lab.system(&Frame { project: Some(&p), workspace: Some(&w), tools: true, ..Default::default() });
     assert!(system.contains("src/pay.rs") && system.contains("read only") && !system.contains("\n\n\n"), "{system}");
 }
+
+/// A small model goes wherever it is pointed, so a place that nobody asked for has to have more to do with a question.
+#[tokio::test]
+async fn one_word_in_common_brings_no_place_along() {
+    let lab = Lab::empty();
+    let changes = "- Orders can be split into two parcels\n- Prices with tax\n";
+    let files = [("CHANGES.txt", changes), ("src/pay.rs", "fn send_invoice() {}\n"), ("tea.md", "Green tea\n")];
+    let scope = lab.project(&files, "READ_ONLY");
+    let (p, w) = (scope.project.clone().unwrap(), scope.workspace.clone().unwrap());
+    for (text, place) in [
+        ("Write a friendly letter to a neighbour who orders too much wine", ""),
+        ("Can customers have an order in several parcels?", "CHANGES.txt"),
+        ("How does our pricing treat the tax of other countries?", "CHANGES.txt"),
+        ("What does send_invoice do on a rainy day in autumn?", "src/pay.rs"),
+        ("Tell me about the invoice and the weather, and pay attention", "src/pay.rs"),
+        ("Which parcels?", "CHANGES.txt"),
+    ] {
+        let hits = lab.look_up(&p, &w, text, &CancellationToken::new()).await;
+        let paths: Vec<&str> = hits.iter().map(|h| h.path.as_str()).collect();
+        assert_eq!(paths.first().copied().unwrap_or(""), place, "{text}: {paths:?}");
+        let asked = lab.places(&p, text, 6, Duration::from_secs(1)).await.unwrap();
+        assert!(asked.len() >= hits.len() && !asked.is_empty(), "whoever asks for places gets all: {text}");
+    }
+}

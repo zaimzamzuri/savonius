@@ -688,7 +688,7 @@ async fn notes_about_the_first_steps_are_written_by_the_model_that_did_them() {
     };
     let places = |question: &str| -> Vec<bool> {
         let about = all.iter().map(asked).filter(|text| text.contains(question));
-        about.map(|text| text.contains("Parts of the project that may matter here")).collect()
+        about.map(|text| text.contains("A search in the project found these places")).collect()
     };
     let kept: Vec<Vec<bool>> = ASKED.iter().map(|q| places(q)).collect();
     assert!(kept.iter().all(|q| q.iter().all(|there| *there == q[0])), "{kept:?}");

@@ -299,7 +299,7 @@ impl Desk {
         if let Ok(Ok(Err(e))) = tokio::time::timeout(Duration::from_millis(1_500), read).await {
             tracing::warn!("the project could not be read into the search index: {e}");
         }
-        self.places(project, text, 6, PATIENCE).await.unwrap_or_default()
+        self.along(project, text, 6, PATIENCE).await.unwrap_or_default()
     }
 
     /// The places as a note under the question. With tools a model can look for itself, so it only gets to know where.

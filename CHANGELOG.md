@@ -19,6 +19,7 @@ Jobs that start by themselves, and skills: say once how something is done.
 ### Fixed
 
 - The name of a chat no longer ends in the middle of a number or a file name. "What is new in 1.4?" became "What is new in 1".
+- A file no longer comes along with a question only because both have one word in common. Small models ran after such files instead of answering.
 
 ## 0.8.0, not released yet
 

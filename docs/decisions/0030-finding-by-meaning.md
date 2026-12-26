@@ -12,6 +12,7 @@
 - **Files** are read only in projects where the user switched that on, because it takes long. It happens in the background and one piece at a time, it stops while a job is at work, and only what is new is read again.
 - Both ways of searching are put together. Meaning counts twice as much as words. A name from the code means nothing to such a model, so the two best places by words always keep a place in front. If nothing comes close to a question, only those two come along.
 - If the model is not awake within a moment, the words alone have to do. Nobody waits for it.
+- **By words alone, a place needs two words of the question** to come along with it, unless the question has a name from the code in it or only one or two words that say something. Nearly every question shares a word with some file, and a small model goes wherever it is pointed. The search that a model starts itself leaves nothing out.
 - The numbers are kept in the app's own database, one byte each, and compared by the app itself.
 
 **What was measured,** with the real model on the processor of a Mac with an M1, on 25 and 26 December 2026. The questions are in [tests/fixtures/finding](../../tests/fixtures/finding), and [Tests](../TESTING.md#tests-with-a-real-model-on-this-computer) says how to run this again.
@@ -19,14 +20,19 @@
 | | By words alone | By meaning too |
 |---|---|---|
 | The right note, for 55 questions about 30 notes | 8 | 51 |
-| The right file of this project among the first six places, for 80 questions | 36 | 69 |
-| The 20 of them that were asked in other languages | 3 | 18 |
+| The right file of this project among the first six places, for 80 questions | 35 | 69 |
+| The 20 of them that were asked in other languages | 2 | 18 |
 | The right file for 120 names that stand in one file only | 120 | 119 |
-| Places for 20 questions about something else, where none would be right | 88 | 48 |
+| Places for 20 questions about something else, where none would be right | 39 | 48 |
+
+With one word of the question instead of two, the words alone found the right file for 36 questions, and brought 88 places for the questions about something else.
+
+**What the app says about such places** decides whether a small model runs after them. Qwen3.5 4B was asked two things that have nothing to do with the project: to tidy up the notes of a meeting, and to write two sentences to a neighbour. A file came along that has nothing to do with either. "Parts of the project that may matter here" made it run after that file in 8 of 16 answers, and once it told itself that the user had spoken of the file. With "A search in the project found these places. They may have nothing to do with the question" that happened in 1 of 16, and for two questions about the file itself it used the file in all 16 answers.
 
 **Alternatives.**
 
 - *Numbers from a service in the cloud.* Every piece of every file would use up allowance and leave the PC. The numbers of two models cannot be compared, so whenever a free offer ends, everything would have to be read again.
+- *Three words of the question instead of two.* It would bring only 20 wrong places, and find the right file for 31 questions.
 - *Meaning alone.* In a trial before that it found only 63 of the 120 names. Adding both lists up without a fixed place for the best words lost 44 of them.
 - *[sqlite-vec](https://github.com/asg017/sqlite-vec),* the add-on that turns SQLite into a vector database. It was planned and then left out after measuring version 0.1.9, because the app's own few lines are quicker and nothing has to be built for each system:
 
