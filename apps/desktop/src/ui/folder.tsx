@@ -91,9 +91,10 @@ export function Browse({ start, onPick, small }: { start: string; onPick: (path:
 }
 
 export function FolderField({ id, value, onChange }: { id: string; value: string; onChange: (path: string) => void }) {
+  const { data: state } = useAppState();
   return (
     <div className="flex gap-2">
-      <Input id={id} value={value} placeholder="C:\…" onChange={(e) => onChange(e.target.value)} className="font-mono text-[0.85rem]" />
+      <Input id={id} value={value} placeholder={state?.system === "windows" ? "C:\\…" : "/…"} onChange={(e) => onChange(e.target.value)} className="font-mono text-[0.85rem]" />
       <Browse start={value} onPick={onChange} />
     </div>
   );

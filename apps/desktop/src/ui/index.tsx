@@ -277,7 +277,11 @@ export function Pop({ trigger, children, side = "bottom", align = "start", role 
           aria-label={label}
           className={cx("overflow-y-auto", className)}
           onToggle={(e) => (e as unknown as ToggleEvent).newState === "closed" && setOpen(false)}
-          onKeyDown={(e) => role === "menu" && arrows(e)}
+          onKeyDown={(e) => {
+            // The browser gives the focus back to what had it. On a Mac that is not the button: a click there does not focus it.
+            if (e.key === "Escape") button.current?.focus({ preventScroll: true });
+            else if (role === "menu") arrows(e);
+          }}
         >
           {children(close)}
         </div>
