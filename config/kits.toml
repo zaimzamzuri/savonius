@@ -69,6 +69,12 @@ tools = ["calculator", "date_time", "token_counter", "validate_json", "transform
 words = ["calculate", "calculator", "sum", "percent", "date", "time", "days", "weeks", "week", "tokens", "json", "base64", "sha256", "kira", "tarikh", "masa", "hari", "berechne", "datum", "calcula", "fecha"]
 
 [[kit]]
+id = "media"
+about = "make pictures, short videos, music, sounds and spoken texts with models on this computer"
+tools = ["make_picture", "make_video", "make_music", "make_sound", "make_speech"]
+words = ["picture", "pictures", "image", "images", "photo", "drawing", "draw", "illustration", "illustrate", "logo", "icon", "poster", "wallpaper", "video", "clip", "animation", "animate", "music", "song", "melody", "soundtrack", "jingle", "sound", "sounds", "sound effect", "voice-over", "voiceover", "narration", "narrate", "read aloud", "gambar", "lukis", "lukisan", "foto", "muzik", "lagu", "bunyi", "suara", "bild", "bilder", "zeichne", "zeichnung", "musik", "lied", "geräusch", "imagen", "imágenes", "dibuja", "dibujo", "música", "canción", "sonido", "dessine", "dessin", "musique", "chanson", "bruitage"]
+
+[[kit]]
 id = "notes"
 about = "keep notes for later conversations and look into the ones from before"
 tools = ["remember", "search_notes"]

@@ -151,8 +151,10 @@ impl Desk {
     pub fn forget_unsent_files(&self) -> Result<usize> {
         let before = self.clock.now() - 2 * DAY;
         let (mut loose, used): (BTreeSet<String>, BTreeSet<String>) = self.db.read(|c| {
-            let mut s =
-                c.prepare("SELECT id FROM artifacts WHERE run_id IS NULL AND project_id IS NULL AND created_at < ?1")?;
+            let mut s = c.prepare(
+                "SELECT id FROM artifacts a WHERE run_id IS NULL AND project_id IS NULL AND created_at < ?1
+                   AND NOT EXISTS (SELECT 1 FROM media WHERE a.id IN (artifact_id, first_id))",
+            )?;
             let loose = s.query_map([before], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
             Ok((loose, files_of(c, None)?))
         })?;

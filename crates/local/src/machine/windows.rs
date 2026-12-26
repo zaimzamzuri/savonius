@@ -127,6 +127,10 @@ pub fn packs() -> u64 {
     0
 }
 
+pub fn macos() -> u32 {
+    0
+}
+
 /// The names of the graphics cards that are there now, as Windows' list of devices has them.
 fn devices() -> Vec<String> {
     let class = wide(CARDS);

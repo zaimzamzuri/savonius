@@ -2,6 +2,9 @@
 # makers publish, and checks each file against its sum before it is unpacked. A newer version comes with a new version of
 # the app. Sizes and sums: https://api.github.com/repos/ggml-org/llama.cpp/releases, read on 2026-12-25.
 
+title = "llama.cpp"
+program = "llama-server"
+starts = "b"
 version = "b13692"
 released = "2026-12-24"
 licence = "MIT"

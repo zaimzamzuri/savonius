@@ -21,6 +21,10 @@ pub fn packs() -> u64 {
     0
 }
 
+pub fn macos() -> u32 {
+    0
+}
+
 pub fn cards() -> Vec<Card> {
     vec![]
 }

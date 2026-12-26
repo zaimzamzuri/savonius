@@ -391,20 +391,24 @@ impl Drop for Running {
 /// that llama.cpp was built with: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist, 2026-12-25.
 pub const RUNTIME: &str = "https://aka.ms/vc14/vc_redist.x64.exe";
 
+/// Windows' own numbers for a program that could not run at all.
+pub(crate) fn cannot_run(title: &str, code: Option<i32>) -> Option<String> {
+    match code.map(|c| c as u32) {
+        Some(0xC000_0135) => Some(format!(
+            "Windows lacks a part that {title} needs, the Visual C++ runtime. Install it from Microsoft, then try again: {RUNTIME}"
+        )),
+        Some(0xC000_001D) => Some(format!("The processor of this computer lacks commands that {title} needs.")),
+        _ => None,
+    }
+}
+
 /// Makes a sentence with a way out of what the server wrote last.
 fn explain(log: &str, code: Option<i32>) -> String {
+    if let Some(why) = cannot_run("llama.cpp", code) {
+        return why;
+    }
     let low = log.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
-    // Windows' own numbers for a program that could not run at all.
-    match code.map(|c| c as u32) {
-        Some(0xC000_0135) => {
-            return format!(
-                "Windows lacks a part that llama.cpp needs, the Visual C++ runtime. Install it from Microsoft, then try again: {RUNTIME}"
-            );
-        }
-        Some(0xC000_001D) => return "The processor of this computer lacks commands that llama.cpp needs.".into(),
-        _ => {}
-    }
     if has(&["unknown model architecture", "unknown pre-tokenizer"]) {
         return "This model is newer than the llama.cpp of this app. A coming version of the app will know it. Until then choose another model.".into();
     }
@@ -442,7 +446,7 @@ fn explain(log: &str, code: Option<i32>) -> String {
     }
 }
 
-fn short(line: &str) -> String {
+pub(crate) fn short(line: &str) -> String {
     let line = line.trim();
     let mut out: String = line.chars().take(300).collect();
     if line.chars().count() > 300 {

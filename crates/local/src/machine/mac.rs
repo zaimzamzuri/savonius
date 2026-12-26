@@ -35,6 +35,10 @@ fn text(name: &CStr) -> String {
     String::from_utf8_lossy(&value(name)).trim_end_matches('\0').trim().to_string()
 }
 
+pub fn macos() -> u32 {
+    text(c"kern.osproductversion").split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
 pub fn processor() -> Processor {
     Processor {
         name: text(c"machdep.cpu.brand_string"),

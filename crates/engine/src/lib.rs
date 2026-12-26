@@ -32,6 +32,7 @@ pub mod kits;
 pub mod library;
 pub mod live;
 pub mod local_models;
+pub mod media;
 pub mod merge;
 pub mod modes;
 pub mod paste;

@@ -11,6 +11,7 @@ use crate::gateway::{Answer, Order, bare_json};
 use crate::helpers::{House, Team};
 use crate::kits::Role as Part;
 use crate::library::Shelves;
+use crate::media::Maker;
 use crate::projects::Project;
 use crate::results::READ_ON;
 use crate::router::Job;
@@ -261,6 +262,7 @@ impl Crew {
         helpers.extend(self.files.clone());
         helpers.push(self.skills.clone());
         helpers.push(self.desk.servers.clone());
+        helpers.push(Arc::new(Maker(self.desk.media.clone())));
         if depth < self.desk.settings.get().agents.depth {
             helpers.push(Arc::new(Team(self.clone())));
         }

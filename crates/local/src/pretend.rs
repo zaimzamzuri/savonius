@@ -1,6 +1,8 @@
 //! A server that behaves like llama-server, for the tests here and for those of the engine. A test program starts itself a
 //! second time to play it: only so the start, the end and the output of a real program are tried as well.
 
+pub mod studio;
+
 use crate::server::Program;
 use axum::extract::{Json, State};
 use axum::http::header::CONTENT_TYPE;
@@ -71,6 +73,9 @@ pub fn play() {
     if role == "no-runtime" {
         // What Windows says when a library is missing that the program was built with.
         std::process::exit(0xC000_0135_u32 as i32);
+    }
+    if role.starts_with(studio::STUDIO) {
+        studio::play(&role, &args);
     }
     if args.iter().any(|a| a == "--list-devices") {
         say("Available devices:");

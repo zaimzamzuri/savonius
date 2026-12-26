@@ -1,0 +1,488 @@
+# What makes pictures, videos, music and sounds on this computer: two programs, and the models that they run. All of it is
+# open and free, also for work. As with llama.cpp the app brings one fixed version of each, from the files its makers publish,
+# and checks every file against its sum. Read on 2026-12-26 from https://api.github.com/repos/leejet/stable-diffusion.cpp/releases,
+# https://api.github.com/repos/0xShug0/audio.cpp/releases and the pages of the models on Hugging Face.
+
+# For what can be seen ------------------------------------------------------------------------------------------------------
+
+[pictures]
+title = "stable-diffusion.cpp"
+program = "sd-cli"
+starts = "master-"
+version = "master-1307-0a45f1e"
+released = "2026-12-24"
+licence = "MIT"
+page = "https://github.com/leejet/stable-diffusion.cpp"
+address = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/"
+
+# The first word of an id is the part of the program that does the work.
+
+[[pictures.build]]
+id = "cuda-12"
+name = "For NVIDIA cards"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 551.78
+
+[[pictures.build.file]]
+name = "sd-master-0a45f1e-bin-win-cuda12-x64.zip"
+size = 450331959
+sha256 = "b5af0f0f6ef5e758646ff217bada1ac2a922890c9ffab1871120efcd1a9f51c7"
+
+[[pictures.build.file]]
+name = "cudart-sd-bin-win-cu12-x64.zip"
+size = 563452046
+sha256 = "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"
+
+[[pictures.build]]
+id = "vulkan"
+name = "For AMD and Intel cards"
+system = "windows-x86_64"
+any_card = true
+
+[[pictures.build.file]]
+name = "sd-master-0a45f1e-bin-win-vulkan-x64.zip"
+size = 32977078
+sha256 = "c5243240d92027d2b59e835e8e863d83bfad5494b2ba551707189767ef56b8f8"
+
+[[pictures.build]]
+id = "cpu"
+name = "Without a graphics card"
+system = "windows-x86_64"
+
+[[pictures.build.file]]
+name = "sd-master-0a45f1e-bin-win-cpu-x64.zip"
+size = 20744200
+sha256 = "c607a9bff99c0c654561e666a26d95d266e559fca16b997b6eae28b244c137d8"
+
+# Its makers have built it for this macOS and newer ones: it stands in the head of the program (LC_BUILD_VERSION).
+[[pictures.build]]
+id = "metal"
+name = "For Macs"
+system = "macos-aarch64"
+macos = 26
+
+[[pictures.build.file]]
+name = "sd-master-0a45f1e-bin-Darwin-macOS-26.7.3-arm64.zip"
+size = 48843882
+sha256 = "01c76ce533a1b1071a6e9c790de6a48f0cbdf254b19f039948e4b94caa6b3b11"
+
+# For what can be heard -----------------------------------------------------------------------------------------------------
+
+[sounds]
+title = "audio.cpp"
+program = "audiocpp_cli"
+starts = "v"
+version = "v0.9.9"
+released = "2026-12-21"
+licence = "Apache-2.0"
+page = "https://github.com/0xShug0/audio.cpp"
+address = "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/"
+
+[[sounds.build]]
+id = "cuda-13.3"
+name = "For NVIDIA cards"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 580.0
+compute = 7.5
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-bin-windows-x64-cuda13.3.zip"
+size = 289479192
+sha256 = "fa125a53e4218e71927d7aaa2e879e0c619fa911a4f56adf2c680632992cd3f0"
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-cudart-windows-x64-cuda13.3.zip"
+size = 575457454
+sha256 = "a93baa4b3807e32eac5aa7024fbaff2a7a4091d1b65cfac15b84e91382375c89"
+
+[[sounds.build]]
+id = "cuda-12.4"
+name = "For older NVIDIA cards and drivers"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 551.78
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-bin-windows-x64-cuda12.4.zip"
+size = 479185945
+sha256 = "76410953f6097e766d4d2c7898839da9de444da4ce47e0853f9caeca9c512645"
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-cudart-windows-x64-cuda12.4.zip"
+size = 607273675
+sha256 = "e395a4bbbb25222abc8af420d5cc29f8dedd0795a23ee3bd675c737572338dc4"
+
+[[sounds.build]]
+id = "vulkan"
+name = "For AMD and Intel cards"
+system = "windows-x86_64"
+any_card = true
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-bin-windows-x64-vulkan.zip"
+size = 92304926
+sha256 = "5e85e515f4d0e61bc4ed531633ace5c424e9ff502e826f8a1d202cba3dd91d2b"
+
+[[sounds.build]]
+id = "cpu"
+name = "Without a graphics card"
+system = "windows-x86_64"
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-bin-windows-x64-cpu.zip"
+size = 40423811
+sha256 = "a1c073ad7432b6be30cea5c0067faeb474f53464fcc0bbc9a615c4bb1debfd52"
+
+[[sounds.build]]
+id = "metal"
+name = "For Macs"
+system = "macos-aarch64"
+
+[[sounds.build.file]]
+name = "audio-v0.9.9-bin-macos-arm64-metal.tar.gz"
+size = 46786811
+sha256 = "bf02f66333e74a22cf30423e9780e4a00f6de9c61ca3236073895c3ef4098e25"
+
+# The models ----------------------------------------------------------------------------------------------------------------
+#
+# The first one of a kind whose card is large enough is the one that the app suggests. card: bytes of graphics memory from
+# which on it works well. memory: bytes with which all of it has room at once. With less, parts of it wait in RAM and it is
+# slower.
+#
+# part: a file, and the word with which the program is told about it. answers: this file is also a model that answers in the
+# chat. dial: a value that the user can change. goes: where the program takes it. first: it stands in the form at once and
+# not under "More". What is not said here the program decides.
+
+[[model]]
+id = "z-image-turbo"
+makes = "picture"
+name = "Z-Image-Turbo"
+about = "Photos, drawings and signs with readable words, in eight steps. By Alibaba's Tongyi Lab."
+licence = "Apache-2.0"
+page = "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+card = 9_000_000_000
+memory = 11_500_000_000
+shapes = [["Square", 1024, 1024], ["Wide", 1344, 768], ["Tall", 768, 1344], ["Small", 512, 512]]
+
+[[model.part]]
+option = "--diffusion-model"
+repo = "leejet/Z-Image-Turbo-GGUF"
+revision = "c61c0e422dc8b541b7548cf33a4ef8302b0f8085"
+path = "z_image_turbo-Q8_0.gguf"
+size = 6577440704
+sha256 = "df1c5baa86d1398c979495a6072dbcee79444fdb884a2445582ba0769c44e9a1"
+
+[[model.part]]
+option = "--llm"
+what = "the part that reads the words"
+answers = true
+repo = "unsloth/Qwen3-4B-GGUF"
+revision = "22c9fc8a8c7700b76a1789366280a6a5a1ad1120"
+path = "Qwen3-4B-Q4_K_M.gguf"
+size = 2497281312
+sha256 = "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"
+
+[[model.part]]
+option = "--vae"
+what = "the part that paints"
+repo = "Comfy-Org/z_image_turbo"
+revision = "6fc90a3b1b653e935a0d175e260736de25b84df5"
+path = "split_files/vae/ae.safetensors"
+size = 335304388
+sha256 = "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+
+[[model.dial]]
+id = "width"
+name = "Width"
+kind = "whole"
+usual = 1024
+least = 256
+most = 2048
+step = 16
+goes = "-W"
+first = true
+
+[[model.dial]]
+id = "height"
+name = "Height"
+kind = "whole"
+usual = 1024
+least = 256
+most = 2048
+step = 16
+goes = "-H"
+first = true
+
+[[model.dial]]
+id = "steps"
+name = "Steps"
+note = "This model is made for 8. More takes longer and rarely looks better."
+kind = "whole"
+usual = 8
+least = 1
+most = 50
+goes = "--steps"
+
+[[model.dial]]
+id = "guidance"
+name = "Guidance"
+note = "How strictly it keeps to your words. This model is made for 1, and any other value takes twice as long."
+kind = "number"
+usual = 1.0
+least = 1.0
+most = 10.0
+step = 0.1
+goes = "--cfg-scale"
+
+[[model.dial]]
+id = "sampler"
+name = "Sampler"
+note = "The way from noise to the picture."
+kind = "choice"
+usual = "euler"
+choices = ["euler", "euler_a", "heun", "dpm2", "dpm++2m", "dpm++2mv2", "lcm"]
+goes = "--sampling-method"
+
+[[model]]
+id = "z-image-turbo-small"
+makes = "picture"
+name = "Z-Image-Turbo, smaller"
+about = "The same model, rounded further, for graphics cards with less memory."
+licence = "Apache-2.0"
+page = "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+card = 4_000_000_000
+memory = 8_500_000_000
+same_as = "z-image-turbo"
+
+[[model.part]]
+option = "--diffusion-model"
+repo = "leejet/Z-Image-Turbo-GGUF"
+revision = "c61c0e422dc8b541b7548cf33a4ef8302b0f8085"
+path = "z_image_turbo-Q4_K.gguf"
+size = 3864250304
+sha256 = "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd"
+
+[[model]]
+id = "fastwan"
+makes = "video"
+name = "FastWan 2.2"
+about = "Short clips without sound, from words or from a picture, in three steps. By the FastVideo team, from Alibaba's Wan 2.2 5B."
+licence = "Apache-2.0"
+page = "https://huggingface.co/FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers"
+card = 7_500_000_000
+memory = 13_000_000_000
+shapes = [["Wide", 832, 480], ["Tall", 480, 832], ["Square", 640, 640], ["Large", 1280, 704]]
+begins = true
+# Three steps with exactly these numbers are how it was trained.
+fixed = ["--sampling-method", "lcm", "--steps", "3", "--cfg-scale", "1", "--sigmas", "1,0.757,0.522,0", "--vae-tiling", "--vae-tile-size", "256x256"]
+
+[[model.part]]
+option = "--diffusion-model"
+repo = "Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF"
+revision = "3e8fe5537b1200654868aa24ea8d0f4012fb3a1e"
+path = "FastWan2.2-TI2V-5B-q8_0.gguf"
+size = 5412844128
+sha256 = "b62f50ff87c4dfa2910c6883d45015e05b709366581698b302e259e7f25c9208"
+
+[[model.part]]
+option = "--t5xxl"
+what = "the part that reads the words"
+repo = "city96/umt5-xxl-encoder-gguf"
+revision = "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7"
+path = "umt5-xxl-encoder-Q5_K_M.gguf"
+size = 4145878880
+sha256 = "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+
+[[model.part]]
+option = "--vae"
+what = "the part that paints"
+repo = "Comfy-Org/Wan_2.2_ComfyUI_Repackaged"
+revision = "5df3a4a3ed0628002308022198249dbbbd045d09"
+path = "split_files/vae/wan2.2_vae.safetensors"
+size = 1409400960
+sha256 = "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+
+[[model.dial]]
+id = "seconds"
+name = "Seconds"
+kind = "number"
+usual = 3.0
+least = 0.5
+most = 5.0
+step = 0.5
+goes = "frames"
+first = true
+
+[[model.dial]]
+id = "width"
+name = "Width"
+kind = "whole"
+usual = 832
+least = 256
+most = 1280
+step = 32
+goes = "-W"
+first = true
+
+[[model.dial]]
+id = "height"
+name = "Height"
+kind = "whole"
+usual = 480
+least = 256
+most = 1280
+step = 32
+goes = "-H"
+first = true
+
+[[model.dial]]
+id = "fps"
+name = "Pictures a second"
+note = "It was trained with 24. With fewer the same work gives a longer clip, and everything in it moves more slowly."
+kind = "whole"
+usual = 24
+least = 8
+most = 30
+goes = "--fps"
+
+[[model]]
+id = "ace-step"
+makes = "music"
+name = "ACE-Step 1.5"
+about = "Songs with singing in many languages, and music without. By ACE Studio and StepFun."
+licence = "MIT"
+page = "https://huggingface.co/ACE-Step/Ace-Step1.5"
+family = "ace_step"
+card = 7_500_000_000
+memory = 9_000_000_000
+fixed = ["--session-option", "ace_step.mem_saver=true"]
+
+[[model.part]]
+option = "--model"
+repo = "audio-cpp/audio.cpp-gguf"
+revision = "b0cc520b36ebcf0434a97184224a670677379895"
+path = "ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"
+size = 6185468096
+sha256 = "1f0015f81c10a1182531e6207c7aeaa060b8cad3470a2f88daa3cb74ed636e63"
+
+[[model.dial]]
+id = "lyrics"
+name = "Words of the song"
+note = "Lines such as [Verse] and [Chorus] say what is what. Without words it is music without singing."
+kind = "lines"
+usual = ""
+none = "[Instrumental]"
+goes = "lyrics"
+first = true
+
+[[model.dial]]
+id = "seconds"
+name = "Seconds"
+kind = "whole"
+usual = 60
+least = 10
+most = 240
+goes = "options.duration_sec"
+first = true
+
+[[model.dial]]
+id = "language"
+name = "Language of the singing"
+kind = "choice"
+usual = "en"
+choices = ["en", "ms", "id", "zh", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "ar", "hi", "ta", "th", "vi", "tr", "pl", "nl"]
+goes = "language"
+first = true
+
+[[model.dial]]
+id = "bpm"
+name = "Beats a minute"
+note = "Empty: the model decides."
+kind = "whole"
+least = 30
+most = 300
+goes = "options.bpm"
+
+[[model.dial]]
+id = "key"
+name = "Key"
+note = "Such as C major or A minor. Empty: the model decides."
+kind = "text"
+goes = "options.keyscale"
+
+[[model.dial]]
+id = "beats"
+name = "Beats in a bar"
+note = "Empty: the model decides."
+kind = "choice"
+choices = ["2", "3", "4", "6"]
+goes = "options.timesignature"
+
+[[model.dial]]
+id = "steps"
+name = "Steps"
+note = "This model takes up to 8."
+kind = "whole"
+usual = 8
+least = 1
+most = 8
+goes = "num_inference_steps"
+
+[[model]]
+id = "moss-soundeffect"
+makes = "sound"
+name = "MOSS-SoundEffect 2.0"
+about = "Rain, footsteps, engines, crowds: sounds from a description in English or Chinese. By the OpenMOSS team."
+licence = "Apache-2.0"
+page = "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0"
+family = "moss_soundeffect"
+card = 5_000_000_000
+memory = 6_000_000_000
+
+[[model.part]]
+option = "--model"
+repo = "audio-cpp/audio.cpp-gguf"
+revision = "b0cc520b36ebcf0434a97184224a670677379895"
+path = "MOSS-SoundEffect-v2-GGUF/moss-soundeffect-v2-q8_0.gguf"
+size = 4001175520
+sha256 = "99feab80176e5fdd178aa005fa5e4079f8f6a8c45e576b8c4b48f26981ce63a1"
+
+[[model.dial]]
+id = "seconds"
+name = "Seconds"
+kind = "number"
+usual = 8.0
+least = 0.5
+most = 30.0
+step = 0.5
+goes = "options.duration_sec"
+first = true
+
+[[model.dial]]
+id = "without"
+name = "What it should not have"
+kind = "text"
+goes = "options.negative_prompt"
+
+[[model.dial]]
+id = "steps"
+name = "Steps"
+note = "Fewer are quicker and sound rougher."
+kind = "whole"
+usual = 100
+least = 10
+most = 200
+goes = "options.num_steps"
+
+[[model.dial]]
+id = "guidance"
+name = "Guidance"
+note = "How strictly it keeps to your words."
+kind = "number"
+usual = 4.0
+least = 1.0
+most = 12.0
+step = 0.5
+goes = "options.guidance_scale"

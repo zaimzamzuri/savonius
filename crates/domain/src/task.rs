@@ -126,6 +126,30 @@ impl RunStatus {
 }
 
 states!(
+    /// A picture, a video or a sound that is to be made. What has ended stays as it is: the same once more is a new one.
+    MediaStatus {
+    Waiting = "WAITING",
+    Working = "WORKING",
+    Done = "DONE",
+    Failed = "FAILED",
+    Stopped = "STOPPED",
+    }
+);
+
+impl MediaStatus {
+    pub fn is_final(self) -> bool {
+        !matches!(self, Self::Waiting | Self::Working)
+    }
+    pub fn may_become(self, next: Self) -> bool {
+        match self {
+            Self::Waiting => !matches!(next, Self::Waiting | Self::Done),
+            Self::Working => next.is_final(),
+            _ => false,
+        }
+    }
+}
+
+states!(
     /// A text for a website that waits for its answer. Once that is settled, it stays so.
     ErrandStatus {
     Open = "OPEN",

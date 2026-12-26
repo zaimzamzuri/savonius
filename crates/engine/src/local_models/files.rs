@@ -70,14 +70,14 @@ pub struct Progress {
 }
 
 impl Progress {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { done: Arc::default(), last: Arc::default(), waits: Arc::default() }
     }
     pub fn waits(&self) -> Option<String> {
         super::lock(&self.waits).clone()
     }
     /// True when it is time to tell the page.
-    fn hear(&self, word: &Word) -> bool {
+    pub(crate) fn hear(&self, word: &Word) -> bool {
         let waited = match word {
             Word::There(done) => {
                 self.done.store(*done, Ordering::Relaxed);
@@ -111,7 +111,7 @@ pub struct Work {
     pub name: String,
     pub size: u64,
     pub progress: Progress,
-    cancel: CancellationToken,
+    pub(crate) cancel: CancellationToken,
 }
 
 /// The entry in the settings.
@@ -316,14 +316,16 @@ impl LocalModels {
         let pick = self.picks.iter().find(|p| p.repo == wish.repo && wish.files.iter().all(|f| has(p, f)));
         let of = |v: &SmallModel| wish.files.iter().all(|f| v.files.iter().any(|known| known.path == *f));
         let small = self.small.iter().find(|v| v.repo == wish.repo && of(v));
-        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, small) {
-            (Some(p), _) => (p.revision.clone(), p.files.clone(), helps(p)),
-            (None, Some(v)) => {
+        let ours = self.parts_for(wish);
+        let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, small, &ours) {
+            (Some(p), ..) => (p.revision.clone(), p.files.clone(), helps(p)),
+            (None, Some(v), _) => {
                 let mut model = v.files.clone();
                 let sound = model.split_off(1);
                 (v.revision.clone(), model, sound)
             }
-            (None, None) => {
+            (None, None, Some((_, revision, files))) => (revision.clone(), files.clone(), vec![]),
+            (None, None, None) => {
                 let page = self.look_at(&wish.repo).await?;
                 if page.about.gated {
                     let why = "The owner of this model wants people to sign in first, so the app cannot bring it. Many models have copies by others that are open.";
@@ -334,7 +336,8 @@ impl LocalModels {
             }
         };
         let wanted = |f: &Remote| wish.files.contains(&f.path);
-        let name = match pick.map(|p| &p.name).or(small.map(|v| &v.name)) {
+        let ours = ours.as_ref().map(|(name, ..)| name);
+        let name = match pick.map(|p| &p.name).or(small.map(|v| &v.name)).or(ours) {
             Some(name) => name.clone(),
             None => main.iter().find(|f| wanted(f)).map(|f| stem(&f.path)).unwrap_or_default(),
         };
@@ -384,7 +387,7 @@ impl LocalModels {
     pub fn downloads(&self) -> Result<Vec<Download>> {
         let read = self.db.read(|c| {
             let mut s = c.prepare_cached(
-                "SELECT id, repo, revision, name, files_json, state, problem, created_at FROM local_downloads ORDER BY created_at, id",
+                "SELECT id, repo, revision, name, files_json, state, problem, created_at FROM local_downloads ORDER BY created_at, rowid",
             )?;
             let rows = s.query_map([], |r| {
                 let files: String = r.get(4)?;
@@ -568,7 +571,7 @@ fn stem(path: &str) -> String {
 }
 
 /// Deletes a file and what there is of it so far, and then the folders that are empty now.
-fn take_away(folder: &Path, place: &str) -> Result<()> {
+pub(super) fn take_away(folder: &Path, place: &str) -> Result<()> {
     let file = below(folder, place);
     for path in [part_of(&file), file.clone()] {
         match std::fs::remove_file(&path) {

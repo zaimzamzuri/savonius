@@ -10,6 +10,7 @@ pub mod huggingface;
 pub mod library;
 pub mod machine;
 pub mod meaning;
+pub mod media;
 #[cfg(any(test, feature = "pretend"))]
 #[doc(hidden)]
 pub mod pretend;
@@ -22,6 +23,7 @@ pub mod speed;
 pub mod tune;
 pub mod tuning;
 pub mod voice;
+pub mod wav;
 
 /// A size as Windows writes it: "7.2 GB", "610 MB".
 pub fn size_words(bytes: u64) -> String {

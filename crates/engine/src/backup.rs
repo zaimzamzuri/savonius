@@ -8,6 +8,7 @@
 //! middle leaves either the old state or the new one.
 
 use crate::local_models::ENGINE as LLAMA;
+use crate::media::Side;
 use crate::settings::Settings;
 use domain::brand::{VERSION, brand};
 use domain::clock::{DAY, local_fields};
@@ -518,7 +519,7 @@ fn place(data: &Path, part: &Path) -> Result<()> {
 
 /// A few things are known better by the state of today, and forgetting them would cost the user something: what is used of
 /// the allowances, that a provider took money, that only free models may be used, what was forbidden since, and which yes
-/// was taken back. The models on this computer and the program that runs them are no part of a copy, so what is known about
+/// was taken back. The models on this computer and the programs that run them are no part of a copy, so what is known about
 /// them stays too. So does who may reach the app from elsewhere, which PCs help each other, and what a bot has read and
 /// said already. Nothing is made up for that was planned between the copy and today.
 fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
@@ -540,8 +541,10 @@ fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
              DELETE FROM main.local_downloads;
              INSERT INTO main.local_downloads SELECT * FROM today.local_downloads;",
         )?;
-        tx.execute("DELETE FROM main.settings WHERE key = ?1", [LLAMA])?;
-        tx.execute("INSERT INTO main.settings SELECT * FROM today.settings WHERE key = ?1", [LLAMA])?;
+        for program in Side::ALL.map(Side::setting).into_iter().chain([LLAMA.to_string()]) {
+            tx.execute("DELETE FROM main.settings WHERE key = ?1", [&program])?;
+            tx.execute("INSERT INTO main.settings SELECT * FROM today.settings WHERE key = ?1", [&program])?;
+        }
         tx.execute("UPDATE main.planned_jobs SET since = ?1, seen_json = 'null'", [now])?;
         let of = |db: &str, key: &str| -> Option<Value> {
             let sql = format!("SELECT value_json FROM {db}.settings WHERE key = ?1");

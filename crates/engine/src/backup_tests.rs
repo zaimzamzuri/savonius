@@ -593,6 +593,25 @@ fn a_prepared_file_is_refused_or_counts_as_one_from_elsewhere() {
     assert_eq!(p.ask("SELECT id FROM permissions UNION ALL SELECT id FROM api_keys ORDER BY 1"), "k1 k2 no yes");
 }
 
+/// Programs and models are no part of a copy, so only today knows which ones are here.
+#[test]
+fn what_is_installed_here_is_known_after_a_backup_too() {
+    let p = Place::new();
+    let programs = ["llama", "media.pictures", "media.sounds"];
+    let there = "SELECT key || ' ' || value_json FROM settings WHERE key NOT IN ('settings', 'born') ORDER BY key";
+    p.db().set_setting("llama", &"gone since").unwrap();
+    let before = p.backup(Why::You, NOW);
+    for program in programs {
+        p.db().set_setting(program, &"here").unwrap();
+    }
+    p.bring_back(&before).unwrap();
+    assert_eq!(p.ask(there), r#"llama "here" media.pictures "here" media.sounds "here""#);
+    let with_them = p.backup(Why::You, NOW + 1);
+    p.run("DELETE FROM settings WHERE key LIKE 'media.%'");
+    p.bring_back(&with_them).unwrap();
+    assert_eq!(p.ask(there), r#"llama "here""#);
+}
+
 #[test]
 fn a_yes_that_was_taken_back_stays_taken_back() {
     let p = Place::new();

@@ -42,6 +42,8 @@ pub fn kind_of(name: &str, said: &str) -> String {
         "pdf" => "application/pdf",
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
+        "webm" => "video/webm",
+        "mp4" => "video/mp4",
         "json" => "application/json",
         "csv" => "text/csv",
         "md" => "text/markdown",

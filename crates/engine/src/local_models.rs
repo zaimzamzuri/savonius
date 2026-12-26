@@ -2,17 +2,19 @@
 //! something. It ends when nobody needed it for a while, or when another model needs the room.
 
 mod files;
+mod lend;
 mod meaning;
 mod optimize;
 #[cfg(test)]
 mod real;
 mod small;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod view;
 mod voice;
 
 pub use files::Wish;
+pub(crate) use files::{Progress, Work};
 pub use local::small::Does;
 pub use local::tune::Goal;
 pub use local::tuning::Tuning;
@@ -27,13 +29,14 @@ use domain::caps::{Capabilities, Modality};
 use domain::clock::SharedClock;
 use domain::error::{ErrorKind, ProviderError};
 use domain::redact::Redactor;
-use files::{Active, Work};
+use files::Active;
 use local::advice::Pick;
 use local::fetch::Fetch;
 use local::fit::{self, Need, Start};
 use local::huggingface::HuggingFace;
 use local::library::{self, Library, Model, below};
 use local::machine::Machine;
+use local::media::Workshop;
 use local::program::Builds;
 use local::server::{self, Abilities, Program, Running, Taken};
 use local::size_words;
@@ -77,6 +80,8 @@ pub struct StandIn {
     pub builds: Option<Builds>,
     /// Smaller files in the place of the small models that listen, speak and find.
     pub small: Option<Vec<SmallModel>>,
+    /// The same for what makes pictures and sounds, and the program that runs instead of both of theirs.
+    pub workshop: Option<(Workshop, Program)>,
     /// Gives a helper with administrator rights without asking anybody.
     pub admin: Option<crate::admin::Start>,
     /// Where bots are instead of Telegram and Discord.
@@ -226,6 +231,10 @@ struct State {
     optimizing: Option<Optimizing>,
     /// The small models whose files are here.
     small: HashSet<String>,
+    /// Those that make pictures and sounds, if all of their files are here.
+    makers: HashSet<String>,
+    /// What has the room of the models for a while, like "the picture".
+    lent: Option<String>,
     /// Those that are in memory, in the order of `Does`.
     helpers: [Option<Arc<Helper>>; 3],
 }
@@ -257,6 +266,7 @@ pub struct LocalModels {
     builds: Builds,
     picks: Vec<Pick>,
     small: Vec<SmallModel>,
+    workshop: Workshop,
     fetch: Fetch,
     faces: HuggingFace,
     stand_in: StandIn,
@@ -346,6 +356,10 @@ impl LocalModels {
                 Some(small) => small.clone(),
                 None => SmallModel::list().map_err(store::Error::Other)?,
             },
+            workshop: match &stand_in.workshop {
+                Some((workshop, _)) => workshop.clone(),
+                None => Workshop::own().map_err(store::Error::Other)?,
+            },
             db,
             clock,
             settings,
@@ -414,12 +428,16 @@ impl LocalModels {
         let (me, folder) = (self.clone(), self.folder());
         let work = tokio::task::spawn_blocking(move || {
             let small = me.small.iter().filter(|v| v.is_here(&folder)).map(|v| v.id.clone()).collect();
-            (me.library.list(&folder), small)
+            let makers = me.workshop.models.iter().filter(|m| m.is_here(&folder)).map(|m| m.id.clone()).collect();
+            let mut models = me.library.list(&folder);
+            // The parts of a model for pictures answer nobody. They are shown where the pictures are made.
+            models.retain(|m| !me.workshop.is_only_ours(m.place()));
+            (models, small, makers)
         });
         match work.await {
-            Ok((models, small)) => {
+            Ok((models, small, makers)) => {
                 let mut s = self.state();
-                (s.models, s.small) = (models, small);
+                (s.models, s.small, s.makers) = (models, small, makers);
             }
             Err(e) => tracing::error!("the folder for models could not be read: {e}"),
         }
@@ -636,7 +654,8 @@ impl LocalModels {
             let _gate = match self.gate.try_lock() {
                 Ok(gate) => gate,
                 Err(_) => {
-                    told(&format!("{} is loaded as soon as another model is ready.", model.title()));
+                    let what = self.state().lent.clone().unwrap_or_else(|| "another model".into());
+                    told(&format!("{} is loaded as soon as {what} is ready.", model.title()));
                     self.gate.lock().await
                 }
             };

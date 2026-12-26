@@ -120,6 +120,12 @@ impl LocalModels {
             if let Ok(gate) = self.gate.try_lock() {
                 return Ok(gate);
             }
+            // A video takes minutes. Nobody waits so long for a voice.
+            if let Some(what) = &self.state().lent {
+                return Err(Failure::refused(format!(
+                    "The graphics card is busy with {what}. Try again when that is ready."
+                )));
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }

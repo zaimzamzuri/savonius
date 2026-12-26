@@ -1,5 +1,6 @@
-//! llama.cpp, the program that runs the models. The app brings one fixed version of it (config/llama.toml) and picks the
-//! build that fits the graphics card. It lies in a folder of its own and changes nothing else on the computer.
+//! The programs that run models: llama.cpp for those that answer (config/llama.toml), and two more for pictures and sounds
+//! (config/media.toml). The app brings one fixed version of each and picks the build that fits the graphics card. Each lies in
+//! a folder of its own and changes nothing else on the computer.
 
 use crate::fetch::{Fetch, Piece, Told, Word, enough_room, is_there, part_of, stopped};
 use crate::machine::{Machine, Maker};
@@ -20,6 +21,12 @@ const GROWS: u64 = 4;
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Builds {
+    /// As people call it, like "llama.cpp".
+    pub title: String,
+    /// The file that is started, without ".exe".
+    pub program: String,
+    /// What stands before the first number of every version. Only folders with such names are ever taken away.
+    pub starts: String,
     pub version: String,
     pub released: String,
     pub licence: String,
@@ -44,6 +51,9 @@ pub struct Build {
     /// It needs a graphics card, but whose does not matter.
     #[serde(default)]
     pub any_card: bool,
+    /// The oldest macOS that it was built for, if that is newer than the one this app needs.
+    #[serde(default)]
+    pub macos: u32,
     #[serde(rename = "file")]
     pub files: Vec<Packed>,
 }
@@ -61,6 +71,7 @@ impl Build {
         let least =
             |have: Option<f64>, need: Option<f64>| need.is_none_or(|need| have.is_some_and(|have| have >= need));
         self.system == machine.system
+            && self.macos <= machine.macos
             && match self.maker {
                 Some(maker) => machine.cards.iter().any(|c| {
                     c.maker == maker && least(c.driver.parse().ok(), self.driver) && least(c.compute, self.compute)
@@ -96,12 +107,18 @@ impl Builds {
         self.builds.iter().filter(|b| b.fits(machine)).collect()
     }
 
+    /// None of them runs here, and with this macOS one would.
+    pub fn wants_macos(&self, machine: &Machine) -> Option<u32> {
+        let close = self.builds.iter().filter(|b| b.system == machine.system && b.macos > machine.macos);
+        close.map(|b| b.macos).min().filter(|_| self.fitting(machine).is_empty())
+    }
+
     fn folder(&self, root: &Path, build: &Build) -> PathBuf {
         root.join(format!("{}-{}", self.version, build.id))
     }
 
     pub fn installed(&self, root: &Path, build: &Build) -> Option<Installed> {
-        let program = find(&self.folder(root, build))?;
+        let program = find(&self.folder(root, build), &self.program)?;
         Some(Installed { version: self.version.clone(), build: build.id.clone(), program })
     }
 
@@ -138,15 +155,15 @@ impl Builds {
             before += file.size;
         }
         let (folder, files) = (self.folder(root, build), build.files.clone());
-        let stop = cancel.clone();
+        let (stop, program) = (cancel.clone(), self.program.clone());
         let work = tokio::task::spawn_blocking(move || {
             let fresh = part_of(&folder);
             clear(&fresh)?;
             for file in &files {
                 unpack(&packed.join(&file.name), &fresh, &stop)?;
             }
-            if find(&fresh).is_none() {
-                return Err(Failure::failed("The download holds no llama-server. Please report this."));
+            if find(&fresh, &program).is_none() {
+                return Err(Failure::failed(format!("The download holds no {program}. Please report this.")));
             }
             clear(&folder)?;
             std::fs::rename(&fresh, &folder)
@@ -158,7 +175,8 @@ impl Builds {
         });
         work.await.map_err(|e| Failure::failed(e.to_string()))??;
         self.installed(root, build).ok_or_else(|| {
-            Failure::failed("llama.cpp was unpacked but is not there. A virus scanner may have taken it away.")
+            let title = &self.title;
+            Failure::failed(format!("{title} was unpacked but is not there. A virus scanner may have taken it away."))
         })
     }
 
@@ -167,10 +185,10 @@ impl Builds {
         let Ok(entries) = std::fs::read_dir(root) else { return };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            // Only what this app has made: names such as "b13692-vulkan".
+            // Only what this app has made: names such as "b13692-vulkan" or "v0.9.9-metal".
             let ours = name
-                .strip_prefix('b')
-                .and_then(|n| n.split_once('-'))
+                .strip_prefix(self.starts.as_str())
+                .and_then(|n| n.split_once(['-', '.']))
                 .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             if ours && keep != Some(name.as_str()) && entry.file_type().is_ok_and(|t| t.is_dir()) {
                 let _ = std::fs::remove_dir_all(entry.path());
@@ -193,14 +211,14 @@ fn clear(folder: &Path) -> Result<()> {
     }
 }
 
-/// The server lies in the folder itself or one below.
-fn find(folder: &Path) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-    let own = folder.join(name);
+/// The program lies in the folder itself or one below.
+fn find(folder: &Path, program: &str) -> Option<PathBuf> {
+    let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+    let own = folder.join(&name);
     if own.is_file() {
         return Some(own);
     }
-    std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path().join(name)).find(|p| p.is_file())
+    std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path().join(&name)).find(|p| p.is_file())
 }
 
 /// The files for Macs are packed in this way, and hold links from one file to another. The tar of macOS knows both, and
@@ -243,6 +261,12 @@ fn unpack(packed: &Path, to: &Path, cancel: &CancellationToken) -> Result<()> {
         }
         let mut out = File::create(&path).map_err(|e| problem(&e))?;
         std::io::copy(&mut entry, &mut out).map_err(|e| problem(&e))?;
+        #[cfg(unix)]
+        if entry.unix_mode().is_some_and(|mode| mode & 0o100 != 0) {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(&path, mode).map_err(|e| problem(&e))?;
+        }
     }
     Ok(())
 }
@@ -336,6 +360,7 @@ mod tests {
             driver: None,
             compute: None,
             any_card: false,
+            macos: 0,
             files: files.collect(),
         };
         let builds = Builds { version: "b7".into(), address, builds: vec![], ..Builds::own().unwrap() };
@@ -380,11 +405,29 @@ mod tests {
         };
         tar(&["-czf".as_ref(), packed.as_ref(), "-C".as_ref(), from.as_ref(), "llama-b7".as_ref()]);
         unpack(&packed, &to, &CancellationToken::new()).unwrap();
-        assert_eq!(find(&to).unwrap(), to.join("llama-b7/llama-server"));
+        assert_eq!(find(&to, "llama-server").unwrap(), to.join("llama-b7/llama-server"));
         assert_eq!(std::fs::read_link(to.join("llama-b7/libllama.dylib")).unwrap(), Path::new("llama-server"));
         std::fs::write(&packed, "no such file").unwrap();
         let end = unpack(&packed, &to, &CancellationToken::new());
         assert!(end.unwrap_err().message.contains("cannot be unpacked"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_in_a_zip_can_be_started() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = crate::sample::folder();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, mode) in [("sd-cli", 0o755), ("notes.txt", 0o644)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default().unix_permissions(mode)).unwrap();
+            zip.write_all(b"x").unwrap();
+        }
+        std::fs::write(root.join("one.zip"), zip.finish().unwrap().into_inner()).unwrap();
+        unpack(&root.join("one.zip"), &root.join("in"), &CancellationToken::new()).unwrap();
+        let runs =
+            |name: &str| std::fs::metadata(root.join("in").join(name)).unwrap().permissions().mode() & 0o100 != 0;
+        assert!(runs("sd-cli") && !runs("notes.txt"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

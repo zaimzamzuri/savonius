@@ -34,6 +34,8 @@ const OWN_MEMORY: u64 = 3 * GIB;
 pub struct Machine {
     /// As in "windows-x86_64".
     pub system: String,
+    /// The version of macOS without what stands behind the point. 0: it is another system.
+    pub macos: u32,
     pub processor: Processor,
     pub memory: Memory,
     /// So many bytes more than what is free the system gets when it has to, because it packs what programs hold and do not use.
@@ -118,6 +120,7 @@ impl Machine {
     pub async fn read() -> Self {
         let mut out = tokio::task::spawn_blocking(|| Self {
             system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+            macos: system::macos(),
             processor: system::processor(),
             memory: system::memory(),
             packs: system::packs(),
@@ -279,6 +282,7 @@ mod tests {
             let (drives, inside) = (drives(), if cfg!(windows) { "C:\\" } else { "/" });
             assert!(drives.iter().any(|d| d.path == inside && d.total > d.free && d.free > 0), "{drives:?}");
         }
+        assert_eq!(machine.macos >= 13, cfg!(target_os = "macos"), "{machine:?}");
         if cfg!(target_os = "macos") {
             assert!(
                 machine.memory.free > 0 && machine.packs > 0 && machine.packs < machine.memory.total,

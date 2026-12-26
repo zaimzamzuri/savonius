@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-pub(super) const SMALL: &str = "small:q4_k_m";
+pub(crate) const SMALL: &str = "small:q4_k_m";
 const OTHER: &str = "other:q4_k_m";
 
 /// Not a test: the others start this program once more with this name, and then it plays llama.cpp.
@@ -31,7 +31,7 @@ fn play() {
 }
 
 /// A computer with room for so many models at a time.
-pub(super) fn stand_in(room: usize) -> StandIn {
+pub(crate) fn stand_in(room: usize) -> StandIn {
     let machine = move |loaded: usize| Machine {
         system: "windows-x64".into(),
         cards: vec![Card {
@@ -52,7 +52,7 @@ pub(super) fn stand_in(room: usize) -> StandIn {
     }
 }
 
-pub(super) fn sample(name: &str) -> Sample {
+pub(crate) fn sample(name: &str) -> Sample {
     Sample::model(name).number("llama.context_length", 65_536)
 }
 
@@ -71,7 +71,7 @@ async fn lab_on(names: &[&str], computer: StandIn) -> Lab {
 }
 
 /// Asks the models with these names and no others. Gives back what was said before the answer as well.
-pub(super) async fn ask(
+pub(crate) async fn ask(
     desk: &Desk,
     text: &str,
     only: &[&str],
@@ -93,13 +93,13 @@ fn text(answer: std::result::Result<Answer, ProviderError>) -> String {
     answer.unwrap().response.message.text()
 }
 
-pub(super) fn awake(desk: &Desk) -> Vec<String> {
+pub(crate) fn awake(desk: &Desk) -> Vec<String> {
     let mut all: Vec<String> = desk.registry.home(THIS_PC).awake.into_iter().collect();
     all.sort();
     all
 }
 
-pub(super) async fn until(what: &str, done: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, done: impl Fn() -> bool) {
     for _ in 0..3_000 {
         if done() {
             return;
@@ -109,7 +109,7 @@ pub(super) async fn until(what: &str, done: impl Fn() -> bool) {
     panic!("it never came to this: {what}");
 }
 
-pub(super) async fn shown(desk: &Desk, id: &str) -> Value {
+pub(crate) async fn shown(desk: &Desk, id: &str) -> Value {
     let all = desk.local.view().await;
     all["models"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("{all}")).clone()
 }
@@ -317,13 +317,13 @@ async fn a_question_that_is_stopped_stops_the_loading() {
 // What comes from the internet ---------------------------------------------------------------------
 
 /// Answers like Hugging Face for one model with these files. They only come while `open` says so.
-pub(super) struct Faces {
-    pub(super) address: String,
-    pub(super) open: Arc<AtomicBool>,
+pub(crate) struct Faces {
+    pub(crate) address: String,
+    pub(crate) open: Arc<AtomicBool>,
 }
 
 impl Faces {
-    pub(super) async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
+    pub(crate) async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
         let folder = local::sample::folder();
         let sum = |bytes: &[u8]| {
             std::fs::write(folder.join("one"), bytes).unwrap();
@@ -440,6 +440,7 @@ async fn llama_cpp_is_put_in_place_once() {
         driver: None,
         compute: None,
         any_card: false,
+        macos: 0,
         files: vec![packed],
     };
     let builds = Builds {
@@ -449,6 +450,7 @@ async fn llama_cpp_is_put_in_place_once() {
         page: String::new(),
         address: "http://127.0.0.1:1/".into(),
         builds: vec![build],
+        ..Builds::own().unwrap()
     };
     let stand_in = StandIn { builds: Some(builds), ..stand_in(1) };
     let lab = Lab::built(Arc::new(SystemClock), stand_in.clone());
@@ -507,9 +509,13 @@ async fn a_missing_part_of_windows_stops_the_installation_at_once() {
         driver: None,
         compute: None,
         any_card: false,
+        macos: 0,
         files: vec![Packed { name: format!("{id}.zip"), size: 5, sha256: "0".repeat(64) }],
     };
     let builds = Builds {
+        title: "llama.cpp".into(),
+        program: "llama-server".into(),
+        starts: "b".into(),
         version: "b2".into(),
         released: String::new(),
         licence: "MIT".into(),

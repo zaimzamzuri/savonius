@@ -1,6 +1,7 @@
 //! Everything the user can change. Each value has a default, and one that makes no sense is refused with a reason.
 
 use crate::local_models::{FASTEST, SLOWEST};
+use crate::media::Side;
 use domain::cost::CostPolicy;
 use domain::task::{Mode, TaskKind};
 use providers::profile::is_own_pc;
@@ -297,6 +298,39 @@ impl Default for Local {
     }
 }
 
+/// Pictures, videos, music and sounds that are made on this computer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Media {
+    /// Which build of the program for pictures and videos runs: "auto", or the id of one in config/media.toml.
+    pub pictures: String,
+    /// The same for music and sounds.
+    pub sounds: String,
+    /// The model that makes a "picture", a "video", "music" or a "sound", by its id. Left out: the first one that is here.
+    pub models: BTreeMap<String, String>,
+}
+
+impl Default for Media {
+    fn default() -> Self {
+        Self { pictures: "auto".into(), sounds: "auto".into(), models: BTreeMap::new() }
+    }
+}
+
+impl Media {
+    pub fn build(&self, side: Side) -> &str {
+        match side {
+            Side::Pictures => &self.pictures,
+            Side::Sounds => &self.sounds,
+        }
+    }
+    pub fn choose(&mut self, side: Side, build: String) {
+        match side {
+            Side::Pictures => self.pictures = build,
+            Side::Sounds => self.sounds = build,
+        }
+    }
+}
+
 /// Speaking and listening in the chat.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -530,6 +564,7 @@ pub struct Settings {
     pub tools: Tools,
     pub bench: Bench,
     pub local: Local,
+    pub media: Media,
     pub voice: Voice,
     pub away: Away,
     pub pcs: Pcs,
