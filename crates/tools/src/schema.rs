@@ -2,11 +2,17 @@
 
 use serde_json::Value;
 
-/// Models often write "10" for 10 or null for "not given". Both are clear enough to be put right; everything else is an error.
+/// Models often write "10" for 10 or the other way round, and null or an empty text for "not given". All of that is clear
+/// enough to be put right; everything else is an error.
 pub fn tidy(schema: &Value, value: &mut Value) {
     let (Some(properties), Value::Object(object)) = (schema["properties"].as_object(), value) else { return };
     let required: Vec<&str> = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    object.retain(|k, v| !v.is_null() || required.contains(&k.as_str()) || !properties.contains_key(k));
+    object.retain(|k, v| {
+        let Some(wanted) = properties.get(k).filter(|_| !required.contains(&k.as_str())) else { return true };
+        // Small models fill in every field that they see, and an empty text is none of the choices.
+        let no_choice = wanted["enum"].is_array() && v.as_str().is_some_and(|s| s.trim().is_empty());
+        !v.is_null() && !no_choice
+    });
     for (name, wanted) in properties {
         let Some(given) = object.get_mut(name) else { continue };
         let kind = wanted["type"].as_str().unwrap_or("");
@@ -15,6 +21,7 @@ pub fn tidy(schema: &Value, value: &mut Value) {
             ("integer", Value::Number(n)) if !n.is_i64() && !n.is_u64() => {
                 n.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 9e15).map(|f| Value::from(f as i64))
             }
+            ("string", Value::Number(n)) => Some(Value::from(n.to_string())),
             ("number", Value::String(s)) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()).map(Value::from),
             ("boolean", Value::String(s)) => match s.trim() {
                 "true" => Some(Value::Bool(true)),
@@ -29,8 +36,10 @@ pub fn tidy(schema: &Value, value: &mut Value) {
         if let Some(better) = better {
             *given = better;
         }
-        if kind == "object" {
-            tidy(wanted, given);
+        match given {
+            Value::Object(_) if kind == "object" => tidy(wanted, given),
+            Value::Array(all) if kind == "array" => all.iter_mut().for_each(|one| tidy(&wanted["items"], one)),
+            _ => {}
         }
     }
 }
@@ -85,6 +94,17 @@ mod tests {
         tidy(&schema(), &mut v);
         assert_eq!(v, json!({ "path": "a", "max": 5 }));
         check(&schema(), &v).unwrap();
+    }
+
+    #[test]
+    fn clear_slips_are_put_right_in_lists_as_well() {
+        let one = json!({ "type": "object", "required": ["do"], "properties": {
+            "do": { "type": "string", "enum": ["cut"] }, "at": { "type": "string" }, "place": { "type": "string", "enum": ["top"] } } });
+        let schema = json!({ "type": "object", "properties": { "changes": { "type": "array", "items": one } } });
+        let mut v = json!({ "changes": [{ "do": "cut", "at": 1.5, "place": "" }, { "do": "", "at": null }] });
+        tidy(&schema, &mut v);
+        assert_eq!(v, json!({ "changes": [{ "do": "cut", "at": "1.5" }, { "do": "" }] }));
+        assert!(check(&schema, &v).unwrap_err().contains("/changes/1/do"), "what has to be there is not left out");
     }
 
     #[test]
