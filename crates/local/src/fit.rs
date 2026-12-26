@@ -17,6 +17,9 @@ const SCREEN: u64 = GIB + GIB / 5;
 const TIGHT: u64 = GIB;
 /// Fewer tokens in a second are slow to work with.
 const LEAST: f64 = 10.0;
+/// So much of a model may lie in RAM beside the card. It is read for every single token, and RAM that gives 25 GB in a second
+/// leaves ten of them. Two bars of the slowest DDR4 give 34 on paper.
+const ASIDE: u64 = 2 * GIB + GIB / 2;
 
 /// An allowance for what llama.cpp needs while it works, on top of weights and conversation.
 fn work(weights: u64) -> u64 {
@@ -65,7 +68,7 @@ pub fn known(taken: Taken, files: u64, estimate: Need) -> Need {
 pub enum Fit {
     /// All of it on the graphics card: fast.
     Card,
-    /// Card and RAM together, and it is made for that.
+    /// Card and RAM together, and it is made for that. Or only a small part of it is in RAM.
     Shared,
     /// Card and RAM together, but the part in RAM makes it slow. Or a Mac's memory does not read such a large one fast enough.
     Slow,
@@ -99,7 +102,7 @@ pub fn fit(need: Need, machine: &Machine) -> Fit {
         Fit::TooLarge
     } else if card == 0 {
         Fit::Ram
-    } else if need.experts && need.core <= card {
+    } else if need.core <= card + if machine.shares() { 0 } else { ASIDE } && (need.experts || !machine.shares()) {
         Fit::Shared
     } else {
         Fit::Slow
@@ -175,7 +178,10 @@ mod tests {
         let gaming = machine(12, 9, 48, 20);
         assert_eq!(fit(sizes(8, 8), &gaming), Fit::Card);
         assert_eq!(fit(sizes(24, 6), &gaming), Fit::Shared);
+        assert_eq!([12, 13].map(|n| fit(sizes(n, n), &gaming)), [Fit::Shared, Fit::Slow], "2.2 GB in RAM, or 3.2");
+        assert_eq!([12, 13].map(|core| fit(sizes(24, core), &gaming)), [Fit::Shared, Fit::Slow]);
         assert_eq!(fit(sizes(20, 20), &gaming), Fit::Slow);
+        assert_eq!([6, 7].map(|n| fit(sizes(n, n), &machine(6, 5, 16, 9))), [Fit::Shared, Fit::Slow]);
         assert_eq!(fit(sizes(70, 6), &gaming), Fit::TooLarge);
         let office = machine(0, 0, 16, 9);
         assert_eq!(fit(sizes(6, 6), &office), Fit::Ram);

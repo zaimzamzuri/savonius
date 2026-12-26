@@ -19,7 +19,7 @@ export const oneMemory = (m: Pick<Machine, "cards">) => !!m.cards[0]?.shared;
 
 const FIT: Record<Fit, [Tone, string, string]> = {
   card: ["good", "Runs fast", "All of it fits on the graphics card."],
-  shared: ["good", "Runs well", "The graphics card does the heavy part and the RAM holds the rest. This model is made for that."],
+  shared: ["good", "Runs well", "The graphics card does the heavy part, and the RAM holds the rest."],
   slow: ["warn", "Runs slowly", "It does not fit on the graphics card, and the part in RAM makes it slow."],
   ram: ["plain", "Without a card", "The processor does all the work, from RAM."],
   too_large: ["bad", "Too large", "There is not enough memory for it."],

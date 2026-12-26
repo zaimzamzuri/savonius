@@ -143,7 +143,8 @@ mod tests {
         );
         assert_eq!(best(12, 48), names("Qwen4 35B A3B", "Gemma 4 12B"));
         assert_eq!(best(8, 32), names("Qwen4 35B A3B", "Gemma 4 E4B"));
-        assert_eq!(best(6, 16).0.as_deref(), Some("Gemma 4 E4B"), "not all of it on the card, but it is small");
+        assert_eq!(best(6, 32).0, best(0, 32).0, "a small card is not worse than none");
+        assert_eq!(best(6, 8).0.as_deref(), Some("Gemma 4 E4B"), "not all of it on the card, but it is small");
         assert_eq!(best(0, 32).0.as_deref(), Some("Qwen4 35B A3B"));
         assert_eq!(best(0, 16).0.as_deref(), Some("Gemma 4 E4B"));
         assert_eq!(best(0, 8), (None, None), "nothing fits, and it says so");

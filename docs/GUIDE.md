@@ -58,8 +58,8 @@ What the marks mean:
 | | |
 |---|---|
 | **Runs fast** | All of it fits on your graphics card |
-| **Runs well** | The card does the heavy part and the RAM holds the rest. The model is made for that |
-| **Runs slowly** | It runs, but the part in RAM slows it down |
+| **Runs well** | The card does the heavy part, and the RAM holds the rest |
+| **Runs slowly** | It runs, but so much of it is in RAM that it gets slow |
 | **Without a card** | The processor does all the work |
 | **Too large** | There is not enough memory for it |
 
