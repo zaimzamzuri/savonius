@@ -11,6 +11,7 @@ import { Badge, Bar, Button, Card, Dialog, Empty, Field, Input, Link, Loading, N
 import { Browse, FolderField } from "../ui/folder";
 import { NoteList } from "./brain/notes";
 import { RunList } from "./runs";
+import { ProjectSkills } from "./skills";
 
 type Permission = Project["permission_mode"];
 export const PERMISSIONS: [Permission, string, string][] = [
@@ -138,6 +139,7 @@ function Overview({ open }: { open: Open }) {
             <p className="text-sm text-faint">None yet. Ask something about this project, or give it a job.</p>
           )}
         </Card>
+        <ProjectSkills project={p.id} />
         <Card className="p-4">
           <h2 className="mb-2 text-[0.95rem]">What is in it</h2>
           <pre className="max-h-80 overflow-auto text-[0.8rem] leading-relaxed text-soft">{open.overview || (open.project.confirmed ? "Nothing yet." : "Not opened yet.")}</pre>

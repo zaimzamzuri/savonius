@@ -387,6 +387,7 @@ export function Chat({ state }: { state: State }) {
           <Composer
             key={box}
             place={box}
+            project={project}
             busy={busy}
             look={look}
             hint={hint}

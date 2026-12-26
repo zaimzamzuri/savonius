@@ -1,6 +1,6 @@
 // Ctrl+K: to every page, conversation and project, and through everything that was ever written.
 
-import { CalendarClock, MessageSquare, Search as Glass } from "lucide-react";
+import { CalendarClock, GraduationCap, MessageSquare, Search as Glass } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PAGES } from "./app";
 import { useData } from "./lib/data";
@@ -26,7 +26,11 @@ interface Row {
 }
 
 /** Every page, and what has a name of its own on one of them. */
-const places = () => [...PAGES.map((p) => ({ ...p, to: `/${p.id}` })), { id: "planned", name: "Planned jobs", icon: CalendarClock, to: "/runs/planned" }];
+const places = () => [
+  ...PAGES.map((p) => ({ ...p, to: `/${p.id}` })),
+  { id: "planned", name: "Planned jobs", icon: CalendarClock, to: "/runs/planned" },
+  { id: "skills", name: "Skills", icon: GraduationCap, to: "/tools/skills" },
+];
 
 /** The engine marks the words it found with « and ». */
 export function Found({ text }: { text: string }) {

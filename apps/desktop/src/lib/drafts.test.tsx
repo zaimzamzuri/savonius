@@ -7,7 +7,7 @@ import { heard, mic } from "./voice";
 
 const file = (id: string, more: Partial<Artifact> = {}) => ({ id, name: `${id}.txt`, mime: "text/plain", size: 3, ...more }) as unknown as Artifact;
 /** The message box of a chat, as it looks when that chat is opened. */
-const box = (place: string) => renderToStaticMarkup(<Composer place={place} busy={false} look={{ send_with: "enter" } as Settings["look"]} hint="Ask anything" onSend={async () => "c1"} onStop={() => {}} children={null} />);
+const box = (place: string) => renderToStaticMarkup(<Composer place={place} project={null} busy={false} look={{ send_with: "enter" } as Settings["look"]} hint="Ask anything" onSend={async () => "c1"} onStop={() => {}} children={null} />);
 
 test("an idea to begin with is in the message once, and gone when it was sent", () => {
   drafts.write("new", "What is");

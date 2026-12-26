@@ -7,6 +7,7 @@ import { brief, time, until, when } from "../../lib/format";
 import { unstored, useRun } from "../../lib/live";
 import { Markdown } from "../../lib/markdown";
 import { POINTED } from "../../lib/pane";
+import { CALLED } from "../../lib/skills";
 import { whyText } from "../../lib/planned";
 import { go } from "../../lib/route";
 import type { Approval, Artifact, Conversation, Errand, Note, OpenConversation, Part, PlannedBy, Run, RunOptions, Step, Stored, WayBack, WebChat } from "../../lib/types";
@@ -14,7 +15,7 @@ import { canResume, isActive, parseArgs } from "../../lib/words";
 import { Badge, Button, CopyButton, IconButton, Link, Menu, Notice, Pop, Switch, TextArea, attempt, cx } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 import { GoBack, WentBack } from "./back";
-import { Picture, PointedAt } from "./composer";
+import { Called, Picture, PointedAt } from "./composer";
 import { ErrandCard, NewChat } from "./errand";
 import { Learned } from "./learned";
 import { StepLine } from "./steps";
@@ -86,6 +87,7 @@ export function Files({ parts }: { parts: Part[] }) {
         if (p.type === "image" && id) return <Picture key={i} id={id} alt="Picture you added" className="max-h-56 max-w-72 rounded-xl border border-line object-contain" />;
         const name = p.type === "file" ? p.name : p.type;
         if (p.mime === POINTED) return <PointedAt key={i} name={name} />;
+        if (p.mime === CALLED) return <Called key={i} name={name} />;
         return (
           <button key={i} type="button" onClick={() => attempt(() => save(`/files/${id}`, name))} className="flex items-center gap-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[0.8125rem] hover:bg-sunken">
             <FileText size={15} aria-hidden className="text-faint" />

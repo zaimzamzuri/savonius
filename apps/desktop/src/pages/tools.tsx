@@ -9,6 +9,7 @@ import { useProjects, useTools } from "../lib/state";
 import type { State, Tool } from "../lib/types";
 import { Badge, Button, Card, Dialog, Dot, Empty, Field, Fold, IconButton, Input, Loading, Notice, Page, Search, Segments, Select, Switch, Tabs, type Tone, Trouble, attempt } from "../ui";
 import { Servers } from "./servers";
+import { Skills } from "./skills";
 
 const ACCESS: Record<string, [string, Tone]> = {
   free: ["harmless", "plain"],
@@ -276,14 +277,15 @@ function Programs() {
   );
 }
 
-type Tab = "" | "servers" | "rules" | "programs";
-const TABS: [Tab, string][] = [["", "Tools"], ["servers", "Tool servers"], ["rules", "What is allowed"], ["programs", "Running programs"]];
+type Tab = "" | "skills" | "servers" | "rules" | "programs";
+const TABS: [Tab, string][] = [["", "Tools"], ["skills", "Skills"], ["servers", "Tool servers"], ["rules", "What is allowed"], ["programs", "Running programs"]];
 export default function Tools({ state }: { state: State }) {
   const tab = tabOf(usePlace().parts[1], TABS);
   return (
     <Page title="Tools" about="What models can do on this computer besides writing: read files, change them, run programs, open web pages. Nothing dangerous happens without your yes.">
       <Tabs<Tab> value={tab} onPick={(t) => go(`/tools${t ? `/${t}` : ""}`)} options={TABS} />
       {tab === "" && <List />}
+      {tab === "skills" && <Skills />}
       {tab === "servers" && <Servers state={state} />}
       {tab === "rules" && <Rules />}
       {tab === "programs" && <Programs />}

@@ -697,6 +697,7 @@ export interface Settings {
     fill: number; answer_tokens: number; summarize_above: number; retrieve: boolean; retrieve_tokens: number; read_once: boolean;
   };
   brain: { learn: "all" | "jobs" | "off"; ask: "outside" | "all"; tokens: number; meaning: boolean };
+  skills: { off: string[]; tokens: number };
   tools: { command_seconds: number; output_kb: number; hosts: string[]; search_url: string; search_first: "tavily" | "own"; browser: string; live_reload: boolean; watch_files: boolean; off: string[]; admin_ask: boolean; admin_minutes: number };
   local: { folder: string; build: string; idle_minutes: number; optimize_minutes: number };
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
@@ -727,6 +728,38 @@ export interface Backup {
   problem: string | null;
   /** The app made it on this computer. Any other brings chats along, but nothing that gives power. */
   ours: boolean;
+}
+
+/** Instructions for one kind of work, in a folder of their own. */
+export interface Skill {
+  name: string;
+  about: string;
+  /** Only the user calls it. No model is told about it. */
+  by_hand: boolean;
+  license: string;
+  needs: string;
+  /** The tools it would like to use without a question. It never may. */
+  tools: string;
+  files: { path: string; size: number }[];
+  size: number;
+  on: boolean;
+  /** Where it lies in a project. Null: it is one of the user's own. */
+  place: string | null;
+  /** It had the user's yes, and something in it is different since. */
+  changed: boolean;
+  problem: string | null;
+  hash: string;
+}
+export interface WholeSkill extends Skill {
+  text: string;
+  warnings: string[];
+}
+/** One that could come in. */
+export interface FoundSkill extends WholeSkill {
+  replaces: boolean;
+  /** Signs that nobody can see are in it. */
+  hides: boolean;
+  same: boolean;
 }
 
 /** An address for one of the user's other programs. */

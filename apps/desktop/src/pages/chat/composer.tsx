@@ -1,14 +1,15 @@
-import { ArrowUp, Crosshair, FileText, Paperclip, Square, X } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { call, fileUrl, remove } from "../../lib/api";
+import { ArrowUp, Crosshair, FileText, GraduationCap, Paperclip, Square, X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { call, fileUrl, query, remove } from "../../lib/api";
 import { drafts } from "../../lib/drafts";
 import { join } from "../../lib/ear";
 import { size } from "../../lib/format";
 import { POINTED } from "../../lib/pane";
 import { byTouch } from "../../lib/screen";
+import { type Usable, call as callSkill, fitting, typing, useSkills } from "../../lib/skills";
 import type { Artifact, Settings } from "../../lib/types";
 import { finish, heard, hold, mic, taken } from "../../lib/voice";
-import { IconButton, TextArea, attempt, cx, toast } from "../../ui";
+import { Badge, IconButton, Link, TextArea, attempt, cx, toast } from "../../ui";
 import { Rotor } from "../../ui/rotor";
 
 export function Picture({ id, alt, className }: { id: string; alt: string; className?: string }) {
@@ -32,9 +33,64 @@ export function PointedAt({ name, children }: { name: string; children?: ReactNo
   );
 }
 
+/** The skill that a message calls, as it was at that moment. */
+export function Called({ name }: { name: string }) {
+  return (
+    <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-lg bg-tint px-2.5 text-[0.8125rem]" data-tip="The skill that was used for this">
+      <GraduationCap size={15} aria-hidden className="shrink-0 text-accent" />
+      <span className="max-w-72 min-w-0 truncate">{name}</span>
+    </span>
+  );
+}
+
+interface Callable {
+  id: string;
+  all: Usable[];
+  at: number;
+  /** So many of the project have no yes yet. */
+  waiting: number;
+  project: string | null;
+  onAt: (at: number) => void;
+  onPick: (name: string) => void;
+}
+/** What a "/" at the beginning of a message can call. */
+export function Callable({ id, all, at, waiting, project, onAt, onPick }: Callable) {
+  return (
+    // The box keeps the focus, or the list would be gone before it is chosen from.
+    <div onMouseDown={(e) => e.preventDefault()} className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border border-line bg-raised p-1.5 shadow-pop">
+      <ul id={id} role="listbox" aria-label="Skills">
+        {all.map((s, i) => (
+          <li
+            key={s.name}
+            id={`${id}-${s.name}`}
+            role="option"
+            aria-selected={i === at}
+            ref={(e) => {
+              if (i === at) e?.scrollIntoView({ block: "nearest" });
+            }}
+            onMouseMove={() => onAt(i)}
+            onClick={() => onPick(s.name)}
+            className={cx("flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5 text-sm touch:py-2.5", i === at && "bg-sunken")}
+          >
+            <span className="shrink-0 font-medium">/{s.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[0.8375rem] text-faint">{s.about}</span>
+            {s.place && <Badge>project</Badge>}
+          </li>
+        ))}
+      </ul>
+      {waiting > 0 && (
+        <p className="px-2.5 py-1.5 text-[0.8125rem] text-faint">
+          {waiting === 1 ? "One skill in this project waits" : `${waiting} skills in this project wait`} for your yes. <Link to={`/projects/${project}`}>Look at {waiting === 1 ? "it" : "them"}</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface Props {
   /** The chat it belongs to, or "new". */
   place: string;
+  project: string | null;
   busy: boolean;
   look: Settings["look"];
   hint: string;
@@ -45,7 +101,7 @@ interface Props {
   beside?: ReactNode;
   children: ReactNode;
 }
-export function Composer({ place, busy, look, hint, onSend, onStop, beside, children }: Props) {
+export function Composer({ place, project, busy, look, hint, onSend, onStop, beside, children }: Props) {
   const { text, files, came } = drafts.use(place);
   // Words from the microphone stand in the box at once, although they may still change.
   const coming = heard.use();
@@ -70,6 +126,36 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
     if (!caret.current) a.scrollTop = a.scrollHeight;
     else if (a === document.activeElement) a.setSelectionRange(...caret.current);
   }, [coming]);
+
+  // A "/" at the beginning calls a skill. While its name is typed, those that fit are shown.
+  const [spot, setSpot] = useState(-1);
+  const typed = spot < 0 || coming ? null : typing(shown.slice(0, spot));
+  const names = typed !== null;
+  const known = useSkills<{ skills: Usable[]; waiting: number }>(names ? `/skills/usable${query({ project_id: project })}` : null).data;
+  const fits = names ? fitting(known?.skills ?? [], typed) : [];
+  const [chosen, setChosen] = useState(0);
+  const at = Math.min(chosen, fits.length - 1);
+  const [shut, setShut] = useState(false);
+  const listed = names && !shut && !!known && (fits.length > 0 || known.waiting > 0);
+  const list = useId();
+  useEffect(() => {
+    if (!names) setShut(false);
+  }, [names]);
+  const lookAt = (a: HTMLTextAreaElement) => {
+    remember(a);
+    setSpot(a.selectionStart === a.selectionEnd ? a.selectionStart : -1);
+  };
+  const jump = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (jump.current !== null) area.current?.setSelectionRange(jump.current, jump.current);
+    jump.current = null;
+  }, [text]);
+  const pick = (name: string) => {
+    const now = callSkill(shown, spot, name);
+    jump.current = now.spot;
+    setSpot(now.spot);
+    drafts.write(place, now.text);
+  };
 
   const add = async (list: Iterable<File>) => {
     for (const file of list) {
@@ -96,7 +182,7 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
   const withCtrl = look.send_with === "ctrl_enter";
   return (
     <div
-      className={cx("rounded-2xl border bg-raised shadow-card transition-colors focus-within:border-accent", over ? "border-accent bg-tint" : "border-strong")}
+      className={cx("relative rounded-2xl border bg-raised shadow-card transition-colors focus-within:border-accent", over ? "border-accent bg-tint" : "border-strong")}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
@@ -109,6 +195,7 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
         void add(e.dataTransfer.files);
       }}
     >
+      {listed && <Callable id={list} all={fits} at={at} waiting={known.waiting} project={project} onAt={setChosen} onPick={pick} />}
       {(files.length > 0 || loading > 0) && (
         <ul className="flex flex-wrap gap-2 px-3 pt-3">
           {files.map((f) => {
@@ -150,18 +237,23 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
         rows={1}
         most={320}
         aria-label="Message"
+        aria-autocomplete="list"
+        aria-controls={listed ? list : undefined}
+        aria-activedescendant={listed && fits[at] ? `${list}-${fits[at].name}` : undefined}
         placeholder={listens ? "Speak, and your words appear here" : hint}
         spellCheck
         value={shown}
         onChange={(e) => {
           const now = e.target.value;
-          remember(e.target);
+          lookAt(e.target);
+          setChosen(0);
           // Whoever changes the words that were heard last makes them their own.
           const same = now.endsWith(coming);
           if (!same) taken(place);
           drafts.write(place, same ? now.slice(0, now.length - coming.length) : now);
         }}
-        onSelect={(e) => remember(e.currentTarget)}
+        onSelect={(e) => lookAt(e.currentTarget)}
+        onBlur={() => setSpot(-1)}
         // While somebody puts a sign together with several keys, nothing else may change in the box.
         onCompositionStart={() => {
           if (coming) drafts.write(place, shown);
@@ -175,6 +267,19 @@ export function Composer({ place, busy, look, hint, onSend, onStop, beside, chil
           void add(e.clipboardData.files);
         }}
         onKeyDown={(e) => {
+          if (listed && !e.nativeEvent.isComposing) {
+            const step = { ArrowDown: 1, ArrowUp: fits.length - 1 }[e.key];
+            // A name that stands there in full is sent as it is.
+            const takes = fits[at] && !e.shiftKey && (e.key === "Tab" || (e.key === "Enter" && fits[at].name !== typed));
+            if ((step !== undefined && fits.length) || takes || e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              if (takes) pick(fits[at].name);
+              else if (step !== undefined) setChosen((at + step) % fits.length);
+              else setShut(true);
+              return;
+            }
+          }
           if (e.key !== "Enter" || e.nativeEvent.isComposing || e.shiftKey) return;
           // The keys on a screen have no Shift+Enter, so Enter begins a new line there and the button sends.
           if ((withCtrl || byTouch()) !== (e.ctrlKey || e.metaKey)) return;

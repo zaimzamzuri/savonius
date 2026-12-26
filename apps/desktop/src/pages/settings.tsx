@@ -365,6 +365,7 @@ function ToolPart() {
     <>
       <Number path="tools.command_seconds" label="Time for one command" unit="seconds" />
       <Number path="tools.output_kb" label="Output that a model sees" unit="kilobytes" note="Longer output is kept as a file, and the model gets the beginning and the end." />
+      <Number path="skills.tokens" label="Room for the list of skills" unit="tokens" note="Models read what each skill is for. If that takes more than this, it gets shorter, and the names stay. 0: only the names." />
       <Row<string[]> path="tools.hosts" wide label="Web pages without asking" note="Agents may read these and also click there. One name in each line. *.example.com stands for all names below it, and localhost:3000 for a program you are building. Any other page asks you first.">
         {(value, save) => <Draft key={value.join()} value={value.join("\n")} label="Web pages without asking" rows={2} placeholder={"docs.python.org\n*.wikipedia.org\nlocalhost:3000"} onDone={(t) => save(t.split(/\s+/).filter(Boolean))} />}
       </Row>
