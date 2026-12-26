@@ -17,6 +17,10 @@ pub fn memory() -> Memory {
     Memory { total: of("MemTotal:"), free: of("MemAvailable:") }
 }
 
+pub fn packs() -> u64 {
+    0
+}
+
 pub fn cards() -> Vec<Card> {
     vec![]
 }

@@ -209,3 +209,32 @@ per_token = 32768
 carried = 52690944
 tools = true
 thinks = true
+
+# How fast the memory of a Mac is decides how large a model may be there, because all of it is read for every token (only
+# experts are not all read). These are tokens a second that llama.cpp wrote with one and the same model of 3.56 GiB, where a
+# chip comes in several sizes those of the smallest one that was measured. The oldest first; a chip that is not in the list
+# counts as the last one with the same ending: https://github.com/ggml-org/llama.cpp/discussions/4167, read on 2026-12-26.
+[macs]
+model = 3822520893
+writes = [
+  ["Apple M1", 14.15],
+  ["Apple M1 Pro", 35.52],
+  ["Apple M1 Max", 54.61],
+  ["Apple M1 Ultra", 74.93],
+  ["Apple M2", 21.70],
+  ["Apple M2 Pro", 37.87],
+  ["Apple M2 Max", 60.99],
+  ["Apple M2 Ultra", 88.64],
+  ["Apple M3", 21.34],
+  ["Apple M3 Pro", 30.65],
+  ["Apple M3 Max", 56.58],
+  ["Apple M3 Ultra", 88.40],
+  ["Apple M4", 24.11],
+  ["Apple M4 Pro", 49.64],
+  ["Apple M4 Max", 69.95],
+  ["Apple M5", 31.88],
+  ["Apple M5 Pro", 66.33],
+  ["Apple M5 Max", 119.92],
+  ["Apple M5 Ultra", 179.10],
+  ["Apple M6", 35.74],
+]

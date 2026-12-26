@@ -7,6 +7,7 @@ use crate::library::id_of;
 use crate::machine::{GIB, Machine};
 use crate::tuning::Tuning;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 
 const OWN: &str = include_str!("../../../config/local-models.toml");
 /// With a part of it in RAM, a model without experts gets slow from about this size on.
@@ -32,6 +33,29 @@ pub struct Pick {
 #[serde(deny_unknown_fields)]
 struct List {
     model: Vec<Pick>,
+    macs: Macs,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Macs {
+    /// Size of the model that all of them were tried with, in bytes.
+    model: f64,
+    writes: Vec<(String, f64)>,
+}
+
+static LIST: LazyLock<std::result::Result<List, String>> =
+    LazyLock::new(|| toml::from_str(OWN).map_err(|e| format!("config/local-models.toml: {e}")));
+
+/// How many bytes of a model the graphics part of a Mac reads in a second. A chip that nobody has measured yet counts as the
+/// newest one of its kind.
+pub fn pace(chip: &str) -> Option<f64> {
+    // "Pro", "Max" or "Ultra".
+    let kind = |name: &str| name.split(' ').nth(2).map(str::to_string);
+    let macs = &LIST.as_ref().ok()?.macs;
+    let known = macs.writes.iter().find(|(name, _)| name == chip);
+    let alike = || macs.writes.iter().rev().find(|(name, _)| chip.starts_with("Apple M") && kind(name) == kind(chip));
+    known.or_else(alike).map(|(_, writes)| writes * macs.model)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -59,7 +83,7 @@ pub struct Advice {
 
 impl Pick {
     pub fn list() -> std::result::Result<Vec<Self>, String> {
-        toml::from_str::<List>(OWN).map(|l| l.model).map_err(|e| format!("config/local-models.toml: {e}"))
+        LIST.as_ref().map(|l| l.model.clone()).map_err(String::clone)
     }
     pub fn id(&self) -> String {
         let first = self.files.first().map(|f| f.path.as_str()).unwrap_or_default();
@@ -123,6 +147,36 @@ mod tests {
         assert_eq!(best(0, 32).0.as_deref(), Some("Qwen4 35B A3B"));
         assert_eq!(best(0, 16).0.as_deref(), Some("Gemma 4 E4B"));
         assert_eq!(best(0, 8), (None, None), "nothing fits, and it says so");
+    }
+
+    #[test]
+    fn a_mac_gets_models_that_are_not_too_large_for_its_chip() {
+        // macOS gives two thirds of the memory to the graphics part, and three quarters where there is a lot.
+        let best = |chip: &str, ram: u64| {
+            let memory = if ram > 36 { ram * GIB / 4 * 3 } else { ram * GIB / 3 * 2 };
+            let card = Card { name: chip.into(), memory, shared: true, pace: pace(chip), ..Default::default() };
+            let memory = Memory { total: ram * GIB, free: ram * GIB / 2 };
+            let list = advise(Pick::list().unwrap(), &Machine { cards: vec![card], memory, ..Default::default() });
+            let one = list.into_iter().find(|a| a.best == Some(Best::Overall)).unwrap();
+            assert_eq!(one.fit, Fit::Card, "{chip} with {ram} GB: {}", one.pick.name);
+            one.pick.name
+        };
+        // The 4B runs on the M1 with 8 GB that these tests run on.
+        assert_eq!(best("Apple M1", 8), "Qwen3.5 4B");
+        assert_eq!(best("Apple M1", 16), "Gemma 4 E4B", "the 12B fits, but writes only 7 tokens a second");
+        assert_eq!(best("Apple M4", 16), "Gemma 4 12B");
+        assert_eq!(best("Apple M4", 24), "Gemma 4 26B A4B");
+        assert_eq!(best("Apple M4", 48), "Qwen4 35B A3B", "not the 27B: all of it is read for every token");
+        assert_eq!(best("Apple M4 Max", 48), "Qwen3.8 27B");
+    }
+
+    #[test]
+    fn chips_that_nobody_has_measured_yet() {
+        let writes = |chip: &str| pace(chip).map(|bytes| (bytes / 3_822_520_893.0 * 100.0).round() / 100.0);
+        assert_eq!((writes("Apple M1"), writes("Apple M1 Pro")), (Some(14.15), Some(35.52)));
+        assert_eq!((writes("Apple M9"), writes("Apple M9 Max")), (writes("Apple M6"), writes("Apple M5 Max")));
+        assert_eq!((pace("Apple Paravirtual device"), pace("NVIDIA GeForce RTX 5090")), (None, None));
+        assert_eq!((pace("Apple M9 Giant"), pace("Intel Arc")), (None, None));
     }
 
     #[test]

@@ -68,3 +68,26 @@ system = "windows-x86_64"
 name = "llama-b13692-bin-win-cpu-x64.zip"
 size = 27771546
 sha256 = "b910a4a84d9f380cc85f9c84bdca0659f3f5453ce41e8677c9a9bd8ab1248b67"
+
+# For Macs with a chip by Apple there is one file for both ways.
+
+[[build]]
+id = "metal"
+name = "For Macs"
+system = "macos-aarch64"
+maker = "apple"
+
+[[build.file]]
+name = "llama-b13692-bin-macos-arm64.tar.gz"
+size = 17910705
+sha256 = "50e5e8583a671a49f96e262ec2304fdc7b8f235b46b3326cbac4dc4a8be630f4"
+
+[[build]]
+id = "mac-cpu"
+name = "For Macs, without the graphics part"
+system = "macos-aarch64"
+
+[[build.file]]
+name = "llama-b13692-bin-macos-arm64.tar.gz"
+size = 17910705
+sha256 = "50e5e8583a671a49f96e262ec2304fdc7b8f235b46b3326cbac4dc4a8be630f4"

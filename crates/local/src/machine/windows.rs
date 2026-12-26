@@ -123,6 +123,10 @@ pub fn memory() -> Memory {
     Memory { total: now.ullTotalPhys, free: now.ullAvailPhys }
 }
 
+pub fn packs() -> u64 {
+    0
+}
+
 /// The names of the graphics cards that are there now, as Windows' list of devices has them.
 fn devices() -> Vec<String> {
     let class = wide(CARDS);
@@ -204,7 +208,7 @@ pub fn drives() -> Vec<Drive> {
             continue;
         }
         let Some((free, total)) = room(Path::new(&path)) else { continue };
-        out.push(Drive { kind: kind_of(letter), path, total, free });
+        out.push(Drive { name: path.clone(), kind: kind_of(letter), path, total, free });
     }
     out
 }

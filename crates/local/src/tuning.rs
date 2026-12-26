@@ -106,7 +106,8 @@ pub struct Start<'a> {
     pub facts: &'a Facts,
     pub port: u16,
     pub has_card: bool,
-    /// MB of RAM for what is kept of conversations, if the settings say nothing about it.
+    /// MB that stay free on the card, and MB of RAM for what is kept of conversations, if the settings say nothing about it.
+    pub spare: u32,
     pub remember: u32,
 }
 
@@ -194,7 +195,7 @@ impl Tuning {
         if !start.has_card || self.card_layers == Some(0) {
             add(&["--gpu-layers", "0"]);
         } else {
-            add(&["--fit", "on", "--fit-target", &self.card_spare.unwrap_or(USUAL_SPARE).to_string()]);
+            add(&["--fit", "on", "--fit-target", &self.card_spare.unwrap_or(start.spare).to_string()]);
             if let Some(n) = self.card_layers {
                 add(&["--gpu-layers", &n.to_string()]);
             }
@@ -387,6 +388,7 @@ mod tests {
             facts,
             port: 4_000,
             has_card,
+            spare: USUAL_SPARE,
             remember: 2_048,
         };
         let words = tuning.command(&start).unwrap();

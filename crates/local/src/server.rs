@@ -65,6 +65,22 @@ struct Log {
     taken: Taken,
     /// The most working memory of each device so far, for one model. llama.cpp writes the size once more whenever it grows.
     working: HashMap<String, u64>,
+    mapped: Mapped,
+}
+
+/// The part of the file of a model that each side looks at. On a Mac both look at the same memory, and what both of them see
+/// must not count twice.
+#[derive(Default)]
+struct Mapped {
+    file: u64,
+    card: u64,
+    ram: u64,
+}
+
+impl Mapped {
+    fn twice(&self) -> u64 {
+        if self.file == 0 { 0 } else { (self.card + self.ram).saturating_sub(self.file).min(self.ram) }
+    }
 }
 
 pub struct Running {
@@ -104,6 +120,8 @@ static EYES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"memory usage of mmproj is ([0-9.]+) MiB").expect("a fixed pattern"));
 static DEVICE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s+\S+: (.+) \((\d+) MiB, \d+ MiB free\)\s*$").expect("a fixed pattern"));
+static FILE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"file size\s*=\s*([0-9.]+) (MiB|GiB)").expect("a fixed pattern"));
 static LAYERS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"offloaded (\d+)/(\d+) layers to GPU").expect("a fixed pattern"));
 
@@ -124,11 +142,22 @@ impl Log {
                 more = more.saturating_sub(before);
             }
             // "CUDA0" is the card, "CUDA_Host", "CPU" and "CPU_Mapped" are the computer's own memory.
-            if name.starts_with("cpu") || name.contains("host") {
-                self.taken.ram += more;
-            } else {
-                self.taken.card += more;
+            let ram = name.starts_with("cpu") || name.contains("host");
+            let (side, seen) = match ram {
+                true => (&mut self.taken.ram, &mut self.mapped.ram),
+                false => (&mut self.taken.card, &mut self.mapped.card),
+            };
+            *side += more;
+            if name.ends_with("_mapped") {
+                *seen += more;
+                let twice = self.mapped.twice();
+                self.taken.ram = self.taken.ram.saturating_sub(twice);
+                self.mapped.ram -= twice;
             }
+        }
+        if let Some(found) = FILE.captures(line) {
+            let unit = if &found[2] == "GiB" { 1_024 } else { 1 };
+            self.mapped = Mapped { file: bytes(&found[1]) * unit, ..Default::default() };
         }
         if let Some(found) = EYES.captures(line) {
             self.taken.eyes = bytes(&found[1]);
@@ -528,6 +557,7 @@ mod tests {
             "srv    load_model: [mtmd] estimated worst-case memory usage of mmproj is 305.04 MiB (took 13.81 ms)",
             "common_memory_breakdown_print: |   - MTL0 (Apple M1)    |  5461 = 5460 + ( 998 =   526 +     403 +      69) +        -998 |",
             "common_params_fit_impl: projected to use 998 MiB of device memory vs. 5460 MiB of free device memory",
+            "print_info: file size   = 526.50 MiB (5.87 BPW)",
             "load_tensors: offloading output layer to GPU",
             "load_tensors: offloading 23 repeating layers to GPU",
             "load_tensors: offloaded 25/25 layers to GPU",
@@ -548,7 +578,7 @@ mod tests {
         }
         let whole = |bytes: u64| bytes as f64 / MIB as f64;
         let taken = log.taken;
-        assert_eq!((whole(taken.card).round(), whole(taken.ram).round()), (1_003.0, 301.0));
+        assert_eq!((whole(taken.card).round(), whole(taken.ram).round()), (1_003.0, 43.0), "its file is there once");
         assert_eq!((whole(taken.eyes).round(), taken.layers), (305.0, Some((25, 25))));
         // A second model that guesses ahead.
         log.line("llama_context: constructing llama_context");

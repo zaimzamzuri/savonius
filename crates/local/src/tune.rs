@@ -3,6 +3,7 @@
 //! answers worse is never tried.
 
 use crate::fetch::stopped;
+use crate::fit::usual_spare;
 use crate::gguf::Facts;
 use crate::machine::Machine;
 use crate::server::Taken;
@@ -189,7 +190,8 @@ pub async fn optimize(
         }
     }
     if on_card && in_ram && goal == Goal::Fastest {
-        s.faster("Only half as much of the card stays free for other programs", |t| t.card_spare = Some(512)).await?;
+        let half = usual_spare(&about.machine) / 2;
+        s.faster("Only half as much of the card stays free for other programs", |t| t.card_spare = Some(half)).await?;
     }
     if in_ram {
         let cores = about.machine.processor.fast_cores.max(1);

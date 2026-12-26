@@ -43,6 +43,7 @@ pub(super) fn stand_in(room: usize) -> StandIn {
         }],
         memory: Memory { total: 32 * GIB, free: GIB },
         processor: Processor { cores: 8, fast_cores: 8, threads: 16, ..Default::default() },
+        ..Default::default()
     };
     StandIn {
         program: Some(pretend::program("local_models::tests::play", BY_NAME)),
@@ -56,7 +57,11 @@ pub(super) fn sample(name: &str) -> Sample {
 }
 
 async fn lab(names: &[&str], room: usize) -> Lab {
-    let lab = Lab::built(Arc::new(SystemClock), stand_in(room));
+    lab_on(names, stand_in(room)).await
+}
+
+async fn lab_on(names: &[&str], computer: StandIn) -> Lab {
+    let lab = Lab::built(Arc::new(SystemClock), computer);
     for name in names {
         let folder = lab.local.folder().join("maker").join(format!("{name}-GGUF"));
         sample(name).write(&folder.join(format!("{name}-Q4_K_M.gguf")));
@@ -107,6 +112,30 @@ pub(super) async fn until(what: &str, done: impl Fn() -> bool) {
 pub(super) async fn shown(desk: &Desk, id: &str) -> Value {
     let all = desk.local.view().await;
     all["models"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap_or_else(|| panic!("{all}")).clone()
+}
+
+/// A Mac does not say how much its graphics part has in use, and all of it is in the one memory of the computer.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_a_mac_our_own_models_count_and_the_memory_that_is_free() {
+    let mac = |most: u64, free: u64| StandIn {
+        machine: Some(Arc::new(move |_| Machine {
+            system: "macos-aarch64".into(),
+            cards: vec![Card { maker: Maker::Apple, memory: most, shared: true, ..Default::default() }],
+            memory: Memory { total: 64 * GIB, free },
+            ..Default::default()
+        })),
+        ..stand_in(1)
+    };
+    for (most, stay) in [(2_000 * MIB, false), (6 * GIB, true)] {
+        let lab = lab_on(&["Small", "Other"], mac(most, 40 * GIB)).await;
+        assert_eq!(lab.local.machine(true).await.card_free(), most);
+        ask(&lab, "Hello", &[SMALL]).await.0.unwrap();
+        assert_eq!(lab.local.machine(true).await.card_free(), most - 1_100 * MIB);
+        ask(&lab, "Hello", &[OTHER]).await.0.unwrap();
+        assert_eq!(awake(&lab).len(), if stay { 2 } else { 1 }, "{most}");
+    }
+    let lab = lab_on(&["Small"], mac(6 * GIB, 3 * GIB)).await;
+    assert_eq!(lab.local.machine(true).await.card_free(), 3 * GIB, "never more than there is at all");
 }
 
 #[tokio::test(flavor = "multi_thread")]

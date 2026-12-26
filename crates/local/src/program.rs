@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use tokio_util::sync::CancellationToken;
 use tools::{Failure, Result};
 use zip::ZipArchive;
@@ -202,7 +203,20 @@ fn find(folder: &Path) -> Option<PathBuf> {
     std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path().join(name)).find(|p| p.is_file())
 }
 
+/// The files for Macs are packed in this way, and hold links from one file to another. The tar of macOS knows both, and
+/// refuses names that lead out of the folder.
+fn untar(packed: &Path, to: &Path) -> Result<()> {
+    let problem = |e: &str| Failure::failed(format!("{} cannot be unpacked: {}.", packed.display(), e.trim()));
+    std::fs::create_dir_all(to).map_err(|e| problem(&e.to_string()))?;
+    let done = Command::new("/usr/bin/tar").arg("-xzf").arg(packed).arg("-C").arg(to).output();
+    let done = done.map_err(|e| problem(&e.to_string()))?;
+    if done.status.success() { Ok(()) } else { Err(problem(&String::from_utf8_lossy(&done.stderr))) }
+}
+
 fn unpack(packed: &Path, to: &Path, cancel: &CancellationToken) -> Result<()> {
+    if packed.to_string_lossy().ends_with(".tar.gz") {
+        return untar(packed, to);
+    }
     let problem = |e: &dyn std::fmt::Display| Failure::failed(format!("{} cannot be unpacked: {e}.", packed.display()));
     let file = File::open(packed).map_err(|e| problem(&e))?;
     let mut zip = ZipArchive::new(BufReader::with_capacity(1 << 20, file)).map_err(|e| problem(&e))?;
@@ -261,6 +275,12 @@ mod tests {
         assert_eq!(best(vec![Card { maker: Maker::Amd, memory: 16 * GIB, ..Default::default() }]), "vulkan");
         assert_eq!(best(vec![]), "cpu");
         assert!(builds.fitting(&Machine { system: "plan9".into(), ..Default::default() }).is_empty());
+        let mac = |cards| Machine { system: "macos-aarch64".into(), cards, ..Default::default() };
+        let ids = |machine: &Machine| builds.fitting(machine).iter().map(|b| b.id.clone()).collect::<Vec<_>>();
+        let chip = Card { maker: Maker::Apple, shared: true, memory: 5 * GIB, ..Default::default() };
+        assert_eq!(ids(&mac(vec![chip])), ["metal", "mac-cpu"]);
+        assert_eq!(ids(&mac(vec![])), ["mac-cpu"], "a Mac that only exists in software");
+        assert!(ids(&Machine { system: "macos-x86_64".into(), ..Default::default() }).is_empty());
     }
 
     #[test]
@@ -268,13 +288,18 @@ mod tests {
         let builds = Builds::own().unwrap();
         assert!(builds.address.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/"));
         assert!(builds.address.ends_with(&format!("/{}/", builds.version)));
-        for file in builds.builds.iter().flat_map(|b| &b.files) {
-            assert!(file.sha256.len() == 64 && file.sha256.bytes().all(|b| b.is_ascii_hexdigit()), "{}", file.name);
-            assert!(file.size > 10_000_000 && file.name.ends_with(".zip"), "{}", file.name);
+        for build in &builds.builds {
+            let kind = if build.system.starts_with("macos") { ".tar.gz" } else { ".zip" };
+            for file in &build.files {
+                assert!(file.sha256.len() == 64 && file.sha256.bytes().all(|b| b.is_ascii_hexdigit()), "{}", file.name);
+                assert!(file.size > 10_000_000 && file.name.ends_with(kind), "{}", file.name);
+            }
         }
-        let last = builds.builds.last().unwrap();
-        assert!(!last.needs_card(), "the last one runs everywhere");
-        assert!(builds.builds.iter().filter(|b| b.id != last.id).all(Build::needs_card));
+        for system in ["windows-x86_64", "macos-aarch64"] {
+            let needs: Vec<bool> = builds.builds.iter().filter(|b| b.system == system).map(Build::needs_card).collect();
+            let (last, others) = needs.split_last().unwrap();
+            assert!(!last && !others.is_empty() && others.iter().all(|n| *n), "{system}: the last one runs everywhere");
+        }
     }
 
     fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
@@ -338,6 +363,28 @@ mod tests {
         builds.tidy(&root, Some(&builds.name_of(&build)));
         assert!(root.join("b7-test").exists() && root.join("my own things").exists());
         assert!(!root.join("b6-test").exists() && !root.join("b6-vulkan").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_file_for_macs_keeps_its_links() {
+        let root = crate::sample::folder();
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(from.join("llama-b7")).unwrap();
+        std::fs::write(from.join("llama-b7/llama-server"), "program").unwrap();
+        std::os::unix::fs::symlink("llama-server", from.join("llama-b7/libllama.dylib")).unwrap();
+        let packed = root.join("one.tar.gz");
+        let tar = |args: &[&std::ffi::OsStr]| {
+            assert!(Command::new("/usr/bin/tar").args(args).status().unwrap().success());
+        };
+        tar(&["-czf".as_ref(), packed.as_ref(), "-C".as_ref(), from.as_ref(), "llama-b7".as_ref()]);
+        unpack(&packed, &to, &CancellationToken::new()).unwrap();
+        assert_eq!(find(&to).unwrap(), to.join("llama-b7/llama-server"));
+        assert_eq!(std::fs::read_link(to.join("llama-b7/libllama.dylib")).unwrap(), Path::new("llama-server"));
+        std::fs::write(&packed, "no such file").unwrap();
+        let end = unpack(&packed, &to, &CancellationToken::new());
+        assert!(end.unwrap_err().message.contains("cannot be unpacked"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

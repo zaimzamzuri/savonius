@@ -230,6 +230,14 @@ struct State {
     helpers: [Option<Arc<Helper>>; 3],
 }
 
+impl State {
+    /// What the models that run here have taken of the graphics card.
+    fn on_card(&self) -> u64 {
+        let helpers = self.helpers.iter().flatten().map(|h| h.small.running.taken());
+        self.loaded.values().map(|l| l.running.taken()).chain(helpers).map(|t| t.card + t.eyes).sum()
+    }
+}
+
 /// What the rest of the app was told last.
 #[derive(Default)]
 struct Said {
@@ -380,7 +388,7 @@ impl LocalModels {
         if let Some((_, machine)) = known {
             return machine;
         }
-        let machine = match &self.stand_in.machine {
+        let mut machine = match &self.stand_in.machine {
             Some(pretend) => {
                 let (loaded, leaving) = {
                     let s = self.state();
@@ -390,7 +398,13 @@ impl LocalModels {
             }
             None => Machine::read().await,
         };
-        self.state().machine = Some((Instant::now(), machine.clone()));
+        let mut s = self.state();
+        // A Mac does not say how much its graphics part has in use. So whatever runs here counts, and the memory of all.
+        let (there, ours) = (machine.memory.free + machine.packs, s.on_card());
+        for card in machine.cards.iter_mut().filter(|c| c.shared) {
+            card.free = Some(card.memory.saturating_sub(ours).min(there));
+        }
+        s.machine = Some((Instant::now(), machine.clone()));
         machine
     }
 
@@ -731,6 +745,7 @@ impl LocalModels {
                 facts: &model.facts,
                 port,
                 has_card: engine.card,
+                spare: fit::usual_spare(machine),
                 remember,
             })
         };

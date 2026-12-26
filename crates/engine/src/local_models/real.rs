@@ -26,8 +26,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// A red square of 64 by 64 points.
 const RED: &str = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsAtx/ZMZxgi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBK7CqxUDx1l2TpwAAAABJRU5ErkJggg==";
 
-/// The app with a folder of real models. Where it cannot read the computer yet, REAL_COMPUTER says what there is, in GB of
-/// RAM and of the graphics card: "8,5".
+/// The app with a folder of real models. REAL_COMPUTER plays another computer than this one, in GB of RAM and of the graphics
+/// card: "8,5".
 async fn lab() -> (Lab, Vec<String>) {
     let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("say where it is: {name}"));
     let computer = std::env::var("REAL_COMPUTER").ok().map(|told| {
@@ -40,6 +40,7 @@ async fn lab() -> (Lab, Vec<String>) {
             cards: cards.into_iter().collect(),
             memory: Memory { total: ram, free: ram / 2 },
             processor: Processor { cores: 8, fast_cores: 4, threads: 8, ..Default::default() },
+            ..Default::default()
         };
         Arc::new(move |_| machine.clone()) as Arc<dyn Fn(usize) -> Machine + Send + Sync>
     });

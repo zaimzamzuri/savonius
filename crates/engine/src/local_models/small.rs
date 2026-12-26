@@ -126,7 +126,7 @@ impl LocalModels {
 
     /// A model that has nothing to do may leave for one that listens or speaks, but none that is writing an answer.
     async fn room_for(self: &Arc<Self>, model: &SmallModel, engine: &Engine) -> Result<()> {
-        let need = Need { all: model.memory, core: model.memory, experts: false };
+        let need = Need { all: model.memory, core: model.memory, experts: false, read: 0 };
         let processor = Tuning { card_layers: Some(0), ..Default::default() };
         if model.does == Does::Find {
             // Nothing leaves for this one. Without it notes are found by their words, and that is worth less than an answer.

@@ -219,8 +219,9 @@ impl LocalModels {
             "auto" => self.builds.fitting(&machine).into_iter().cloned().collect(),
             id => self.builds.builds.iter().filter(|b| b.id == id).cloned().collect(),
         };
-        let mut last =
-            Failure::failed("There is no llama.cpp for this computer. It needs Windows on an Intel or AMD processor.");
+        let mut last = Failure::failed(
+            "There is no llama.cpp for this computer. It needs Windows on an Intel or AMD processor, or a Mac with an M1 or newer.",
+        );
         for build in builds {
             let progress = {
                 let mut s = self.state();

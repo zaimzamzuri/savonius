@@ -1,6 +1,7 @@
 //! What this computer is made of, as far as it matters for running models. What cannot be read stays zero or empty, and
 //! nothing is guessed in its place.
 
+use crate::advice::pace;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::Duration;
@@ -12,9 +13,14 @@ mod windows;
 #[cfg(windows)]
 use windows as system;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac as system;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod other;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 use other as system;
 
 pub const GIB: u64 = 1 << 30;
@@ -30,7 +36,10 @@ pub struct Machine {
     pub system: String,
     pub processor: Processor,
     pub memory: Memory,
-    /// Graphics cards with memory of their own, the largest first.
+    /// So many bytes more than what is free the system gets when it has to, because it packs what programs hold and do not use.
+    /// Only a Mac says that.
+    pub packs: u64,
+    /// Graphics cards with memory of their own, the largest first. On a Mac it is the graphics part of the chip.
     pub cards: Vec<Card>,
 }
 
@@ -58,6 +67,7 @@ pub enum Maker {
     Nvidia,
     Amd,
     Intel,
+    Apple,
     #[default]
     Other,
 }
@@ -70,6 +80,10 @@ pub struct Card {
     /// In bytes. `free` is None where nobody says how much of it other programs use.
     pub memory: u64,
     pub free: Option<u64>,
+    /// It has no memory of its own. `memory` is how much of the computer's it may take, and that is then gone there.
+    pub shared: bool,
+    /// How many bytes of a model it reads in a second. Known for Macs only: there it is the memory that sets the speed.
+    pub pace: Option<f64>,
     /// As the maker counts, like "621.24".
     pub driver: String,
     /// How busy it is, in percent.
@@ -90,7 +104,9 @@ pub enum DriveKind {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Drive {
-    /// As in "E:\".
+    /// What people call it.
+    pub name: String,
+    /// As in "E:\", or "/Volumes/Big one".
     pub path: String,
     pub total: u64,
     pub free: u64,
@@ -104,11 +120,15 @@ impl Machine {
             system: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
             processor: system::processor(),
             memory: system::memory(),
+            packs: system::packs(),
             cards: system::cards(),
         })
         .await
         .unwrap_or_default();
-        out.cards.retain(|c| c.memory >= OWN_MEMORY);
+        out.cards.retain(|c| c.shared || c.memory >= OWN_MEMORY);
+        for card in &mut out.cards {
+            card.pace = pace(&card.name);
+        }
         if out.cards.iter().any(|c| c.maker == Maker::Nvidia) {
             let asked = nvidia().await;
             if !asked.is_empty() {
@@ -136,11 +156,16 @@ impl Machine {
     pub fn card_free(&self) -> u64 {
         self.cards.iter().map(|c| c.free.unwrap_or(c.memory / 10 * 9)).sum()
     }
-}
 
-/// The memory of the computer at this moment.
-pub fn memory() -> Memory {
-    system::memory()
+    /// Whether the graphics part and the programs use the same memory, as on a Mac.
+    pub fn shares(&self) -> bool {
+        self.cards.iter().any(|c| c.shared)
+    }
+
+    /// How many bytes of a model its graphics part reads in a second, if that is known.
+    pub fn pace(&self) -> Option<f64> {
+        self.cards.first().and_then(|c| c.pace)
+    }
 }
 
 /// The drives of this computer that stay in it. Not the ones on a network or on a stick.
@@ -188,6 +213,7 @@ fn nvidia_line(line: &str) -> Option<Card> {
         driver: driver.to_string(),
         busy: busy.parse().ok(),
         compute: compute.parse().ok(),
+        ..Default::default()
     })
 }
 
@@ -248,10 +274,20 @@ mod tests {
         assert!(machine.processor.threads >= 1, "{machine:?}");
         assert!(machine.processor.fast_cores <= machine.processor.cores.max(1), "{machine:?}");
         assert!(room(&std::env::temp_dir().join("not").join("there")).is_some_and(|n| n > 0));
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             assert!(machine.processor.cores >= 1 && !machine.processor.name.is_empty(), "{machine:?}");
-            let drives = drives();
-            assert!(drives.iter().any(|d| d.path == "C:\\" && d.total > d.free), "{drives:?}");
+            let (drives, inside) = (drives(), if cfg!(windows) { "C:\\" } else { "/" });
+            assert!(drives.iter().any(|d| d.path == inside && d.total > d.free && d.free > 0), "{drives:?}");
+        }
+        if cfg!(target_os = "macos") {
+            assert!(
+                machine.memory.free > 0 && machine.packs > 0 && machine.packs < machine.memory.total,
+                "{machine:?}"
+            );
+            assert!(machine.processor.fast_cores >= 1, "{machine:?}");
+            // A Mac that only exists in software may have no graphics part.
+            let whole = |c: &Card| c.shared && c.memory > GIB && c.memory < machine.memory.total;
+            assert!(machine.cards.iter().all(whole) && machine.cards.len() <= 1, "{machine:?}");
         }
     }
 
