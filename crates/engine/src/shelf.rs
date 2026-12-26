@@ -141,6 +141,12 @@ impl Shelf {
         std::fs::read(self.place(id)?).map_err(|_| Error::other("This file is no longer kept."))
     }
 
+    /// Where the file lies, for a program that reads it itself. Nobody may change it there.
+    pub fn path(&self, id: &str) -> Result<PathBuf> {
+        self.get(id)?;
+        Some(self.place(id)?).filter(|p| p.is_file()).ok_or_else(|| Error::other("This file is no longer kept."))
+    }
+
     pub fn remove(&self, id: &str) -> Result<()> {
         if let Ok(place) = self.place(id) {
             let _ = std::fs::remove_file(place);

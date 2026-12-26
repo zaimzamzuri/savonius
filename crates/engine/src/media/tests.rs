@@ -23,18 +23,18 @@ fn play() {
     pretend::play();
 }
 
-fn with_studio(role: &str, stand_in: StandIn) -> StandIn {
+pub(crate) fn with_studio(role: &str, stand_in: StandIn) -> StandIn {
     let program = pretend::program("media::tests::play", role);
     StandIn { workshop: Some((studio::workshop("windows-x64"), program)), ..stand_in }
 }
 
-/// Both programs are here, and these models.
-async fn put_in(lab: &Lab, models: &[&str]) {
+/// All programs are here, and these models.
+pub(crate) async fn put_in(lab: &Lab, models: &[&str]) {
     for side in Side::ALL {
         studio::put_program(lab.media.builds(side), &lab.media.root(side));
         lab.media.install(side).unwrap();
     }
-    until("both programs are here", || !lab.media.is_at_work()).await;
+    until("all programs are here", || !lab.media.is_at_work()).await;
     studio::put_models(lab.local.workshop(), &lab.local.folder(), models);
     lab.local.look().await;
 }

@@ -43,6 +43,8 @@ fn said(makes: Makes) -> (&'static str, &'static str) {
             "Makes a sound from a description, such as rain, footsteps or an engine",
             "What is heard, in English, such as: heavy rain on a tin roof, distant thunder.",
         ),
+        // Nobody asks for this one. The tools of the video editor do it by themselves.
+        Makes::Words => ("", ""),
         Makes::Speech => {
             ("Reads a text aloud into a sound file", "The text exactly as it is to be read, without Markdown.")
         }

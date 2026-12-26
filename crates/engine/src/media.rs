@@ -4,8 +4,9 @@
 mod aloud;
 mod asked;
 mod engines;
+mod listen;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use asked::Maker;
 pub use engines::Side;
@@ -113,10 +114,10 @@ struct Now {
 #[derive(Default)]
 struct State {
     now: Option<Now>,
-    standing: [Standing; 2],
+    standing: [Standing; Side::ALL.len()],
     /// Installations that are under way.
-    work: [Option<crate::local_models::Work>; 2],
-    problems: [Option<String>; 2],
+    work: [Option<crate::local_models::Work>; Side::ALL.len()],
+    problems: [Option<String>; Side::ALL.len()],
 }
 
 pub struct Media {
@@ -130,7 +131,7 @@ pub struct Media {
     /// The app's own folder.
     data: PathBuf,
     fetch: Fetch,
-    /// Runs instead of both programs in tests.
+    /// Runs instead of all of these programs in tests.
     stand_in: Option<Program>,
     state: Mutex<State>,
     /// One program is brought after the other.
@@ -243,8 +244,8 @@ impl Media {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Each piece has a folder of its own in here while it is made.
-    fn at_work_in(&self) -> PathBuf {
+    /// Each piece has a folder of its own in here while it is made. Whatever lies there when the app starts is cleared away.
+    pub(crate) fn at_work_in(&self) -> PathBuf {
         self.data.join("making")
     }
 
@@ -294,6 +295,9 @@ impl Media {
                 Makes::Speech => "Write the text that is to be read aloud.",
                 _ => "Write what it should be.",
             }));
+        }
+        if wish.makes == Makes::Words {
+            return Err(Failure::invalid("The words of a video are written down in the video editor."));
         }
         if words.chars().count() > LONGEST {
             return Err(Failure::invalid(format!("The words may have up to {LONGEST} letters.")));
@@ -489,7 +493,7 @@ impl Media {
         let kept = out.and_then(|bytes| {
             let name = name_for(&piece.words, piece.makes);
             let seconds = match piece.makes {
-                Makes::Picture => None,
+                Makes::Picture | Makes::Words => None,
                 Makes::Video => piece.values.get("seconds").and_then(Value::as_f64),
                 _ => wav::seconds(&bytes),
             };
@@ -627,7 +631,7 @@ impl Media {
                 "id": m.id, "makes": m.makes, "name": m.name, "about": m.about, "licence": m.licence, "page": m.page,
                 "size": m.size(), "missing": missing, "here": here.contains(&m.id), "coming": coming,
                 "suits": m.suits(&machine), "card": m.card, "suggested": suggested, "begins": m.begins,
-                "shapes": m.shapes, "dials": m.dials,
+                "shapes": m.shapes, "dials": m.dials, "languages": m.languages,
                 "used": self.usual(m.makes).is_some_and(|u| u.id == m.id),
             })
         });
@@ -639,8 +643,8 @@ impl Media {
             let shown = shown.and_then(|at| at.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
             json!({ "id": n.id, "what": n.stand.what, "share": n.stand.share, "preview": shown })
         });
-        let ready: Map<String, Value> =
-            Makes::ALL.iter().map(|m| (m.word().to_string(), json!(self.is_ready(*m)))).collect();
+        let kinds = Makes::ALL.into_iter().chain([Makes::Words]);
+        let ready: Map<String, Value> = kinds.map(|m| (m.word().to_string(), json!(self.is_ready(m)))).collect();
         Ok(json!({ "models": models, "engines": engines, "now": now, "waiting": self.waiting()?, "ready": ready }))
     }
 

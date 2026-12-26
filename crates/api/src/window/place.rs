@@ -39,6 +39,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/log", get(read_log))
         .route("/system/open", post(open))
         .route("/system/folder", post(pick_folder))
+        .route("/system/files", post(pick_files))
         .route("/system/folders", get(folders))
         .route("/system/show", post(bring))
         .route("/system/leave", post(leave))
@@ -155,9 +156,15 @@ async fn change_ui(State(app): Here, Input(change): Input<Value>) -> Answer<Json
     Ok(Json(ui))
 }
 
-/// The files with which the user replaces what the app says to models, its roles, its groups of tools and its tests.
-const FILES: [(&str, &str); 4] =
-    [("prompts", texts::OWN), ("roles", kits::OWN_ROLES), ("kits", kits::OWN_KITS), ("benchmarks", suite::OWN)];
+/// The files with which the user replaces what the app says to models, its roles, its groups of tools, its tests, and what
+/// counts as an "um".
+const FILES: [(&str, &str); 5] = [
+    ("prompts", texts::OWN),
+    ("roles", kits::OWN_ROLES),
+    ("kits", kits::OWN_KITS),
+    ("benchmarks", suite::OWN),
+    ("ums", texts::OWN_UMS),
+];
 
 async fn words(State(app): Here) -> Json<Value> {
     let files: serde_json::Map<String, Value> = FILES
@@ -314,6 +321,11 @@ async fn open(State(app): Here, far: From, Input(o): Input<Open>) -> Answer<Stat
         }
         "skill" => desk.skills.get(&o.id)?.folder,
         "project" => desk.projects.get(&o.id)?.workspace().map_err(Oops::bad)?.root().to_path_buf(),
+        // Where the finished video lies.
+        "film" => {
+            let made = desk.films.get(&o.id)?.made.ok_or_else(|| Oops::missing("This video is not made yet."))?;
+            PathBuf::from(made).parent().map(PathBuf::from).unwrap_or_default()
+        }
         "copy" => engine::modes::copy_of(&desk.data, &app.runs.get(&o.id)?.id)
             .ok_or_else(|| Oops::missing("This run has no copy."))?,
         "url" => {
@@ -351,6 +363,19 @@ async fn pick_folder(State(app): Here, far: From) -> Answer<Json<Value>> {
     }
 }
 
+/// The same for videos, pictures and sounds.
+async fn pick_files(State(app): Here, far: From) -> Answer<Json<Value>> {
+    only_here(far, "The system's file chooser would open at the computer itself.")?;
+    match app.shell.pick_files(&film::ENDINGS) {
+        Some(asking) => Ok(Json(json!({ "paths": asking.await }))),
+        None => Err(Oops::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "no_window",
+            "This window cannot open the system's file chooser.",
+        )),
+    }
+}
+
 /// A second start of the app asks for this instead of opening everything twice.
 async fn bring(State(app): Here) -> Json<Value> {
     Json(json!({ "shown": app.shell.show() }))
@@ -373,6 +398,9 @@ async fn leave(State(app): Here, far: From, Input(l): Input<Leave>) -> Answer<St
 struct Place {
     #[serde(default)]
     path: String,
+    /// With the videos, pictures and sounds in it.
+    #[serde(default)]
+    media: bool,
 }
 
 /// The folders in a folder, for choosing one when the window is a page in the browser.
@@ -382,14 +410,22 @@ async fn folders(Words(q): Words<Place>) -> Answer<Json<Value>> {
     if !here.is_absolute() || !here.is_dir() {
         return Err(Oops::missing("This folder is not there."));
     }
-    let mut names: Vec<String> = std::fs::read_dir(&here)
+    let inside: Vec<_> = std::fs::read_dir(&here)
         .map_err(|e| Oops::bad(format!("This folder cannot be read: {e}")))?
         .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with(['.', '$']))
+        .filter(|e| !e.file_name().to_string_lossy().starts_with(['.', '$']))
         .collect();
-    names.sort_by_key(|n| n.to_lowercase());
+    let named = |which: &dyn Fn(&std::fs::DirEntry) -> bool| {
+        let mut names: Vec<String> =
+            inside.iter().filter(|e| which(e)).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
+    };
+    let names = named(&|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    let ends = |e: &std::fs::DirEntry| {
+        e.path().extension().is_some_and(|x| film::ENDINGS.iter().any(|known| x.eq_ignore_ascii_case(known)))
+    };
+    let files = if q.media { named(&|e| ends(e) && e.file_type().is_ok_and(|t| t.is_file())) } else { vec![] };
     let drives: Vec<String> = if cfg!(windows) {
         ('A'..='Z').map(|c| format!("{c}:\\")).filter(|d| std::path::Path::new(d).is_dir()).collect()
     } else {
@@ -399,7 +435,9 @@ async fn folders(Words(q): Words<Place>) -> Answer<Json<Value>> {
             .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()) && !e.file_name().to_string_lossy().starts_with('.'));
         std::iter::once("/".into()).chain(others.map(|e| e.path().to_string_lossy().into_owned())).collect()
     };
-    Ok(Json(json!({ "path": here, "parent": here.parent(), "folders": names, "home": home, "drives": drives })))
+    Ok(Json(
+        json!({ "path": here, "parent": here.parent(), "folders": names, "files": files, "home": home, "drives": drives }),
+    ))
 }
 
 // Forgetting -------------------------------------------------------------------------------------

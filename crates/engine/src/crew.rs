@@ -7,6 +7,7 @@ use crate::card::Folded;
 use crate::chats::ConversationInput;
 use crate::context::Frame;
 use crate::desk::Desk;
+use crate::films::Cutter;
 use crate::gateway::{Answer, Order, bare_json};
 use crate::helpers::{House, Team};
 use crate::kits::Role as Part;
@@ -263,6 +264,7 @@ impl Crew {
         helpers.push(self.skills.clone());
         helpers.push(self.desk.servers.clone());
         helpers.push(Arc::new(Maker(self.desk.media.clone())));
+        helpers.push(Arc::new(Cutter(self.desk.clone())));
         if depth < self.desk.settings.get().agents.depth {
             helpers.push(Arc::new(Team(self.clone())));
         }

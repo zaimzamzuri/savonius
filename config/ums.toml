@@ -1,0 +1,18 @@
+# The sounds that people make while they think, by the code of their language. The video editor cuts them out and leaves them
+# out of subtitles. They are compared in small letters and without points, and three or more of the same letter count as two.
+# "other" is for every language that is not here. The user can replace each line in a file with the same name in the folder
+# of the app.
+
+en = ["um", "umm", "uh", "uhh", "uhm", "uhmm", "erm", "ermm", "hm", "hmm", "mm"]
+ms = ["um", "umm", "uh", "uhh", "uhm", "er", "err", "erm", "ermm", "em", "emm", "hm", "hmm", "mm", "aa"]
+id = ["um", "umm", "uh", "uhh", "uhm", "er", "err", "erm", "em", "emm", "hm", "hmm", "mm", "ee", "eeh"]
+zh = ["嗯", "嗯嗯", "呃", "呃呃", "额", "uh", "um"]
+ja = ["えー", "ええと", "えーと", "えっと", "あのー", "あー", "うーん", "んー"]
+ko = ["음", "으음", "어어"]
+es = ["eh", "ehh", "em", "emm", "ehm", "mm", "hm", "hmm"]
+fr = ["euh", "euhh", "heu", "hum", "hm", "hmm", "mm"]
+de = ["äh", "ähh", "ähm", "ähmm", "öh", "öhm", "hm", "hmm", "mm", "ehm"]
+it = ["ehm", "eh", "ehh", "mm", "hm", "hmm", "uhm"]
+pt = ["hum", "hã", "ahn", "hm", "hmm", "mm"]
+nl = ["uh", "uhh", "uhm", "ehm", "eh", "hm", "hmm", "mm"]
+other = ["umm", "uhh", "uhm", "uhmm", "erm", "ermm", "hm", "hmm", "mm"]

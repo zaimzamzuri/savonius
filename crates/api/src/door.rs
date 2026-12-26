@@ -16,7 +16,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use engine::settings;
 use futures_util::StreamExt;
 use serde_json::json;
@@ -62,7 +62,7 @@ pub fn not_from_there(why: &str) -> Oops {
 }
 
 /// Everything comes from the app itself. No script of another origin can run, and nobody can put the window in a frame.
-const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; connect-src 'self'; frame-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// Opens the window's door and returns its address with the token behind the "#", where it is never sent to a server.
 pub async fn open(app: &Arc<App>, pages: Arc<dyn Pages>, port: u16) -> io::Result<String> {
@@ -74,6 +74,7 @@ pub async fn open(app: &Arc<App>, pages: Arc<dyn Pages>, port: u16) -> io::Resul
     let inside = Arc::new(Inside { app: app.clone(), pages, names });
     let router = Router::new()
         .nest("/api", window::routes())
+        .route(PLAY, get(window::films::play))
         .fallback(page)
         .with_state(app.clone())
         .layer(from_fn_with_state(inside.clone(), guard))
@@ -101,6 +102,7 @@ pub async fn for_devices(app: &Arc<App>, stop: CancellationToken) -> io::Result<
     let inside = Arc::new(Inside { app: app.clone(), pages, names: vec![] });
     let router = Router::new()
         .nest("/api", window::routes().route(ENTER, post(enter)).route(AGAIN, post(enter_again)))
+        .route(PLAY, get(window::films::play))
         .fallback(page)
         .with_state(app.clone())
         .layer(from_fn_with_state(inside.clone(), guard_devices))
@@ -114,6 +116,8 @@ pub async fn for_devices(app: &Arc<App>, stop: CancellationToken) -> io::Result<
     Ok(Some(port))
 }
 
+/// Outside "/api", because a player cannot send a token. What it does send is in the address.
+const PLAY: &str = "/play/{ticket}/{letter}/{name}";
 const ENTER: &str = "/enter";
 const AGAIN: &str = "/enter/again";
 /// Browsers take a cookie with this kind of name only over an encrypted connection.

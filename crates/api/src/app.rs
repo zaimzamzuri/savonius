@@ -46,6 +46,10 @@ pub trait Shell: Send + Sync {
     fn pick_folder(&self) -> Option<BoxFuture<'static, Option<PathBuf>>> {
         None
     }
+    /// Lets the user choose files that end like this.
+    fn pick_files(&self, _endings: &'static [&'static str]) -> Option<BoxFuture<'static, Vec<PathBuf>>> {
+        None
+    }
     /// True for the desktop app, false for a browser.
     fn is_desktop(&self) -> bool {
         false
@@ -564,6 +568,13 @@ impl App {
             .collect()
     }
 
+    /// What else may be at work besides runs.
+    fn others(&self) -> [bool; 5] {
+        let desk = &self.desk;
+        let (local, media, films) = (desk.local.at_work(), desk.media.is_at_work(), desk.films.is_at_work());
+        [self.bench.at_work(), local, media, films, self.helping.at_work()]
+    }
+
     /// Jobs that are at work, or that go on by themselves as soon as their allowance is back. Tests count as one, and so does
     /// what is being brought here or tried out for the models on this computer, and what one of them writes for another PC.
     pub fn unfinished(&self) -> usize {
@@ -571,9 +582,7 @@ impl App {
         let open = RunFilter { open: true, limit: Some(200), ..Default::default() };
         let waiting = |r: &&engine::runs::Run| r.status == RunStatus::WaitingForQuota && goes_on;
         let waiting = self.runs.list(&open).map_or(0, |all| all.iter().filter(waiting).count());
-        let others =
-            [self.bench.at_work(), self.desk.local.at_work(), self.desk.media.is_at_work(), self.helping.at_work()];
-        self.runs.at_work() + waiting + others.into_iter().filter(|at_work| *at_work).count()
+        self.runs.at_work() + waiting + self.others().into_iter().filter(|at_work| *at_work).count()
     }
 
     /// Somebody may ask from elsewhere at any time. That ends with the app, even if nothing is at work now.
@@ -591,13 +600,11 @@ impl App {
     pub fn has_to_stay_awake(&self) -> bool {
         let settings = self.desk.settings.get();
         let busy = || {
-            let others =
-                [self.bench.at_work(), self.desk.local.at_work(), self.desk.media.is_at_work(), self.helping.at_work()];
             // A question of another program is not older than this. The table can be long.
             let recent = self.desk.clock.now() - HOUR;
             let asked =
                 format!("SELECT count(*) FROM model_requests WHERE status = 'running' AND created_at > {recent}");
-            self.runs.at_work() > 0 || others.contains(&true) || self.count(&asked) != Some(0)
+            self.runs.at_work() > 0 || self.others().contains(&true) || self.count(&asked) != Some(0)
         };
         let main = || self.desk.pcs.main().is_some_and(|(_, there)| there);
         (settings.pcs.awake && self.helping.port().is_some() && main())
@@ -621,7 +628,7 @@ impl App {
         if self.desk.local.has_to_finish() {
             out.push("local");
         }
-        if self.desk.media.is_at_work() {
+        if self.desk.media.is_at_work() || self.desk.films.is_at_work() {
             out.push("media");
         }
         if self.helping.at_work() {
@@ -652,6 +659,7 @@ impl App {
         self.desk.toolbox.processes.stop_all();
         self.desk.toolbox.browsers.stop_all();
         self.desk.media.close();
+        self.desk.films.close();
         self.desk.local.close();
         self.desk.pcs.close();
         self.desk.admin.close();

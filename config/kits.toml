@@ -75,6 +75,12 @@ tools = ["make_picture", "make_video", "make_music", "make_sound", "make_speech"
 words = ["picture", "pictures", "image", "images", "photo", "drawing", "draw", "illustration", "illustrate", "logo", "icon", "poster", "wallpaper", "video", "clip", "animation", "animate", "music", "song", "melody", "soundtrack", "jingle", "sound", "sounds", "sound effect", "voice-over", "voiceover", "narration", "narrate", "read aloud", "gambar", "lukis", "lukisan", "foto", "muzik", "lagu", "bunyi", "suara", "bild", "bilder", "zeichne", "zeichnung", "musik", "lied", "geräusch", "imagen", "imágenes", "dibuja", "dibujo", "música", "canción", "sonido", "dessine", "dessin", "musique", "chanson", "bruitage"]
 
 [[kit]]
+id = "video"
+about = "cut videos: pauses and ums, clips, titles, music, subtitles, the format for telephones"
+tools = ["open_video", "read_video", "edit_video"]
+words = ["edit the video", "cut the video", "video editor", "footage", "recording", "silences", "pauses", "ums", "umms", "subtitle", "subtitles", "captions", "vertical", "reel", "reels", "shorts", "tiktok", "trim", "potong", "sari kata", "sarikata", "untertitel", "schneide", "subtítulos", "recorta", "sous-titres", "montage"]
+
+[[kit]]
 id = "notes"
 about = "keep notes for later conversations and look into the ones from before"
 tools = ["remember", "search_notes"]

@@ -129,6 +129,12 @@ impl Devices {
         self.db.read(|c| optional(c.prepare_cached(sql)?.query_row([tools::hash(key.as_bytes())], read)))
     }
 
+    /// Whether the user has not taken this device out again.
+    pub fn is_let_in(&self, id: &str) -> bool {
+        let sql = "SELECT count(*) FROM devices WHERE id = ?1";
+        self.db.read(|c| Ok(c.prepare_cached(sql)?.query_row([id], |r| r.get::<_, i64>(0))?)).is_ok_and(|n| n > 0)
+    }
+
     /// A page of this device opens. What comes back is its pass.
     pub fn admit(&self, device: &Device) -> Result<String> {
         let (pass, now) = (new_secret(""), self.clock.now());

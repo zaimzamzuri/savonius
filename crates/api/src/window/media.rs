@@ -93,6 +93,13 @@ async fn install(State(app): Here, Path(side): Path<Side>, Input(wish): Input<En
 }
 
 async fn uninstall(State(app): Here, Path(side): Path<Side>) -> Answer<StatusCode> {
+    if side == Side::Films && app.desk.films.is_at_work() {
+        return Err(Oops::new(
+            StatusCode::CONFLICT,
+            "refused",
+            "Something is still being done for a video. Stop that first.",
+        ));
+    }
     app.desk.media.uninstall(side).await?;
     Ok(DONE)
 }

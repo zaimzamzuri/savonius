@@ -39,7 +39,7 @@ pub fn routes() -> Router<Arc<App>> {
 pub fn every(app: &App) -> Vec<Offer> {
     let own = tools::specs().iter().map(Offer::from);
     let more = engine::helpers::known(&app.desk.words().kits).into_iter().chain(app.desk.media.tools());
-    own.chain(more).chain(app.desk.servers.known()).collect()
+    own.chain(more).chain(engine::films::tools()).chain(app.desk.servers.known()).collect()
 }
 
 async fn list(State(app): Here) -> Answer<Json<Value>> {

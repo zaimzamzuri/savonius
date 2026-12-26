@@ -5,6 +5,7 @@ use crate::approvals::Approvals;
 use crate::brain::Brain;
 use crate::chats::Chats;
 use crate::errands::Errands;
+use crate::films::Films;
 use crate::gateway::Gateway;
 use crate::hub::Hub;
 use crate::kits::Kits;
@@ -22,7 +23,7 @@ use crate::settings::Shared;
 use crate::shelf::Shelf;
 use crate::skills::Skills;
 use crate::suite::Suite;
-use crate::texts::Texts;
+use crate::texts::{Texts, Ums};
 use crate::toolbox::Toolbox;
 use crate::warm::Warm;
 use domain::brand::brand;
@@ -56,6 +57,7 @@ pub struct Words {
     pub kits: Kits,
     pub texts: Texts,
     pub suite: Suite,
+    pub ums: Ums,
     /// What is wrong with the user's files.
     pub problems: Vec<String>,
 }
@@ -70,6 +72,7 @@ pub struct Desk {
     pub local: Arc<LocalModels>,
     pub pcs: Arc<Pcs>,
     pub media: Arc<Media>,
+    pub films: Arc<Films>,
     pub router: Arc<Router>,
     pub gateway: Arc<Gateway>,
     pub hub: Arc<Hub>,
@@ -166,6 +169,7 @@ impl Desk {
             &user_agent,
             maker,
         )?);
+        let films = Arc::new(Films::new(db.clone(), clock.clone(), hub.clone(), shelf.clone(), media.clone(), &data));
         let searches = Arc::new(Searches::new(
             db.clone(),
             clock.clone(),
@@ -220,6 +224,7 @@ impl Desk {
             local,
             pcs,
             media,
+            films,
             router,
             gateway,
             hub,
@@ -244,7 +249,8 @@ impl Desk {
         let (kits, mut problems) = Kits::load(Some(&self.data));
         let (texts, more) = Texts::load(Some(&self.data));
         let (suite, faults) = Suite::load(Some(&self.data));
-        problems.extend(more.into_iter().chain(faults));
-        *self.words.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Words { kits, texts, suite, problems });
+        let (ums, wrong) = Ums::load(Some(&self.data));
+        problems.extend(more.into_iter().chain(faults).chain(wrong));
+        *self.words.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(Words { kits, texts, suite, ums, problems });
     }
 }

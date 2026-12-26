@@ -95,10 +95,11 @@ async fn open(State(app): Here, Path(id): Path<String>, Words(q): Words<Page>) -
     let made = app.desk.media.of_conversation(&id)?;
     let learned = app.desk.brain.learned_in(&id)?;
     let web_chats = app.desk.errands.chats(&id)?;
+    let film = app.desk.films.of_conversation(&id)?.map(|f| f.id);
     let more = messages.len() == limit;
     Ok(Json(json!({
         "conversation": conversation, "messages": messages, "runs": runs, "steps": steps, "pictures": pictures, "made": made, "learned": learned,
-        "errand": errand, "web_chats": web_chats, "more": more
+        "errand": errand, "web_chats": web_chats, "film": film, "more": more
     })))
 }
 

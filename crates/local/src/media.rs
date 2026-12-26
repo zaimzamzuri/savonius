@@ -41,9 +41,12 @@ pub enum Makes {
     Sound,
     /// A text that is read aloud. The small models do that, which also read answers aloud.
     Speech,
+    /// The words of a video, for the editor. Nobody asks for this one, and nothing of it is in the gallery.
+    Words,
 }
 
 impl Makes {
+    /// What one can ask for.
     pub const ALL: [Self; 5] = [Self::Picture, Self::Video, Self::Music, Self::Sound, Self::Speech];
 
     /// Music and sounds come from another program than pictures and videos.
@@ -57,6 +60,7 @@ impl Makes {
             Self::Music => "music",
             Self::Sound => "sound",
             Self::Speech => "speech",
+            Self::Words => "words",
         }
     }
     pub fn one(self) -> &'static str {
@@ -66,6 +70,7 @@ impl Makes {
             Self::Music => "music",
             Self::Sound => "a sound",
             Self::Speech => "a spoken text",
+            Self::Words => "the words of a video",
         }
     }
     pub fn many(self) -> &'static str {
@@ -75,6 +80,7 @@ impl Makes {
             Self::Music => "music",
             Self::Sound => "sounds",
             Self::Speech => "spoken texts",
+            Self::Words => "the words of a video",
         }
     }
     /// How the file ends that comes out.
@@ -83,6 +89,7 @@ impl Makes {
             Self::Picture => "png",
             Self::Video => "webm",
             Self::Music | Self::Sound | Self::Speech => "wav",
+            Self::Words => "json",
         }
     }
 }
@@ -92,12 +99,14 @@ pub fn backend_of(build: &str) -> &str {
     build.split('-').next().unwrap_or(build)
 }
 
-/// Both programs, and the models that they run.
+/// The programs, and the models that they run.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Workshop {
     pub pictures: Builds,
     pub sounds: Builds,
+    /// FFmpeg, which cuts videos.
+    pub films: Builds,
     #[serde(rename = "model")]
     pub models: Vec<MediaModel>,
 }
@@ -130,6 +139,9 @@ pub struct MediaModel {
     /// It can go on from a picture.
     #[serde(default)]
     pub begins: bool,
+    /// For one that writes down words: the languages it understands.
+    #[serde(default)]
+    pub languages: Vec<String>,
     #[serde(rename = "part")]
     pub parts: Vec<Part>,
     #[serde(rename = "dial", default)]
@@ -295,9 +307,6 @@ impl Workshop {
             (m.dials, m.shapes, m.fixed, m.begins) = (other.dials, other.shapes, other.fixed, other.begins);
         }
         Ok(out)
-    }
-    pub fn builds(&self, makes: Makes) -> &Builds {
-        if makes.is_heard() { &self.sounds } else { &self.pictures }
     }
     pub fn model(&self, id: &str) -> Option<&MediaModel> {
         self.models.iter().find(|m| m.id == id)
@@ -518,12 +527,93 @@ pub async fn make(
     cancel: &CancellationToken,
     hears: Hears<'_>,
 ) -> Result<PathBuf> {
+    work(program, title, order.command()?, order.work, order.result(), cancel, hears).await
+}
+
+/// A word as the program has heard it, in thousandths of a second from the beginning of the sound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heard {
+    pub from: i64,
+    pub to: i64,
+    pub text: String,
+}
+
+/// A sound whose words are to be written down.
+pub struct Listen<'a> {
+    pub model: &'a MediaModel,
+    pub backend: &'a str,
+    pub device: u32,
+    pub models: &'a Path,
+    /// An empty folder of its own.
+    pub work: &'a Path,
+    /// A WAV file with one channel and [`HEARS`] numbers a second.
+    pub sound: &'a Path,
+    /// A code from the list of the model. It does not find the language out by itself.
+    pub language: &'a str,
+}
+
+/// What the models that listen take.
+pub const HEARS: u32 = 16_000;
+
+impl Listen<'_> {
+    fn command(&self) -> (Vec<OsString>, PathBuf) {
+        let out = self.work.join("words.json");
+        let mut args: Vec<OsString> = Vec::new();
+        let mut add = |name: &str, value: &std::ffi::OsStr| args.extend([OsString::from(name), value.into()]);
+        add("--task", "asr".as_ref());
+        add("--family", self.model.family.as_ref());
+        add("--backend", self.backend.as_ref());
+        add("--device", self.device.to_string().as_ref());
+        for part in &self.model.parts {
+            add(&part.option, below(self.models, &part.place()).as_ref());
+        }
+        add("--request-option", format!("language={}", self.language).as_ref());
+        add("--audio", self.sound.as_ref());
+        add("--words-out", out.as_ref());
+        args.push("--log".into());
+        (args, out)
+    }
+}
+
+/// Has a model write down what is said, with the time of every word.
+pub async fn listen(
+    program: &Program,
+    title: &str,
+    what: &Listen<'_>,
+    cancel: &CancellationToken,
+) -> Result<Vec<Heard>> {
+    #[derive(Deserialize)]
+    struct One {
+        start_sample: i64,
+        end_sample: i64,
+        word: String,
+    }
+    let (args, out) = what.command();
+    let out = work(program, title, args, what.work, out, cancel, &|_| {}).await?;
+    let odd = || Failure::failed(format!("{title} wrote down the words in a way that this app does not know."));
+    let text = std::fs::read(out).map_err(|_| odd())?;
+    // A letter can be cut in two between two words of a language with many signs.
+    let all: Vec<One> = serde_json::from_str(&String::from_utf8_lossy(&text)).map_err(|_| odd())?;
+    let at = |sample: i64| sample.max(0) * 1_000 / i64::from(HEARS);
+    Ok(all.into_iter().map(|w| Heard { from: at(w.start_sample), to: at(w.end_sample), text: w.word }).collect())
+}
+
+/// Starts the program and waits until its file is there.
+async fn work(
+    program: &Program,
+    title: &str,
+    args: Vec<OsString>,
+    work: &Path,
+    result: PathBuf,
+    cancel: &CancellationToken,
+    hears: Hears<'_>,
+) -> Result<PathBuf> {
     let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
     let mut launch = Launch::new(program.exe.clone(), &[], &folder);
-    launch.args = program.before.iter().cloned().chain(order.command()?).collect();
+    launch.args = program.before.iter().cloned().chain(args).collect();
     launch.set = program.set.clone();
     // What it unpacks for itself goes away with the job.
-    let work = order.work.to_string_lossy();
+    let work = work.to_string_lossy();
     launch.set.extend(["TMP", "TEMP", "TMPDIR"].map(|name| (name.to_string(), work.to_string())));
     let Started { mut child, job } = process::start(&launch)?;
     let (says, mut heard) = tokio::sync::mpsc::unbounded_channel();
@@ -554,7 +644,6 @@ pub async fn make(
     while let Ok(line) = heard.try_recv() {
         log.line(&line);
     }
-    let result = order.result();
     let there = std::fs::metadata(&result).is_ok_and(|m| m.is_file() && m.len() > 0);
     if end.success() && there {
         return Ok(result);
@@ -595,9 +684,18 @@ fn explain(title: &str, log: &str, code: Option<i32>) -> String {
 
 /// The graphics cards that the program finds, as people call them, and the number of the best one.
 pub async fn devices(program: &Program, title: &str) -> Result<(Vec<String>, u32)> {
+    Ok(cards_in(&answer(program, title, "--list-devices").await?))
+}
+
+/// Whether FFmpeg runs on this computer.
+pub async fn runs(program: &Program, title: &str) -> Result<()> {
+    answer(program, title, "-version").await.map(drop)
+}
+
+async fn answer(program: &Program, title: &str, question: &str) -> Result<String> {
     let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
     let mut launch = Launch::new(program.exe.clone(), &[], &folder);
-    launch.args = program.before.iter().cloned().chain(["--list-devices".into()]).collect();
+    launch.args = program.before.iter().cloned().chain([question.into()]).collect();
     launch.set = program.set.clone();
     launch.apart = true;
     // The first time a virus scanner looks at some hundred megabytes, and a Mac gets its graphics part ready.
@@ -606,7 +704,7 @@ pub async fn devices(program: &Program, title: &str) -> Result<(Vec<String>, u32
     if end.code != Some(0) {
         return Err(Failure::failed(explain(title, &format!("{}\n{}", end.output, end.errors), end.code)));
     }
-    Ok(cards_in(&end.output))
+    Ok(end.output)
 }
 
 /// `CUDA:0 "NVIDIA GeForce RTX 3080 Ti" [GPU]` is how audio.cpp lists them, and "CUDA0", a tab and the name how the other
@@ -647,19 +745,33 @@ mod tests {
     #[test]
     fn the_list_is_sound() {
         let shop = Workshop::own().unwrap();
-        for (builds, home) in [(&shop.pictures, "leejet/stable-diffusion.cpp"), (&shop.sounds, "0xShug0/audio.cpp")] {
+        for (builds, home) in [
+            (&shop.pictures, "leejet/stable-diffusion.cpp"),
+            (&shop.sounds, "0xShug0/audio.cpp"),
+            (&shop.films, "jellyfin/jellyfin-ffmpeg"),
+        ] {
             assert_eq!(builds.address, format!("https://github.com/{home}/releases/download/{}/", builds.version));
             assert!(builds.version.starts_with(&builds.starts) && !builds.starts.is_empty());
             for build in &builds.builds {
-                assert!(["cuda", "vulkan", "cpu", "metal"].contains(&backend_of(&build.id)), "{}", build.id);
+                let backend = backend_of(&build.id);
+                assert!(["cuda", "vulkan", "cpu", "metal", "windows", "mac"].contains(&backend), "{}", build.id);
                 for file in &build.files {
                     assert!(
                         file.sha256.len() == 64 && file.sha256.bytes().all(|b| b.is_ascii_hexdigit()),
                         "{}",
                         file.name
                     );
-                    assert!(file.size > 10_000_000 && [".zip", ".tar.gz"].iter().any(|e| file.name.ends_with(e)));
+                    assert!(
+                        file.size > 10_000_000 && [".zip", ".tar.gz", ".tar.xz"].iter().any(|e| file.name.ends_with(e))
+                    );
                 }
+            }
+            if builds.title == "FFmpeg" {
+                assert_eq!(
+                    builds.builds.iter().map(|b| b.system.as_str()).collect::<Vec<_>>(),
+                    ["windows-x86_64", "macos-aarch64"]
+                );
+                continue;
             }
             let windows: Vec<&str> =
                 builds.builds.iter().filter(|b| b.system == "windows-x86_64").map(|b| b.id.as_str()).collect();
@@ -687,6 +799,7 @@ mod tests {
                 assert!(d.usual.is_null() || d.usual == "" || d.check(Some(&d.usual)).is_ok(), "{}: {}", m.id, d.id);
                 assert_eq!(d.kind == Kind::Choice, !d.choices.is_empty(), "{}: {}", m.id, d.id);
             }
+            assert_eq!(m.languages.contains(&"ms".to_string()), m.makes == Makes::Words, "{}", m.id);
             let seen = |id: &str| m.dials.iter().any(|d| d.id == id && d.first);
             assert_eq!(m.shapes.is_empty(), !seen("width") || !seen("height"), "{}", m.id);
             for (name, width, height) in &m.shapes {

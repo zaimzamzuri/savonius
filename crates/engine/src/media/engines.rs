@@ -1,10 +1,10 @@
-//! The two programs that do the work: which of their builds is here, bringing one, and taking it away again.
+//! The programs that do the work: which of their builds is here, bringing one, and taking it away again.
 
 use super::{Media, faulty, stopped};
 use crate::local_models::{Progress, Work};
 use local::fetch::Word;
 use local::machine::Machine;
-use local::media::{Makes, backend_of, devices};
+use local::media::{Makes, backend_of, devices, runs};
 use local::program::{Build, Builds, Installed};
 use local::server::{self, Program};
 use serde::{Deserialize, Serialize};
@@ -15,16 +15,17 @@ use std::sync::atomic::Ordering;
 use tokio_util::sync::CancellationToken;
 use tools::{Failure, FailureKind, Result};
 
-/// One program makes what can be seen, the other one what can be heard.
+/// One program makes what can be seen, another one what can be heard, and the third one cuts videos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
     Pictures,
     Sounds,
+    Films,
 }
 
 impl Side {
-    pub const ALL: [Self; 2] = [Self::Pictures, Self::Sounds];
+    pub const ALL: [Self; 3] = [Self::Pictures, Self::Sounds, Self::Films];
 
     pub fn of(makes: Makes) -> Self {
         if makes.is_heard() { Self::Sounds } else { Self::Pictures }
@@ -33,7 +34,12 @@ impl Side {
         match self {
             Self::Pictures => "pictures",
             Self::Sounds => "sounds",
+            Self::Films => "films",
         }
+    }
+    /// The page of the window that brings it.
+    fn page(self) -> &'static str {
+        if self == Self::Films { "Video editor" } else { "Media" }
     }
     /// The setting that says which build is there.
     pub(crate) fn setting(self) -> String {
@@ -78,6 +84,7 @@ impl Media {
         match side {
             Side::Pictures => &shop.pictures,
             Side::Sounds => &shop.sounds,
+            Side::Films => &shop.films,
         }
     }
 
@@ -117,11 +124,14 @@ impl Media {
             }
             Standing::Old(_) => Err(what(
                 FailureKind::NotFound,
-                "This version of the app needs a newer program for it. One click on the page Media brings it.",
+                format!(
+                    "This version of the app needs a newer program for it. One click on the page {} brings it.",
+                    side.page()
+                ),
             )),
             Standing::Missing => Err(what(
                 FailureKind::NotFound,
-                "The program that makes it is not here yet. One click on the page Media brings it.",
+                format!("The program that makes it is not here yet. One click on the page {} brings it.", side.page()),
             )),
         }
     }
@@ -129,7 +139,11 @@ impl Media {
     /// Why this program cannot come to this computer, if the user can change that.
     fn lacks(&self, side: Side, machine: &Machine) -> Option<String> {
         let version = self.builds(side).wants_macos(machine)?;
-        let what = if side == Side::Pictures { "Pictures and videos" } else { "Music and sounds" };
+        let what = match side {
+            Side::Pictures => "Pictures and videos",
+            Side::Sounds => "Music and sounds",
+            Side::Films => "Cutting videos",
+        };
         Some(format!(
             "{what} need macOS {version} or newer. Every Mac with a chip by Apple can have it for free: open System Settings > General > Software Update."
         ))
@@ -220,7 +234,12 @@ impl Media {
             };
             // When a download fails, the next build would fail in the same way.
             let there = all.install(build, &root, &self.fetch, cancel, &told).await?;
-            match devices(&self.program_of(there), title).await {
+            let program = self.program_of(there);
+            let found = match side {
+                Side::Films => runs(&program, title).await.map(|()| (vec![], 0)),
+                _ => devices(&program, title).await,
+            };
+            match found {
                 Ok((found, _)) if build.needs_card() && found.is_empty() => {
                     last = Failure::failed(format!(
                         "{title} runs, but it does not find the graphics card. A newer driver from the maker of the card usually helps. This was the build \"{}\".",
@@ -276,6 +295,17 @@ impl Media {
         }
         self.hub.changed("media");
         Ok(())
+    }
+
+    /// FFmpeg, and the program beside it that says what is in a file.
+    pub(crate) fn cutter(&self) -> Result<(Program, Program)> {
+        let ffmpeg = self.engine(Side::Films)?.program;
+        if self.stand_in.is_some() {
+            return Ok((ffmpeg.clone(), ffmpeg));
+        }
+        let name = format!("ffprobe{}", std::env::consts::EXE_SUFFIX);
+        let probe = Program { exe: ffmpeg.exe.with_file_name(name), ..ffmpeg.clone() };
+        Ok((ffmpeg, probe))
     }
 
     pub(super) fn engine_view(&self, side: Side, machine: &Machine) -> Value {

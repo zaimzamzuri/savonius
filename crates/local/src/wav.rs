@@ -63,6 +63,16 @@ pub fn join(files: &[(Vec<u8>, f64)]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// A file around plain numbers of 16 bits, one channel, so many a second.
+pub fn of(sound: &[u8], rate: u32) -> Vec<u8> {
+    let size = |n: usize| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
+    let mut out = Vec::with_capacity(sound.len() + 44);
+    let mut add = |parts: &[&[u8]]| parts.iter().for_each(|p| out.extend(*p));
+    add(&[b"RIFF", &size(sound.len() + 36), b"WAVEfmt ", &size(16), &[1, 0, 1, 0], &rate.to_le_bytes()]);
+    add(&[&(rate * 2).to_le_bytes(), &[2, 0, 16, 0], b"data", &size(sound.len()), sound]);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,6 +83,7 @@ mod tests {
         let wav = spoken(&"x".repeat(32_000));
         assert_eq!(seconds(&wav), Some(1.0), "one channel, 16,000 numbers of two bytes a second");
         assert_eq!(seconds(&wav[..16_044]), Some(0.5), "cut off");
+        assert_eq!(of("x".repeat(32_000).as_bytes(), 16_000), wav);
         for nonsense in [&b"RIFF"[..], b"\x1aE\xdf\xa3 something else", &wav[..30], b"RIFF\x04\0\0\0WAVE"] {
             assert_eq!(seconds(nonsense), None);
         }

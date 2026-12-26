@@ -21,6 +21,7 @@ pub mod errands;
 #[cfg(test)]
 mod errands_tests;
 pub mod export;
+pub mod films;
 mod foreign;
 mod form;
 pub mod gateway;

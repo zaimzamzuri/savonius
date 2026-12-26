@@ -58,6 +58,24 @@ impl Texts {
     }
 }
 
+/// The sounds that people make while they think, in some languages.
+#[derive(Default)]
+pub struct Ums(BTreeMap<String, Vec<String>>);
+
+pub const OWN_UMS: &str = include_str!("../../../config/ums.toml");
+
+impl Ums {
+    pub fn load(folder: Option<&Path>) -> (Self, Option<String>) {
+        let mut out: BTreeMap<String, Vec<String>> = toml::from_str(OWN_UMS).unwrap_or_default();
+        let (more, problem) = user_file::<BTreeMap<String, Vec<String>>>(folder, "ums.toml");
+        out.extend(more.unwrap_or_default());
+        (Self(out), problem)
+    }
+    pub fn of(&self, language: &str) -> &[String] {
+        self.0.get(language).or_else(|| self.0.get("other")).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// A file with which the user changes the app's own lists. A broken one is reported and not used.
 pub fn user_file<T: DeserializeOwned>(folder: Option<&Path>, name: &str) -> (Option<T>, Option<String>) {
     let Some(path) = folder.map(|f| f.join(name)).filter(|p| p.is_file()) else { return (None, None) };
@@ -110,6 +128,9 @@ mod tests {
             "folder_now",
             "summary",
             "hints",
+            "film",
+            "film_look",
+            "film_translate",
             "handover",
             "found",
             "take_over",

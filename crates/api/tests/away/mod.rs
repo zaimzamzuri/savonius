@@ -350,3 +350,25 @@ async fn a_bot_is_connected_by_its_token_and_taken_away_again() {
     assert!(h.get("/away").await["bots"]["telegram"].is_null() && !h.app.is_reached());
     assert!(!h.app.has_to_stay_awake());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_plays_a_video_as_long_as_it_is_let_in() {
+    let folder = folder();
+    let stage = Stage::new(&folder);
+    let stand_in = StandIn { tailscale: Some(stage.program(&PLAY)), ..super::films::with_ffmpeg(&folder) };
+    let h = House::on(folder, stand_in).await;
+    let videos = h.that_cuts().await;
+    let id = h.post("/films", super::films::begin(&videos)).await["film"]["id"].as_str().unwrap().to_string();
+    let here = h.film_when(&id, "it can be played", |v| v["files"][0]["ready"] == true).await["play"].clone();
+    h.set(json!({ "away": { "remote": true } })).await;
+    h.way("open").await;
+    let mut phone = h.phone(&stage);
+    phone.sign_in(&h.code().await, "Phone").await;
+    let (_, view) = phone.call(Method::GET, &format!("/films/{id}"), None).await;
+    assert!(view["play"].is_string() && view["play"] != here, "an address of its own");
+    let address = format!("/play/{}/a/preview.mp4", view["play"].as_str().unwrap());
+    assert_eq!(phone.send(Method::GET, &address, None).await.status(), 200);
+    let device = h.get("/away").await["devices"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(h.call(Method::DELETE, &format!("/away/devices/{device}"), None).await.0, 204);
+    assert_eq!(phone.send(Method::GET, &address, None).await.status(), 404);
+}

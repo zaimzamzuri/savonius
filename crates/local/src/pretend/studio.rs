@@ -1,6 +1,6 @@
-//! Plays the two programs that make pictures and sounds. What comes out says what the program was told.
+//! Plays the programs that make pictures and sounds. What comes out says what the program was told.
 
-use super::{SLOWLY, argument, spoken};
+use super::{SLOWLY, argument, cutter, spoken};
 use crate::library::below;
 use crate::machine::MIB;
 use crate::media::{PREVIEW, Workshop};
@@ -30,7 +30,7 @@ pub fn workshop(system: &str) -> Workshop {
     for model in &mut shop.models {
         model.memory = 1_500 * MIB;
     }
-    for builds in [&mut shop.pictures, &mut shop.sounds] {
+    for builds in [&mut shop.pictures, &mut shop.sounds, &mut shop.films] {
         let build = |id: &str, any_card| Build {
             id: id.into(),
             name: format!("The {id} one"),
@@ -39,11 +39,9 @@ pub fn workshop(system: &str) -> Workshop {
             files: vec![],
             ..builds.builds[0].clone()
         };
-        let all = vec![
-            Build { maker: None, driver: None, ..build("vulkan", true) },
-            Build { maker: None, driver: None, ..build("cpu", false) },
-        ];
-        builds.builds = all;
+        let all =
+            [("vulkan", true), ("cpu", false)].map(|(id, card)| Build { maker: None, driver: None, ..build(id, card) });
+        builds.builds = if builds.title == "FFmpeg" { vec![build("cpu", false)] } else { all.to_vec() };
     }
     shop
 }
@@ -74,6 +72,9 @@ fn bar(step: u32, of: u32) {
 
 pub(super) fn play(role: &str, args: &[String]) -> ! {
     let end = |code: i32| -> ! { std::process::exit(code) };
+    if cutter::is_meant(args) {
+        end(cutter::play(args));
+    }
     if args.iter().any(|a| a == "--list-devices") {
         // The test program has begun a line of its own.
         println!("\n{}CPU\tPretend processor", if role == NO_CARD { "" } else { "Vulkan0\tPretend RTX\n" });
@@ -81,6 +82,11 @@ pub(super) fn play(role: &str, args: &[String]) -> ! {
     }
     let told = |name: &str| argument(args, name).unwrap_or_default().to_string();
     let read = |path: String| std::fs::read_to_string(path).unwrap_or_default();
+    if told("--task") == "asr" {
+        let words = cutter::words_of(&std::fs::read(told("--audio")).unwrap_or_default(), &told("--request-option"));
+        let _ = std::fs::write(told("--words-out"), words);
+        end(0);
+    }
     let heard = args.iter().any(|a| a == "--task");
     let request: Value = serde_json::from_str(&read(told("--request-sequence"))).unwrap_or_default();
     let words = if heard {

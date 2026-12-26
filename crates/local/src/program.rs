@@ -226,13 +226,15 @@ fn find(folder: &Path, program: &str) -> Option<PathBuf> {
 fn untar(packed: &Path, to: &Path) -> Result<()> {
     let problem = |e: &str| Failure::failed(format!("{} cannot be unpacked: {}.", packed.display(), e.trim()));
     std::fs::create_dir_all(to).map_err(|e| problem(&e.to_string()))?;
-    let done = Command::new("/usr/bin/tar").arg("-xzf").arg(packed).arg("-C").arg(to).output();
+    // It finds out by itself how the file is packed.
+    let done = Command::new("/usr/bin/tar").arg("-xf").arg(packed).arg("-C").arg(to).output();
     let done = done.map_err(|e| problem(&e.to_string()))?;
     if done.status.success() { Ok(()) } else { Err(problem(&String::from_utf8_lossy(&done.stderr))) }
 }
 
 fn unpack(packed: &Path, to: &Path, cancel: &CancellationToken) -> Result<()> {
-    if packed.to_string_lossy().ends_with(".tar.gz") {
+    let name = packed.to_string_lossy();
+    if [".tar.gz", ".tar.xz"].iter().any(|end| name.ends_with(end)) {
         return untar(packed, to);
     }
     let problem = |e: &dyn std::fmt::Display| Failure::failed(format!("{} cannot be unpacked: {e}.", packed.display()));
@@ -399,14 +401,17 @@ mod tests {
         std::fs::create_dir_all(from.join("llama-b7")).unwrap();
         std::fs::write(from.join("llama-b7/llama-server"), "program").unwrap();
         std::os::unix::fs::symlink("llama-server", from.join("llama-b7/libllama.dylib")).unwrap();
-        let packed = root.join("one.tar.gz");
         let tar = |args: &[&std::ffi::OsStr]| {
             assert!(Command::new("/usr/bin/tar").args(args).status().unwrap().success());
         };
-        tar(&["-czf".as_ref(), packed.as_ref(), "-C".as_ref(), from.as_ref(), "llama-b7".as_ref()]);
-        unpack(&packed, &to, &CancellationToken::new()).unwrap();
-        assert_eq!(find(&to, "llama-server").unwrap(), to.join("llama-b7/llama-server"));
-        assert_eq!(std::fs::read_link(to.join("llama-b7/libllama.dylib")).unwrap(), Path::new("llama-server"));
+        for (name, how) in [("one.tar.gz", "-czf"), ("one.tar.xz", "-cJf")] {
+            let (packed, to) = (root.join(name), to.join(name));
+            tar(&[how.as_ref(), packed.as_ref(), "-C".as_ref(), from.as_ref(), "llama-b7".as_ref()]);
+            unpack(&packed, &to, &CancellationToken::new()).unwrap();
+            assert_eq!(find(&to, "llama-server").unwrap(), to.join("llama-b7/llama-server"));
+            assert_eq!(std::fs::read_link(to.join("llama-b7/libllama.dylib")).unwrap(), Path::new("llama-server"));
+        }
+        let packed = root.join("one.tar.gz");
         std::fs::write(&packed, "no such file").unwrap();
         let end = unpack(&packed, &to, &CancellationToken::new());
         assert!(end.unwrap_err().message.contains("cannot be unpacked"));

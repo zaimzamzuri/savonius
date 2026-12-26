@@ -3,6 +3,7 @@
 mod away;
 mod brain;
 mod by_hand;
+mod films;
 mod jobs;
 mod media;
 mod pcs;
@@ -1363,6 +1364,8 @@ async fn models_are_tested_from_the_window() {
     let (status, _) = h.call(Method::DELETE, "/benchmarks/results", None).await;
     assert!(status.is_success() && h.get("/benchmarks").await["results"] == json!([]));
     assert!(h.get("/words").await["files"]["benchmarks"]["default"].as_str().unwrap().contains("[[test]]"));
+    h.call(Method::PUT, "/words/ums", Some(json!({ "text": "en = [\"like\"]" }))).await;
+    assert_eq!(h.app.desk.words().ums.of("en"), ["like"], "what counts as an um is up to the user");
     let broken = h.refused(Method::PUT, "/words/benchmarks", json!({ "text": "[[test]]\nid = 4" })).await;
     assert!(broken.contains("benchmarks.toml"), "{broken}");
 }

@@ -597,7 +597,7 @@ fn a_prepared_file_is_refused_or_counts_as_one_from_elsewhere() {
 #[test]
 fn what_is_installed_here_is_known_after_a_backup_too() {
     let p = Place::new();
-    let programs = ["llama", "media.pictures", "media.sounds"];
+    let programs = ["llama", "media.pictures", "media.sounds", "media.films"];
     let there = "SELECT key || ' ' || value_json FROM settings WHERE key NOT IN ('settings', 'born') ORDER BY key";
     p.db().set_setting("llama", &"gone since").unwrap();
     let before = p.backup(Why::You, NOW);
@@ -605,7 +605,7 @@ fn what_is_installed_here_is_known_after_a_backup_too() {
         p.db().set_setting(program, &"here").unwrap();
     }
     p.bring_back(&before).unwrap();
-    assert_eq!(p.ask(there), r#"llama "here" media.pictures "here" media.sounds "here""#);
+    assert_eq!(p.ask(there), r#"llama "here" media.films "here" media.pictures "here" media.sounds "here""#);
     let with_them = p.backup(Why::You, NOW + 1);
     p.run("DELETE FROM settings WHERE key LIKE 'media.%'");
     p.bring_back(&with_them).unwrap();

@@ -53,19 +53,40 @@ pub struct Desktop {
     steps: AtomicI8,
 }
 
+impl Desktop {
+    /// Opens one of the system's choosers. What comes back is there once the user has chosen or closed it.
+    fn choose<T, F>(&self, open: impl FnOnce() -> F + Send + 'static) -> Option<BoxFuture<'static, Option<T>>>
+    where
+        T: Send + 'static,
+        F: Future<Output = Option<T>> + Send + 'static,
+    {
+        // On a Mac windows, dialogs among them, belong to the first thread.
+        if cfg!(target_os = "macos") {
+            let (tell, hear) = tokio::sync::oneshot::channel();
+            self.handle.get()?.run_on_main_thread(move || drop(tell.send(open()))).ok()?;
+            Some(async move { hear.await.ok()?.await }.boxed())
+        } else {
+            Some(open().boxed())
+        }
+    }
+}
+
 impl Shell for Desktop {
     fn pick_folder(&self) -> Option<BoxFuture<'static, Option<PathBuf>>> {
         let window = self.window()?;
         let open = move || rfd::AsyncFileDialog::new().set_title("Choose a folder").set_parent(&window).pick_folder();
-        // On a Mac windows, dialogs among them, belong to the first thread.
-        let choice = if cfg!(target_os = "macos") {
-            let (tell, hear) = tokio::sync::oneshot::channel();
-            self.handle.get()?.run_on_main_thread(move || drop(tell.send(open()))).ok()?;
-            async move { hear.await.ok()?.await }.boxed()
-        } else {
-            open().boxed()
-        };
+        let choice = self.choose(open)?;
         Some(async move { choice.await.map(|f| f.path().to_path_buf()) }.boxed())
+    }
+
+    fn pick_files(&self, endings: &'static [&'static str]) -> Option<BoxFuture<'static, Vec<PathBuf>>> {
+        let window = self.window()?;
+        let open = move || {
+            let dialog = rfd::AsyncFileDialog::new().set_title("Choose videos, pictures or sounds").set_parent(&window);
+            dialog.add_filter("Videos, pictures and sounds", endings).add_filter("Everything", &["*"]).pick_files()
+        };
+        let choice = self.choose(open)?;
+        Some(async move { choice.await.into_iter().flatten().map(|f| f.path().to_path_buf()).collect() }.boxed())
     }
 
     fn is_desktop(&self) -> bool {

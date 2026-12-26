@@ -82,6 +82,7 @@ dependencies = [
  "bots",
  "domain",
  "engine",
+ "film",
  "futures-util",
  "link",
  "local",
@@ -1192,6 +1193,7 @@ dependencies = [
  "base64 0.23.1",
  "bots",
  "domain",
+ "film",
  "link",
  "local",
  "mcp",
@@ -1326,6 +1328,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0a5cff589680ff103df1735af675a35ebc6c8cf4e380414febcd1d08c7e26a"
 dependencies = [
  "memoffset",
+]
+
+[[package]]
+name = "film"
+version = "0.1.0"
+dependencies = [
+ "local",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tools",
+ "tracing",
 ]
 
 [[package]]

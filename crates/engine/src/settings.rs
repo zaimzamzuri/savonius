@@ -4,6 +4,7 @@ use crate::local_models::{FASTEST, SLOWEST};
 use crate::media::Side;
 use domain::cost::CostPolicy;
 use domain::task::{Mode, TaskKind};
+use film::ffmpeg::Quality;
 use providers::profile::is_own_pc;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -304,15 +305,16 @@ impl Default for Local {
 pub struct Media {
     /// Which build of the program for pictures and videos runs: "auto", or the id of one in config/media.toml.
     pub pictures: String,
-    /// The same for music and sounds.
+    /// The same for music and sounds, and for cutting videos.
     pub sounds: String,
+    pub films: String,
     /// The model that makes a "picture", a "video", "music" or a "sound", by its id. Left out: the first one that is here.
     pub models: BTreeMap<String, String>,
 }
 
 impl Default for Media {
     fn default() -> Self {
-        Self { pictures: "auto".into(), sounds: "auto".into(), models: BTreeMap::new() }
+        Self { pictures: "auto".into(), sounds: "auto".into(), films: "auto".into(), models: BTreeMap::new() }
     }
 }
 
@@ -321,12 +323,14 @@ impl Media {
         match side {
             Side::Pictures => &self.pictures,
             Side::Sounds => &self.sounds,
+            Side::Films => &self.films,
         }
     }
     pub fn choose(&mut self, side: Side, build: String) {
         match side {
             Side::Pictures => self.pictures = build,
             Side::Sounds => self.sounds = build,
+            Side::Films => self.films = build,
         }
     }
 }
@@ -418,6 +422,17 @@ impl Pcs {
     pub const READ: &str = "read";
     /// Turning texts into numbers, so that they are found by their meaning.
     pub const FIND: &str = "find";
+}
+
+/// Cutting videos: what the user took last, so that nobody has to say it again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Films {
+    /// Where finished videos go. "": into the project of the chat, or to the user's other videos.
+    pub folder: String,
+    pub quality: Quality,
+    /// The language that is spoken in them, such as "en" or "ms". "": nobody has said it yet.
+    pub language: String,
 }
 
 /// Chat websites that the user works with by hand.
@@ -565,6 +580,7 @@ pub struct Settings {
     pub bench: Bench,
     pub local: Local,
     pub media: Media,
+    pub films: Films,
     pub voice: Voice,
     pub away: Away,
     pub pcs: Pcs,
@@ -599,6 +615,7 @@ impl Settings {
             }
         }
         within("The reserve", self.routing.reserve, 0.0, 0.9)?;
+        self.films.quality.check()?;
         within("The weight of the starting guess", self.routing.guess_weight, 0.0, 1000.0)?;
         within("Attempts", self.routing.max_attempts as f64, 1.0, 10.0)?;
         within("The longest wait", self.routing.max_wait_seconds as f64, 0.0, 3600.0)?;

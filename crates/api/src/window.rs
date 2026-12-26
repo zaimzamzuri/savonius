@@ -7,6 +7,7 @@ mod bench;
 mod brain;
 mod by_hand;
 mod chat;
+pub mod films;
 mod live;
 pub mod local;
 mod media;
@@ -47,6 +48,7 @@ pub fn routes() -> Router<Arc<App>> {
         .merge(accounts::routes())
         .merge(local::routes())
         .merge(media::routes())
+        .merge(films::routes())
         .merge(pcs::routes())
         .merge(chat::routes())
         .merge(by_hand::routes())

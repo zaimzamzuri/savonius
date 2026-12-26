@@ -7,6 +7,7 @@ use crate::card::Folded;
 use crate::chats::{Origin, Stored};
 use crate::context::{Attachments, Frame, OLD_FILE, weight};
 use crate::crew::{Crew, Exact, Form, NoDiary, output, own, waits};
+use crate::films;
 use crate::gateway::Answer;
 use crate::halfway::{is_answer, left_open, settled};
 use crate::helpers::{problems, report, review_form};
@@ -285,7 +286,13 @@ impl Crew {
         let called = all_called(raw.iter());
         let mut turn = desk.unpack(raw, usize::MAX, FILE);
         let folder = self.workspace.as_ref().map(overview).unwrap_or_default();
-        let begins = Begins { tools, skills: reads(&offers, &pick), notes, folder, hint: desk.hints(&hits, tools) };
+        let film = self.conversation_id.as_ref().filter(|_| tools).map(|id| desk.film_note(id)).transpose();
+        let film = film.unwrap_or_else(|e| {
+            tracing::warn!("a question goes without a word about its video: {}", e.message);
+            None
+        });
+        let hint = film.unwrap_or_default() + &desk.hints(&hits, tools);
+        let begins = Begins { tools, skills: reads(&offers, &pick), notes, folder, hint };
         let budget = self.fill(room);
         if let Some(read) = &before {
             job.stay.get_or_insert_with(|| read.route_id.clone());
@@ -420,7 +427,9 @@ impl Crew {
         let calls = last.iter().flat_map(|m| &m.message.tool_calls).map(|c| c.name.as_str());
         // Whoever switched the administrator rights on wants them used.
         let rights = desk.admin.is_on(id).then_some(tools::admin::NAME);
-        let used = calls.chain(rights).filter(|name| there.iter().all(|t| t.name != *name));
+        // And whoever has a video open beside the chat speaks about that.
+        let film = desk.films.of_conversation(id).ok().flatten().map(|_| films::EDIT);
+        let used = calls.chain(rights).chain(film).filter(|name| there.iter().all(|t| t.name != *name));
         let used: BTreeSet<&str> = used.collect();
         let kits = &desk.words().kits.kits;
         out.extend(kits.iter().filter(|k| k.tools.iter().any(|t| used.contains(t.as_str()))).map(|k| k.id.clone()));

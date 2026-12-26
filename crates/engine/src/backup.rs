@@ -21,7 +21,7 @@ use store::rusqlite::{Connection, OpenFlags};
 use store::{Db, Error, Result, params};
 
 /// The user's own texts.
-const TEXTS: [&str; 4] = ["prompts.toml", "roles.toml", "kits.toml", "benchmarks.toml"];
+const TEXTS: [&str; 5] = ["prompts.toml", "roles.toml", "kits.toml", "ums.toml", "benchmarks.toml"];
 /// Folders in which everything is the user's own.
 const OWN: [&str; 3] = ["providers", "benchmarks", "skills"];
 /// Files of chats and jobs. Each has a name of its own, so one more does no harm.
