@@ -13,6 +13,10 @@ Jobs that start by themselves.
 - **They never cost money,** whatever you have allowed elsewhere.
 - **Nothing is forgotten.** If the app was closed at that time, the job is made up for once. If one is left out, the list says why.
 
+### Fixed
+
+- The name of a chat no longer ends in the middle of a number or a file name. "What is new in 1.4?" became "What is new in 1".
+
 ## 0.8.0, not released yet
 
 ChatGPT and other websites that only people may use, and an interface that other programs can rely on.

@@ -124,7 +124,11 @@ fn stored(r: &store::rusqlite::Row) -> store::rusqlite::Result<Stored> {
 pub fn title_of(text: &str) -> String {
     let line = text.lines().map(|l| l.trim().trim_start_matches(['#', '>', '-', '*', ' '])).find(|l| !l.is_empty());
     let Some(line) = line else { return UNTITLED.into() };
-    let first = line.split_inclusive(['.', '?', '!']).next().unwrap_or(line);
+    // The dot in "version 1.4" ends nothing.
+    let ends = |(at, c): &(usize, char)| {
+        matches!(c, '.' | '?' | '!') && line[at + 1..].chars().next().is_none_or(char::is_whitespace)
+    };
+    let first = line.char_indices().find(ends).map_or(line, |(at, _)| &line[..=at]);
     let line = if first.chars().count() >= 12 { first } else { line };
     let line = line.trim_end_matches(['.', ':', ',']).trim();
     if line.chars().count() <= 60 {
@@ -451,6 +455,8 @@ mod tests {
             ("Hi", "Hi"),
             ("How do I bake bread? I have no oven.", "How do I bake bread?"),
             ("# Fix the login.\nIt fails", "Fix the login"),
+            ("What is new in 1.4? I need it today.", "What is new in 1.4?"),
+            ("Read config.toml and tell me what it does", "Read config.toml and tell me what it does"),
             ("\n\n", UNTITLED),
             (
                 "Write a program that reads every single file in a folder and prints the longest line",
