@@ -1509,7 +1509,7 @@ mod tests {
             let why = tool("run_command", &stays, &ctx).await.unwrap_err();
             assert_eq!(why.kind, FailureKind::Timeout);
             assert!(!why.message.contains("Private"), "{}", why.message);
-            if why.message.contains("skill:pdf/scripts/say.js\nstay") {
+            if why.message.replace('\\', "/").contains("skill:pdf/scripts/say.js\nstay") {
                 break;
             }
             assert!(seconds < 40, "{}", why.message);

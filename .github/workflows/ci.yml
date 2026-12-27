@@ -43,6 +43,7 @@ jobs:
           node scripts/notices.mjs --check
       # One fault does not hide the next: everything below runs in any case.
       - name: The engine
+        if: ${{ !cancelled() }}
         run: cargo test --locked --no-fail-fast
       - name: The desktop program
         if: ${{ !cancelled() }}

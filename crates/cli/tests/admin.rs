@@ -41,8 +41,8 @@ async fn the_program_is_its_own_helper_and_listens_to_nobody_else() {
     let thief = std::thread::spawn(|| stranger(Instant::now() + Duration::from_secs(5)));
     let helper = tools::admin::start_without_rights(Path::new(PROGRAM)).await.unwrap();
     let cancel = CancellationToken::new();
-    let done = helper.run(&launch(&["/c", "echo", "from the helper"]), &cancel).await.unwrap();
-    assert_eq!((done.code, done.output.trim()), (Some(0), "from the helper"));
+    let done = helper.run(&launch(&["/c", "echo", "from-the-helper"]), &cancel).await.unwrap();
+    assert_eq!((done.code, done.output.trim()), (Some(0), "from-the-helper"));
     let slow = launch(&["/c", "ping", "-n", "60", "127.0.0.1"]);
     let (stopped, _) = tokio::join!(helper.run(&slow, &cancel), async {
         tokio::time::sleep(Duration::from_millis(700)).await;

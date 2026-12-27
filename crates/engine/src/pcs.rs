@@ -240,7 +240,8 @@ impl Pcs {
         let pace = if usual {
             Pace { beat: seconds(5), silence: seconds(15), again: seconds(1), seldom: seconds(30), look: soon(1_500) }
         } else {
-            Pace { beat: soon(200), silence: soon(1_500), again: soon(50), seldom: soon(200), look: soon(400) }
+            // Windows takes two seconds to say that nobody listens at a port, and only then it is looked for elsewhere.
+            Pace { beat: soon(200), silence: soon(3_000), again: soon(50), seldom: soon(200), look: soon(400) }
         };
         Ok(Self {
             http: http.map_err(|e| store::Error::other(e.to_string()))?,
