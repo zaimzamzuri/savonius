@@ -2,6 +2,26 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.13.1, 2026-12-27
+
+For everybody who begins: one free Google key is enough for chats, files and code.
+
+### New
+
+- **Google AI Studio stands first.** *Providers* marks it "Start here": one key, eight models, no card. The app says what you should know before: Google learns from what you send there and people may read it, so nothing private belongs there. In the EEA, Switzerland and the United Kingdom apps may use only its paid part, so OpenRouter and Groq are the ones to begin with there.
+- **Gemma 4 at Google,** in two sizes, with 14,400 requests a day each. Both read pictures and can use tools, and Google has no paid price for them. They take at most 16,000 tokens a minute, so long chats go to the other models.
+- **Google's limits, model by model.** Until now the app guessed 5 requests a minute and did not know how many there are a day. Now it knows both: 20 a day for each strong model, 500 for each light one. It shows what is left and changes to another model in time. These are the limits of a free project on 27 December 2026. If Google shows you others, you can enter them in the profile.
+
+Nobody has tried Google with a real key yet. After connecting, *Full check* says what works with yours.
+
+### Repaired
+
+- **The browser of the agents and of the live view still asked its maker two things.** When a page had a form, Edge told Microsoft and Chrome told Google which fields it has. That goes out as numbers made from their names, not what somebody types in. Chrome also asked Google whether there is an AI search for this country. Both are switched off now, and a test listens whether it stays that way.
+- When a page did not open, the app could name the wrong reason: that of another address which the page or the browser had wanted before.
+- On computers with some of Intel's server processors, the app said that a part of a model lies on the graphics card, although there was none.
+- When a program was stopped on a busy computer, the last lines it had written could be missing.
+- When a site offered a file instead of a page, a busy computer said only that the page could not be opened. Now it says which file it was.
+
 ## 0.13.0, 2026-12-27
 
 The biggest step so far: models on your own computers, your PCs working together, a version for the Mac, and an assistant that talks, remembers, makes pictures and cuts videos.

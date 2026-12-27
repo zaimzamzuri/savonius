@@ -1,6 +1,6 @@
 # Status
 
-Updated on 27 December 2026, for version 0.13.0.
+Updated on 27 December 2026, for version 0.13.1.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -226,7 +226,7 @@ On 26 December 2026, on the same Mac, with practice models:
 |---|---|---|---|
 | OpenRouter | yes | never | Implemented, awaiting credentials |
 | Groq | yes | never | Implemented, awaiting credentials |
-| Google AI Studio | yes, exact limits only visible after signing in | never | Implemented, awaiting credentials |
+| Google AI Studio | yes, the limits are those that Google showed for a free project on 27 December 2026 | never | Implemented, awaiting credentials. Gemma 4 with tools follows Google's page about it |
 | Kenari | yes | never | Implemented, awaiting credentials |
 | Inferaft | yes | never | Implemented, awaiting credentials |
 | dl.new | yes | never | Implemented, awaiting credentials |
@@ -317,7 +317,7 @@ No fault is known that is not fixed. These limits are:
 - The first start after installing can take a few seconds longer, because the virus scanner looks at the new program.
 - Where Windows' *Controlled folder access* is on, projects in Documents, Pictures and similar folders cannot be changed until the app is allowed there. The app says so.
 - Windows, and Macs with a chip by Apple. On a Mac there are no administrator rights for a chat. Linux has no package and no safe place for keys yet.
-- Version 0.1.0 cannot update itself. Everybody installs 0.13.0 once by hand.
+- Version 0.1.0 cannot update itself. Who still has it installs the newest version once by hand.
 - The first start of llama.cpp needs the Visual C++ runtime by Microsoft. Most PCs have it. Where it is missing, the app says so and gives the address.
 - Tool servers that need a sign-in page (OAuth) or ask back during a call do not work yet.
 - The live view has no sound, no downloads, no files for a page, and no pickers for dates and colours. A screen reader is told only the title of the page.
@@ -344,11 +344,11 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.13.0 on 27 December 2026 with Rust 1.100, on Windows 11 and on a Mac with an M1. GitHub runs all but the last two rows on its own Windows and Mac computers before every release.
+Version 0.13.1 on 27 December 2026 with Rust 1.100, on Windows 11 and on a Mac with an M1. GitHub runs all but the last two rows on its own Windows and Mac computers before every release. Those two were last run with 0.13.0, and nothing that they test has changed since.
 
 | | Windows | Mac |
 |---|---|---|
-| `cargo test --locked` | 1,114 passed | 1,123 passed |
+| `cargo test --locked` | 1,120 passed | 1,130 passed |
 | `cargo test --locked -p desktop` | 8 passed | 14 passed |
 | `cargo clippy --locked --all-targets`, also for the desktop program | nothing to report | nothing to report |
 | `npm run check`, `npm test` | types are right, 185 passed | the same |
@@ -361,4 +361,4 @@ Most tests that Cargo calls "ignored" are not skipped checks: they are small ser
 
 ## Next recommended action
 
-Connect OpenRouter and Groq with real keys and run *Full check* on both. Then, on Windows and with a graphics card: llama.cpp, pictures, videos, music and voices as the app brings them, a real microphone, and a second PC. Write the outcome into the tables above.
+Connect Google AI Studio, OpenRouter and Groq with real keys and run *Full check* on each. Then, on Windows and with a graphics card: llama.cpp, pictures, videos, music and voices as the app brings them, a real microphone, and a second PC. Write the outcome into the tables above.

@@ -31,7 +31,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** Version 0.13.0 does everything described here, and its tests pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. On Windows only the models ran on a graphics card so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
+> **Where it stands.** Version 0.13.1 does everything described here, and its tests pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. On Windows only the models ran on a graphics card so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
@@ -65,13 +65,13 @@ A Savonius rotor is a wind turbine that turns whichever way the wind blows. Say 
 
 ## What is free today
 
-Read on **23 December 2026** from the services' own pages. Savonius is built for these eleven, and any other service or program that speaks OpenAI's or Anthropic's format can be added by its address.
+Read on **23 December 2026** from the services' own pages, and Google's on 27 December. Savonius is built for these eleven, and any other service or program that speaks OpenAI's or Anthropic's format can be added by its address.
 
 | Service | The free part | What it wants | What happens to your text |
 |:---|:---|:---|:---|
+| **Google AI Studio** | 6 Gemini models that read up to a million tokens: 20 requests a day for each of the four strong ones, 500 for each of the two light ones. And Gemma 4 in two sizes, 14,400 a day each, for short texts | A project without billing, no card. **Not for the EEA, Switzerland and the United Kingdom** | **Used to improve Google's products, and people may read it** |
 | **OpenRouter** | About a dozen models, 50 requests a day | An account, no card | Depends on the model: some keep it or learn from it |
 | **Groq** | 3 models, each with 100 requests and 200,000 tokens a day | An account on the Free plan, no card | Not used for training. Logs up to 30 days against abuse |
-| **Google AI Studio** | 6 Gemini models that read up to a million tokens. The exact limits are shown after signing in | A project without billing | Used to improve Google's products, and people may read it |
 | **Kenari** | 9 open models, 50 requests a day | An account | It says it does not store it. It does not say who runs a model |
 | **Inferaft** | DeepSeek V4.1 Flash, 5 million tokens a day, until 30 March 2027 | Google sign-in, no credits on the account | It says it does not store it, and says nothing about training |
 | **dl.new** | DeepSeek V4.1 Flash, 641,000 counted tokens a week | A GitHub account that is some months old | It says it does not store it |
@@ -81,7 +81,7 @@ Read on **23 December 2026** from the services' own pages. Savonius is built for
 | **AIHubMix** | About 40 models, but only 10 calls in total | An account, personal use only | The makers of some models may learn from it |
 | **LLM Gateway** | Nothing at the moment. The app keeps looking | | |
 
-**Added up, without a card:** 410 requests a day where requests are counted (OpenRouter 50, Groq 3 x 100, Kenari 50, NovAI 10), and 5 million tokens a day plus 641,000 a week where tokens are counted (Inferaft, dl.new), if every service kept its published limits.
+**Added up, without a card:** 1,490 requests a day where requests are counted (Google 1,080, Groq 3 x 100, OpenRouter 50, Kenari 50, NovAI 10), 28,800 more for short texts with Gemma 4 at Google, and 5 million tokens a day plus 641,000 a week where tokens are counted (Inferaft, dl.new), if every service kept its limits. Google shows its limits only after signing in: these are the ones of a free project on 27 December 2026, and yours may differ.
 
 Free offers change every few weeks, so the app reads the model lists again every six hours. New free models appear by themselves, and models that begin to cost money are switched off. [Providers](docs/PROVIDERS.md) has the source of every line, and says which small deposit is worth it and which is not. The app never asks you for one.
 
@@ -812,7 +812,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
    ```sh
    curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
    ```
-2. **Connect a free account.** Open **Providers**, pick a service, follow the link to its key page and paste the key. OpenRouter is an easy start: one key, many models, no card. No account at all? Open **My PCs** and press *Get it* beside the model that suits your computer.
+2. **Connect a free account.** Open **Providers**, pick a service, follow the link to its key page and paste the key. Google AI Studio is the one to begin with: one key, eight models, no card. Google learns from what you send there, and people may read it, so nothing private. And its free part is not for the EEA, Switzerland and the United Kingdom: OpenRouter and Groq are the start there, also without a card. No account at all? Open **My PCs** and press *Get it* beside the model that suits your computer.
 3. **Ask something.** Beside the answer you see which model wrote it, why that one, and what is left.
 
 Would you like to look around first? Without an account, simple rules on your computer give practice answers, always marked as practice.
@@ -876,7 +876,7 @@ Not yet. The connections were written from each service's public documents and t
 <details>
 <summary><b>Which accounts should I make first?</b></summary>
 
-OpenRouter, then Groq. Neither needs a card. After that, Google AI Studio is good for long texts that are not private, and Kenari and Inferaft for more room. One account per person at each service.
+Google AI Studio, then OpenRouter and Groq. None of them needs a card. One Google key brings eight models and the most free requests, but Google learns from what you send there and people may read it, and its free part is not for the EEA, Switzerland and the United Kingdom. For private things take a model on your own PC. Kenari and Inferaft give more room. One account per person at each service.
 
 </details>
 
