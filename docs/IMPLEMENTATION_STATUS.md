@@ -25,7 +25,7 @@ Updated on 27 December 2026, for version 0.13.0.
 | 14 Web search with a free account | Tavily, with its monthly allowance counted. **Implemented, awaiting credentials** |
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
 | 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **The helper was tried on Windows without its rights.** Windows' own question was not tried yet |
-| 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried with Chrome on a Mac so far**, not yet on Windows |
+| 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried by hand with Chrome on a Mac.** On Windows its tests pass with a real browser |
 | 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
 | 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
 | 20 The whole app on other devices | A third door, reached through Tailscale, a code for each new device, shutting one out at once, and pages that fit a phone. **Tried with a stand-in for Tailscale, and with Chrome showing a phone** |
@@ -39,7 +39,7 @@ Updated on 27 December 2026, for version 0.13.0.
 | 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **Pictures, videos and sounds were made on a Mac.** Music was not tried to its end yet |
-| 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on a Mac with the real FFmpeg, the real Whisper and a small real model** |
+| 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on a Mac with the real FFmpeg, the real Whisper and a small real model.** On Windows only the cutting was tried |
 
 ## Packaging and release
 
@@ -271,7 +271,9 @@ On 27 December 2026, on the same Mac with 8 GB, with the real programs that the 
 | Cuts | A flash and a tone at the same moment stay together, to the very picture |
 | Qwen3.5 4B on this Mac, asked in four sentences: cut silences and ums, put a title for three seconds, make it vertical with English subtitles, keep only the part about photos | All four done right, in 20 to 53 seconds each |
 
-**Still to be tried:** all of it on Windows, a real recording by a camera, long videos, a model that looks at real scenes, and real translations.
+On Windows the three tests with a real FFmpeg (7.1.1, not the one that the app brings) pass since the same day: all kinds of videos are got ready, a cut is exact to the picture, and a list of files that pretends to be a video is refused.
+
+**Still to be tried:** the editor on Windows with the programs that the app brings, a real recording by a camera, long videos, a model that looks at real scenes, and real translations.
 
 ## Remaining
 
@@ -318,16 +320,16 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.13.0, so far only on 27 December 2026 on a Mac with an M1, with Rust 1.100. **On Windows it still has to run.**
+Version 0.13.0 on 27 December 2026 with Rust 1.100, on Windows 11 and on a Mac with an M1. GitHub runs all but the last two rows on its own Windows and Mac computers before every release.
 
-| | |
-|---|---|
-| `cargo test --locked` | 1,123 passed |
-| `cargo test --locked -p desktop` | 14 passed |
-| `cargo clippy --locked --all-targets` for Windows and for the Mac, also for the desktop program | nothing to report |
-| `npm run check`, `npm test` | types are right, 185 passed |
-| The three tests by hand with the real FFmpeg | passed |
-| The seven tests by hand with the real llama.cpp | each of them passed when its part was built |
+| | Windows | Mac |
+|---|---|---|
+| `cargo test --locked` | 1,114 passed | 1,123 passed |
+| `cargo test --locked -p desktop` | 8 passed | 14 passed |
+| `cargo clippy --locked --all-targets`, also for the desktop program | nothing to report | nothing to report |
+| `npm run check`, `npm test` | types are right, 185 passed | the same |
+| The three tests by hand with the real FFmpeg | passed | passed |
+| The seven tests by hand with the real llama.cpp | not run. What was tried in the app stands [above](#models-on-your-own-pc-what-was-really-checked) | each of them passed when its part was built |
 
 Version 0.1.0 on 24 December 2026, on Windows 11 with Rust 1.100 and Node.js 26.2, and by GitHub on Windows Server 2025 with Microsoft's compiler: 456 tests of the engine and 5 of the desktop program passed.
 
@@ -335,4 +337,4 @@ Most tests that Cargo calls "ignored" are not skipped checks: they are small ser
 
 ## Next recommended action
 
-Run everything on Windows, with a model that is larger than the graphics card, a real microphone and a second PC, and write the outcome into the tables above. Then connect OpenRouter and Groq with real keys and run *Full check* on both.
+Connect OpenRouter and Groq with real keys and run *Full check* on both. Then, on Windows and with a graphics card: llama.cpp, pictures, videos, music and voices as the app brings them, a real microphone, and a second PC. Write the outcome into the tables above.

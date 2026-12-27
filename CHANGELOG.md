@@ -8,6 +8,8 @@ The biggest step so far: models on your own computers, your PCs working together
 
 0.1.0 cannot update itself, so this version has to be installed by hand once more: run the line from the website, or the installer. Everything you have stays. From now on one click is enough.
 
+Tried so far: models on your own PC with the real programs on Windows and on a Mac, the voice, pictures, videos, sounds and the video editor only on a Mac. No service has been tried with a real account yet. The [status](https://github.com/zaimzamzuri/savonius/blob/main/docs/IMPLEMENTATION_STATUS.md) says it for every part.
+
 ### Models on your own PC, and new versions with one click
 
 - **Models on your own PC.** The new page *My PCs* brings llama.cpp and open models here. It looks at your graphics card, RAM and drives and says which models fit, before anything is downloaded. What is larger than the card goes into the RAM. Several models stay in memory together as long as they fit.
@@ -109,7 +111,7 @@ Some websites only allow people. Now they are of use here too, and other program
 - **OpenAI's Responses for your programs,** beside Chat Completions and Anthropic's Messages. A program can go on from any earlier answer, and look for one later that takes its time.
 - **Conversations with a name.** A program can give its conversation a name and send only what is new. If two of them write at the same time, nothing gets mixed up.
 - **The same request twice, done once.** A program that lost its connection asks again under the same name and gets the same answer. Your allowance is not used a second time, and nothing is changed twice in your project.
-- **DeepSeek Harness with your free models.** What to enter there is in the [interface for other programs](docs/API.md#deepseek-harness).
+- **DeepSeek Harness with your free models.** What to enter there is in the [interface for other programs](https://github.com/zaimzamzuri/savonius/blob/main/docs/API.md#deepseek-harness).
 - **Programs can hand you a question** for one of the websites, if you allow it, and fetch the answer when you have brought it.
 
 ### Jobs that start by themselves, and skills
@@ -143,7 +145,7 @@ For the work that cannot be done without them.
 ### Changed
 
 - Some names in the window fit every system now: *Start when I sign in*, *Keep this computer awake*, *Call me*. The switches do what they did before.
-- Errors for other programs have the names that OpenAI's libraries know, and say whether it is of use to ask again: `rate_limit_exceeded` instead of `rate_limited`, `free_entitlement_unavailable` instead of `quota_exhausted`, `provider_timeout` instead of `network_timeout`, and 503 instead of 502. The whole list is in the [interface](docs/API.md#errors).
+- Errors for other programs have the names that OpenAI's libraries know, and say whether it is of use to ask again: `rate_limit_exceeded` instead of `rate_limited`, `free_entitlement_unavailable` instead of `quota_exhausted`, `provider_timeout` instead of `network_timeout`, and 503 instead of 502. The whole list is in the [interface](https://github.com/zaimzamzuri/savonius/blob/main/docs/API.md#errors).
 - What a program asks for and no model here can do, such as how likely each word was, is refused by name. Until now it was left out without a word.
 
 ### Fixed
