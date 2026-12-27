@@ -247,9 +247,9 @@ On 26 and 27 December 2026, on the same Mac with 8 GB, with the real programs in
 | | |
 |---|---|
 | The program for pictures, brought from GitHub with one click | Works |
-| A picture with Z-Image-Turbo, the smaller one, 512 × 512 in 8 steps | Works, in 87 seconds from the click. The words on the sign can be read |
+| A picture with Z-Image-Turbo, the smaller one, 512 × 512 in 8 steps | Works, in 87 seconds from the click. The words on the sign can be read. Six pictures of 0.5 to 0.6 million pixels, such as 768 × 768, took 2.5 to 3.1 minutes each and stand on [the website](https://zaimzamzuri.my/savonius/#makes) |
 | A model in a chat that has a picture made | Works. The picture stands below the answer |
-| A sound with MOSS-SoundEffect 2.0 | Works. 4 seconds of rain with 30 steps took 212 seconds, 2 seconds with 10 steps 78 |
+| A sound with MOSS-SoundEffect 2.0 | Works. 4 seconds of rain with 30 steps took 212 seconds, 2 seconds with 10 steps 78. With 100 steps, the usual number, a sound of 4 or 8 seconds took 11 minutes |
 | Music with ACE-Step 1.5 | Does not fit into 8 GB, and the app says so. What it is asked was compared with the program's source |
 | A video with FastWan 2.2, in a smaller file (Q6) than the app brings, so that it has room on this Mac | Works. 3 seconds in 832 × 480 took 3 minutes 42 seconds, and 1.4 seconds that begin with a picture, in 512 × 512, took 71 seconds. *Fine*, where the large part paints the pictures, needed almost ten minutes for 5 pictures of 256 × 256 |
 | A Mac with an older macOS than the program for pictures needs (26) | The app says so before it loads anything. Tested with a stand-in |
