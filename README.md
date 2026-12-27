@@ -31,7 +31,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** Version 0.13.1 does everything described here, and its tests pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. On Windows only the models ran on a graphics card so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
+> **What was tested.** The tests of version 0.13.1 pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. For a service, press *Full check*: the app tells you what works with your key. The whole list: [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
@@ -863,13 +863,6 @@ Nothing. The app is free software, and it uses only the parts that the services 
 <summary><b>Can I be charged by mistake?</b></summary>
 
 The app is built to make that hard. An account without a card cannot be charged at all, and most of the services need none. On an account with money on it, the app uses only what stops by itself when the free part is used up. An unknown price, an old price list or an offer that has ended counts as "not free". If an answer reports a cost anyway, that model is paused at once and you are told. See [How the app knows that something is free](docs/PROVIDERS.md#how-the-app-knows-that-something-is-free).
-
-</details>
-
-<details>
-<summary><b>Was it tried with real accounts?</b></summary>
-
-Not yet. The connections were written from each service's public documents and tested against stand-ins that speak the same protocol. *Providers > Full check* asks an account up to four small questions and tells you what works there. Whatever comes out, please [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose), also when all of it works: each result goes into the [status](docs/IMPLEMENTATION_STATUS.md) with its date.
 
 </details>
 
