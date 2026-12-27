@@ -5,7 +5,7 @@ For everyone who uses the app. No programming needed.
 ## The first ten minutes
 
 1. **Open the app.** The first answers come from practice rules on your computer. They are marked "practice" and only show how things work.
-2. **Connect a free account.** Open *Providers*, choose one and press *Connect*. The window tells you where to make the key and asks what kind of account you have. That question matters: it is how the app knows that nothing can be charged. Good ones to begin with are OpenRouter and Groq. Neither needs a card.
+2. **Connect a free account.** Open *Providers*, choose one and press *Connect*. The window tells you where to make the key and asks what kind of account you have. That question matters: it is how the app knows that nothing can be charged. The one to begin with is Google AI Studio: one key, eight models, and no card. Two things to know before. Google learns from what you send there and people may read it, so nothing private goes there. And its free part is not for the EEA, Switzerland and the United Kingdom: OpenRouter and Groq are the ones to begin with there, also without a card.
 3. **Press "Try it".** One tiny question shows whether the key works.
 4. **Go to *Chat* and ask.** Beside the answer you see which model was chosen, why, and what is left of its allowance.
 

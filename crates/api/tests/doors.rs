@@ -348,6 +348,19 @@ async fn a_question_is_answered_while_the_window_watches() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_services_begin_with_the_one_to_start_with() {
+    let h = House::new().await;
+    let all = h.get("/providers").await;
+    let ids: Vec<_> = all.as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(ids[..3], ["google", "openrouter", "groq"]);
+    let limits = |n: usize| {
+        all[n]["tiers"][0]["limits"].as_array().unwrap().iter().map(|l| l["differs"] == true).collect::<Vec<_>>()
+    };
+    assert!(limits(0).iter().all(|d| *d), "the window says that some models there have other numbers");
+    assert!(limits(2).iter().all(|d| !*d));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_account_is_connected_checked_and_takes_over_from_practice() {
     let h = House::new().await;
     let mock = Mock::start(Duration::ZERO).await.unwrap();

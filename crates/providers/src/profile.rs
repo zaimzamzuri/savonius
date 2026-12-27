@@ -397,6 +397,9 @@ pub struct Profile {
     /// Quick to sign up for and useful on its own, so it stands at the top of the list.
     #[serde(default)]
     pub good_start: bool,
+    /// The one to begin with. It stands above the other good ones.
+    #[serde(default)]
+    pub first: bool,
     #[serde(default)]
     pub simulated: bool,
 }
@@ -778,5 +781,31 @@ mod tests {
         let limits = p.limits("free", "openai/gpt-oss-120b");
         assert_eq!((limits.len(), limits[0].limit), (4, Some(3.0)));
         assert_eq!(p.limits("free", "openai/gpt-oss-20b")[0].limit, Some(10.0));
+    }
+
+    #[test]
+    fn googles_models_have_the_limits_that_google_shows() {
+        let p = built_in().into_iter().find(|p| p.id == "google").unwrap();
+        let numbers = |model: &str| {
+            let of = |metric: &str, window: &str| {
+                let all = p.limits("free", model);
+                let found = all
+                    .iter()
+                    .filter(|l| serde_json::json!([l.metric, l.window]) == serde_json::json!([metric, window]));
+                found.map(|l| l.limit.unwrap()).collect::<Vec<_>>()
+            };
+            [of("requests", "minute"), of("tokens_input", "minute"), of("requests", "day")].concat()
+        };
+        for strong in ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"] {
+            assert_eq!(numbers(strong), [5.0, 250_000.0, 20.0], "{strong}");
+        }
+        for light in ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] {
+            assert_eq!(numbers(light), [15.0, 250_000.0, 500.0], "{light}");
+        }
+        for gemma in ["gemma-4-31b-it", "gemma-4-26b-a4b-it"] {
+            assert_eq!(numbers(gemma), [30.0, 16_000.0, 14_400.0], "{gemma}");
+        }
+        assert_eq!(p.model.iter().filter(|m| m.free).count(), 8);
+        assert_eq!(built_in().iter().filter(|p| p.first).map(|p| p.id.as_str()).collect::<Vec<_>>(), ["google"]);
     }
 }

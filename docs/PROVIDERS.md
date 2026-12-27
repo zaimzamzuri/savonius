@@ -2,15 +2,15 @@
 
 What each service gives away for free, what it wants for it, and how the app makes sure that nothing is charged.
 
-**Read on 23 December 2026 from the providers' public pages.** Free offers change every few weeks, so look again before you pay for anything. **None of the eleven has been tried with a real account yet.** The adapters are finished and tested against stand-ins that speak the same protocol. They are "implemented, awaiting credentials" until a check with your own key has worked.
+**Read on 23 December 2026 from the providers' public pages, Google's on 27 December.** Free offers change every few weeks, so look again before you pay for anything. **None of the eleven has been tried with a real account yet.** The adapters are finished and tested against stand-ins that speak the same protocol. They are "implemented, awaiting credentials" until a check with your own key has worked.
 
 ## Which ones to connect
 
 | Provider | Free part | What it wants | Your text | Our advice |
 |---|---|---|---|---|
-| **OpenRouter** | About a dozen `:free` models, 20 requests a minute, 50 a day | An account | Depends on the model, some keep it or learn from it | Start here |
-| **Groq** | 3 models, for each one 10 requests a minute, 100 a day, 8,000 tokens a minute, 200,000 a day | An account on the Free plan, no payment method | Not used for training, logs up to 30 days against abuse | Good as the second one |
-| **Google AI Studio** | 6 Gemini models with a context of a million tokens | A project without billing | Used to improve Google's products, people may read it | Good for long texts that are not private |
+| **Google AI Studio** | 6 Gemini models with a context of a million tokens: 20 requests a day for each of the four strong ones, 500 for each of the two light ones. Gemma 4 in two sizes, 14,400 a day each | A project without billing. Not for the EEA, Switzerland and the United Kingdom | **Used to improve Google's products, people may read it** | Start here, with nothing private |
+| **OpenRouter** | About a dozen `:free` models, 20 requests a minute, 50 a day | An account | Depends on the model, some keep it or learn from it | Good as the second one. The first one in the EEA, Switzerland and the United Kingdom |
+| **Groq** | 3 models, for each one 10 requests a minute, 100 a day, 8,000 tokens a minute, 200,000 a day | An account on the Free plan, no payment method | Not used for training, logs up to 30 days against abuse | Good as the next one. It does not learn from your text |
 | **Kenari** | 9 open models, 5 requests a minute, 50 a day | An account | It says it does not store it. It does not say who runs a model | Good. The only small deposit worth it, see below |
 | **Inferaft** | DeepSeek V4.1 Flash, 5 million tokens a day, 2 million in 5 hours, **until 30 March 2027** | Google sign-in, no credits on the account | It says it does not store it, and says nothing about training | Good while it lasts. A young service |
 | **dl.new** | DeepSeek V4.1 Flash, 641,000 counted tokens a week | A GitHub account that is some months old | It says it does not store it | Fine. It may refuse apps like this one |
@@ -69,14 +69,24 @@ What each provider can prove:
 
 ## Good to know about each one
 
+**Google AI Studio.** The *Projects* page there must show *Free* in the column *Billing Tier*. Google shows the limits only [after signing in](https://aistudio.google.com/rate-limit). These are the ones of a free project on 27 December 2026, for each model by itself. Yours may differ. Then change them in the app with *⋯ > Edit the profile*:
+
+| | Requests a minute | Tokens a minute that you send | Requests a day |
+|---|---|---|---|
+| Gemini Helium, Gemini 4 Hydrogen, Gemini 3.8 Flash, Gemini 3.6 Flash | 5 | 250,000 | 20 |
+| Gemini 3.5 Flash-Lite, Gemini 3.1 Flash-Lite | 15 | 250,000 | 500 |
+| Gemma 4 31B, Gemma 4 26B | 30 | 16,000 | 14,400 |
+
+A day ends at midnight in California. The limits belong to the project, so a second key brings nothing more. 16,000 tokens a minute are about 10,000 words, so long chats and large files do not go to Gemma 4. It has no paid price at Google, and [Google's page about it](https://gemma.ai/deployment/gemini-api/) says that it can use tools. Pictures, videos and music are not free there.
+
+For apps that are offered to people in the EEA, Switzerland or the United Kingdom, Google's terms allow only the paid service. They ask for an age of 18 or more, and say that the service is for professional or business purposes and not for consumer use. Some accounts are asked to [confirm themselves with a phone](https://aistudio.google.com/docs/verification) before the free part works.
+[Prices](https://aistudio.google.com/docs/pricing) · [limits](https://aistudio.google.com/docs/rate-limits) · [terms](https://aistudio.google.com/docs/terms)
+
 **OpenRouter.** Make a key only for this app. Leave *Auto Recharge*, default plugins and your own provider keys (BYOK) switched off in the account. A negative balance blocks the free models too. Failed requests count against the 50. The free model `z-ai/glm-5.3:free` is marked to end on 7 January 2027.
 [Limits](https://openrouter.ai/docs/api/reference/limits) · [free models](https://openrouter.ai/docs/guides/routing/model-variants/free) · [who sees your text](https://openrouter.ai/docs/guides/privacy/provider-logging)
 
 **Groq.** The terms say the service is "not for consumer use". 8,000 tokens a minute means that one long question can use up a minute.
 [Limits](https://console.groq.com/docs/rate-limits) · [your data](https://console.groq.com/docs/your-data) · [agreement](https://console.groq.com/docs/legal/services-agreement)
-
-**Google AI Studio.** The *Projects* page there must show *Free* in the column *Billing Tier*. The exact limits are shown only [after signing in](https://aistudio.google.com/rate-limit); enter them in the profile if you want exact numbers here. Who is in the EEA, Switzerland or the United Kingdom may only use the paid service.
-[Prices](https://aistudio.google.com/docs/pricing) · [limits](https://aistudio.google.com/docs/rate-limits) · [terms](https://aistudio.google.com/docs/terms)
 
 **Kenari.** Limit the key to free models and leave its paid abilities off. The list of free models changes often.
 [Free models](https://kenari.id/en/docs/free-models.md) · [limits](https://kenari.id/en/docs/rate-limits.md) · [billing](https://kenari.id/en/docs/billing.md)

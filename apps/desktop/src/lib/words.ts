@@ -79,7 +79,7 @@ export function levelText(l: Level): string {
   return `${brief(Math.max(0, l.remaining ?? l.limit))} of ${brief(l.limit)} ${what}`;
 }
 export const sourceWord: Record<string, string> = {
-  published_provider_default: "from the provider's documentation",
+  published_provider_default: "from the provider's own pages",
   account_api: "from your account",
   response_header: "from the provider's last answer",
   user: "set by you",

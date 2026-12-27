@@ -11,7 +11,7 @@ use domain::caps::Capabilities;
 use domain::chat::{ChatRequest, Message};
 use domain::cost::{CostClass, PriceVerdict};
 use domain::error::ErrorKind;
-use domain::quota::Scope;
+use domain::quota::{Constraint, Scope};
 use domain::route::Sensitivity;
 use domain::task::Mode;
 use engine::quota::Level;
@@ -20,7 +20,7 @@ use engine::router::Job;
 use engine::usage;
 use providers::Profile;
 use providers::own::{Service, is_from_form};
-use providers::profile::is_own_pc;
+use providers::profile::{Tier, is_own_pc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -77,13 +77,27 @@ fn free(v: &RouteView) -> bool {
     v.route.price.verdict() == PriceVerdict::Free
 }
 
+/// Some models have another number than the plan they belong to.
+fn differs(p: &Profile, plan: &Constraint) -> bool {
+    let kind = |c: &Constraint| (c.metric, c.window, c.scope);
+    p.model.iter().flat_map(|m| &m.limit).any(|own| kind(own) == kind(plan))
+}
+
 fn about(p: &Profile) -> Value {
+    let limit = |l: &Constraint| {
+        json!({ "label": l.metric.label(), "metric": l.metric, "window": l.window, "limit": l.limit, "scope": l.scope, "source": l.source, "note": l.note,
+            "differs": differs(p, l) })
+    };
+    let tier = |t: &Tier| {
+        json!({ "id": t.id, "label": t.label, "funded": t.funded, "asks_money": p.asks_money(t), "unlock": t.unlock, "class": t.class,
+            "limits": t.limit.iter().map(limit).collect::<Vec<_>>() })
+    };
+    let tiers: Vec<Value> = p.tier.iter().map(tier).collect();
     json!({
         "id": p.id, "name": p.name, "summary": p.summary, "website": p.website, "key_url": p.key_url, "docs": p.docs, "class": p.class, "class_label": p.class.label(),
-        "needs_key": p.auth != providers::profile::Auth::None, "confidence": p.confidence, "good_start": p.good_start, "checked": p.pricing.checked, "price_url": p.pricing.url, "overage": p.overage, "overage_note": p.overage_note,
+        "needs_key": p.auth != providers::profile::Auth::None, "confidence": p.confidence, "good_start": p.good_start, "first": p.first, "checked": p.pricing.checked, "price_url": p.pricing.url, "overage": p.overage, "overage_note": p.overage_note,
         "promotion_ends": p.promotion_ends, "privacy": p.privacy, "uses": p.uses, "notes": p.notes, "simulated": p.simulated, "version": p.version, "protocol": p.protocol, "base_url": p.base_url,
-        "tiers": p.tier.iter().map(|t| json!({ "id": t.id, "label": t.label, "funded": t.funded, "asks_money": p.asks_money(t), "unlock": t.unlock, "class": t.class,
-            "limits": t.limit.iter().map(|l| json!({ "label": l.metric.label(), "metric": l.metric, "window": l.window, "limit": l.limit, "scope": l.scope, "source": l.source, "note": l.note })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+        "tiers": tiers,
     })
 }
 
@@ -106,7 +120,7 @@ async fn list(State(app): Here) -> Answer<Json<Value>> {
     profiles.sort_by_key(|p| {
         let order = ["checked", "partly", "unclear", "none"];
         let doubt = order.iter().position(|c| p.confidence.as_deref() == Some(*c)).unwrap_or(2);
-        (p.simulated, !p.good_start, doubt.max(1), p.class as u8, doubt, p.name.to_lowercase())
+        (p.simulated, !p.first, !p.good_start, doubt.max(1), p.class as u8, doubt, p.name.to_lowercase())
     });
     for p in profiles {
         let mut mine = Vec::new();

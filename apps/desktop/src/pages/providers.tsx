@@ -50,7 +50,7 @@ export function Limits({ limits }: { limits: Tier["limits"] }) {
       {limits.map((l, i) => (
         <li key={i} data-tip={l.note ?? `This number comes ${sourceWord[l.source] ?? l.source}.`}>
           <b className="font-medium text-text">{l.limit === null ? "?" : brief(l.limit)}</b> {unitText(l)}
-          {l.scope === "model" && " for each model"}
+          {l.scope === "model" && (l.differs ? " for each model, some have their own number" : " for each model")}
           {l.source === "assumed" && " (our guess)"}
         </li>
       ))}
@@ -452,7 +452,7 @@ function ProviderRow({ p, state, onConnect, onProfile }: { p: Provider; state: S
         <div className="min-w-64 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[0.95rem]">{p.name}</h3>
-            {p.good_start && <Badge tone="accent">Good start</Badge>}
+            {(p.first || p.good_start) && <Badge tone="accent">{p.first ? "Start here" : "Good start"}</Badge>}
             {p.own && <Badge tone="warn" tip={`Its description is a file in the app's folder. Questions go to ${host(p)}.`}>Not from the app</Badge>}
             {p.confidence !== "none" && <Badge>{p.class_label}</Badge>}
             {word && (
@@ -676,7 +676,7 @@ export default function Providers({ state }: { state: State }) {
         <h2 className="text-base">Your accounts</h2>
         {real.length === 0 && (
           <Empty icon={Plug} title="No account yet">
-            Take one from the list below. OpenRouter and Groq are quick to start with: sign up there, make a key, and paste it here. Without any account, models can run <Link to="/pcs">on this computer</Link>.
+            Take one from the list below. Google AI Studio is the one to begin with: one free key, eight models, no card. Google learns from what you send there, and people may read it, so keep private things out. In the EEA, Switzerland and the United Kingdom apps may use only its paid part: begin with OpenRouter or Groq there. Without any account, models can run <Link to="/pcs">on this computer</Link>.
           </Empty>
         )}
         <div className="grid gap-3 lg:grid-cols-2">

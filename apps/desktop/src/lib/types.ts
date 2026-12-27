@@ -509,7 +509,7 @@ export interface Tier {
   asks_money: boolean;
   unlock: string;
   class: string | null;
-  limits: { label: string; metric: string; window: Window; limit: number | null; scope: string; source: string; note: string | null }[];
+  limits: { label: string; metric: string; window: Window; limit: number | null; scope: string; source: string; note: string | null; differs: boolean }[];
 }
 export interface Account {
   id: string;
@@ -547,6 +547,8 @@ export interface Provider {
   needs_key: boolean;
   confidence: string;
   good_start: boolean;
+  /** The one to begin with. */
+  first: boolean;
   checked: string;
   price_url: string;
   overage: { kind: "stops" | "setting" | "charges" | "unknown"; setting?: string };

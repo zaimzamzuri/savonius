@@ -1,23 +1,26 @@
 schema = 1
 id = "google"
 name = "Google AI Studio"
-version = "2026-12-23"
-summary = "Gemini models with a very long context. Free for projects without billing."
+version = "2026-12-27"
+summary = "Six Gemini models and Gemma 4 in two sizes, all with one key and no card. Free for projects without billing."
 website = "https://aistudio.google.com"
 key_url = "https://aistudio.google.com/api-keys"
-docs = ["https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/rate-limits", "https://aistudio.google.com/docs/terms"]
+docs = ["https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/rate-limits", "https://aistudio.google.com/docs/terms", "https://gemma.ai/deployment/gemini-api/"]
 protocol = "gemini"
 base_url = "https://generativelanguage.googleapis.com/v1beta"
 auth = { kind = "header", name = "x-goog-api-key" }
 class = "RECURRING_FREE"
 confidence = "partly"
+first = true
+good_start = true
 overage = { kind = "charges" }
 overage_note = "A project with a billing account pays from the first token. A project without one gets an error (429) when the free part is used up."
-pricing = { proof = "listed", url = "https://aistudio.google.com/docs/pricing", checked = "2026-12-23" }
+pricing = { proof = "listed", url = "https://aistudio.google.com/docs/pricing", checked = "2026-12-27" }
 notes = [
   "Use a project without a billing account. The Projects page of AI Studio must show Free in the Billing Tier column.",
-  "Google shows the exact limits only after signing in (aistudio.google.com/rate-limit). You can enter them here.",
-  "People who are in the EEA, Switzerland or the United Kingdom may only use the paid service.",
+  "Each day: 20 requests for every strong Gemini model, 500 for each Flash-Lite, 14,400 for each Gemma 4. These are the numbers of a free project on 27 December 2026. Google shows yours after signing in (aistudio.google.com/rate-limit). If they differ, change them with ⋯ and Edit the profile.",
+  "For apps that are offered to people in the EEA, Switzerland or the United Kingdom, Google's terms allow only the paid service.",
+  "Google's terms ask for an age of 18 or more, and say that the service is for professional or business purposes and not for consumer use.",
 ]
 
 [privacy]
@@ -60,8 +63,9 @@ id = "free"
 label = "Project without billing"
 funded = false
 limit = [
-  { metric = "requests", window = "minute", limit = 5, scope = "model", source = "assumed", note = "Google shows the real number after signing in." },
-  { metric = "requests", window = "day", scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "assumed", note = "Google shows the real number after signing in." },
+  { metric = "requests", window = "minute", limit = 5, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "tokens_input", window = "minute", limit = 250000, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "requests", window = "day", limit = 20, scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
 ]
 
 [[tier]]
@@ -99,9 +103,41 @@ id = "gemini-3.5-flash-lite"
 name = "Gemini 3.5 Flash-Lite"
 free = true
 caps = { reasoning_levels = ["minimal", "low", "medium", "high"] }
+limit = [
+  { metric = "requests", window = "minute", limit = 15, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "requests", window = "day", limit = 500, scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+]
 
 [[model]]
 id = "gemini-3.1-flash-lite"
 name = "Gemini 3.1 Flash-Lite"
 free = true
 caps = { reasoning_levels = ["minimal", "low", "medium", "high"] }
+limit = [
+  { metric = "requests", window = "minute", limit = 15, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "requests", window = "day", limit = 500, scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+]
+
+[[model]]
+id = "gemma-4-31b-it"
+name = "Gemma 4 31B"
+free = true
+note = "At most 16,000 tokens a minute, so it is for short texts. It has no paid price at Google."
+caps = { input = ["text", "image"], context_window = 262144, max_input = 262144, max_output = 32768, tools = true, parallel_tools = false, structured_output = false, json_mode = false, reasoning = true, reasoning_levels = ["minimal", "high"] }
+limit = [
+  { metric = "requests", window = "minute", limit = 30, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "tokens_input", window = "minute", limit = 16000, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "requests", window = "day", limit = 14400, scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+]
+
+[[model]]
+id = "gemma-4-26b-a4b-it"
+name = "Gemma 4 26B"
+free = true
+note = "At most 16,000 tokens a minute, so it is for short texts. It has no paid price at Google."
+caps = { input = ["text", "image"], context_window = 262144, max_input = 262144, max_output = 32768, tools = true, parallel_tools = false, structured_output = false, json_mode = false, reasoning = true, reasoning_levels = ["minimal", "high"] }
+limit = [
+  { metric = "requests", window = "minute", limit = 30, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "tokens_input", window = "minute", limit = 16000, scope = "model", source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+  { metric = "requests", window = "day", limit = 14400, scope = "model", reset = { kind = "calendar", tz = "America/Los_Angeles" }, source = "published_provider_default", note = "As Google showed it for a free project on 27 December 2026. Yours may differ: aistudio.google.com/rate-limit shows it after you sign in." },
+]
