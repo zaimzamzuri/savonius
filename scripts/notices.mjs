@@ -30,10 +30,11 @@ const add = (part) => parts.set(`${part.name} ${part.version}`, { texts: [], ...
 
 // Rust: what the two programs are linked with, for both ways to build on Windows, and on a Mac.
 const cargo = (...args) => execFileSync("cargo", [...args, "--locked"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+// Where a package lies is only in "metadata". But that also names parts which nothing uses, because some package could use them with other features.
+// The tree is asked for all systems at once: for one alone it also depends on the computer that asks, because macros run there.
+const tree = cargo("tree", "--target", "all", "-p", "cli", "-p", "desktop", "--edges", "normal", "--prefix", "none", "--format", "{p}");
+const used = new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));
 for (const target of ["x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu", "aarch64-apple-darwin"]) {
-  // Where a package lies is only in "metadata". But that also names parts which nothing uses, because some package could use them with other features.
-  const tree = cargo("tree", "--target", target, "-p", "cli", "-p", "desktop", "--edges", "normal", "--prefix", "none", "--format", "{p}");
-  const used = new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));
   const { packages } = JSON.parse(cargo("metadata", "--format-version", "1", "--filter-platform", target));
   for (const p of packages.filter((p) => p.source && used.has(`${p.name} ${p.version}`))) {
     const licence = (p.license ?? "see its text").replaceAll("/", " OR ").replace(/\s+/g, " ");
