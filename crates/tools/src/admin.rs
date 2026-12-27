@@ -400,10 +400,15 @@ mod tests {
 
     /// Something that prints a word and then takes a minute.
     fn slow() -> Launch {
+        slow_with("cd .")
+    }
+
+    /// It says that it has begun, does something, and then takes its time.
+    fn slow_with(what: &str) -> Launch {
         if cfg!(windows) {
-            launch(&["powershell", "-NoProfile", "-Command", "'begun'; Start-Sleep 60"])
+            launch(&["powershell", "-NoProfile", "-Command", &format!("'begun'; {what}; Start-Sleep 60")])
         } else {
-            launch(&["sh", "-c", "echo begun; sleep 60"])
+            launch(&["sh", "-c", &format!("echo begun; {what}\nsleep 60")])
         }
     }
 
@@ -448,14 +453,23 @@ mod tests {
     async fn stop_reaches_the_program_and_the_helper_stays() {
         let (helper, _work) = helper(true).await;
         let helper = Arc::new(helper.unwrap());
-        let begun = Instant::now();
         let cancel = CancellationToken::new();
-        let program = slow();
-        let (done, _) = tokio::join!(helper.run(&program, &cancel), async {
-            tokio::time::sleep(Duration::from_millis(1_500)).await;
+        let sign = std::env::temp_dir().join(format!("begun-{}", std::process::id()));
+        let _ = std::fs::remove_file(&sign);
+        let program = slow_with(&format!("echo x > '{}'", sign.display()));
+        let (done, stopped) = tokio::join!(helper.run(&program, &cancel), async {
+            // On a busy computer PowerShell alone can take many seconds until it says its first word.
+            for _ in 0..600 {
+                if sign.exists() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
             assert!(helper.is_busy());
             cancel.cancel();
+            Instant::now()
         });
+        let _ = std::fs::remove_file(&sign);
         let failure = done.err().unwrap();
         assert_eq!(failure.kind, FailureKind::Cancelled);
         assert!(failure.message.contains("begun"), "{}", failure.message);
@@ -469,7 +483,7 @@ mod tests {
         let already = CancellationToken::new();
         already.cancel();
         assert_eq!(helper.run(&quick("never"), &already).await.err().unwrap().kind, FailureKind::Cancelled);
-        assert!(begun.elapsed() < Duration::from_secs(20));
+        assert!(stopped.elapsed() < Duration::from_secs(20));
     }
 
     #[tokio::test]

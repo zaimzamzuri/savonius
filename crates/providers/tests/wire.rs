@@ -728,9 +728,10 @@ async fn a_service_is_found_by_its_address_alone() {
     let way = find(&s, None).await.unwrap();
     let models = client().catalogue(&s.profile("own-x", &way, "2026-12-25").unwrap(), None).await.unwrap();
     assert_eq!(models.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["one"]);
-    // Taken and given back, so nobody listens there.
-    let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap();
-    s = Service { address: free.to_string(), ..Default::default() };
+    // Taken, so that no other test gets it, and nobody listens there.
+    let nobody = tokio::net::TcpSocket::new_v4().unwrap();
+    nobody.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    s = Service { address: nobody.local_addr().unwrap().to_string(), ..Default::default() };
     let gone = find(&s, None).await.unwrap_err();
     assert!(!gone.reached && gone.message.contains("Start the program first"), "{gone}");
 }

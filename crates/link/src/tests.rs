@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::net::{TcpListener, TcpSocket, TcpStream, UdpSocket};
 use tokio::time::timeout;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
@@ -266,7 +266,10 @@ async fn something_else_at_that_address_is_told_apart() {
         tcp.write_all(says).await.unwrap();
         assert_eq!(tcp.read_u8().await.unwrap(), hears);
     }
-    let gone = TcpListener::bind((HERE, 0)).await.unwrap().local_addr().unwrap().to_string();
+    // Nobody listens at this port, and it stays taken, so that no other test gets it in the meantime.
+    let nobody = TcpSocket::new_v4().unwrap();
+    nobody.bind(SocketAddr::from((HERE, 0))).unwrap();
+    let gone = nobody.local_addr().unwrap().to_string();
     assert!(matches!(call(&gone, &me, &other.key, b"").await, Err(Trouble::Nobody(_))));
     // Not even tried: this is somebody on the internet.
     assert!(

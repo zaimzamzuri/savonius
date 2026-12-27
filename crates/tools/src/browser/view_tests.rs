@@ -239,7 +239,10 @@ async fn from_page_to_page_and_when_nothing_answers() {
     s.title(&view, "Shop").await;
     until("no way back", async || !view.shown().back).await;
 
-    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    // Nobody listens at this port, and it stays taken, so that no other test gets it in the meantime.
+    let taken = tokio::net::TcpSocket::new_v4().unwrap();
+    taken.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let nobody = taken.local_addr().unwrap();
     view.go(&Url::parse(&format!("http://{nobody}/x")).unwrap(), &[], None).await.unwrap();
     let shown = view.shown();
     let why = format!("Nothing answers at {nobody}. The program behind it may not be running.");

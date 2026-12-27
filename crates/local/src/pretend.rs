@@ -115,7 +115,11 @@ pub fn play() {
 
 async fn serve(role: String, args: Vec<String>) {
     let port = argument(&args, "--port").expect("the app always says which port").to_string();
-    let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.expect("the port is free");
+    let Ok(listener) = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await else {
+        // Another test was quicker. The real one says it like this, and then the app takes the next port.
+        say("start: couldn't bind HTTP server socket, hostname: 127.0.0.1");
+        std::process::exit(1);
+    };
     let key = std::env::var("LLAMA_API_KEY").unwrap_or_default();
     let stage = Arc::new(Stage { role, key, args, asked: AtomicU32::new(0), broken: AtomicBool::new(false) });
     let app = axum::Router::new()

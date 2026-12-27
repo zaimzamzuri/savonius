@@ -192,16 +192,22 @@ impl House {
 
     /// Opens the door for other programs and makes a key.
     async fn public(&self, scopes: Value) -> (String, String) {
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let (status, all) =
-            self.call(Method::PATCH, "/settings", Some(json!({ "api": { "on": true, "port": port } }))).await;
-        assert!(status.is_success(), "{all}");
-        let state = self.get("/state").await;
+        let mut tries = 0;
+        let address = loop {
+            // One that is free now can belong to another test a moment later. Then it is the next one.
+            let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+            let (status, all) =
+                self.call(Method::PATCH, "/settings", Some(json!({ "api": { "on": true, "port": port } }))).await;
+            assert!(status.is_success(), "{all}");
+            let state = self.get("/state").await;
+            tries += 1;
+            match state["api"]["address"].as_str() {
+                Some(address) => break address.to_string(),
+                None => assert!(tries < 5, "{state}"),
+            }
+        };
         let key = self.post("/keys", json!({ "name": "Test", "scopes": scopes })).await;
-        (
-            state["api"]["address"].as_str().unwrap_or_else(|| panic!("{state}")).to_string(),
-            key["secret"].as_str().unwrap().to_string(),
-        )
+        (address, key["secret"].as_str().unwrap().to_string())
     }
 }
 

@@ -181,15 +181,17 @@ async fn a_program_that_answers_only_later_is_shown_as_soon_as_it_does() {
     let scope = lab.project(&[], "WORKSPACE_WRITE");
     let live = Live::new(lab.desk.clone());
     let mut reader = live.open(wish(&scope)).unwrap();
-    // A port that nobody has.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let quiet = silent(0);
+    let port = quiet.local_addr().unwrap().port();
     reader.pane.go(&port.to_string()).await.unwrap();
     let why = |s: &Value| s["shown"]["trouble"].as_str().is_some_and(|t| t.contains("may not be running"));
     until(&mut reader, "that nobody answers", why).await;
-    let page = begins_to_listen(port).await;
+    let page = begins_to_listen(quiet);
     let state = until(&mut reader, "the page", titled("Here I am")).await;
     assert!(state["shown"]["trouble"].is_null(), "{state}");
     page.abort();
+    let _ = page.await;
+    let _quiet = silent(port);
     // What the window remembers is only opened again if something is there.
     live.close();
     let again = Wish { address: Some(format!("http://localhost:{port}/")), ..wish(&scope) };
@@ -198,10 +200,21 @@ async fn a_program_that_answers_only_later_is_shown_as_soon_as_it_does() {
     assert!(state["shown"].is_null(), "{state}");
 }
 
-/// A program that begins to listen on this port now.
-async fn begins_to_listen(port: u16) -> tokio::task::JoinHandle<()> {
+/// A port of this computer at which nobody answers, or any for 0. It stays taken, so that no other test gets it.
+fn silent(port: u16) -> tokio::net::TcpSocket {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    if cfg!(unix) {
+        // There, a port rests for a while after somebody has used it.
+        socket.set_reuseaddr(true).unwrap();
+    }
+    socket.bind(([127, 0, 0, 1], port).into()).unwrap();
+    socket
+}
+
+/// A program that begins to listen there now.
+fn begins_to_listen(port: tokio::net::TcpSocket) -> tokio::task::JoinHandle<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let server = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+    let server = port.listen(16).unwrap();
     tokio::spawn(async move {
         while let Ok((mut guest, _)) = server.accept().await {
             let _ = guest.read(&mut [0; 4_096]).await;
