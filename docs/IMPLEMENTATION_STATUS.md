@@ -272,7 +272,7 @@ On 27 December 2026, on the same Mac with 8 GB, with the real programs that the 
 | Cuts | A flash and a tone at the same moment stay together, to the very picture |
 | Qwen3.5 4B on this Mac, asked in four sentences: cut silences and ums, put a title for three seconds, make it vertical with English subtitles, keep only the part about photos | All four done right, in 20 to 53 seconds each |
 
-On Windows the three tests with a real FFmpeg (7.1.1, not the one that the app brings) pass since the same day: all kinds of videos are got ready, a cut is exact to the picture, and a list of files that pretends to be a video is refused.
+On Windows the three tests with a real FFmpeg (7.1.1, not the one that the app brings) pass since the same day: all kinds of videos are got ready, a cut is exact to the picture, and a list of files that pretends to be a video is refused. Titles were drawn there in Latin, Greek, Cyrillic, Hebrew, Arabic, Chinese, Japanese, Korean, Thai, Tamil and Hindi letters and with emojis, and all of them can be read.
 
 **Still to be tried:** the editor on Windows with the programs that the app brings, a real recording by a camera, long videos, a model that looks at real scenes, and real translations.
 
