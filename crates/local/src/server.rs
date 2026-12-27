@@ -55,6 +55,8 @@ pub struct Taken {
     pub ram: u64,
     /// The part that sees pictures. It is on the card, unless the settings say otherwise.
     pub eyes: u64,
+    /// The part of `card` that lies in RAM as well: experts that llama.cpp keeps on the card because there is room for them.
+    pub copies: u64,
     /// Layers on the card, and all of them.
     pub layers: Option<(u32, u32)>,
 }
@@ -116,6 +118,8 @@ static SIZE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(\S+)\s+(model|KV|RS|compute|output|rotation|h_nextn|layer input) buffer size\s*=\s*([0-9.]+) MiB")
         .expect("a fixed pattern")
 });
+static COPIES: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"MoE cache size\s*=\s*([0-9.]+) MiB").expect("a fixed pattern"));
 static EYES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"memory usage of mmproj is ([0-9.]+) MiB").expect("a fixed pattern"));
 static DEVICE: LazyLock<Regex> =
@@ -154,6 +158,11 @@ impl Log {
                 self.taken.ram = self.taken.ram.saturating_sub(twice);
                 self.mapped.ram -= twice;
             }
+        }
+        if let Some(found) = COPIES.captures(line) {
+            let more = bytes(&found[1]);
+            self.taken.card += more;
+            self.taken.copies += more;
         }
         if let Some(found) = FILE.captures(line) {
             let unit = if &found[2] == "GiB" { 1_024 } else { 1 };
@@ -549,7 +558,7 @@ mod tests {
         ] {
             log.line(line);
         }
-        let taken = Taken { card: 5_350 * MIB, ram: 320 * MIB, eyes: 900 * MIB, layers: None };
+        let taken = Taken { card: 5_350 * MIB, ram: 320 * MIB, eyes: 900 * MIB, ..Default::default() };
         assert_eq!(log.taken, taken, "working memory that is named twice counts once");
     }
 
@@ -588,6 +597,37 @@ mod tests {
         log.line("llama_context: constructing llama_context");
         log.line("sched_reserve:       MTL0 compute buffer size =    30.00 MiB");
         assert_eq!(whole(log.taken.card).round(), 1_033.0);
+    }
+
+    #[test]
+    fn experts_that_are_on_the_card_as_well() {
+        // b13632 with Gemma 4 26B A4B on a PC with an RTX 3080 Ti, 2026-12-27.
+        let mut log = Log::default();
+        for line in [
+            "srv    load_model: [mtmd] estimated worst-case memory usage of mmproj is 2379.44 MiB (took 184.88 ms)",
+            "common_moe_cache_fit: MoE cache arguments, 12251 MiB of experts in the CPU:",
+            "common_moe_cache_fit:   --moe-cache-mib        : 3175 (11098 free - 1322 model - 1640 context - 1492 compute - 3395 margin - 72, at most the 12647 MiB of host weights)",
+            "load_tensors: offloaded 31/31 layers to GPU",
+            "load_tensors:        CUDA0 model buffer size =  1322.64 MiB",
+            "load_tensors:    CUDA_Host model buffer size = 12647.26 MiB",
+            "llama_context:  CUDA_Host  output buffer size =     1.00 MiB",
+            "llama_kv_cache:      CUDA0 KV buffer size =   640.00 MiB",
+            "llama_kv_cache:      CUDA0 KV buffer size =  1000.00 MiB",
+            "impl:      CUDA0 MoE cache size =  3174.48 MiB for 12251.26 MiB of host experts, 0% of the misses on the CPU",
+            "sched_reserve: CUDA0 compute buffer = 1360.48 MiB, the small ubatches need 10.58 MiB + 2.65 MiB margin",
+            "warmup: populated 994/1415 MoE cache slots, 3.10 GiB in 0.15 s",
+            "sched_reserve:      CUDA0 compute buffer size =  1360.48 MiB",
+            "sched_reserve:  CUDA_Host compute buffer size =   516.22 MiB",
+            "mtmd_context:      CUDA0 compute buffer size =   175.76 MiB",
+            "mtmd_context:        CPU compute buffer size =     7.64 MiB",
+            "reserve_output:      CUDA0 output buffer size =    11.00 MiB",
+        ] {
+            log.line(line);
+        }
+        let whole = |bytes: u64| (bytes as f64 / MIB as f64).round();
+        let Taken { card, ram, eyes, copies, .. } = log.taken;
+        assert_eq!((whole(card), whole(eyes), whole(copies)), (7_509.0, 2_379.0, 3_174.0), "the card held 8,847 more");
+        assert_eq!(whole(ram), 13_164.0, "and in RAM all of them stay");
     }
 
     #[test]

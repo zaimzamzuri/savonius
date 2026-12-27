@@ -24,7 +24,7 @@ Updated on 27 December 2026, for version 0.13.0, which is not released yet.
 | 13 Connections of your own | Services with an address and a key in OpenAI's or Anthropic's format, and as many APIs for other programs as you like, each with its own key, format and model |
 | 14 Web search with a free account | Tavily, with its monthly allowance counted. **Implemented, awaiting credentials** |
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
-| 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **Built and tested without Windows so far.** Windows' own question was not tried yet |
+| 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **The helper was tried on Windows without its rights.** Windows' own question was not tried yet |
 | 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried with Chrome on a Mac so far**, not yet on Windows |
 | 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
 | 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
@@ -87,7 +87,20 @@ With the real llama.cpp, in the version that the app installs (b13692), and Qwen
 | What llama.cpp writes into its log | Nothing of what was asked or answered |
 | What the app says to every model | Worded anew after what Qwen3.5 4B made of it: 8 of 20 answers repeated parts of it, and now none does |
 
-Everything else about it runs against a stand-in so far. **Still to be tried:** the same on Windows with a graphics card, a model that is larger than the card, two models at once, and a small model that guesses ahead for a large one.
+On 27 December 2026 on Windows 11, with a GeForce RTX 3080 Ti that has 12 GB and is held at 60% of its power, a Ryzen 7 5700X3D and 48 GB of RAM. Nothing was downloaded that day: the models came from the folder of LM Studio, and so did llama.cpp, in its version b13632. **The llama.cpp that the app installs has not run on Windows yet.**
+
+| | |
+|---|---|
+| The folder of another program | Works. 23 models were found in 4 seconds, and nothing in the folder was changed |
+| All of it on the card: LFM3 1.7B and Gemma 4 12B | They write 315 and 57 tokens a second |
+| Larger than the card, with experts that lie in RAM: Gemma 4 26B, Qwen4 35B and gpt-oss 20B | They write 91, 54 and 46 tokens a second |
+| Larger than the card and without experts: Qwen3.8 27B | It writes 3 tokens a second. The app had said before that it is slow |
+| A text of 7,300 tokens, until the answer begins | 0.6 to 4.3 seconds, 18 with Qwen4 35B and 22 with Qwen3.8 27B |
+| Two at once: LFM3 and gpt-oss 20B | Both stay in memory and answer at the same time |
+| Two models that are too large for this PC, and one that is too new for that llama.cpp | The app says so, with the numbers and with what to do |
+| The card afterwards | All of its memory is free again |
+
+Everything else about it runs against a stand-in so far. **Still to be tried:** the llama.cpp that the app installs on Windows, Optimize with a graphics card on Windows, and a small model that guesses ahead for a large one.
 
 ## Speaking and listening: what was really checked
 
@@ -119,14 +132,14 @@ On 25 December 2026, on the same Mac:
 
 ## Several PCs together: what was really checked
 
-On 25 December 2026, on the same Mac. Up to four copies of the app ran at once, each of them a PC of its own, with stand-ins for their models:
+On 25 December 2026, on the same Mac, and in the tests also on Windows since 27 December. Up to four copies of the app ran at once, each of them a PC of its own, with stand-ins for their models:
 
 | | |
 |---|---|
 | Finding each other, a wrong code, pairing, the page about another PC, giving it work, an answer from there | Works, in the tests and in Chrome |
 | A PC that goes away in the middle of an answer, falls silent, comes back, or has a new address | Works. Another model goes on, and the PC is back by itself |
 | Strangers with a wrong key, a wrong code or a recorded line, and other programs on the main PC | Refused. 22 safeguards were taken out one by one. Each time a test failed, except for one that a second safeguard covers |
-| Windows' firewall, and staying awake | Written after Microsoft's documentation. A real Windows has not run either of them yet. GitHub will do that before the release |
+| Windows' firewall, and staying awake | GitHub runs both on a fresh Windows Server 2025 for every version, and they work. The question that Windows asks before it was not tried yet |
 
 **Still to be tried:** two real PCs in a real network, the question of Windows' firewall, a helper that nobody touches for an hour, and Tailscale between two PCs. How quick answers are over a network was not measured.
 

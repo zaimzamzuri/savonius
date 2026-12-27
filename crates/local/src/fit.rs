@@ -54,8 +54,9 @@ pub fn rough(files: u64) -> Need {
 }
 
 /// The same with the sizes that were really taken the last time. `files`: bytes that are in memory in any case.
+/// Copies of experts on the card only fill what is free there, so nobody needs them.
 pub fn known(taken: Taken, files: u64, estimate: Need) -> Need {
-    let all = taken.card + taken.ram + taken.eyes;
+    let all = (taken.card + taken.ram + taken.eyes).saturating_sub(taken.copies);
     if all == 0 {
         return estimate;
     }
@@ -271,8 +272,10 @@ mod tests {
         let states = Facts { carried: GIB, ..facts };
         let two = |exact| need(&states, &Tuning { exact, at_once: Some(2), ..Default::default() }, 0).all;
         assert_eq!((two(None) - out.all, two(Some(Exact::Q8)) - half.all), (2 * GIB, 2 * GIB), "one for each answer");
-        let taken = Taken { card: 5 * GIB, ram: 4 * GIB, eyes: GIB, layers: None };
+        let taken = Taken { card: 5 * GIB, ram: 4 * GIB, eyes: GIB, ..Default::default() };
         assert_eq!(known(taken, 9 * GIB, out).all, 10 * GIB);
+        let copied = Taken { card: 8 * GIB, copies: 3 * GIB, ..taken };
+        assert_eq!(known(copied, 9 * GIB, out).all, 10 * GIB, "what is there twice is needed once");
         assert_eq!(
             known(Taken { card: GIB, ..Default::default() }, 9 * GIB, out).all,
             9 * GIB,
