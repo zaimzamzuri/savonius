@@ -693,9 +693,9 @@ impl Session {
         if !notes.is_empty() {
             return Err(Failure::failed("No page was opened.").with(notes.join("\n")));
         }
-        let refused = held(&self.rules).refused.values().next().cloned();
+        let refused = held(&self.rules).reason(url.as_str());
         Err(Failure::failed(match refused {
-            Some(why) => why,
+            Some((_, why)) => why,
             None if why.contains("CERT") => format!("The certificate of this site is not valid ({why})."),
             None if why.contains("HTTP_RESPONSE_CODE") => "The site answered with an error and without a page.".into(),
             None => format!("The page could not be opened ({why})."),
@@ -1108,7 +1108,8 @@ const SWITCHES: &[&str] = &[
     "--disable-search-engine-choice-screen",
     "--disable-sync",
     "--metrics-recording-only",
-    "--disable-features=AutoDeElevate,DialMediaRouteProvider,HttpsUpgrades,MediaRouter,OptimizationHints,Translate,msForceBrowserSignIn,msImplicitSignin",
+    // Two questions would go out by the way of the pages: which fields a form has, and whether there is an AI search here.
+    "--disable-features=AimEnabled,AutofillServerCommunication,AutoDeElevate,DialMediaRouteProvider,HttpsUpgrades,MediaRouter,OptimizationHints,Translate,msForceBrowserSignIn,msImplicitSignin",
 ];
 
 // What the browser tells -----------------------------------------------------------------------

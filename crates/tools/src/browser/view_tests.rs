@@ -223,6 +223,23 @@ async fn the_user_sees_and_uses_a_page() {
     assert_eq!(view.shown().leads, None);
 }
 
+/// Edge asked Microsoft and Chrome asked Google about every form on a page.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_asks_for_nothing_that_the_page_did_not_want() {
+    let Some(s) = Stage::new().await else { return };
+    let view = s.page("/", ROOMY).await;
+    let session = s.f.browsers.get("user").unwrap();
+    session.ask("Input.insertText", json!({ "text": "Ada" }), TO_ANSWER).await.unwrap();
+    for _ in 0..30 {
+        let asked = held(&session.rules).asked.clone();
+        // A name that nobody has shows at the start that everything comes by us.
+        let strange: Vec<_> = asked.iter().filter(|h| *h != "127.0.0.1" && !h.ends_with(".invalid")).collect();
+        assert!(strange.is_empty() && asked.contains("127.0.0.1"), "{asked:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(view);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn from_page_to_page_and_when_nothing_answers() {
     let Some(s) = Stage::new().await else { return };

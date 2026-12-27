@@ -41,6 +41,18 @@ pub struct Rules {
     known: HashMap<String, Vec<IpAddr>>,
     /// Why a host could not be reached, in words for the model and the user.
     pub refused: HashMap<String, String>,
+    /// Every host that somebody in the browser wanted.
+    #[cfg(test)]
+    pub asked: std::collections::BTreeSet<String>,
+}
+
+impl Rules {
+    /// Which host stood in the way of this page, and why: its own, or else the one it led on to.
+    pub fn reason(&self, address: &str) -> Option<(String, String)> {
+        let host = Url::parse(address).ok().and_then(|u| u.host_str().map(str::to_lowercase)).unwrap_or_default();
+        let found = self.refused.get_key_value(&host).or_else(|| self.refused.iter().next());
+        found.map(|(host, why)| (host.clone(), why.clone()))
+    }
 }
 
 pub type Shared = Arc<Mutex<Rules>>;
@@ -70,6 +82,8 @@ pub async fn open(rules: Shared, end: CancellationToken) -> io::Result<u16> {
 
 async fn serve(mut guest: TcpStream, rules: &Shared) -> io::Result<()> {
     let (host, port) = tokio::time::timeout(PATIENCE, wanted(&mut guest)).await??;
+    #[cfg(test)]
+    rules.lock().unwrap().asked.insert(host.to_lowercase());
     match connect(&host, port, rules).await {
         Ok(mut there) => {
             guest.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
@@ -249,6 +263,19 @@ mod tests {
         let mut reply = [0u8; 10];
         s.read_exact(&mut reply).await.unwrap();
         (reply[1], s)
+    }
+
+    #[test]
+    fn a_page_is_missing_because_of_its_own_host() {
+        let mut rules = Rules::default();
+        assert_eq!(rules.reason("http://localhost:3000/a"), None);
+        for n in 0..20 {
+            rules.refused.insert(format!("{n}.example.com"), "not this one".into());
+        }
+        rules.refused.insert("localhost".into(), "Nobody is there.".into());
+        let both = |host: &str, why: &str| Some((host.to_string(), why.to_string()));
+        assert_eq!(rules.reason("http://LocalHost:3000/a"), both("localhost", "Nobody is there."));
+        assert_eq!(rules.reason("https://leads.on/").unwrap().1.len(), 12, "it led on to one of the others");
     }
 
     #[tokio::test]

@@ -738,8 +738,7 @@ impl View {
             Err(e) => return Err(e.clone()),
             Ok(v) => v["errorText"].as_str().filter(|e| !e.is_empty()).and_then(|why| {
                 let wish = held(&s.state).wish.clone();
-                let refused = held(&s.rules).refused.iter().next().map(|(host, why)| (host.clone(), why.clone()));
-                missing(&wish, why, refused)
+                missing(&wish, why, held(&s.rules).reason(&wish))
             }),
         };
         {
