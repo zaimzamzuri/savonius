@@ -45,9 +45,10 @@ Updated on 27 December 2026, for version 0.13.0.
 
 | | |
 |---|---|
-| Windows installer | Works: install, start, update over an older version with its data, remove with and without data. Not signed |
+| Windows installer | Works, tried by hand with 0.13.0 on Windows 11: install, start, update from 0.1.0 with its data and while the app is open, remove with and without data. Not signed |
 | App for the Mac | A zip file of 19 MB that the one line puts into Applications. Not signed by Apple |
 | One line | Downloads the newest installer, compares its SHA-256, installs it for the user, opens the app. It refuses a changed download and an app that is open |
+| New versions with one click | Tried with 0.13.0 on Windows 11 with the real key, and by GitHub before every release, on Windows and on a Mac: the app finds the new version, refuses a changed download, installs the right one and opens again. The new version was the same installer under a higher number |
 | Fresh Windows | Every build is installed, opened, updated and removed on a fresh Windows Server 2025 at GitHub. A fresh Windows 10 or 11 was not tried yet |
 | Settings and database from older versions | Migrations run in one step after a copy of the database was made. Unknown or missing settings do not stop the start |
 | Backup, bringing back, chats as text | Finished. A file from another computer brings everything along except what was allowed there |
