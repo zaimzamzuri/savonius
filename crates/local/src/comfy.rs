@@ -119,6 +119,7 @@ fn title(node: &Value) -> &str {
 
 /// "sampler_name" becomes "Sampler". What only people who know ComfyUI understand gets a name for everybody.
 fn readable(input: &str) -> String {
+    let input = short(input);
     let known = match input {
         "ckpt_name" | "unet_name" => "Model",
         "lora_name" => "LoRA",
@@ -133,6 +134,11 @@ fn readable(input: &str) -> String {
     let text = input.trim_end_matches("_name").replace(['_', '-'], " ");
     let mut letters = text.trim().chars();
     letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_else(|| input.to_string())
+}
+
+/// Some nodes have inputs that depend on a choice. Those are written behind it: "resize_type.width".
+fn short(input: &str) -> &str {
+    input.rsplit('.').next().unwrap_or(input)
 }
 
 /// The node that a wire comes from.
@@ -218,21 +224,50 @@ fn is_likely(input: &str) -> bool {
 }
 
 /// What ComfyUI says about an input: its kind or its choices, and its limits.
-fn known<'a>(info: &'a BTreeMap<String, Value>, class: &str, input: &str) -> (&'a Value, &'a Value) {
-    let all = info.get(class).map_or(&Value::Null, |i| &i["input"]);
-    let of = |part: &str| Some(&all[part][input]).filter(|v| v.is_array());
-    of("required").or_else(|| of("optional")).map_or((&Value::Null, &Value::Null), |v| (&v[0], &v[1]))
+fn known<'a>(info: &'a BTreeMap<String, Value>, node: &Value, input: &str) -> (&'a Value, &'a Value) {
+    const NOTHING: (&Value, &Value) = (&Value::Null, &Value::Null);
+    let class = node["class_type"].as_str().unwrap_or_default();
+    let mut all = info.get(class).map_or(&Value::Null, |i| &i["input"]);
+    let of = |all: &'a Value, name: &str| {
+        ["required", "optional"].iter().map(|part| &all[part][name]).find(|v| v.is_array()).map(|v| (&v[0], &v[1]))
+    };
+    let mut place = String::new();
+    for part in input.split('.') {
+        let Some(found) = of(all, part) else { return NOTHING };
+        place = if place.is_empty() { part.into() } else { format!("{place}.{part}") };
+        if place == input {
+            return found;
+        }
+        // What was chosen there says which inputs come behind it.
+        let chosen = &node["inputs"][&place];
+        let options = found.1["options"].as_array().into_iter().flatten();
+        all = options.into_iter().find(|o| o["key"] == *chosen).map_or(&Value::Null, |o| &o["inputs"]);
+    }
+    NOTHING
 }
 
-fn choices(kind: &Value, more: &Value) -> Vec<String> {
+/// Kinds of ComfyUI's own, such as a choice that brings other inputs along. Changing one of them alone would break the workflow.
+fn is_special(kind: &Value) -> bool {
+    kind.as_str().is_some_and(|k| k.starts_with("COMFY_"))
+}
+
+/// Only choices of the same sort as the value: a list may hold "auto" beside 8 and 10, and ComfyUI tells 8 from "8".
+fn choices(kind: &Value, more: &Value, value: &Value) -> Vec<String> {
     // Newer versions write "COMBO" and keep the choices beside it.
     let all = kind.as_array().or_else(|| more["options"].as_array());
-    let word = |v: &Value| v.as_str().map(str::to_string).or_else(|| v.is_number().then(|| v.to_string()));
+    let word = |v: &Value| match v {
+        Value::String(text) => value.is_string().then(|| text.clone()),
+        Value::Number(number) => value.is_number().then(|| number.to_string()),
+        _ => None,
+    };
     all.into_iter().flatten().filter_map(word).collect()
 }
 
 fn dial(name: &str, spot: String, value: &Value, kind: &Value, more: &Value) -> Option<Dial> {
-    let choices = choices(kind, more);
+    if is_special(kind) {
+        return None;
+    }
+    let choices = choices(kind, more, value);
     let mut out = Dial {
         id: String::new(),
         name: name.to_string(),
@@ -266,6 +301,11 @@ fn dial(name: &str, spot: String, value: &Value, kind: &Value, more: &Value) -> 
             let long = more["multiline"].as_bool().unwrap_or(false) || text.contains('\n');
             out.kind = if long { Kind::Lines } else { Kind::Text };
         }
+        Value::Number(number) if !choices.is_empty() => {
+            out.kind = Kind::Choice;
+            out.choices = choices;
+            out.usual = json!(number.to_string());
+        }
         Value::Number(number) => {
             let whole = kind == "INT" || kind != "FLOAT" && number.is_i64();
             out.kind = if whole { Kind::Whole } else { Kind::Number };
@@ -282,7 +322,7 @@ fn dial(name: &str, spot: String, value: &Value, kind: &Value, more: &Value) -> 
 fn name_them(all: &mut [Found]) {
     let mut taken: HashSet<String> = ["words", "path", "seed", "first"].map(String::from).into();
     for found in all {
-        let input = found.dial.goes.rsplit('/').next().unwrap_or_default();
+        let input = found.dial.goes.rsplit(['/', '.']).next().unwrap_or_default();
         let plain: String =
             input.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
         let plain = if plain.trim_matches('_').is_empty() { "value".to_string() } else { plain };
@@ -310,8 +350,8 @@ pub fn read(graph: &Map<String, Value>, info: &BTreeMap<String, Value>, out: &[O
     let unwanted = text_behind(graph, "negative");
     for (id, node) in graph {
         let class = node["class_type"].as_str().unwrap_or_default();
-        for (input, value) in node["inputs"].as_object().into_iter().flatten() {
-            let (place, (kind, more)) = (spot(id, input), known(info, class, input));
+        for (whole, value) in node["inputs"].as_object().into_iter().flatten() {
+            let (place, (kind, more), input) = (spot(id, whole), known(info, node, whole), short(whole));
             if is_seed(input) && value.is_number() {
                 seeds.push(place);
                 continue;
@@ -332,14 +372,14 @@ pub fn read(graph: &Map<String, Value>, info: &BTreeMap<String, Value>, out: &[O
             if unwanted.as_ref() == Some(&place) {
                 name = "What it should not show".into();
             }
-            if value.is_string() && choices(kind, more).is_empty() && is_text(input) {
+            if value.is_string() && choices(kind, more, value).is_empty() && is_text(input) && !is_special(kind) {
                 words.push((place.clone(), format!("{} ({})", title(node), readable(input))));
             }
             let Some(mut dial) = dial(&name, place.clone(), value, kind, more) else { continue };
             // At 1 it begins from nothing, and there is no reason to change that.
             let likely = is_likely(input) && !(input == "denoise" && value.as_f64() == Some(1.0))
                 || unwanted.as_ref() == Some(&place);
-            dial.first = matches!(input.as_str(), "width" | "height" | "length" | "seconds");
+            dial.first = matches!(input, "width" | "height" | "length" | "seconds");
             values.push(Found { dial, likely });
         }
     }
@@ -685,7 +725,9 @@ impl Comfy {
             out = start => out?,
         };
         // From here on it may be working on it, so a stop has to be told.
-        let answer = self.tell("/prompt", &json!({ "prompt": graph, "client_id": client })).await?;
+        // Without being asked it shows no picture so far, unless the user has started it with an option for that.
+        let order = json!({ "prompt": graph, "client_id": client, "extra_data": { "preview_method": "auto" } });
+        let answer = self.tell("/prompt", &order).await?;
         let good = answer.status().is_success();
         let said: Value = serde_json::from_slice(&self.whole(answer, MOST_WORDS).await?).unwrap_or_default();
         let Some(id) = said["prompt_id"].as_str().filter(|_| good) else {
@@ -863,6 +905,32 @@ mod tests {
         assert_eq!(of("3/sampler_name").dial.choices, ["euler", "heun"]);
         assert_eq!(of("4/ckpt_name").dial.choices, ["small.safetensors", "large.safetensors"]);
         assert_eq!((of("7/text").dial.name.as_str(), of("7/text").likely), ("What it should not show", true));
+    }
+
+    #[test]
+    fn choices_of_newer_nodes_keep_the_workflow_whole() {
+        let mut given = usual();
+        given["10"] =
+            json!({ "class_type": "SaveVideo", "inputs": { "video": ["11", 0], "format": "mp4", "format.crf": 18.0 } });
+        given["11"] =
+            json!({ "class_type": "CreateVideo", "inputs": { "images": ["8", 0], "bit_depth": "auto", "tiles": 8 } });
+        let mut info = info();
+        let own = json!([{ "key": "auto", "inputs": {} }, { "key": "mp4", "inputs": { "optional": { "crf": ["FLOAT", { "min": 0, "max": 51 }] } } }]);
+        info.insert(
+            "SaveVideo".into(),
+            json!({ "input": { "required": { "format": ["COMFY_DYNAMICCOMBO_V3", { "options": own }] } } }),
+        );
+        let mixed = json!({ "bit_depth": ["COMBO", { "options": ["auto", 8, 10] }], "tiles": ["COMBO", { "options": ["none", 4, 8] }] });
+        info.insert("CreateVideo".into(), json!({ "input": { "optional": mixed } }));
+        let found = read(&graph(&given).unwrap(), &info, &[]).unwrap();
+        let of = |place: &str| found.values.iter().find(|f| f.dial.goes == place).map(|f| &f.dial);
+        assert!(of("10/format").is_none(), "another choice there needs other inputs");
+        let crf = of("10/format.crf").unwrap();
+        assert_eq!((crf.id.as_str(), crf.name.as_str(), crf.most), ("crf", "Crf", Some(51.0)));
+        assert_eq!(of("11/bit_depth").unwrap().choices, ["auto"], "a \"8\" would be refused");
+        let tiles = of("11/tiles").unwrap();
+        assert_eq!((tiles.kind, tiles.choices.join(" "), &tiles.usual), (Kind::Choice, "4 8".into(), &json!("8")));
+        assert_eq!(like(&json!(8), json!("4")), json!(4));
     }
 
     #[test]

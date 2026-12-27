@@ -502,6 +502,8 @@ async fn stop_ends_only_our_own_job_in_comfyui() {
     until("there is something to see", || lab.media.preview(&slow).is_some()).await;
     assert_eq!(lab.media.preview(&slow).unwrap(), comfy::PREVIEW);
     assert!(lab.media.drop_flow(&id).unwrap_err().message.contains("Stop that first"));
+    let asked = &comfy.calls("POST /prompt")[0];
+    assert_eq!(asked["extra_data"]["preview_method"], "auto", "it shows nothing unless it is asked");
     lab.media.stop(&slow).unwrap();
     until("it has stopped", || !lab.media.is_at_work()).await;
     assert_eq!(status(&lab, &slow), MediaStatus::Stopped);
