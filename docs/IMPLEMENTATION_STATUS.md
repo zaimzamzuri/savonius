@@ -26,7 +26,7 @@ Updated on 27 December 2026, for version 0.13.0.
 | 15 Updates from inside the app | A signed note about each version, one click, never in the middle of work |
 | 16 Administrator rights for one chat | A helper that Windows asks the user for, one tool that asks every time, an end by click, by time and with the app. **The helper was tried on Windows without its rights.** Windows' own question was not tried yet |
 | 17 A live view beside the chat | The page of the project or of an agent as it changes, with mouse, keys, finger, lists and questions, pages straight from the folder, and pointing at something for the next question. **Tried by hand with Chrome on a Mac.** On Windows its tests pass with a real browser |
-| 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac so far, with recorded sentences in the place of a person** |
+| 18 Speaking and listening | A microphone in the chat, words that appear while somebody speaks, answers that are read aloud and can be interrupted, four models to choose from, all of it on the PC. **Tried on a Mac with recorded sentences in the place of a person**, and the models also on Windows |
 | 19 Chats through Telegram and Discord | A bot of the user's own at each, new chats and old ones, pictures and files both ways, an answer that grows, questions with two buttons, nothing lost or asked twice when the app was closed. **Implemented, awaiting credentials** |
 | 20 The whole app on other devices | A third door, reached through Tailscale, a code for each new device, shutting one out at once, and pages that fit a phone. **Tried with a stand-in for Tailscale, and with Chrome showing a phone** |
 | 21 Several PCs together | The user's other PCs run models for the main one: paired with a code, an encrypted line, all models looked after from one page, kinds of work given to a PC, others that take over when one is off, and no PC that falls asleep at work. **Played by four copies of the app on one computer so far**, not yet by real PCs |
@@ -38,8 +38,8 @@ Updated on 27 December 2026, for version 0.13.0.
 | 27 Skills | Instructions for one kind of work in the open format of [agentskills.io](https://agentskills.io): models read them when they fit, the user calls one by its name, those that came with a project wait for a yes, and they come in and go out as files |
 | 28 Jobs from other AIs | An AI such as Claude Code hands in a whole job over MCP, looks after it and reads the answer, with a key of its own and only in the projects that the user has ticked. **Tried with the official libraries, against practice models** |
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
-| 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **Pictures, videos and sounds were made on a Mac.** Music was not tried to its end yet |
-| 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on a Mac with the real FFmpeg, the real Whisper and a small real model.** On Windows only the cutting was tried |
+| 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
+| 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
 
 ## Packaging and release
 
@@ -88,7 +88,7 @@ With the real llama.cpp, in the version that the app installs (b13692), and Qwen
 | What llama.cpp writes into its log | Nothing of what was asked or answered |
 | What the app says to every model | Worded anew after what Qwen3.5 4B made of it: 8 of 20 answers repeated parts of it, and now none does |
 
-On 27 December 2026 on Windows 11, with a GeForce RTX 3080 Ti that has 12 GB and is held at 60% of its power, a Ryzen 7 5700X3D and 48 GB of RAM. Nothing was downloaded that day: the models came from the folder of LM Studio, and so did llama.cpp, in its version b13632. **The llama.cpp that the app installs has not run on Windows yet.**
+On 27 December 2026 on Windows 11, with a GeForce RTX 3080 Ti that has 12 GB and is held at 60% of its power, a Ryzen 7 5700X3D and 48 GB of RAM. Nothing was downloaded that day: the models came from the folder of LM Studio, and so did llama.cpp, in its version b13632. The llama.cpp that the app installs ran on Windows too, but [without a graphics card](#on-windows-without-a-graphics-card-what-was-really-checked).
 
 | | |
 |---|---|
@@ -101,7 +101,7 @@ On 27 December 2026 on Windows 11, with a GeForce RTX 3080 Ti that has 12 GB and
 | Two models that are too large for this PC, and one that is too new for that llama.cpp | The app says so, with the numbers and with what to do |
 | The card afterwards | All of its memory is free again |
 
-Everything else about it runs against a stand-in so far. **Still to be tried:** the llama.cpp that the app installs on Windows, Optimize with a graphics card on Windows, and a small model that guesses ahead for a large one.
+Everything else about it runs against a stand-in so far. **Still to be tried:** the llama.cpp that the app installs with a graphics card on Windows, Optimize there, and a small model that guesses ahead for a large one.
 
 ## Speaking and listening: what was really checked
 
@@ -116,7 +116,7 @@ With the same llama.cpp, Qwen3-ASR 0.6B and Kokoro on the processor, on 25 Decem
 | Speaking and typing at the same time | Works |
 | Qwen3-ASR 1.7B and VoxCPM2 | Tried alone and not inside the app. On this Mac VoxCPM2 needs about twice as long for a sentence as it takes to say it |
 
-**Still to be tried:** all of it on Windows, with a person, a real microphone and loudspeakers, and VoxCPM2 on a graphics card. How quick it is there is not known yet. The download with one click ran only against a stand-in.
+On Windows the voices came with one click and [understood each other](#on-windows-without-a-graphics-card-what-was-really-checked). **Still to be tried:** the microphone on Windows, a person, a real microphone and loudspeakers, and VoxCPM2 on a graphics card. How quick it is there is not known yet.
 
 ## On the go: what was really checked
 
@@ -250,12 +250,12 @@ On 26 and 27 December 2026, on the same Mac with 8 GB, with the real programs in
 | A picture with Z-Image-Turbo, the smaller one, 512 × 512 in 8 steps | Works, in 87 seconds from the click. The words on the sign can be read. Six pictures of 0.5 to 0.6 million pixels, such as 768 × 768, took 2.5 to 3.1 minutes each and stand on [the website](https://zaimzamzuri.my/savonius/#makes) |
 | A model in a chat that has a picture made | Works. The picture stands below the answer |
 | A sound with MOSS-SoundEffect 2.0 | Works. 4 seconds of rain with 30 steps took 212 seconds, 2 seconds with 10 steps 78. With 100 steps, the usual number, a sound of 4 or 8 seconds took 11 minutes |
-| Music with ACE-Step 1.5 | Does not fit into 8 GB, and the app says so. What it is asked was compared with the program's source |
+| Music with ACE-Step 1.5 | Does not fit into 8 GB, and the app says so. A song was made [on Windows](#on-windows-without-a-graphics-card-what-was-really-checked) |
 | A video with FastWan 2.2, in a smaller file (Q6) than the app brings, so that it has room on this Mac | Works. 3 seconds in 832 × 480 took 3 minutes 42 seconds, and 1.4 seconds that begin with a picture, in 512 × 512, took 71 seconds. *Fine*, where the large part paints the pictures, needed almost ten minutes for 5 pictures of 256 × 256 |
 | A Mac with an older macOS than the program for pictures needs (26) | The app says so before it loads anything. Tested with a stand-in |
 | Everything else: the line, stopping, a restart in between, all kinds of failure, saving into a project | Tested with a stand-in for both programs |
 
-**Still to be tried:** all of it on Windows with a graphics card, music to its end, and speech through this page with a real voice.
+[On Windows without a graphics card](#on-windows-without-a-graphics-card-what-was-really-checked) one of each kind was made. **Still to be tried:** all of it on Windows with a graphics card, and speech through this page with a real voice.
 
 ## The video editor: what was really checked
 
@@ -274,7 +274,30 @@ On 27 December 2026, on the same Mac with 8 GB, with the real programs that the 
 
 On Windows the three tests with a real FFmpeg (7.1.1, not the one that the app brings) pass since the same day: all kinds of videos are got ready, a cut is exact to the picture, and a list of files that pretends to be a video is refused. Titles were drawn there in Latin, Greek, Cyrillic, Hebrew, Arabic, Chinese, Japanese, Korean, Thai, Tamil and Hindi letters and with emojis, and all of them can be read.
 
-**Still to be tried:** the editor on Windows with the programs that the app brings, a real recording by a camera, long videos, a model that looks at real scenes, and real translations.
+With the programs that the app brings a whole video was cut [on Windows](#on-windows-without-a-graphics-card-what-was-really-checked). **Still to be tried:** a real recording by a camera, long videos, a model that looks at real scenes, and real translations.
+
+## On Windows without a graphics card: what was really checked
+
+On 27 December 2026 on computers of GitHub: Windows Server 2025 that had never seen the app, four threads of a server processor, 16 GB of RAM and no graphics card. The finished app brought every program and every model by itself:
+
+| | |
+|---|---|
+| llama.cpp and the programs for pictures, sounds and videos, each with one click | Works, in 1 to 4 seconds on that line |
+| A search on Hugging Face and two models from there, one of them stopped and continued | Works |
+| Qwen3.5 4B | Ready after 3.5 seconds. It writes 6 tokens a second |
+| A price read out of a file of a project, and a new file with a sum | Both right, after about a minute each |
+| Two models at once | Both answer at the same time |
+| Optimize with Qwen3 0.6B | Works, in 79 seconds. The model writes 90 tokens a second instead of 75, because every thread works |
+| Removing the models and llama.cpp | Nothing is left, neither a file nor a running program |
+| A sentence, read aloud by Kokoro and written down by Qwen3-ASR | Works, in 5 and 2 seconds together with loading the models. All words right |
+| VoxCPM2 | Needs graphics, and the app says so |
+| The video editor: 24 seconds with pauses, "um" and "uh", and three wishes to Qwen3.5 4B | All three done right, in 23 to 54 seconds each. Whisper wrote down all words right. The finished video in 720 × 1280 was there after 4 seconds |
+| A picture with Z-Image-Turbo, the smaller one, 512 × 512 | Works, in 7 minutes |
+| A video with FastWan 2.2, 1 second in 416 × 256 | Works, in 5 minutes |
+| A song of 30 seconds with ACE-Step 1.5 | Works, in 6 minutes. Whisper understood the words that are sung: they are those of the text |
+| A sound with MOSS-SoundEffect 2.0, 4 seconds with 30 steps | Works, in 40 minutes. By its measurements it is an even noise over all pitches, as rain is. Nobody has listened to it yet |
+
+**Still to be tried:** the same with a graphics card.
 
 ## Remaining
 

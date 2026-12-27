@@ -8,7 +8,7 @@ The biggest step so far: models on your own computers, your PCs working together
 
 0.1.0 cannot update itself, so this version has to be installed by hand once more: run the line from the website, or the installer. Everything you have stays. From now on one click is enough.
 
-Tried so far: models on your own PC with the real programs on Windows and on a Mac, the voice, pictures, videos, sounds and the video editor only on a Mac. No service has been tried with a real account yet. The [status](https://github.com/zaimzamzuri/savonius/blob/main/docs/IMPLEMENTATION_STATUS.md) says it for every part.
+Tried so far with the real programs, on Windows and on a Mac: models on your own PC, the voice, pictures, videos, music, sounds and the video editor. On Windows only the models ran on a graphics card so far. No service has been tried with a real account yet. The [status](https://github.com/zaimzamzuri/savonius/blob/main/docs/IMPLEMENTATION_STATUS.md) says it for every part.
 
 ### Models on your own PC, and new versions with one click
 
