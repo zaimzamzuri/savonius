@@ -2,7 +2,7 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.13.0, not released yet
+## 0.13.0, 2026-12-27
 
 The biggest step so far: models on your own computers, your PCs working together, a version for the Mac, and an assistant that talks, remembers, makes pictures and cuts videos.
 

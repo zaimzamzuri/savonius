@@ -2,7 +2,7 @@
 
 ## Without writing code
 
-The most useful thing right now: **connect a service with your own account and tell us what the app says.** Version 0.1.0 was built from the public documents of the services, and nobody has tried it with real accounts yet.
+The most useful thing right now: **connect a service with your own account and tell us what the app says.** The connections were written from the public documents of the services, and nobody has tried them with real accounts yet.
 
 1. Connect the service in the app (*Providers*).
 2. Press *Full check* in its menu, or run `savonius try` in a terminal. That is at most four small questions, on free models only.

@@ -1,6 +1,6 @@
 # Status
 
-Updated on 27 December 2026, for version 0.13.0, which is not released yet.
+Updated on 27 December 2026, for version 0.13.0.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
