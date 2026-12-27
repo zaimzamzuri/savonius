@@ -6,7 +6,7 @@
 
 **[Website](https://zaimzamzuri.my/savonius/)** · **[Download](https://github.com/zaimzamzuri/savonius/releases/latest)** · [What is free](#what-is-free-today) · [Your own PC](#models-on-your-own-pc) · [What it makes](#pictures-music-sounds-and-videos) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
 
-[![CI](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/zaimzamzuri/savonius?label=latest&color=00765a)](https://github.com/zaimzamzuri/savonius/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-00765a)](LICENSE)
+[![CI](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml) [![Latest release](https://raw.githubusercontent.com/zaimzamzuri/zaimzamzuri/badges/savonius.svg)](https://github.com/zaimzamzuri/savonius/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-00765a)](LICENSE)
 
 </div>
 
