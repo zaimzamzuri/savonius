@@ -682,8 +682,8 @@ impl Session {
             return Ok(());
         };
         held(&self.state).loading = false;
-        // The reason, such as a file that was offered instead of a page, can come a moment later.
-        for _ in 0..20 {
+        // The reason, such as a file that was offered instead of a page, can come a moment later. A busy computer needs longer.
+        for _ in 0..120 {
             if !why.contains("ABORTED") || !held(&self.state).notes.is_empty() {
                 break;
             }

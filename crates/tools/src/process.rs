@@ -361,16 +361,20 @@ pub async fn execute(launch: &Launch, cancel: &CancellationToken) -> Result<Fini
         _ = cancel.cancelled() => Err(Failure::new(FailureKind::Cancelled, "Stopped.")),
         _ = tokio::time::sleep(launch.timeout) => Err(Failure::new(FailureKind::Timeout, format!("Stopped after {} seconds.", launch.timeout.as_secs_f64()))),
     };
-    if end.is_ok() {
-        // A helper it left behind may keep the output open for ever.
-        let all = async {
-            for reader in readers {
-                let _ = reader.await;
-            }
-        };
-        let _ = tokio::time::timeout(Duration::from_millis(700), all).await;
+    if end.is_err() {
+        job.kill();
     }
-    job.kill();
+    // Its last words may still be on their way to us, also when it was stopped.
+    let all = async {
+        for reader in readers {
+            let _ = reader.await;
+        }
+    };
+    // A helper it left behind may keep the output open for ever.
+    let _ = tokio::time::timeout(Duration::from_millis(700), all).await;
+    if end.is_ok() {
+        job.kill();
+    }
     let output = lock(&written).text();
     match end {
         Ok(status) => {
@@ -1553,6 +1557,29 @@ mod tests {
         std::fs::write(f.workspace.root().join("ask.txt"), "").unwrap();
         tokio::time::sleep(Duration::from_millis(1_000)).await;
         assert!(!f.has("answer.txt"), "the child survived");
+    }
+
+    #[tokio::test]
+    async fn a_stopped_program_is_heard_to_its_last_word() {
+        let say =
+            "console.log('my last words'); require('fs').writeFileSync('said.txt', ''); setInterval(() => {}, 1000)";
+        let f = Folder::new(&[("say.js", say)]);
+        let ctx = f.ctx();
+        let args = json!({ "program": "node", "args": ["say.js"] });
+        let launch = launch_of(&prepare("run_command", &args, &ctx).unwrap(), "run_command", &args, &ctx);
+        let cancel = CancellationToken::new();
+        let (done, _) = tokio::join!(execute(&launch, &cancel), async {
+            // A very busy computer: until the stop nobody here comes to read what it says.
+            for _ in 0..2_400 {
+                if f.has("said.txt") {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            cancel.cancel();
+        });
+        let why = done.err().unwrap();
+        assert!(why.kind == FailureKind::Cancelled && why.message.contains("my last words"), "{why}");
     }
 
     #[tokio::test]

@@ -459,7 +459,7 @@ mod tests {
         let program = slow_with(&format!("echo x > '{}'", sign.display()));
         let (done, stopped) = tokio::join!(helper.run(&program, &cancel), async {
             // On a busy computer PowerShell alone can take many seconds until it says its first word.
-            for _ in 0..600 {
+            for _ in 0..2400 {
                 if sign.exists() {
                     break;
                 }
