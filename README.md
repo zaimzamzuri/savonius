@@ -31,7 +31,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** Version 0.13.0 does everything described here, and its tests pass. The models on your own PC were tried with the real programs on Windows and on a Mac, the voice, the pictures and the video editor only on a Mac so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
+> **Where it stands.** Version 0.13.0 does everything described here, and its tests pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. On Windows only the models ran on a graphics card so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
@@ -245,9 +245,9 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 ## Light on your PC
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.13.0. To download: 28.2 MB. On your disk: 87 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.13.0. To download: 28.2 MB. On your disk: 112 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
 
-- **28.2 MB to download, 87 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
+- **28.2 MB to download, 112 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
 - **10 MB of memory for the app.** The web part that draws the window takes about 202 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
 - **0.3 s from the click to the window.** The very first start takes about 0.9 s.
 - **0.06 s for the engine without a window**, for your terminal and your editor.
