@@ -145,8 +145,9 @@ impl Log {
                 *most = before.max(more);
                 more = more.saturating_sub(before);
             }
-            // "CUDA0" is the card, "CUDA_Host", "CPU" and "CPU_Mapped" are the computer's own memory.
-            let ram = name.starts_with("cpu") || name.contains("host");
+            // "CUDA0" is the card, "CUDA_Host", "CPU" and "CPU_Mapped" are the computer's own memory. So is "AMX", a way in
+            // which the server processors of Intel keep a model.
+            let ram = name.starts_with("cpu") || name.contains("host") || name == "amx";
             let (side, seen) = match ram {
                 true => (&mut self.taken.ram, &mut self.mapped.ram),
                 false => (&mut self.taken.card, &mut self.mapped.card),
@@ -597,6 +598,21 @@ mod tests {
         log.line("llama_context: constructing llama_context");
         log.line("sched_reserve:       MTL0 compute buffer size =    30.00 MiB");
         assert_eq!(whole(log.taken.card).round(), 1_033.0);
+    }
+
+    #[test]
+    fn a_processor_that_keeps_a_model_in_its_own_way() {
+        // b13692 with Qwen3 0.6B on a PC without a graphics card, 2026-12-27. On an AMD EPYC the same 319.71 MiB are "CPU_REPACK".
+        let mut log = Log::default();
+        for line in [
+            "load_tensors: offloaded 0/29 layers to GPU",
+            "load_tensors:   CPU_Mapped model buffer size =    83.46 MiB",
+            "load_tensors:          AMX model buffer size =   319.71 MiB",
+        ] {
+            log.line(line);
+        }
+        let whole = |bytes: u64| (bytes as f64 / MIB as f64).round();
+        assert_eq!((log.taken.card, whole(log.taken.ram)), (0, 403.0), "nothing is on a card that is not there");
     }
 
     #[test]
