@@ -1,20 +1,28 @@
 <div align="center">
 
-<p><a href="https://zaimzamzuri.my/savonius/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg"><img src=".github/readme/hero-light.svg" width="830" alt="Savonius. Free AI, from every direction. The free parts of eleven AI services, in one Windows app. You pay 0.00. Beside the words a till prints an example bill: four questions, each with its model, its service, its tokens and the price 0.00. The total is 0.00, with a circle around it in blue pen."></picture></a></p>
+<p><a href="https://zaimzamzuri.my/savonius/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg"><img src=".github/readme/hero-light.svg" width="830" alt="Savonius. Free AI, from every direction. The free parts of eleven AI services and models on your own PC. You pay 0.00. Beside the words a till prints an example bill: four questions, each with its model, its service, its tokens and the price 0.00. The total is 0.00, with a circle around it in blue pen."></picture></a></p>
 
-**Eleven AI services give a part of what they have away for free.<br>Savonius brings it together in one Windows app.**<br>It picks a model for every question, counts what is left, and never spends a cent.
+**Eleven AI services give a part of what they have away for free, and good open models run on your own PC.<br>Savonius brings both together in one app for Windows and Mac.**<br>It picks a model for every question, counts what is left, and never spends a cent. It works in your projects, remembers, speaks, makes pictures and music, and cuts your videos.
 
-**[Website](https://zaimzamzuri.my/savonius/)** · **[Download](https://github.com/zaimzamzuri/savonius/releases/latest)** · [What is free](#what-is-free-today) · [How it picks](#how-it-picks-a-model) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
+**[Website](https://zaimzamzuri.my/savonius/)** · **[Download](https://github.com/zaimzamzuri/savonius/releases/latest)** · [What is free](#what-is-free-today) · [Your own PC](#models-on-your-own-pc) · [What it makes](#pictures-music-sounds-and-videos) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
 
 [![CI](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/zaimzamzuri/savonius?label=latest&color=00765a)](https://github.com/zaimzamzuri/savonius/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-00765a)](LICENSE)
 
 </div>
 
+**On Windows**, one line in PowerShell:
+
 ```powershell
 irm https://zaimzamzuri.my/savonius/win | iex
 ```
 
-<sub>One line in PowerShell. It downloads the newest installer, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. Or take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (17.9 MB) yourself. Windows 10 and 11, 64 bit. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
+**On a Mac** with a chip by Apple, one line in the Terminal:
+
+```sh
+curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
+```
+
+<sub>Either one downloads the newest version, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. On Windows you can also take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (28.2 MB) yourself. Windows 10 and 11, 64 bit, and macOS 15 or newer. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
 
 <br>
 
@@ -23,13 +31,13 @@ irm https://zaimzamzuri.my/savonius/win | iex
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **Where it stands.** Version 0.1.0 is the first one. It does everything described here, and its tests pass. But its connections were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it says. The details are in the [status](docs/IMPLEMENTATION_STATUS.md).
+> **Where it stands.** Version 0.13.0 does everything described here, and its tests pass. The models on your own PC were tried with the real programs on Windows and on a Mac, the voice, the pictures and the video editor only on a Mac so far. The connections to the services were written from each service's public documents and tested against stand-ins that speak the same protocol: **no service has been tried with a real account yet**, so something may need a fix. You can help with that in five minutes: connect a service, press *Full check*, and [tell us what it says](https://github.com/zaimzamzuri/savonius/issues/new/choose). What is tested, and what not, stands in the [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-01-dark.svg"><img src=".github/readme/band-01-light.svg" width="830" alt="Line 1 of 8 on the bill: No bill, no surprise, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-01-dark.svg"><img src=".github/readme/band-01-light.svg" width="830" alt="Line 1 of 11 on the bill: No bill, no surprise, 0.00"></picture>
 
 ## Why Savonius
 
@@ -37,25 +45,27 @@ Fifty questions a day here, a million tokens there: many AI services give a part
 
 - **No bill, and no surprise.** A model is used only when its price is proven to be zero, or when the free allowance is known to stop by itself. If the app is not sure, the answer is no. This holds for every part of it. Only you can lift it, and only for a model you pick by hand.
 - **One window instead of eleven sites.** Connect your own free accounts and see what is left of each, and when it comes back.
+- **Your own PC works too.** One click brings an open model that suits your computer. It has no limit, and what you write stays at home.
 - **The right model, without looking for it.** Small talk goes to small, quick models. Strong models with a small allowance are saved for hard questions. "Why this model?" always has an answer.
-- **"Used up" is not the end.** The next service takes over before you see a word. When every allowance is used up, a job waits and goes on by itself. After a crash nothing is done twice.
+- **"Used up" is not the end.** The next service takes over before you see a word, then your own PC. After a crash nothing is done twice.
 - **It works in your projects.** It reads and changes files, runs tests, looks into documents and databases. You decide what it may do alone and what needs your yes. Changes can be taken back.
-- **It tries things out in a browser.** Agents open a page, click through it, fill in forms and show you a picture, for example of the site you are building. The browser is an empty one of their own, never yours.
+- **You watch it grow.** The page that agents build stands beside the chat. Point at a part of it and say what should change.
 - **It gives big jobs to a team.** Deep Work makes a plan, lets several agents work at the same time in a copy of the project, runs the tests, has another model check the result, and shows you all changes at once.
-- **It asks for a second opinion.** Consensus puts the same question to different models and works out what they agree on, and where they do not.
-- **It measures instead of believing.** 36 built-in tests show what a free model can really do at each service, and the app learns from them.
-- **It serves your other programs.** Editors and scripts that know the OpenAI interface can use all of it through one address on your computer.
-- **It stays yours.** Chats, projects and settings are on your computer. Keys are in the Windows Credential Manager. There is no account with us and no tracking.
+- **It remembers.** Facts and decisions from your work are there in the next chat, whichever model answers. You see every note and can change or delete it.
+- **It makes things.** Pictures, short clips, music and sounds come from open models on your own computer, and a video is cut by saying what should happen.
+- **It comes along.** Write to it from your phone, talk with it, and let it start jobs by the clock.
+- **It serves your other programs.** Editors, scripts and other AIs can use all of it through one address on your computer.
+- **It stays yours.** Chats, projects and settings are on your computer. Keys are in the safe of your system. There is no account with us and no tracking.
 
 A Savonius rotor is a wind turbine that turns whichever way the wind blows. Say "sa-VOH-nee-us".
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="Line 2 of 8 on the bill: The small print, up front, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="Line 2 of 11 on the bill: The small print, up front, 0.00"></picture>
 
 ## What is free today
 
-Read on **23 December 2026** from the services' own pages. Savonius is built for these eleven, and any other service or program with an OpenAI-style address can be added.
+Read on **23 December 2026** from the services' own pages. Savonius is built for these eleven, and any other service or program that speaks OpenAI's or Anthropic's format can be added by its address.
 
 | Service | The free part | What it wants | What happens to your text |
 |:---|:---|:---|:---|
@@ -84,7 +94,7 @@ Free offers change every few weeks, so the app reads the model lists again every
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="Line 3 of 8 on the bill: Picked on your own PC, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="Line 3 of 11 on the bill: Picked on your own PC, 0.00"></picture>
 
 ## How it picks a model
 
@@ -111,24 +121,27 @@ Afterwards every answer is looked at too. If it reports a cost, if another model
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="Line 4 of 8 on the bill: No strong graphics card, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="Line 4 of 11 on the bill: Your card, your models, 0.00"></picture>
 
-## Light on your PC
+## Models on your own PC
 
-The models run at the services, so your PC needs no strong graphics card. What is left for it to do is small.
+No account, no limit, and what you write stays there. One click brings [llama.cpp](https://github.com/ggml-org/llama.cpp), the free program that runs open models, in the build for your graphics card, for the processor alone or for your Mac.
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.1.0. To download: 17.9 MB. On your disk: 69 MB. From the click to the window: 0.6 s. Memory of the app: 8 MB. Memory of the web part, which is in Windows already: 198 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 1.5 s."></picture></p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/local-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/local-light.webp" alt="The page My PCs: what is in this computer, the model that suits it best, what is loaded right now with its speed, and more models with the room each one needs."></picture>
 
-- **17.9 MB to download, 69 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other.
-- **8 MB of memory for the app.** The web part that draws the window takes about 198 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
-- **0.6 s from the click to the window.** The very first start takes about 1.5 s.
-- **0.06 s for the engine without a window**, for your terminal and your editor.
+<p align="center"><sub>The app looks at the graphics card, the RAM and the drives, and says which model suits this computer before anything is downloaded.</sub></p>
 
-<sub>Measured with version 0.1.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of five starts. Your PC will give other numbers.</sub>
+- **It knows what fits.** Nine models are recommended, all under the open licence Apache-2.0. Everything else on Hugging Face can be searched, with its licence, its size and how it would run here.
+- **Larger than your graphics card is fine.** What does not fit on the card goes into the RAM. Models that are made for that stay fast: with 12 GB on the card and 48 GB of RAM, Gemma 4 26B wrote 91 tokens a second and Qwen4 35B wrote 54 (on an RTX 3080 Ti held at 60% of its power).
+- **One-click Optimize.** The app gives a model real work, tries one setting after the other and keeps what is clearly faster. You see the numbers before and after. What could make answers worse is never tried.
+- **It goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first.
+- **Three PCs, one assistant.** Work at one PC and let your others run models for it, all at the same time. They are paired with a code and talk encrypted. Your files and keys stay on your main PC.
+
+You need no strong graphics card for the rest: without a model of your own, the work is done at the services.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Line 5 of 8 on the bill: Nothing held back, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Line 5 of 11 on the bill: Nothing held back, 0.00"></picture>
 
 ## What you get
 
@@ -148,12 +161,12 @@ Everything is in the one download, and nothing is held back for a paid version. 
 
 <table>
 <tr>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/live-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/live-light.webp" alt="The page of a small shop beside the chat. One part of it is marked, and the message box says which part is meant."></picture><br><sub><b>A live view.</b> The page your agents build stands beside the chat. Click on a part, say what should change, and watch it happen.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/ask-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/ask-light.webp" alt="A question in the chat before a file is changed: every line that would go and every line that would come, with the buttons Allow and No."></picture><br><sub><b>Your yes.</b> You see every changed line or the whole command before it happens. A yes covers exactly what you saw.</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/browser-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/browser-light.webp" alt="Agents tried out a small shop on this computer: they opened the page, filled in the order form and took a picture, which is shown in the chat."></picture><br><sub><b>A browser for agents.</b> They try out the page you are building and show you a picture of it. Never in your own browser.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/consensus-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/consensus-light.webp" alt="An answer from three models: what all three agree on, where they do not agree, and what is not certain. Above it stands which models were asked."></picture><br><sub><b>Consensus.</b> Several models answer without seeing each other. You read what they agree on, and what they do not.</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/compare-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/compare-light.webp" alt="The Playground: one request, sent to two models, with both answers side by side and the time and tokens of each."></picture><br><sub><b>Playground.</b> One request to several models, side by side, with every setting and exactly what is sent.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/browser-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/browser-light.webp" alt="Agents tried out a small shop on this computer: they opened the page, filled in the order form and took a picture, which is shown in the chat."></picture><br><sub><b>A browser for agents.</b> They try out the page you are building and show you a picture of it. Never in your own browser.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/models-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/models-light.webp" alt="The Models page: every free model with its mark for a kind of task, what it can do, how much it reads, its speed and what is left of it. The figures are made up for the picture."></picture><br><sub><b>Models.</b> Every free model in one table: what it can do, how much it reads, its speed and what is left today. (Example figures.)</sub></td>
@@ -161,26 +174,93 @@ Everything is in the one download, and nothing is held back for a paid version. 
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/usage-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/usage-light.webp" alt="The Usage page: requests and tokens of a month as bars for each day, the amount charged, which is zero, and a table by model."></picture><br><sub><b>Usage.</b> Every request is counted: by day, by model, by service and by purpose. (An example month.)</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/chat-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/chat-light.webp" alt="The chat of Savonius: earlier conversations on the left, a question about a price, and an answer with a table."></picture><br><sub><b>Chat.</b> Files and pictures, tables and code, branches, another try with a stronger model, and a search through everything.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/compare-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/compare-light.webp" alt="The Playground: one request, sent to two models, with both answers side by side and the time and tokens of each."></picture><br><sub><b>Playground.</b> One request to several models, side by side, with every setting and exactly what is sent.</sub></td>
 </tr>
 </table>
 
-- **11 services** built in, each with its limits and its small print written down and dated. More can be added with one text file, also a model server on your own computer.
-- **48 tools** for files, programs, Git, the web, a browser, PDF, Word, Excel, PowerPoint and SQLite files. Tool servers (MCP) add more.
+- **11 services** built in, each with its limits and its small print written down and dated. Services of your own come in by their address, as many as you like.
+- **61 tools** for files, programs, Git, the web, a browser, PDF, Word, Excel, PowerPoint and SQLite files, pictures, sounds and videos. Tool servers (MCP) add more.
+- **Skills.** Write down once how something is done, and every model can follow it. The open format is the one that Claude Code uses too.
+- **Long jobs hold together.** Change the model in the middle, see the plan and how full the memory is, and go back to any step.
+- **Five websites by hand.** ChatGPT, Qwen, DeepSeek, Kimi and GLM are free for people and closed to programs. The app writes the text, you take it there and bring the answer back.
 - **Four levels of trust** for each project, from "look only" to "may work alone". Dangerous things ask every time, and one click takes a change back.
 - **12 roles** for teams: architect, coder, debugger, tester, researcher, writer, reviewer and more. Rewrite them or add your own.
 - **36 tests in 18 groups**, with no model judging another, and a place for tests of your own.
 - **Light and dark**, your own colour, text from 11 to 24, and every page without a mouse.
 - **A backup every week**, by itself, and all chats as plain text whenever you like.
+- **Updates with one click**, signed, and never in the middle of a job.
 - **Every text the app says to a model** can be read and rewritten in the app.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Line 6 of 8 on the bill: All of it, one by one, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Line 6 of 11 on the bill: Pictures, songs, films, 0.00"></picture>
+
+## Pictures, music, sounds and videos
+
+Open models make them on your own computer, as often as you like. Each is an optional download with one click, none needs Python, and the licences allow use for your work too.
+
+| | Made by | Licence | To download |
+|:---|:---|:---|---:|
+| **Pictures**, also with readable words | Z-Image-Turbo | Apache-2.0 | 8.8 GB, or 6.2 GB for smaller cards |
+| **Short clips**, from words or from a picture | FastWan 2.2 | Apache-2.0 | 10 GB |
+| **Music and songs** | ACE-Step 1.5 | MIT | 5.8 GB |
+| **Sounds** | MOSS-SoundEffect 2.0 | Apache-2.0 | 3.7 GB |
+| **What is said in a video**, in 99 languages | Whisper large v3 turbo | MIT | 0.9 GB |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/media-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/media-light.webp" alt="The page Media: a form with a description, a size and a style on the left, and a gallery of pictures made on this computer on the right."></picture>
+
+<p align="center"><sub>Or just ask in a chat: "Make a banner for this page and save it in the project." Any model can do that, also one that cannot draw.</sub></p>
+
+### Cut a video by saying what should happen
+
+"Cut the silences and the ums." "Make a vertical clip from the best part." "Add Malay and English subtitles." The timeline changes in front of you, and you can do all of it by hand too.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/film-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/film-light.webp" alt="The video editor beside the chat: a preview with subtitles, a timeline with clips, words, a title and music, and the message in which a model says what it has changed."></picture>
+
+<p align="center"><sub>Every change can be taken back, your own files are never touched, and the finished video has no watermark.</sub></p>
+
+The AI does not watch every frame. It works from what is said, with the time of every line, from a few stills of each scene, and from the timeline as text. So also a small model on your own PC can do it. It can miss what happens between two stills: watch the preview before you make the video. And it is an editor for cuts, subtitles, titles, sound and shape, not for effects.
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="Line 7 of 11 on the bill: It remembers, it speaks, 0.00"></picture>
+
+## Beside you, and on the go
+
+<table>
+<tr>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/brain-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/brain-light.webp" alt="The page Brain: notes that wait for a yes, and below them everything the app has learned, each note with where it came from."></picture><br><sub><b>The Brain.</b> Facts, decisions and lessons from your work, there for every model. What comes from outside waits for your OK. One file takes it to your other PC.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/planned-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/planned-light.webp" alt="The page Planned jobs: jobs that start by the clock, when files change, or when a free allowance is back, each with its last results."></picture><br><sub><b>Planned jobs.</b> By the clock, when files change, or when a free allowance is back. They only look, unless you allow more.</sub></td>
+</tr>
+</table>
+
+- **Speak and listen.** Your words appear while you talk, and the answer is read aloud while it is written. Two small open models do that on your own PC, so your voice stays there. 30 languages.
+- **From your phone.** Make a bot of your own at Telegram or Discord and write to it. It listens only to you, and risky things still need your yes in the app.
+- **Or take the whole app along.** Open it in the browser of your phone, wherever you are. [Tailscale](https://tailscale.com) connects your devices privately, and nothing is open to the internet.
+- **For your other AIs.** Claude Code, Codex, Gemini CLI and others that know MCP can hand in jobs here and fetch the answers. The AI you pay for leaves work to free models.
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="Line 8 of 11 on the bill: Small for what it does, 0.00"></picture>
+
+## Light on your PC
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Measured with Savonius 0.13.0. To download: 28.2 MB. On your disk: 87 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
+
+- **28.2 MB to download, 87 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
+- **10 MB of memory for the app.** The web part that draws the window takes about 202 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
+- **0.3 s from the click to the window.** The very first start takes about 0.9 s.
+- **0.06 s for the engine without a window**, for your terminal and your editor.
+
+<sub>Measured with version 0.13.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of five starts. Your PC will give other numbers.</sub>
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-09-dark.svg"><img src=".github/readme/band-09-light.svg" width="830" alt="Line 9 of 11 on the bill: All of it, one by one, 0.00"></picture>
 
 ## Every feature
 
-**165 features in 23 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
+**315 features in 36 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
 
 <details>
 <summary><b>Free models in one place</b> · 10</summary>
@@ -192,9 +272,46 @@ Everything is in the one download, and nothing is held back for a paid version. 
 - **A full check.** Up to four small questions tell you what really works at a service: answers in pieces, tools and fixed formats.
 - **Always today's models.** Model lists are read again every six hours. New free models appear by themselves, and models that begin to cost money are switched off.
 - **The fine print, up front.** Before you connect, you see what a service keeps, whether it learns from your text, and what it wants from you.
-- **Models on your own computer.** Any program with an OpenAI-style address, such as a local model server, can be added like a service.
-- **Add a service without code.** What the app knows about a service is one text file you can read, change or write yourself. A mistake in it is explained in words.
+- **Services of your own.** Type an address and, if it wants one, a key. The app finds the models and the format, OpenAI's or Anthropic's, by itself. Ollama, LM Studio, another PC or a service on the internet: as many as you like, all at the same time.
+- **Everything about a service can be changed.** What the app knows about it is one text file you can read, change or write yourself. A mistake in it is explained in words.
 - **Look around first.** Without any account, simple rules give practice answers, always marked as practice.
+
+</details>
+
+<details>
+<summary><b>Models on your own PC</b> · 15</summary>
+
+- **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
+- **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
+- **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
+- **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
+- **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
+- **Larger than your graphics card.** What does not fit on the card goes into the RAM. Models that are made for that stay fast.
+- **One-click Optimize.** The app gives a model real work, tries one setting after the other, and keeps what is clearly faster. You see the numbers before and after, and everything that was tried.
+- **You say what matters.** Balanced, fastest or longest memory. Settings that could make answers worse are never tried.
+- **Tuned for this PC.** The settings are kept for each model. If the card, its driver or llama.cpp changes, the app offers to measure again.
+- **Several at once.** Models stay in memory together as long as they fit. When room is needed, the one that was not used for longest leaves first.
+- **There when needed.** A question loads its model, and after ten minutes of silence it gives the memory back.
+- **Goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first, or only when you ask for it.
+- **Pictures, tools and thinking,** where the model can do them. The app reads that from the model itself.
+- **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
+- **Your own files too.** Put model files (GGUF) into the folder, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
+
+</details>
+
+<details>
+<summary><b>Your PCs together</b> · 10</summary>
+
+- **Three PCs, one assistant.** Work at one PC and let the others run models for it, all at the same time.
+- **Paired with a code.** The app finds your other PC in the network by itself. Type the code it shows, and that was it. No account, no cloud.
+- **Who does what.** Give coding to one PC, reviews to another one and summaries to the third, or to one exact model there. Or let the app decide.
+- **Agents side by side.** When several agents work at once, they spread over your PCs.
+- **All looked after from one chair.** Download models to any of your PCs, optimize them there and change their settings, without getting up.
+- **It can listen and read aloud too.** Give your voice to the PC with the strongest graphics card.
+- **If one is off, work goes on.** Another PC or a free model in the cloud takes over. When the helper is on again, it is back by itself, also with a new address.
+- **Your things stay on your main PC.** A helper gets what a question needs and gives back the answer. It cannot open your files, run commands or see your keys.
+- **Encrypted from PC to PC.** Each knows the other by its key, and nobody else is let in.
+- **Nobody has to sit there.** A helper starts when you sign in, works without its window and stays awake for your main PC.
 
 </details>
 
@@ -255,7 +372,7 @@ Everything is in the one download, and nothing is held back for a paid version. 
 </details>
 
 <details>
-<summary><b>Chat</b> · 12</summary>
+<summary><b>Chat</b> · 13</summary>
 
 - **Answers as they are written.** Text, tables, lists and code with colours appear word by word, and you can stop at any time.
 - **Files and pictures.** Attach documents, code or images. Models that cannot see pictures are left out for that question.
@@ -269,6 +386,140 @@ Everything is in the one download, and nothing is held back for a paid version. 
 - **Save a chat as text.** One click makes a file you can read anywhere.
 - **What every model should know.** Write once who you are and how you like your answers. It goes along with every question.
 - **Long chats stay affordable.** Old parts are sent as a summary, so a long talk does not eat your allowance. Nothing is deleted.
+- **How full is its memory?** A small ring shows how much of the model's memory the chat takes.
+
+</details>
+
+<details>
+<summary><b>The Brain: it remembers for you</b> · 11</summary>
+
+- **It learns from your work.** When a chat has come to rest, a free model writes down facts, decisions and lessons that still help later.
+- **For every model.** Whichever one answers next, in the cloud or on your PC, gets the notes that fit your question.
+- **You see everything it knows.** One page with all notes, where each came from, and a search. Change, pin, switch off or delete any of them.
+- **It asks before it believes.** What comes from chats with web pages, files from elsewhere or a messenger waits for your OK, because such texts can hide instructions.
+- **Tell it yourself.** Say "remember that…" in a chat, or write a note on the page.
+- **Everywhere, or for one project.** Each note belongs to a project or holds in all of them.
+- **Private notes stay at home.** Only models on your own PCs get them, and a chat that has used one stays there too.
+- **Found by meaning.** A small free model on your PC finds a note when you say it in other words or in another language. It needs no graphics card.
+- **Moves to your other PC.** One file takes everything along. There it is merged, nothing is doubled, and the newer version of a note wins.
+- **Never your keys.** They are cut out of every note.
+- **As much as you like.** It learns from all chats, only from jobs, or not at all.
+
+</details>
+
+<details>
+<summary><b>Long jobs that hold together</b> · 10</summary>
+
+- **A plan in sight.** The plan of an agent stands above the message box, with the step it is at.
+- **Change the model in the middle.** Pick another one at any time. It takes over at the next step and knows the goal, the decisions, what is done and what comes next.
+- **Checked beforehand.** A model that has too little room or lacks a tool does not take over, and the app tells you why.
+- **Go back to any step.** Put the files back as they were before a step or a question, the chat, or both. You see beforehand what happens to each file.
+- **Going back can be taken back.** What was there is kept.
+- **Changes by commands count too.** The app sees which files a program or Git has changed, not only its own tools.
+- **Your own changes are safe.** A file that you have worked on since then stays as it is unless you say otherwise.
+- **Nothing has to be done twice.** A model can read on in every earlier result, also after a change of model or a restart.
+- **It finishes its plan.** A model that stops halfway is asked once to go on.
+- **Local models do not read twice.** What a model on your PC has read, it keeps for the next question. In long chats that saves most of the waiting.
+
+</details>
+
+<details>
+<summary><b>Ask ChatGPT and others by hand</b> · 7</summary>
+
+- **Five websites beside your models.** ChatGPT, Qwen, DeepSeek, Kimi and GLM are free for people and closed to programs. The app writes the text, you take it there and bring the answer back.
+- **One conversation, wherever it goes on.** Ask ChatGPT, go on with a free model, and take the next question to Kimi. Each of them gets to know what was said before.
+- **Only what is new.** While a chat there has room, the app writes nothing twice.
+- **A new chat in time.** When a chat there is nearly full, the next text has your instructions, a summary and the last questions in it.
+- **Notes and files come along.** Notes that fit and parts of your project's files go into the text, as far as there is room.
+- **Nothing gets lost.** A question waits for 24 hours, also when the app was closed. An answer that you paste twice is there once, and one that broke off can go on.
+- **Never behind your back.** There is nothing in the app that opens, asks or reads these websites. For each one you see why, and what it does with your words.
+
+</details>
+
+<details>
+<summary><b>Speak and listen</b> · 10</summary>
+
+- **Talk instead of typing.** Click on the microphone, and your words appear in the message while you speak. Enter sends them.
+- **Hear the answer.** It is read aloud while it is being written, sentence by sentence.
+- **Interrupt it.** Start talking, and the voice stops. It knows its own words from yours.
+- **Your voice stays with you.** Two small open models do the work on your own PC. Only the text goes to the model that you use.
+- **30 languages.** The app finds out by itself which one you speak, or you set it.
+- **Voices to choose from.** 16 natural ones for English run on any PC. Four others speak 30 languages and need a graphics card.
+- **With every model.** Whatever answers, in the cloud or on your PCs, you can talk with it.
+- **Speak and type together.** Correct a word with the keyboard while you go on talking.
+- **It reads like a person.** Code and signs are left out. Of a long address you hear only the site, and of a long path only the name of the file.
+- **One click to set up.** The app brings everything it needs, and says how much that is.
+
+</details>
+
+<details>
+<summary><b>Pictures, videos, music and sounds</b> · 13</summary>
+
+- **Made on your own computer.** Open models do it, for free and as often as you like. No account and no service.
+- **Pictures** from a description: photos, drawings, posters, and signs with words that can be read.
+- **Short videos** from words, or from one of your pictures that begins to move. Finished quickly, or slowly with more detail.
+- **Music and songs.** Say how it should sound, and write the words if somebody should sing. 20 languages.
+- **Sounds** such as rain, footsteps, engines or a crowd, up to 30 seconds.
+- **Texts read aloud into a file,** in 30 languages and up to 10,000 letters at once.
+- **Just ask in a chat.** "Make a banner for this page and save it in the project." The model writes the description, has it made here and puts the file where it belongs.
+- **Any model can do that,** also a free one in the cloud that cannot draw itself. It only sees that it is done.
+- **One click to set it up.** The app picks the model that suits your graphics card and says how much there is to download.
+- **You see how far it is.** A picture shows up early and gets clearer. You can stop at any time.
+- **A gallery** keeps everything, with the words and values it was made with. Use them again, change a little, and compare.
+- **All values are yours:** size, length, steps, tempo, key, what should not be heard, and the seed that brings the same result back.
+- **Free for your work too.** The models have the licences Apache-2.0 and MIT.
+
+</details>
+
+<details>
+<summary><b>A video editor that the AI can use</b> · 13</summary>
+
+- **Say what should happen.** "Cut the silences and the ums", "Make a vertical clip from the best part", "Add Malay and English subtitles". It happens in the timeline, in front of you.
+- **It knows what is in your video:** every line that is said with its time, and one sentence about each scene.
+- **Any model that can use tools can do it,** also a small one on your own computer.
+- **By hand too.** Part clips, pull at their ends, put them in another order, and set the loudness of each.
+- **Pauses and ums** go with one click. You say how long a pause may be and how much of it stays.
+- **What is said, written down,** in 99 languages, on your own computer. A line that you correct is right in the subtitles too.
+- **Subtitles in several languages at once,** translated by a model and corrected by you.
+- **Titles,** at the top, in the middle or at the bottom, in your colour.
+- **Music and sounds** below the video, also those you have just made here.
+- **For telephones, feeds and screens:** tall, square, portrait or wide. You say what has to stay in view, or show the whole picture with blurred sides.
+- **Every step can be taken back,** yours and those of the AI, up to 200 of them.
+- **Your files are never changed.** The finished video is a new MP4 file, from 720p to 4K.
+- **No account, no upload, no watermark.**
+
+</details>
+
+<details>
+<summary><b>A live view beside the chat</b> · 8</summary>
+
+- **See it grow.** The page your agents build stands beside the chat and shows each change a moment after it was made.
+- **It really works.** Click, type, scroll, choose from lists and go back, as in any browser, with text as sharp as there.
+- **Point and say.** Click on a part of the page, write "make this green", and the agent knows which part you mean and where it comes from.
+- **No server needed.** Plain pages are shown straight from your folder. If an agent starts a program such as a dev server, its page is found by itself.
+- **PC or phone.** One click shows how the page looks and feels at the size of a phone.
+- **Watch your agents.** While an agent tries out a page, you see what it sees, step by step.
+- **Any address.** Type `localhost:3000`, a file of your project, or a site on the internet.
+- **A browser of its own.** It is not your everyday browser, and agents cannot use it. When you close the view, everything in it is forgotten.
+
+</details>
+
+<details>
+<summary><b>On the go</b> · 13</summary>
+
+- **Write to it from your phone.** Make a bot of your own at Telegram or Discord, paste its token into the app, and write. The answer comes back there.
+- **Begin a new chat from anywhere.** It is on your PC too, and you can go on with it there.
+- **All five ways to ask.** `/mode` changes from Smart to a whole team, and `/chats` goes back to an older chat.
+- **Pictures and files too.** Send them along with a question. Pictures that agents make come back to your phone.
+- **You see it working.** The answer grows while it is written, and one button stops it.
+- **It listens only to you.** Whoever else writes to your bot gets no answer.
+- **It asks there too.** When an agent needs your yes, the question comes with two buttons. Deleting and other risky things need it in the app itself.
+- **You open the projects.** A bot works in none until you allow it, and private ones never go through a messenger.
+- **Or take the whole app along.** Open it in the browser of your phone or another computer, wherever you are. Tailscale connects your devices privately.
+- **Nothing is open to the internet.** Your PC fetches the messages itself, and only your own devices can reach the app.
+- **Each device signs in once.** Read a picture on the PC with the camera of your phone. You see all devices in a list, and shutting one out works at once.
+- **Your PC stays awake for you,** if you like. One switch, and it does not fall asleep while you are away.
+- **Made for a thumb.** On a phone every page fits, the menu is at the bottom, and a waiting question is one tap away.
 
 </details>
 
@@ -297,32 +548,64 @@ Everything is in the one download, and nothing is held back for a paid version. 
 </details>
 
 <details>
-<summary><b>Works in your projects</b> · 8</summary>
+<summary><b>Skills: say once how it is done</b> · 8</summary>
+
+- **Write it down once.** How your release notes are written, how a report has to look, what has to be checked before something goes out. From then on every model can follow it.
+- **Used when it fits.** Models know what each skill is for and read it only when your question needs it. So your allowance is not used up by instructions that nobody needs.
+- **Or when you say so.** Begin a message with "/" and its name. A list appears while you type. It works through Telegram and Discord too.
+- **More than words.** A skill can bring texts to look something up in, templates, and programs that a model can run after your yes.
+- **An open format.** The same files work in Claude Code and other programs. Bring them in from a file, a folder or straight from Claude Code, and give your own away as one file.
+- **Look before it comes in.** You read what a skill says, which programs it brings, and whether something is hidden in it.
+- **Skills of a project wait for your yes.** They came with somebody's files. If a single letter in one changes, you are asked again.
+- **Never more rights.** A skill cannot allow itself anything. The rules of your project count as always.
+
+</details>
+
+<details>
+<summary><b>Planned jobs: work that starts by itself</b> · 8</summary>
+
+- **By the clock.** Every day or only on Mondays, several times a day, once a month, once at a moment you choose, or again and again after so many minutes, hours or days.
+- **When files change.** As soon as nobody has touched them for a moment. The job gets the names of the files, and what planned jobs change themselves does not start them again.
+- **When a free allowance is back.** Of one service, or of any of them. Long work begins as soon as there is something to begin with.
+- **Only looks,** unless you allow more for this job. Then the rules of your project count, and questions wait for you.
+- **Never a cent.** A planned job uses only free models, whatever you have allowed elsewhere.
+- **Nothing is forgotten.** A start that was missed is made up for, once. If a job was left out, the list says why.
+- **Tidy.** Every start has a chat of its own with the day in its name, and the one before goes to the archive. Or let all answers stand in the same chat.
+- **From your phone too.** Plan, start and stop jobs wherever you have the app open.
+
+</details>
+
+<details>
+<summary><b>Works in your projects</b> · 9</summary>
 
 - **A project is a folder.** Models see and change only what is inside it.
 - **Four levels of trust.** Look only, ask me first, may change files, may work alone. You choose for each project.
 - **Rules for this project.** Write down the style, the libraries to use and what must never be touched.
-- **Notes that last.** Models can keep notes about a project, and you can read, change and delete them.
+- **Notes that last.** What the app and its models have learned about a project is kept with it, and you can read, change and delete it.
 - **Finds the right file.** An index on your own computer finds the parts that fit your question. Nothing is uploaded for it.
-- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it get its text.
+- **Also by what it means.** With one switch, a small model on your PC reads the files of a project once. From then on a question finds the right place in other words, or in another language.
+- **Private folders.** Mark a project "Not for training" or "Private", and only services that promise it, or models on your own PCs, get its text. Even the words of a web search stay with your own search server.
 - **A limit for each project.** Say how many requests one job may use there, and switch off single tools.
 - **Secrets stay hidden.** Programs do not see keys or passwords from your computer's settings unless you name them.
 
 </details>
 
 <details>
-<summary><b>48 tools, and your yes</b> · 14</summary>
+<summary><b>61 tools, and your yes</b> · 17</summary>
 
 - **Files.** Read, search, write, change, move and delete, always inside the project.
 - **Programs.** Run commands, tests, checks and builds, also in the background, with a list of what is running.
 - **Git.** Status, differences, history, branches, commits and merges.
-- **Web.** Read a page, or search the web through a search server of your own (SearXNG).
+- **Web.** Read a page, or search the web: with a free account at Tavily, which gives 1,000 searches a month and stops there, or with a search server of your own (SearXNG).
+- **Pictures and sounds.** Have them made here and saved into the project.
+- **Videos.** Open one from the project, read what is said in it, and cut it beside the chat.
 - **Exact helpers.** Sums, dates, JSON and text changes are worked out by the app instead of guessed by a model.
 - **Only the tools a question needs.** Every tool's description costs allowance, so models get just the groups that fit.
 - **You see it before it happens.** The question shows the whole command, the folder, or every changed line.
 - **A yes covers exactly what you saw.** Allow it once, for the chat, for the project or everywhere. "npm test" never allows anything more.
 - **A no with a hint.** Refuse, and tell the model what to do instead.
 - **Some things always ask.** Deleting folders, installing software, pushing code, publishing, and reading files that usually hold passwords.
+- **Administrator rights, for one chat only.** This is there on Windows. For services, the firewall or an installation, Windows asks you once. You still see every such command first, and the rights end with a click or when the app closes.
 - **Take a change back.** The old state of every changed file is kept, and one click restores it.
 - **Written down before it runs.** Every call goes into a ledger first, so nothing runs twice after a crash.
 - **Rules you can read.** All your yeses and noes are in one list. A no always wins.
@@ -360,7 +643,7 @@ Everything is in the one download, and nothing is held back for a paid version. 
 - **Five versions of the protocol.** From 2024-11-05 to 2026-07-28, over pipes and over HTTP.
 - **Called when needed.** Tools of a server come along when you name it, so they do not make every question longer.
 - **Free there too.** In strict free mode a server is used only when you have confirmed that it costs nothing.
-- **Secrets in the safe.** Keys for servers are kept in the Windows Credential Manager.
+- **Secrets in the safe.** Keys for servers are kept where your other keys are.
 
 </details>
 
@@ -388,14 +671,35 @@ Everything is in the one download, and nothing is held back for a paid version. 
 </details>
 
 <details>
-<summary><b>For your other programs</b> · 6</summary>
+<summary><b>For your other programs</b> · 15</summary>
 
-- **One address for everything.** Editors, chat programs and scripts that know OpenAI's interface can use all your free models through one address on your computer.
+- **One address for everything.** Editors, chat programs and scripts that know OpenAI's or Anthropic's interface can use all your models through one address on your computer, those on your own PCs too.
+- **Three formats.** OpenAI's Chat Completions and Responses, and Anthropic's Messages.
+- **Many APIs at once.** Make one for each program: with its own name, key and format, and with its own model if you like. They all work at the same time.
+- **You say who answers.** One model for good, a free one that the app picks for each request, or whatever the program asks for.
 - **Pick by name.** Ask for "smart", "coding", "deep-work", "consensus", or for one exact model.
 - **Tools, pictures and JSON.** Function calls, image input, JSON schemas and answers in pieces work as programs expect.
-- **A key for each program.** With a limit of requests a minute, and tied to one project if you like.
+- **Conversations that go on.** A program can go on from any earlier answer, or give a conversation a name and send only what is new.
+- **Nothing is done twice.** A program that lost its connection asks again and gets the same answer, without using your allowance again.
+- **Nothing left out in silence.** What no free model can do is refused by name, and what has no effect is listed.
+- **Questions for you.** If you allow it, a program can hand you a question for ChatGPT and the other websites, and fetch the answer later.
+- **You see what is kept.** For each program: how many answers it can go on from, and one click to delete them.
+- **Lines to copy.** The app shows address, key and model, ready to paste into the other program.
+- **Tied to a project, if you like.** Then the models can use the app's tools there, within the rules of that project.
 - **It cannot spend money.** No request from outside can switch the free rules off.
 - **Closed until you open it.** Then only this computer can reach it, unless you allow your network.
+
+</details>
+
+<details>
+<summary><b>For your other AIs</b> · 6</summary>
+
+- **Let them hand in jobs.** Claude Code, Codex, Gemini CLI, editors and every other AI that knows MCP can give work to this app, do something else meanwhile, and fetch the answer. So the AI you pay for leaves work to free models.
+- **Everything a job has here.** One agent or a whole team, with the app's tools, a plan, and tests at the end. The other AI sees how far it is.
+- **Only where you allow it.** Tick the projects for each program. Below each one stands what a job can do there. What would need your yes is refused.
+- **You see it all.** Every job stands in your list with the name of the program, and you can stop it, read it and take its changes back.
+- **It goes on by itself.** Nobody has to wait for a job, and one that ran out of free allowance goes on when there is some again.
+- **Connected in one line.** The app shows what to copy for each program, with address and key filled in.
 
 </details>
 
@@ -413,12 +717,12 @@ Everything is in the one download, and nothing is held back for a paid version. 
 <details>
 <summary><b>Private and careful</b> · 8</summary>
 
-- **Keys in the Windows safe.** They are in the Credential Manager, never in the database, the log or anything a model reads.
+- **Keys in the safe of your system.** They are in the Credential Manager of Windows or in the keychain of the Mac, never in the database, the log or anything a model reads.
 - **Keys go to one place only.** A key is sent to its own service over an encrypted connection, and redirects are never followed.
-- **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow, and to nobody else.
+- **No account with us, no tracking.** The app talks to the services you connected and to the pages you allow. Once a day it asks GitHub whether there is a new version, and you can switch that off.
 - **Text is never an order.** What stands in files, pages and answers of other models is marked as information and cannot change a rule.
 - **Nothing loads by itself.** Pictures from the internet in an answer are shown as links, so nobody can count or follow you with them.
-- **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start.
+- **A locked door.** The window talks to the engine only on this computer, with a new address and a new secret at every start. Your other devices come in only after you have opened a door for them, and each one with a key of its own.
 - **A log without your words.** It has times, models and troubles. Never a key, and your text only if you switch that on.
 - **The limits are written down.** The security page says what protects you, and also what does not.
 
@@ -439,11 +743,11 @@ Everything is in the one download, and nothing is held back for a paid version. 
 <details>
 <summary><b>Made for your eyes and hands</b> · 7</summary>
 
-- **Light and dark.** Follows Windows or your choice.
+- **Light and dark.** Follows your system or your choice.
 - **Your colour.** Choose one of the set or your own. Light and dark each get a shade that is easy to read.
 - **Text from 11 to 24.** Everything grows with it. More or less space, and less movement if you like.
 - **Keyboard first.** Every page can be used without a mouse.
-- **Small windows too.** The pages fit a narrow window beside your editor.
+- **Small windows too.** The pages fit a narrow window beside your editor, and the screen of a phone.
 - **Plain words.** Every message says what happened and what to do next.
 - **Search the settings.** Type a word and see every setting that has to do with it.
 
@@ -462,14 +766,18 @@ Everything is in the one download, and nothing is held back for a paid version. 
 </details>
 
 <details>
-<summary><b>On Windows</b> · 6</summary>
+<summary><b>On Windows and on the Mac</b> · 10</summary>
 
-- **No administrator rights.** Installs for your user in one step.
-- **Small.** It uses the web part that is already in Windows instead of bringing a whole browser.
-- **Works in the background.** Close the window during a job, and the app offers to go on beside the clock until it is done.
-- **Starts with Windows,** if you want it to.
-- **Updates keep your data.** Run a newer installer over the old version.
-- **Leaves cleanly.** Uninstall it like any app, and decide whether your chats and keys go too.
+- **No administrator rights.** Installs for your user in one step, with one line.
+- **Windows 10 and 11, and Macs with a chip by Apple** (M1 or newer) with macOS 15 or newer.
+- **Small.** It uses the web part that is already in your system instead of bringing a whole browser.
+- **Works in the background.** Close the window during a job, and the app offers to go on without it until it is done.
+- **Awake while it works.** The computer does not fall asleep in the middle of an answer, a download or a test. The screen may still go dark, and you can switch it off.
+- **Starts when you sign in,** if you want it to.
+- **Updates with one click.** The app tells you about a new version and what changed. One click installs it and opens the app again, never in the middle of a job. Your chats, keys and settings stay.
+- **Signed updates.** A new version counts only if it carries the signature this app knows, and only if the file is exactly the one that was signed.
+- **Nothing is left running.** Whatever the app has started ends with it, also after a crash.
+- **Leaves cleanly.** Remove it, and decide whether your keys go too.
 
 </details>
 
@@ -487,29 +795,35 @@ Everything is in the one download, and nothing is held back for a paid version. 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="Line 7 of 8 on the bill: One line, then a key, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-10-dark.svg"><img src=".github/readme/band-10-light.svg" width="830" alt="Line 10 of 11 on the bill: One line, then a key, 0.00"></picture>
 
 ## Start in three steps
 
-1. **Install it.** Open PowerShell and paste this line:
+1. **Install it.** On Windows, open PowerShell and paste this line:
 
    ```powershell
    irm https://zaimzamzuri.my/savonius/win | iex
    ```
 
    It runs [this script](scripts/install.ps1), which you can read first. Or take [Savonius-setup.exe](https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe) and run it. It needs no administrator rights. The installer is not signed yet, so Windows asks once: choose "More info", then "Run anyway".
-2. **Connect a free account.** Open **Providers**, pick a service, follow the link to its key page and paste the key. OpenRouter is an easy start: one key, many models, no card.
+
+   On a Mac, open the Terminal and paste this one ([the script](scripts/install.sh)):
+
+   ```sh
+   curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
+   ```
+2. **Connect a free account.** Open **Providers**, pick a service, follow the link to its key page and paste the key. OpenRouter is an easy start: one key, many models, no card. No account at all? Open **My PCs** and press *Get it* beside the model that suits your computer.
 3. **Ask something.** Beside the answer you see which model wrote it, why that one, and what is left.
 
 Would you like to look around first? Without an account, simple rules on your computer give practice answers, always marked as practice.
 
 The [guide](docs/GUIDE.md) shows the rest. [Providers](docs/PROVIDERS.md) lists what each service gives, what it does with your text, and which small deposit is worth it.
 
-**Update:** run the line again, or a newer installer. Chats, settings and keys stay where they are. **Remove:** uninstall it like any app. A tick box decides whether your data goes too.
+**Update:** the app tells you about a new version, and one click installs it. From version 0.1.0 you need the line once more, because it has no such button yet. Chats, settings and keys stay where they are. **Remove:** on Windows uninstall it like any app. A tick box decides whether your data goes too. On a Mac the [guide](docs/GUIDE.md#remove-the-app) has one line for it.
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="Line 8 of 8 on the bill: One address for them all, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-11-dark.svg"><img src=".github/readme/band-11-light.svg" width="830" alt="Line 11 of 11 on the bill: One address for them all, 0.00"></picture>
 
 ## Terminal and other programs
 
@@ -526,7 +840,7 @@ savonius help
 
 ### In your editor, your chat program or a script
 
-Settings > Other programs opens an address on your computer that works like OpenAI's. Make a key there, choose "OpenAI compatible" in your program and enter:
+Settings > Other programs opens an address on your computer that works like OpenAI's and like Anthropic's. Make a key for each program there, with a model of its own if you like, choose "OpenAI compatible" in your program and enter:
 
 | Setting | What to enter |
 |:---|:---|
@@ -534,7 +848,7 @@ Settings > Other programs opens an address on your computer that works like Open
 | Model | `orchestrator/smart` |
 | Or one of these | `orchestrator/instant`, `orchestrator/coding`, `orchestrator/deep-work`, `orchestrator/consensus`, or one exact model |
 
-Answers in pieces, function calls, pictures and JSON schemas work as programs expect. No request from outside can switch the free rules off. [Interface for other programs](docs/API.md) has the rest.
+Answers in pieces, function calls, pictures, JSON schemas and conversations that go on (`/v1/responses`) work as programs expect. No request from outside can switch the free rules off. [Interface for other programs](docs/API.md) has the rest.
 
 ## Questions
 
@@ -569,14 +883,14 @@ OpenRouter, then Groq. Neither needs a card. After that, Google AI Studio is goo
 <details>
 <summary><b>What happens when everything is used up?</b></summary>
 
-The *Usage* page shows when each allowance comes back. A job waits and goes on by itself, and you can close the window meanwhile. To get more out of what you have, use Instant for small things, start a new chat for a new topic, and connect one more service.
+The *Usage* page shows when each allowance comes back. A job waits and goes on by itself, and you can close the window meanwhile. With a model on your own PC, that one takes over. To get more out of what you have, use Instant for small things, start a new chat for a new topic, and connect one more service.
 
 </details>
 
 <details>
 <summary><b>Who can read what I ask?</b></summary>
 
-The service whose model answers, and nobody else. What each one does with it stands in the table above and in the app, before you connect it. Some services learn from free requests or keep them, so mark a project "Private" or "Not for training" if that matters, or do not use it for such a text. We get nothing: there is no account with us, no tracking and no crash report.
+The service whose model answers, and nobody else. With a model on your own PC it is nobody at all. What each one does with it stands in the table above and in the app, before you connect it. Some services learn from free requests or keep them, so mark a project "Private" or "Not for training" if that matters, or do not use it for such a text. We get nothing: there is no account with us, no tracking and no crash report.
 
 </details>
 
@@ -597,16 +911,37 @@ The installer is made by GitHub from this code, not on somebody's PC, and you ca
 </details>
 
 <details>
-<summary><b>Can it use a model on my own computer?</b></summary>
+<summary><b>Do I need a strong PC?</b></summary>
 
-Yes. Any program with an OpenAI-style address, such as a local model server, can be added under *Providers > Add a provider*.
+For the free services, no: the work is done there. For models of your own it helps. The app shows what fits before you download anything: the smallest recommended one runs on a Mac mini with 8 GB of memory, and larger ones share the work between graphics card and RAM. Pictures need a graphics card or a newer Mac to be quick, and videos are slow on most computers.
 
 </details>
 
 <details>
-<summary><b>Is there a version for Mac or Linux?</b></summary>
+<summary><b>Can it use my Ollama or LM Studio?</b></summary>
 
-Not yet. The engine is written for them, but the place for keys, the browser of agents, the window and the packages are only made for Windows so far. It is on the [roadmap](docs/ROADMAP.md).
+Yes. Type its address under *Providers > Add your own*. The app finds the models by itself. You do not need them for models on your own PC, because the app brings llama.cpp.
+
+</details>
+
+<details>
+<summary><b>Does it use ChatGPT for me?</b></summary>
+
+Not behind your back. The websites of ChatGPT, Qwen, DeepSeek, Kimi and GLM are free for people and closed to programs, and the app keeps to that. Under *By hand* it writes the text for you, you paste it there and bring the answer back. The conversation goes on here.
+
+</details>
+
+<details>
+<summary><b>What is different on a Mac?</b></summary>
+
+It needs a chip by Apple and macOS 15 or newer. The app is not signed by Apple, because that costs money every year. So take the line for the Terminal: macOS blocks an unsigned app that a browser has loaded. Administrator rights for a chat are only there on Windows, and the program for pictures needs macOS 26.
+
+</details>
+
+<details>
+<summary><b>Is there a version for Linux?</b></summary>
+
+Not yet. The engine is written for it, but the window and the packages are only made for Windows and Mac. It is on the [roadmap](docs/ROADMAP.md).
 
 </details>
 
@@ -621,7 +956,7 @@ npm run build          the window
 cd ../..
 cargo run -p cli -- serve --open       the app in your browser
 cargo test                             all tests, without keys and without the internet
-cd apps/desktop && npm run pack        the installer for Windows
+cd apps/desktop && npm run pack        the installer for Windows, on a Mac the zip file with the app
 ```
 
 Would you like to change something and send it? [How to help](CONTRIBUTING.md) is one short page.
