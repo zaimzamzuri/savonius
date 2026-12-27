@@ -400,15 +400,16 @@ mod tests {
 
     /// Something that prints a word and then takes a minute.
     fn slow() -> Launch {
-        slow_with("cd .")
+        slow_with(if cfg!(windows) { "nul" } else { "/dev/null" })
     }
 
-    /// It says that it has begun, does something, and then takes its time.
-    fn slow_with(what: &str) -> Launch {
+    /// It says that it has begun, leaves a sign of it in its folder, and then takes its time. Not with PowerShell: on the
+    /// computers of GitHub it reads hundreds of modules first, and that alone can take a minute.
+    fn slow_with(sign: &str) -> Launch {
         if cfg!(windows) {
-            launch(&["powershell", "-NoProfile", "-Command", &format!("'begun'; {what}; Start-Sleep 60")])
+            launch(&["cmd", "/c", &format!("echo begun& echo x> {sign}& ping -n 60 127.0.0.1 > nul")])
         } else {
-            launch(&["sh", "-c", &format!("echo begun; {what}\nsleep 60")])
+            launch(&["sh", "-c", &format!("echo begun; echo x > {sign}; sleep 60")])
         }
     }
 
@@ -454,12 +455,12 @@ mod tests {
         let (helper, _work) = helper(true).await;
         let helper = Arc::new(helper.unwrap());
         let cancel = CancellationToken::new();
-        let sign = std::env::temp_dir().join(format!("begun-{}", std::process::id()));
+        let name = format!("begun-{}", std::process::id());
+        let sign = std::env::temp_dir().join(&name);
         let _ = std::fs::remove_file(&sign);
-        let program = slow_with(&format!("echo x > '{}'", sign.display()));
+        let program = slow_with(&name);
         let (done, stopped) = tokio::join!(helper.run(&program, &cancel), async {
-            // On a busy computer PowerShell alone can take many seconds until it says its first word.
-            for _ in 0..2400 {
+            for _ in 0..600 {
                 if sign.exists() {
                     break;
                 }
