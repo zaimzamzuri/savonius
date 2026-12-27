@@ -70,6 +70,7 @@ Write-Host '-- install and open'
 $from = Get-Date
 $null = Invoke-Setup $Pack
 Test-That 'it installs' (($script:code -eq 0) -and (Test-Path $exe) -and (Test-Path $line))
+if (Test-Path $home_) { Write-Host ('    {0:N1} MB on the disk' -f ((Get-ChildItem -LiteralPath $home_ -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1e6)) }
 Test-That 'it is in the Start menu and in the list of programs' ((Test-Path $link) -and (Test-Path $key))
 $null = Wait-For 'the window' { Get-Window }
 $state = Wait-For 'the engine' { Get-Answer '/state' }
