@@ -74,6 +74,12 @@ impl Media {
         Makes::ALL.into_iter().map(|makes| self.offer(makes, true)).collect()
     }
 
+    /// How the file ends that comes out now.
+    fn ending(&self, makes: Makes) -> String {
+        let flow = self.usual(makes).and_then(|m| self.flow(&m.id));
+        flow.map_or_else(|| makes.ending().into(), |held| held.flow.ending.clone())
+    }
+
     fn offer(&self, makes: Makes, project: bool) -> Offer {
         let (does, words) = said(makes);
         let mut fields = Map::new();
@@ -83,7 +89,7 @@ impl Media {
         }
         if project {
             let about =
-                format!("Only if the project needs it as a file: where to save it, ending in .{}.", makes.ending());
+                format!("Only if the project needs it as a file: where to save it, ending in .{}.", self.ending(makes));
             fields.insert("path".into(), json!({ "type": "string", "description": about }));
         }
         Offer {
@@ -106,12 +112,11 @@ impl Media {
 }
 
 /// Where the file goes in the project, if it is to go there.
-fn target(makes: Makes, args: &Value, scope: &Scope) -> tools::Result<Option<(PathBuf, String)>> {
+fn target(ending: &str, args: &Value, scope: &Scope) -> tools::Result<Option<(PathBuf, String)>> {
     let Some(path) = args["path"].as_str().map(str::trim).filter(|p| !p.is_empty()) else { return Ok(None) };
     let workspace = scope.workspace.as_ref();
     let workspace = workspace.ok_or_else(|| Failure::invalid("There is no project here, so leave out \"path\"."))?;
     let file = workspace.target(path)?;
-    let ending = makes.ending();
     if !file.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending)) || file.is_dir() {
         return Err(Failure::invalid(format!("The name of the file has to end in .{ending}.")));
     }
@@ -131,7 +136,7 @@ impl Helper for Maker {
         let short: String = words.chars().take(SHOWN).collect();
         let dots = if short.len() < words.len() { "…" } else { "" };
         let what = format!("Make {}: {}{dots}", makes.one(), short.replace('\n', " "));
-        let Some((file, shown)) = target(makes, args, scope)? else {
+        let Some((file, shown)) = target(&self.0.ending(makes), args, scope)? else {
             let mut plan = Plan::new(Access::Free, what);
             plan.details = args.clone();
             return Ok(plan);
@@ -175,7 +180,8 @@ impl Helper for Maker {
             let mut out = Output::new(summary, "");
             out.data = json!({ "media": piece.id });
             // It took a while. The project may look different by now.
-            if let Some((path, shown)) = target(makes, args, scope)? {
+            let ending = piece.name.as_deref().and_then(|n| n.rsplit_once('.')).map_or(makes.ending(), |(_, e)| e);
+            if let Some((path, shown)) = target(ending, args, scope)? {
                 let own = |e: store::Error| Failure::failed(e.to_string());
                 let bytes = self.0.shelf.bytes(&file).map_err(own)?;
                 let old = std::fs::read(&path).ok();

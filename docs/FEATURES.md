@@ -171,6 +171,7 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **A gallery** keeps everything, with the words and values it was made with. Use them again, change a little, and compare.
 - **All values are yours:** size, length, steps, tempo, key, what should not be heard, and the seed that brings the same result back.
 - **Free for your work too.** The models have the licences Apache-2.0 and MIT.
+- **Your own ComfyUI, if you have one.** Its workflows stand beside the models, with your styles, LoRAs and models. You choose which values you want to set. Chats can order from them too, and it may run on another PC at home.
 
 ## A video editor that the AI can use
 

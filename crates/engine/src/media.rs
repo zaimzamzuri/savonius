@@ -4,12 +4,14 @@
 mod aloud;
 mod asked;
 mod engines;
+mod flows;
 mod listen;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use asked::Maker;
 pub use engines::Side;
+pub use flows::{Keep, Source, address as comfy_address};
 pub use local::media::Makes;
 
 use crate::hub::Hub;
@@ -41,6 +43,9 @@ const NAME: usize = 48;
 /// More than anybody wants to wait for.
 const MOST_WAITING: i64 = 100;
 const CLOSED: &str = "The app was closed before this was ready.";
+
+/// How a file ends, and what is in it.
+type Made = (String, Vec<u8>);
 
 /// What somebody wants to have made.
 #[derive(Debug, Clone, Deserialize)]
@@ -131,6 +136,9 @@ pub struct Media {
     /// The app's own folder.
     data: PathBuf,
     fetch: Fetch,
+    user_agent: String,
+    /// The workflows of the user's own ComfyUI that were taken over.
+    flows: Mutex<Vec<Arc<flows::Held>>>,
     /// Runs instead of all of these programs in tests.
     stand_in: Option<Program>,
     state: Mutex<State>,
@@ -178,7 +186,7 @@ fn stopped() -> Failure {
 }
 
 /// "A red fox, sitting!" becomes "a-red-fox-sitting".
-fn name_for(words: &str, makes: Makes) -> String {
+fn name_for(words: &str, makes: Makes, ending: &str) -> String {
     let mut out = String::new();
     for word in words.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
         if out.chars().count() + word.chars().count() >= NAME {
@@ -190,7 +198,7 @@ fn name_for(words: &str, makes: Makes) -> String {
         out.push_str(word);
     }
     let name = if out.is_empty() { makes.word() } else { &out };
-    format!("{name}.{}", makes.ending())
+    format!("{name}.{ending}")
 }
 
 impl Media {
@@ -218,6 +226,7 @@ impl Media {
             tx.execute(end, params![MediaStatus::Waiting.as_str(), MediaStatus::Stopped.as_str(), CLOSED, now])?;
             Ok(())
         })?;
+        let flows = Mutex::new(flows::load(&db)?);
         let out = Self {
             db,
             clock,
@@ -228,6 +237,8 @@ impl Media {
             pcs,
             data,
             fetch,
+            user_agent: user_agent.into(),
+            flows,
             stand_in,
             state: Mutex::default(),
             installing: Default::default(),
@@ -252,28 +263,34 @@ impl Media {
     // What is asked for -----------------------------------------------------------------------------
 
     /// The model that makes this, if nobody names one: the one that the user has chosen, or else the first that is here.
-    fn usual(&self, makes: Makes) -> Option<&MediaModel> {
+    fn usual(&self, makes: Makes) -> Option<MediaModel> {
         let here = self.local.makers();
-        let shop = self.local.workshop();
         let chosen = self.settings.get().media.models.get(makes.word()).cloned().unwrap_or_default();
-        let chosen = shop.model(&chosen).filter(|m| m.makes == makes && here.contains(&m.id));
-        chosen.or_else(|| shop.models.iter().find(|m| m.makes == makes && here.contains(&m.id)))
+        let own = self.local.workshop().models.iter().filter(|m| m.makes == makes && here.contains(&m.id));
+        let mut all: Vec<MediaModel> = own.cloned().chain(self.flow_models(makes)).collect();
+        let at = all.iter().position(|m| m.id == chosen).unwrap_or(0);
+        (at < all.len()).then(|| all.swap_remove(at))
     }
 
     /// What the page and the tools know about this kind, also before anything of it is here.
-    fn usual_or_suggested(&self, makes: Makes) -> Option<&MediaModel> {
-        self.usual(makes).or_else(|| self.local.workshop().models.iter().find(|m| m.makes == makes))
+    fn usual_or_suggested(&self, makes: Makes) -> Option<MediaModel> {
+        self.usual(makes).or_else(|| self.local.workshop().models.iter().find(|m| m.makes == makes).cloned())
     }
 
     /// Whether something of this kind can be made here and now.
     pub fn is_ready(&self, makes: Makes) -> bool {
         match makes {
             Makes::Speech => self.reader(None).is_ok(),
-            makes => self.usual(makes).is_some() && self.engine(Side::of(makes)).is_ok(),
+            makes => self.usual(makes).is_some_and(|m| self.runs(&m).is_ok()),
         }
     }
 
-    fn model(&self, makes: Makes, id: Option<&str>) -> Result<&MediaModel> {
+    /// The program for this model is here. A workflow needs none of ours.
+    fn runs(&self, model: &MediaModel) -> Result<()> {
+        if self.flow(&model.id).is_some() { Ok(()) } else { self.engine(Side::of(model.makes)).map(drop) }
+    }
+
+    fn model(&self, makes: Makes, id: Option<&str>) -> Result<MediaModel> {
         let missing = |name: &str| {
             let why = format!("{name} is not here yet. One click on the page Media brings it.");
             Failure::new(FailureKind::NotFound, why)
@@ -281,10 +298,13 @@ impl Media {
         let Some(id) = id.filter(|id| !id.is_empty()) else {
             return self.usual(makes).ok_or_else(|| missing(&format!("A model for {}", makes.many())));
         };
+        if let Some(held) = self.flow(id).filter(|h| h.flow.makes == makes) {
+            return Ok(held.model.clone());
+        }
         let model = self.local.workshop().model(id).filter(|m| m.makes == makes);
         let model =
             model.ok_or_else(|| Failure::invalid(format!("There is no model \"{id}\" for {}.", makes.many())))?;
-        if self.local.makers().contains(id) { Ok(model) } else { Err(missing(&model.name)) }
+        if self.local.makers().contains(id) { Ok(model.clone()) } else { Err(missing(&model.name)) }
     }
 
     /// Writes down what is wanted, and begins if nothing else is being made.
@@ -306,8 +326,13 @@ impl Media {
             let (model, name) = self.reader(wish.model.as_deref())?;
             (model, name, self.how_to_read(&wish.values)?)
         } else {
-            self.engine(Side::of(wish.makes))?;
-            let model = self.model(wish.makes, wish.model.as_deref())?;
+            let model = self.model(wish.makes, wish.model.as_deref());
+            // Without its program nothing helps, so that comes first.
+            match &model {
+                Ok(model) => self.runs(model)?,
+                Err(_) => drop(self.engine(Side::of(wish.makes))?),
+            }
+            let model = model?;
             if wish.first.is_some() && !model.begins {
                 return Err(Failure::invalid(format!("{} cannot go on from a picture.", model.name)));
             }
@@ -348,7 +373,7 @@ impl Media {
             "image/png" => "png",
             "image/jpeg" => "jpg",
             "image/webp" => "webp",
-            _ => return Err(Failure::invalid("A video can begin with a picture that is a PNG, JPEG or WebP file.")),
+            _ => return Err(Failure::invalid("It can begin with a picture that is a PNG, JPEG or WebP file.")),
         };
         Ok((self.shelf.bytes(id).map_err(gone)?, ending))
     }
@@ -438,10 +463,18 @@ impl Media {
         });
     }
 
-    async fn work(self: &Arc<Self>, piece: &Piece, cancel: &CancellationToken) -> Result<Vec<u8>> {
-        if piece.makes == Makes::Speech {
-            return self.read_aloud(piece, cancel).await;
+    async fn work(self: &Arc<Self>, piece: &Piece, cancel: &CancellationToken) -> Result<Vec<Made>> {
+        if let Some(held) = self.flow(&piece.model) {
+            return self.at_comfy(piece, &held.flow, cancel).await;
         }
+        let bytes = match piece.makes {
+            Makes::Speech => self.read_aloud(piece, cancel).await?,
+            _ => self.make_here(piece, cancel).await?,
+        };
+        Ok(vec![(piece.makes.ending().into(), bytes)])
+    }
+
+    async fn make_here(self: &Arc<Self>, piece: &Piece, cancel: &CancellationToken) -> Result<Vec<u8>> {
         let (side, folder) = (Side::of(piece.makes), self.at_work_in().join(&piece.id));
         let engine = self.engine(side)?;
         let model = self.model(piece.makes, Some(&piece.model))?;
@@ -455,7 +488,7 @@ impl Media {
         }
         let models = self.local.folder();
         let order = Order {
-            model,
+            model: &model,
             backend: &engine.backend,
             device: engine.device,
             models: &models,
@@ -489,23 +522,38 @@ impl Media {
         }
     }
 
-    fn write_down(&self, piece: &Piece, out: Result<Vec<u8>>, took: Duration) {
-        let kept = out.and_then(|bytes| {
-            let name = name_for(&piece.words, piece.makes);
+    fn write_down(&self, piece: &Piece, out: Result<Vec<Made>>, took: Duration) {
+        let flow = self.flow(&piece.model).is_some();
+        let keep = |(ending, bytes): Made| {
+            let name = name_for(&piece.words, piece.makes, &ending);
             let seconds = match piece.makes {
                 Makes::Picture | Makes::Words => None,
+                // What a value of a workflow means is only known there.
+                Makes::Video if flow => None,
                 Makes::Video => piece.values.get("seconds").and_then(Value::as_f64),
                 _ => wav::seconds(&bytes),
             };
             // It belongs to no run and no project, so it is still here when the chat is deleted.
             let file = self.shelf.add(&Owner::default(), &name, &kind_of(&name, ""), &bytes).map_err(faulty)?;
             Ok((file.id, seconds))
+        };
+        let kept = out.and_then(|all| all.into_iter().map(keep).collect::<Result<Vec<_>>>());
+        let kept = kept.and_then(|all| {
+            let mut all = all.into_iter();
+            let first = all.next().ok_or_else(|| Failure::failed("It ended without a result."))?;
+            Ok((first, all.collect::<Vec<_>>()))
         });
         match kept {
-            Ok((file, seconds)) => {
+            Ok(((file, seconds), more)) => {
                 tracing::info!("{} made {} in {:.1} s", piece.model_name, piece.makes.one(), took.as_secs_f64());
-                if !self.becomes(&piece.id, MediaStatus::Done, None, Some((&file, seconds))) {
+                let done = self.becomes(&piece.id, MediaStatus::Done, None, Some((&file, seconds)));
+                if !done {
                     let _ = self.shelf.remove(&file);
+                }
+                for (file, seconds) in more {
+                    if !done || !self.beside(&piece.id, &file, seconds) {
+                        let _ = self.shelf.remove(&file);
+                    }
                 }
             }
             Err(e) if e.kind == FailureKind::Cancelled => {
@@ -516,6 +564,17 @@ impl Media {
                 self.becomes(&piece.id, MediaStatus::Failed, Some(&e.message), None);
             }
         }
+    }
+
+    /// A workflow can make several at once. Each of them is a piece of its own in the gallery.
+    fn beside(&self, id: &str, file: &str, seconds: Option<f64>) -> bool {
+        let sql = "INSERT INTO media(id, makes, model, model_name, words, values_json, seed, first_id, status, artifact_id, seconds, conversation_id, run_id, created_at, started_at, finished_at)
+             SELECT ?2, makes, model, model_name, words, values_json, seed, first_id, status, ?3, ?4, conversation_id, run_id, created_at, started_at, finished_at FROM media WHERE id = ?1";
+        let done = self.db.write(|tx| Ok(tx.execute(sql, params![id, new_id("media"), file, seconds])? == 1));
+        done.unwrap_or_else(|e| {
+            tracing::error!("a further result could not be written down: {e}");
+            false
+        })
     }
 
     /// False: it has ended already, or is gone.
@@ -635,7 +694,15 @@ impl Media {
                 "used": self.usual(m.makes).is_some_and(|u| u.id == m.id),
             })
         });
-        let models: Vec<Value> = models.collect();
+        let flows = Makes::ALL.into_iter().flat_map(|makes| self.flow_models(makes)).map(|m| {
+            json!({
+                "id": m.id, "makes": m.makes, "name": m.name, "about": m.about, "licence": "", "page": "", "flow": true,
+                "size": 0, "missing": 0, "here": true, "coming": [], "suits": true, "card": 0, "suggested": false,
+                "begins": m.begins, "shapes": [], "dials": m.dials, "languages": [],
+                "used": self.usual(m.makes).is_some_and(|u| u.id == m.id),
+            })
+        });
+        let models: Vec<Value> = models.chain(flows).collect();
         let engines: Map<String, Value> =
             Side::ALL.iter().map(|side| (side.word().to_string(), self.engine_view(*side, &machine))).collect();
         let now = self.state().now.as_ref().map(|n| {

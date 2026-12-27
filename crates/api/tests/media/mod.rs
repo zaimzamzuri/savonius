@@ -125,3 +125,34 @@ async fn a_chat_has_what_its_models_have_made() {
     h.call(Method::DELETE, &open, None).await;
     assert_eq!(h.get("/media/pieces?makes=sound").await.as_array().map(Vec::len), Some(1), "it stays in the gallery");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_of_comfyui_is_taken_over_changed_and_removed() {
+    let (h, comfy) = (house().await, local::pretend::comfy::Comfy::start().await);
+    let there = h.post("/media/comfy", json!({ "address": comfy.address })).await;
+    assert_eq!((&there["here"], &there["address"]), (&json!(true), &json!(comfy.address)));
+    assert_eq!(h.get("/state").await["settings"]["media"]["comfy"], comfy.address.as_str());
+    let far = json!({ "address": "https://comfy.example.com" });
+    assert!(h.refused(Method::POST, "/media/comfy", far).await.contains("your own network"));
+    assert_eq!(h.get("/media/comfy").await["address"], comfy.address.as_str());
+
+    let run = comfy.made("A bottle");
+    assert_eq!(h.get("/media/comfy/runs").await[0]["id"], run.as_str());
+    let found = h.post("/media/comfy/read", json!({ "run": run })).await;
+    let reading = &found["reading"];
+    let dials: Vec<&Value> = reading["values"].as_array().unwrap().iter().map(|v| &v["dial"]).collect();
+    let mut wish = json!({
+        "name": "Bottles", "makes": "picture", "graph": found["graph"], "words": reading["words"][0][0],
+        "seeds": reading["seeds"], "first": null, "ending": reading["ending"], "dials": dials[..1],
+    });
+    let id = h.post("/media/flows", wish.clone()).await["id"].clone();
+    let place = format!("/media/flows/{}", id.as_str().unwrap());
+    (wish["id"], wish["name"]) = (id.clone(), json!("Cups"));
+    assert_eq!(h.post("/media/flows", wish).await["id"], id);
+    assert_eq!(h.get(&place).await["name"], "Cups");
+    let made = h.post("/media/pieces", json!({ "makes": "picture", "words": "A cup", "model": id })).await;
+    assert_eq!(h.piece(&made["id"], "DONE").await["model_name"], "Cups");
+
+    assert_eq!(h.call(Method::DELETE, &place, None).await.0, 204);
+    assert_eq!(h.call(Method::GET, &place, None).await.0, 404);
+}

@@ -122,6 +122,7 @@ Models that make something have programs of their own ([why](decisions/0039-pict
 4. **The result goes to the shelf** (`shelf.rs`), where all files of chats lie. It belongs to the gallery and not to the chat, so it stays when the chat goes.
 5. **A model in a chat** does the same through tools (`media/asked.rs`), and waits for the result. A file for the project is written like every other change.
 6. **Speech** takes the voice that also reads answers aloud (`media/aloud.rs`), piece by piece, and joins them into one file.
+7. **A workflow of the user's own ComfyUI** is one more model ([why](decisions/0041-the-users-own-comfyui.md)). `local/comfy.rs` reads it, fills it in and speaks with ComfyUI, and `engine/media/flows.rs` keeps it. From there on it goes the same way as everything else.
 
 ## A video that is cut
 

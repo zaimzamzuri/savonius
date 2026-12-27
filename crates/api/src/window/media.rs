@@ -10,7 +10,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use engine::media::{Filter, Side, Wish};
+use engine::media::{Filter, Keep, Side, Source, Wish, comfy_address};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -28,6 +28,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/media/models/{id}", post(set_up).delete(delete_model))
         .route("/media/engines/{side}", post(install).delete(uninstall))
         .route("/media/engines/{side}/stop", post(stop_installing))
+        .route("/media/comfy", get(comfy).post(comfy_at))
+        .route("/media/comfy/runs", get(comfy_runs))
+        .route("/media/comfy/read", post(comfy_read))
+        .route("/media/flows", post(keep_flow))
+        .route("/media/flows/{id}", get(flow).delete(drop_flow))
 }
 
 async fn view(State(app): Here) -> Answer<Json<Value>> {
@@ -59,7 +64,13 @@ async fn stop(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
 /// What there is of a picture so far.
 async fn preview(State(app): Here, Path(id): Path<String>) -> Answer<Response> {
     let shown = app.desk.media.preview(&id).ok_or_else(|| Oops::missing("preview"))?;
-    Ok(([(CONTENT_TYPE, "image/webp"), (CACHE_CONTROL, "no-store")], shown).into_response())
+    // ComfyUI paints in another format than our own program.
+    let kind = match shown.as_slice() {
+        [0xff, 0xd8, ..] => "image/jpeg",
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        _ => "image/webp",
+    };
+    Ok(([(CONTENT_TYPE, kind), (CACHE_CONTROL, "no-store")], shown).into_response())
 }
 
 /// Brings everything that this model needs.
@@ -107,4 +118,46 @@ async fn uninstall(State(app): Here, Path(side): Path<Side>) -> Answer<StatusCod
 async fn stop_installing(State(app): Here, Path(side): Path<Side>) -> StatusCode {
     app.desk.media.stop_installing(side);
     DONE
+}
+
+// The user's own ComfyUI ----------------------------------------------------------------------------
+
+/// Whether it is there right now.
+async fn comfy(State(app): Here) -> Json<Value> {
+    Json(app.desk.media.comfy_view().await)
+}
+
+#[derive(Deserialize)]
+struct Place {
+    address: String,
+}
+
+async fn comfy_at(State(app): Here, Input(place): Input<Place>) -> Answer<Json<Value>> {
+    let address = comfy_address(&place.address)?;
+    app.desk.settings.change(|s| s.media.comfy = address)?;
+    app.desk.hub.changed("settings");
+    Ok(Json(app.desk.media.comfy_view().await))
+}
+
+/// What it has made since it was started.
+async fn comfy_runs(State(app): Here) -> Answer<Json<Value>> {
+    Ok(Json(json!(app.desk.media.comfy_runs().await?)))
+}
+
+/// What can be set in a workflow, before it is taken over.
+async fn comfy_read(State(app): Here, Input(from): Input<Source>) -> Answer<Json<Value>> {
+    Ok(Json(app.desk.media.read_flow(&from).await?))
+}
+
+async fn keep_flow(State(app): Here, Input(wish): Input<Keep>) -> Answer<Json<Value>> {
+    Ok(Json(json!({ "id": app.desk.media.keep_flow(wish)? })))
+}
+
+async fn flow(State(app): Here, Path(id): Path<String>) -> Answer<Json<Value>> {
+    Ok(Json(app.desk.media.flow_view(&id)?))
+}
+
+async fn drop_flow(State(app): Here, Path(id): Path<String>) -> Answer<StatusCode> {
+    app.desk.media.drop_flow(&id)?;
+    Ok(DONE)
 }

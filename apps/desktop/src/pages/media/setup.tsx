@@ -12,6 +12,7 @@ import { Badge, Button, Card, IconButton, Link, Loading, Notice, ask, attempt } 
 import { Download } from "../local/download";
 import { EngineCard } from "../local/engine";
 import { Model as VoiceModelRow } from "../voice";
+import { Comfy } from "./comfy";
 
 /** One model. Exported for the tests. */
 export function MakerRow({ m, v }: { m: Maker; v: MediaView }) {
@@ -67,9 +68,15 @@ export const PROGRAMS: Record<MediaSide, { about: string; gone: string }> = {
 export function Makers({ makes, v, state }: { makes: Makes; v: MediaView; state: State }) {
   const side = sideOf(makes);
   const engine = v.engines[side];
-  if (engine.lacks) return <Notice tone="warn">{engine.lacks}</Notice>;
+  if (engine.lacks)
+    return (
+      <div className="flex flex-col gap-3">
+        <Notice tone="warn">{engine.lacks}</Notice>
+        <Comfy makes={makes} v={v} />
+      </div>
+    );
   // The one that is made for this computer comes first.
-  const all = v.models.filter((m) => m.makes === makes).sort((a, b) => Number(b.suggested) - Number(a.suggested));
+  const all = v.models.filter((m) => m.makes === makes && !m.flow).sort((a, b) => Number(b.suggested) - Number(a.suggested));
   const some = all.some((m) => m.here || comes(m));
   return (
     <div className="flex flex-col gap-3">
@@ -83,6 +90,7 @@ export function Makers({ makes, v, state }: { makes: Makes; v: MediaView; state:
       {(some || engine.state !== "missing" || engine.work || engine.problem) && (
         <EngineCard e={engine} wish={state.settings.media[side]} held={false} inside={state.system === "macos"} program={{ title: engine.title, place: `/media/engines/${side}`, ...PROGRAMS[side] }} />
       )}
+      <Comfy makes={makes} v={v} />
     </div>
   );
 }

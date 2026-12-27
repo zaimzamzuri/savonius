@@ -75,7 +75,7 @@ impl Media {
             let file = work.join("speech.wav");
             std::fs::write(&file, wav::of(&numbers[at(from)..at(to)], HEARS)).map_err(own)?;
             let what = Listen {
-                model,
+                model: &model,
                 backend: &engine.backend,
                 device: engine.device,
                 models: &models,

@@ -107,6 +107,21 @@ What you have made stays on this page until you delete it. A click on a picture 
 - **Chats take the model that you use on this page.** With two for one kind of thing you choose under *More*.
 - **On a Mac** the program for pictures and videos needs macOS 26 or newer. With 8 GB of memory, pictures and sounds work. Videos and music need more.
 
+### Your own ComfyUI
+
+Do you use [ComfyUI](https://www.comfy.org)? Then your workflows work from here too, with all of your models and LoRAs. You install, start and update ComfyUI yourself, the app only tells it what to do.
+
+1. **Start ComfyUI** and run your workflow there once.
+2. **Open *Media > Models and program*** and press *Take over a workflow* below *Your ComfyUI*. Choose what you have just made.
+3. **Give it a name and tick what you want to set here,** such as the size, the steps or a LoRA. *Show at once* means that it stands in the form directly, and that chats can set it. The others are under *More*. Everything else stays as it is in the workflow.
+
+Now it is one more model: write your words, press the button, and the result comes into the gallery. Chats take it as well, as long as it is the one *In use*.
+
+- **It runs on another PC?** Start ComfyUI there with `--listen`, and enter its address under *Address*, such as `http://192.168.1.20:8188`. ComfyUI has no password, so do that only in a network that you trust.
+- **You have a file?** *Take a file* reads what ComfyUI saves with *File > Export Workflow (API)*. The usual file of a workflow does not work.
+- **Something is not known there?** Then a node is missing in ComfyUI. Install it there first.
+- **Workflows with paid nodes are refused.** The app never spends money.
+
 Do not make pictures or recordings that pass for real people or for real events. If somebody could be misled, say that a computer made it.
 
 ## Cut your videos

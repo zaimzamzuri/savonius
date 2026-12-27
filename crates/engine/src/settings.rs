@@ -310,11 +310,20 @@ pub struct Media {
     pub films: String,
     /// The model that makes a "picture", a "video", "music" or a "sound", by its id. Left out: the first one that is here.
     pub models: BTreeMap<String, String>,
+    /// Where the user's own ComfyUI listens: on this computer, or on another one in the same network.
+    pub comfy: String,
 }
 
 impl Default for Media {
     fn default() -> Self {
-        Self { pictures: "auto".into(), sounds: "auto".into(), films: "auto".into(), models: BTreeMap::new() }
+        let auto = || String::from("auto");
+        Self {
+            pictures: auto(),
+            sounds: auto(),
+            films: auto(),
+            models: BTreeMap::new(),
+            comfy: local::comfy::USUAL.into(),
+        }
     }
 }
 

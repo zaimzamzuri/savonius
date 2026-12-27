@@ -1,6 +1,7 @@
 //! A server that behaves like llama-server, for the tests here and for those of the engine. A test program starts itself a
 //! second time to play it: only so the start, the end and the output of a real program are tried as well.
 
+pub mod comfy;
 pub mod cutter;
 pub mod studio;
 

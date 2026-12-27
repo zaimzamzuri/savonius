@@ -191,7 +191,7 @@ pub enum Kind {
 }
 
 /// A value that the user can change.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dial {
     pub id: String,

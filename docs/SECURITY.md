@@ -210,6 +210,7 @@ What the app cannot do for you:
 - **The models are files without programs in them.** The app names their exact state and compares every fingerprint.
 - **A model that answers may have something made without asking you,** because it costs nothing and nothing leaves this computer. Saving it into a project is a change like any other. At most a hundred things can wait in line.
 - **What was made stays until you delete it,** also when the chat is deleted in which it was asked for.
+- **Your own ComfyUI** is a program that you install and look after ([why](decisions/0041-the-users-own-comfyui.md)). The app speaks only to the address that you enter, and only in your own network. It gives it your words, your values and your picture, and never a key. Add-ons for ComfyUI are programs of other people with all of your rights, and the app cannot judge them. Pictures from there usually hold the workflow and your words inside the file, so look before you pass one on. A workflow with a node that costs money is refused.
 
 ## The video editor
 

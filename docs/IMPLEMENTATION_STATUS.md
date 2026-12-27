@@ -40,6 +40,7 @@ Updated on 27 December 2026, for version 0.13.1.
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
+| 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **Tested with a stand-in, not yet with ComfyUI itself** |
 
 ## Packaging and release
 

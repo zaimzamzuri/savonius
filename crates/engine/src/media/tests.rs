@@ -11,6 +11,7 @@ use domain::clock::{DAY, ManualClock, SystemClock};
 use domain::task::{Mode, RunStatus};
 use local::library::below;
 use local::machine::Machine;
+use local::pretend::comfy::{self, Comfy, TWO};
 use local::pretend::studio::{self, NO_CARD, NOTHING, STUDIO, TOO_LARGE};
 use local::pretend::{self, SLOWLY};
 use mock::Reply;
@@ -390,12 +391,188 @@ async fn stop_in_the_chat_also_stops_the_picture() {
 
 #[test]
 fn names_of_files_come_from_the_words() {
-    let name = |words: &str| name_for(words, Makes::Picture);
+    let name = |words: &str| name_for(words, Makes::Picture, "png");
     assert_eq!(name("  ../../A \"red\" fox: 50% & more?  "), "a-red-fox-50-more.png");
     assert_eq!(name("Ein Fuchs im Schnee, grün und weiß"), "ein-fuchs-im-schnee-grün-und-weiß.png");
     assert_eq!(name("!?"), "picture.png");
     assert_eq!(name(&"x".repeat(400)), "picture.png");
     let long = name(&"word ".repeat(30));
     assert!(Path::new(&long).file_stem().unwrap().len() <= NAME, "{long}");
-    assert_eq!(name_for("Rain", Makes::Sound), "rain.wav");
+    assert_eq!(name_for("Rain", Makes::Sound, "wav"), "rain.wav");
+}
+
+// Workflows of the user's own ComfyUI ---------------------------------------------------------------
+
+/// Points the app to a pretend ComfyUI. Nothing of our own is installed.
+fn point(lab: &Lab, address: &str) {
+    lab.settings.change(|s| s.media.comfy = address.to_string()).unwrap();
+}
+
+async fn with_comfy() -> (Lab, Comfy) {
+    let (comfy, lab) = (Comfy::start().await, Lab::built(Arc::new(SystemClock), with_studio(STUDIO, stand_in(1))));
+    point(&lab, &comfy.address);
+    (lab, comfy)
+}
+
+/// Takes over what was made there last, with these values.
+async fn take_over(lab: &Lab, comfy: &Comfy, values: &[&str]) -> String {
+    let run = comfy.made("A bottle");
+    let found = lab.media.read_flow(&Source { run: Some(run), graph: None }).await.unwrap();
+    let reading = &found["reading"];
+    let all = reading["values"].as_array().unwrap().iter().map(|v| v["dial"].clone());
+    let dials: Vec<Value> = all.filter(|d| values.contains(&d["id"].as_str().unwrap())).collect();
+    assert_eq!(dials.len(), values.len(), "{reading}");
+    let wish = json!({
+        "name": " Bottles ", "makes": reading["makes"], "graph": found["graph"], "words": reading["words"][0][0],
+        "seeds": reading["seeds"], "ending": reading["ending"], "dials": dials,
+    });
+    lab.media.keep_flow(serde_json::from_value(wish).unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_of_comfyui_is_one_more_model() {
+    let (lab, comfy) = with_comfy().await;
+    assert!(!lab.media.is_ready(Makes::Picture));
+    let there = lab.media.comfy_view().await;
+    assert_eq!((there["here"].as_bool(), there["card"].as_str()), (Some(true), Some("Pretend card")));
+    let id = take_over(&lab, &comfy, &["width", "cfg", "ckpt_name"]).await;
+    let runs = lab.media.comfy_runs().await.unwrap();
+    assert_eq!((runs.len(), runs[0].words.as_str(), runs[0].makes), (1, "A bottle", Makes::Picture));
+    assert!(lab.media.is_ready(Makes::Picture) && !lab.media.is_ready(Makes::Video));
+
+    let mut fox = wish(Makes::Picture, "A red fox");
+    fox.values.insert("width".into(), json!("770"));
+    let fox = made(&lab, &fox).await;
+    assert_eq!((fox.status, fox.model_name.as_str(), fox.problem.as_ref()), (MediaStatus::Done, "Bottles", None));
+    assert_eq!((fox.name.as_deref(), fox.mime.as_deref()), (Some("a-red-fox.png"), Some("image/png")));
+    let graph: Value = serde_json::from_str(&inside(&lab, &fox)).unwrap();
+    assert_eq!((&graph["6"]["inputs"]["text"], &graph["3"]["inputs"]["seed"]), (&json!("A red fox"), &json!(7)));
+    assert_eq!((&graph["5"]["inputs"]["width"], &graph["5"]["inputs"]["height"]), (&json!(768), &json!(512)));
+    assert_eq!(comfy.calls("POST /free").len(), 1, "the card is free again");
+
+    let both = made(&lab, &wish(Makes::Picture, TWO)).await;
+    let all = lab.media.list(&Filter::default()).unwrap();
+    assert_eq!((all.len(), both.status), (3, MediaStatus::Done), "each of them is in the gallery");
+    assert!(all.iter().all(|p| lab.shelf.get(p.artifact_id.as_ref().unwrap()).is_ok()));
+
+    // It is still there after a restart, and goes when the user says so. What was made stays.
+    let again = lab.start_again_with(with_studio(STUDIO, stand_in(1)));
+    assert_eq!(again.media.flow_view(&id).unwrap()["name"], "Bottles");
+    let view = again.media.view().await.unwrap();
+    let flow = view["models"].as_array().unwrap().iter().find(|m| m["id"] == id.as_str()).unwrap();
+    assert_eq!(
+        (flow["flow"].as_bool(), flow["used"].as_bool(), flow["here"].as_bool()),
+        (Some(true), Some(true), Some(true))
+    );
+    again.media.drop_flow(&id).unwrap();
+    assert!(!again.media.is_ready(Makes::Picture) && again.media.flow_view(&id).is_err());
+    assert_eq!(again.media.list(&Filter::default()).unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_goes_wrong_in_comfyui_is_said_and_holds_up_nothing() {
+    let (lab, comfy) = with_comfy().await;
+    let id = take_over(&lab, &comfy, &["ckpt_name"]).await;
+    let problem = async |wish: Wish| made(&lab, &wish).await.problem.unwrap_or_default();
+    let why = problem(wish(Makes::Picture, comfy::BREAKS)).await;
+    assert!(why.contains("KSampler: Not enough memory on the card"), "{why}");
+    let mut gone = wish(Makes::Picture, "A fox");
+    gone.values.insert("ckpt_name".into(), json!("gone.safetensors"));
+    assert!(lab.media.make(&gone).await.unwrap_err().message.contains("can be small.safetensors"));
+    assert_eq!(made(&lab, &wish(Makes::Picture, "A fox")).await.status, MediaStatus::Done);
+    comfy.close();
+    let why = problem(wish(Makes::Picture, "A fox")).await;
+    assert!(why.contains("ComfyUI does not answer at") && why.contains("Start it"), "{why}");
+    assert_eq!(lab.media.comfy_view().await["here"], false);
+    // A file can be read without it. Then nobody knows the limits.
+    let file = Source { run: None, graph: Some(comfy::workflow("A cup")) };
+    let found = lab.media.read_flow(&file).await.unwrap();
+    assert_eq!((&found["reading"]["words"][0][0], found["lacks"].as_array().unwrap().len()), (&json!("6/text"), 0));
+    assert!(lab.media.read_flow(&Source::default()).await.is_err());
+    lab.media.drop_flow(&id).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_ends_only_our_own_job_in_comfyui() {
+    let (lab, comfy) = with_comfy().await;
+    let id = take_over(&lab, &comfy, &[]).await;
+    comfy.is_busy_with("of the user");
+    let slow = lab.media.make(&wish(Makes::Picture, SLOWLY)).await.unwrap().id;
+    until("it is a quarter done", || lab.media.state().now.as_ref().is_some_and(|n| n.stand.share > 0.2)).await;
+    until("there is something to see", || lab.media.preview(&slow).is_some()).await;
+    assert_eq!(lab.media.preview(&slow).unwrap(), comfy::PREVIEW);
+    assert!(lab.media.drop_flow(&id).unwrap_err().message.contains("Stop that first"));
+    lab.media.stop(&slow).unwrap();
+    until("it has stopped", || !lab.media.is_at_work()).await;
+    assert_eq!(status(&lab, &slow), MediaStatus::Stopped);
+    let stops = comfy.calls("POST /interrupt");
+    assert!(stops.len() == 1 && stops[0]["prompt_id"].as_str().is_some_and(|id| id != "of the user"), "{stops:?}");
+    assert!(comfy.calls("POST /free").is_empty(), "the user is having something made there");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_goes_along_and_another_picture_comes_back() {
+    let (lab, comfy) = with_comfy().await;
+    let mut graph = comfy::workflow("Make it blue");
+    graph["10"] = json!({ "class_type": "LoadImage", "inputs": { "image": "example.png" } });
+    let found = lab.media.read_flow(&Source { run: None, graph: Some(graph) }).await.unwrap();
+    assert_eq!(
+        (&found["reading"]["firsts"][0][0], &found["lacks"]),
+        (&json!("10/image"), &json!(["LoadImage", "SaveImage", "VAEDecode"]))
+    );
+    let keep = |first: &str| {
+        let wish = json!({ "name": "Blue", "makes": "picture", "graph": found["graph"], "words": "6/text", "first": first, "ending": "png" });
+        lab.media.keep_flow(serde_json::from_value(wish).unwrap())
+    };
+    assert!(keep("11/image").unwrap_err().message.contains("once more"));
+    keep("10/image").unwrap();
+    let own = lab.shelf.add(&Owner::default(), "own.png", "image/png", b"PNG").unwrap();
+    let blue = made(&lab, &Wish { first: Some(own.id), ..wish(Makes::Picture, "Make it green") }).await;
+    let sent = comfy.calls("POST /upload/image");
+    assert!(sent[0].as_str().unwrap().contains("\r\n\r\nPNG\r\n--"), "{sent:?}");
+    let graph: Value = serde_json::from_str(&inside(&lab, &blue)).unwrap();
+    assert_eq!(graph["10"]["inputs"]["image"], format!("{}.png", blue.id).as_str());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_orders_from_the_workflow_as_well() {
+    let mut lab = Lab::built(Arc::new(SystemClock), with_studio(STUDIO, stand_in(1)));
+    lab.add("alpha", DAILY, "", vec![listed("gpt-oss-120b", 128_000, "tools response_format structured_outputs")])
+        .await;
+    let comfy = Comfy::start().await;
+    point(&lab, &comfy.address);
+    take_over(&lab, &comfy, &["width", "cfg"]).await;
+    let runs = lab.runs();
+    let call = use_tool("make_picture", json!({ "words": "A red fox", "width": 640 }));
+    lab.mock("alpha").will("gpt-oss-120b", [call, Reply::Text("Done.".into())]);
+    let id = runs.ask(&Ask { text: "Draw a fox".into(), mode: Some(Mode::Smart), ..Default::default() }).unwrap().id;
+    assert_eq!(ended(&runs, &id).await.status, RunStatus::Completed, "{:?}", runs.detail(&id));
+    let tools = lab.mock("alpha").seen()[0].body["tools"].to_string();
+    assert!(tools.contains("make_picture") && tools.contains("\"width\"") && !tools.contains("\"cfg\""), "{tools}");
+    let sent = &comfy.calls("POST /prompt")[0]["prompt"];
+    assert_eq!((&sent["6"]["inputs"]["text"], &sent["5"]["inputs"]["width"]), (&json!("A red fox"), &json!(640)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_workflow_that_costs_money_is_never_used() {
+    let (lab, comfy) = with_comfy().await;
+    let mut graph = comfy::workflow("A cup");
+    graph["11"] = json!({ "class_type": "PaidNode", "inputs": {} });
+    let from = Source { run: None, graph: Some(graph.clone()) };
+    assert!(lab.media.read_flow(&from).await.unwrap_err().message.contains("PaidNode"));
+    // Taken over while ComfyUI was closed, so nobody could know. Then it is seen before the job.
+    let paid = json!({ "name": "Paid", "makes": "picture", "graph": graph, "words": "6/text", "ending": "png" });
+    lab.media.keep_flow(serde_json::from_value(paid).unwrap()).unwrap();
+    let cup = made(&lab, &wish(Makes::Picture, "A cup")).await;
+    assert!(cup.status == MediaStatus::Failed && cup.problem.unwrap().contains("paid service"));
+    assert!(comfy.calls("POST /prompt").is_empty(), "ComfyUI never hears of it");
+}
+
+#[test]
+fn comfyui_may_only_be_at_home() {
+    assert_eq!(comfy_address(" 192.168.1.20:8188/ ").unwrap(), "http://192.168.1.20:8188");
+    assert_eq!(comfy_address("").unwrap(), local::comfy::USUAL);
+    for far in ["https://comfy.example.com", "http://8.8.8.8:8188", "file:///etc", "ftp://127.0.0.1"] {
+        assert!(comfy_address(far).unwrap_err().message.contains("your own network"), "{far}");
+    }
 }

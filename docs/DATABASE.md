@@ -30,7 +30,7 @@ Keys are not here. They are in the Windows Credential Manager, and on a Mac in t
 
 ## Tables
 
-The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql), [migrations/0008_planned.sql](../migrations/0008_planned.sql), [migrations/0009_skills.sql](../migrations/0009_skills.sql), [migrations/0010_media.sql](../migrations/0010_media.sql) and [migrations/0011_films.sql](../migrations/0011_films.sql).
+The schema with comments is in [migrations/0001_init.sql](../migrations/0001_init.sql), [migrations/0002_local.sql](../migrations/0002_local.sql), [migrations/0003_away.sql](../migrations/0003_away.sql), [migrations/0004_pcs.sql](../migrations/0004_pcs.sql), [migrations/0005_brain.sql](../migrations/0005_brain.sql), [migrations/0006_websites.sql](../migrations/0006_websites.sql), [migrations/0007_programs.sql](../migrations/0007_programs.sql), [migrations/0008_planned.sql](../migrations/0008_planned.sql), [migrations/0009_skills.sql](../migrations/0009_skills.sql), [migrations/0010_media.sql](../migrations/0010_media.sql), [migrations/0011_films.sql](../migrations/0011_films.sql) and [migrations/0012_workflows.sql](../migrations/0012_workflows.sql).
 
 | Tables | What they hold |
 |---|---|
@@ -48,6 +48,7 @@ The schema with comments is in [migrations/0001_init.sql](../migrations/0001_ini
 | `artifacts` | Names and hashes of the files in `artifacts\` |
 | `local_models`, `local_downloads` | Settings and measurements of the models on this PC, and downloads that are not finished. Which models there are is read from the folder itself |
 | `media` | What was made here, or is still to be made: the words, the values and the seed. The files are in `artifacts\` |
+| `workflows` | Workflows taken over from your ComfyUI, each with its nodes and the values that stand in the form |
 | `films`, `film_files`, `film_steps` | Videos in the editor: the files they are made of with what is said and seen in them, and every state of the film. The files themselves stay where they are |
 | `search_credits` | What web searches took from the free credits of a search service |
 | `benchmark_runs`, `benchmark_results` | Tests and their marks |

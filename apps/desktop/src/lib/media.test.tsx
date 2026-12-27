@@ -2,10 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { type TurnData, turnsOf } from "../pages/chat/turn";
 import { Form } from "../pages/media/form";
+import { FlowRow, asBefore, propose, wishOf } from "../pages/media/comfy";
 import { About, AtWork, Made, PieceCard } from "../pages/media/piece";
 import { MakerRow, Makers } from "../pages/media/setup";
 import { again, comes, factsOf, given, noteOf, shapeOf, shownIn, standing, toGet, write } from "./media";
-import type { Dial, LocalDownload, Maker, MediaView, OpenConversation, Piece, State, Stored } from "./types";
+import type { Dial, Flow, FlowFound, LocalDownload, Maker, MediaView, OpenConversation, Piece, State, Stored } from "./types";
 
 const GB = 1024 ** 3;
 const dial = (id: string, more: Partial<Dial> = {}): Dial => ({ id, name: id, note: "", kind: "whole", usual: null, least: null, most: null, step: null, choices: [], first: false, ...more });
@@ -87,7 +88,9 @@ test("the program stands below its models, with what goes without it", () => {
   const none = view({ models: [{ ...fox, here: false, missing: GB }], engines: { pictures: { ...engine, state: "missing", there: null }, sounds: engine, films: engine } });
   expect(show(none), "one click on the model brings it along").not.toContain("paint.cpp");
   const old = view({ engines: { pictures: { ...engine, lacks: "Pictures need macOS 26." }, sounds: engine, films: engine } });
-  expect(show(old).trim(), "nothing to load that could not be used").toBe("Pictures need macOS 26.");
+  const html = show(old);
+  expect(html.trim()).toMatch(/^Pictures need macOS 26\. +Your ComfyUI/);
+  expect(html, "nothing to load that could not be used").not.toMatch(/Get it|Fox 1/);
 });
 
 test("how far something is stands in plain words", () => {
@@ -122,4 +125,54 @@ test("a chat shows what was made at the answer it belongs to", () => {
   expect(turnsOf(open).map((t: TurnData) => t.made.length)).toEqual([0, 1]);
   expect(renderToStaticMarkup(<Made pieces={[{ ...piece, status: "STOPPED", artifact_id: null }]} />), "nothing came of it").toBe("");
   expect(text(renderToStaticMarkup(<Made pieces={[piece]} />))).toContain("512 × 768");
+});
+
+const cfg = dial("cfg", { name: "Cfg", kind: "number", usual: 8, least: 0, most: 100, goes: "3/cfg" });
+const found: FlowFound = {
+  graph: {},
+  lacks: [],
+  reading: {
+    ...{ makes: "picture", ending: "png", seeds: ["3/seed"], firsts: [["10/image", "Load Image"]] },
+    words: [
+      ["6/text", "Positive"],
+      ["7/text", "Negative"],
+    ],
+    values: [
+      { dial: dial("width", { name: "Width", goes: "5/width", first: true }), likely: true },
+      { dial: dial("text", { name: "What it should not show", kind: "lines", goes: "7/text" }), likely: true },
+      { dial: cfg, likely: false },
+    ],
+  },
+};
+
+test("a workflow is proposed with what most people set, and only that goes along", () => {
+  const draft = propose(found, "picture", null);
+  expect([draft.words, draft.first, Object.keys(draft.values)]).toEqual(["6/text", "10/image", ["5/width", "7/text"]]);
+  const wish = wishOf(found, { ...draft, name: "Mine", values: { ...draft.values, "5/width": { name: "  Broad ", first: false } } });
+  expect(wish.dials.map((d) => [d.id, d.name, d.first])).toEqual([
+    ["width", "Broad", false],
+    ["text", "What it should not show", false],
+  ]);
+  expect(wishOf(found, { ...draft, words: "7/text" }).dials.map((d) => d.id), "the words do not stand there twice").toEqual(["width"]);
+  const song: FlowFound = { ...found, reading: { ...found.reading, makes: "music" } };
+  expect([propose(song, "sound", null).makes, propose(song, "picture", null).makes]).toEqual(["sound", "music"]);
+});
+
+test("changing a workflow keeps what was chosen, also while ComfyUI is closed", () => {
+  const old: Flow = { id: "flow_1", name: "Mine", makes: "picture", graph: {}, words: "6/text", seeds: [], first: null, ending: "webp", dials: [{ ...cfg, name: "Strength", most: 12 }] };
+  const draft = propose(found, "picture", old);
+  expect([draft.id, draft.first, draft.values]).toEqual(["flow_1", "", { "3/cfg": { name: "Strength", first: false } }]);
+  const closed = asBefore(found, old, false);
+  expect([closed.reading.ending, wishOf(closed, draft).dials[0].most]).toEqual(["webp", 12]);
+  expect(asBefore(found, old, true).reading.values[2].dial.most).toBe(100);
+});
+
+test("a workflow stands apart from the models that can be downloaded", () => {
+  const mine: Maker = { ...fox, id: "flow_1", name: "Bottles", flow: true, size: 0, used: false };
+  const row = text(renderToStaticMarkup(<FlowRow m={mine} onChange={() => {}} />));
+  expect(row).toContain("Bottles");
+  expect(row).toContain("Use it");
+  const all = text(renderToStaticMarkup(<Makers makes="picture" v={view({ models: [fox, mine] })} state={state} />));
+  expect(all.match(/Bottles/g)).toHaveLength(1);
+  expect(all).toContain("Your ComfyUI");
 });

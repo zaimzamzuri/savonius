@@ -53,11 +53,12 @@ function FromGallery({ onPick, onClose }: { onPick: (first: Draft["first"]) => v
   );
 }
 
-/** A video can begin with a picture. */
-function First({ first, onChange }: { first: Draft["first"]; onChange: (first: Draft["first"]) => void }) {
+/** A video can begin with a picture, and a workflow can work with one. */
+function First({ makes, first, onChange }: { makes: Makes; first: Draft["first"]; onChange: (first: Draft["first"]) => void }) {
   const file = useRef<HTMLInputElement>(null);
   const [choosing, setChoosing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const its = makes === "video" ? "The first picture of the video" : "Your picture";
   const take = async (picture: File | undefined) => {
     if (!picture) return;
     setLoading(true);
@@ -67,14 +68,14 @@ function First({ first, onChange }: { first: Draft["first"]; onChange: (first: D
   };
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[0.8125rem] font-medium">Begins with a picture</span>
+      <span className="text-[0.8125rem] font-medium">{makes === "video" ? "Begins with a picture" : "Your picture"}</span>
       {first ? (
         <div className="flex items-center gap-2.5 rounded-lg border border-line p-1.5">
           <span className="size-12 shrink-0">
-            <Thumb id={first.id} alt="The first picture of the video" />
+            <Thumb id={first.id} alt={its} />
           </span>
           <span className="min-w-0 flex-1 truncate text-[0.8125rem]">{first.name}</span>
-          <IconButton small icon={X} label="Begin without it" onClick={() => onChange(null)} />
+          <IconButton small icon={X} label={makes === "video" ? "Begin without it" : "Go on without it"} onClick={() => onChange(null)} />
         </div>
       ) : (
         <div className="flex flex-wrap gap-1.5">
@@ -86,7 +87,7 @@ function First({ first, onChange }: { first: Draft["first"]; onChange: (first: D
           </Button>
         </div>
       )}
-      <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="The first picture of the video" onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ""))} />
+      <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label={its} onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ""))} />
       {choosing && <FromGallery onPick={onChange} onClose={() => setChoosing(false)} />}
     </div>
   );
@@ -151,7 +152,7 @@ export function Form({ makes, v, state }: { makes: Makes; v: MediaView; state: S
   return (
     <Card className="flex flex-col gap-3.5 p-4">
       <Field label={kind.ask}>{(id) => <TextArea id={id} rows={makes === "speech" ? 8 : 4} spellCheck placeholder={kind.hint} value={draft.words} onChange={(e) => set({ words: e.target.value })} onKeyDown={send} />}</Field>
-      {m?.begins && <First first={draft.first} onChange={(first) => set({ first })} />}
+      {m?.begins && <First makes={makes} first={draft.first} onChange={(first) => set({ first })} />}
       {m && m.shapes.length > 0 && (
         <Segments
           label="Shape"

@@ -63,7 +63,7 @@ npm test                                          the logic of the window
 | Jobs of other AIs | `mcp/serve/tests.rs`, `api/tests/jobs/mod.rs`, `api/jobs.rs`, `src/lib/outside.test.tsx` of the window |
 | Planned jobs | `domain/when.rs`, `engine/planned_tests.rs`, `api/tests/planned/mod.rs`, `src/lib/planned.test.tsx` of the window |
 | Skills | `engine/skills/tests.rs`, `engine/skills/format.rs`, `tools/process.rs`, `api/tests/skills/mod.rs`, `src/lib/skills.test.tsx` of the window |
-| Pictures, videos, music and sounds | `local/media.rs`, `local/wav.rs`, `engine/media/tests.rs`, `api/tests/media/mod.rs`, `src/lib/media.test.tsx` of the window |
+| Pictures, videos, music and sounds | `local/media.rs`, `local/comfy.rs` with a pretend ComfyUI, `local/wav.rs`, `engine/media/tests.rs`, `api/tests/media/mod.rs`, `src/lib/media.test.tsx` of the window |
 | The video editor | `film/src`, next to each part, `engine/films/tests.rs`, `api/tests/films/mod.rs`, `src/lib/film.test.ts` and `src/lib/film-words.test.tsx` of the window |
 | Teams | `engine/modes_tests.rs`, `engine/runs_tests.rs`, `engine/tasks.rs` |
 | Safety | `api/tests/doors.rs`, `engine/registry_tests.rs`, `engine/servers_tests.rs`, `engine/backup_tests.rs`, `domain/redact.rs`, `api/log.rs`, `tools/path.rs`, `tools/web.rs`, `tools/browser/gate.rs` |

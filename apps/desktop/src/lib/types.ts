@@ -713,7 +713,7 @@ export interface Settings {
   bench: { requests_a_day: number; leave: number; wait_seconds: number; automatic: boolean };
   voice: { listens: string; reads: string; language: string; speaker: string; speed: number; aloud: "speaking" | "always" | "never"; microphone: string };
   /** The builds of the two programs, "auto" for the right one, and the model that is taken for a kind of thing. */
-  media: { pictures: string; sounds: string; films: string; models: Partial<Record<Makes, string>> };
+  media: { pictures: string; sounds: string; films: string; models: Partial<Record<Makes, string>>; comfy: string };
   /** What the user took last in the video editor. */
   films: { folder: string; quality: FilmQuality; language: string };
   /** Chat websites that the user works with by hand. */
@@ -1117,6 +1117,8 @@ export interface Dial {
   choices: string[];
   /** It stands in the form at once. */
   first: boolean;
+  /** Where it goes: for a workflow the node and its input. */
+  goes?: string;
 }
 export interface Maker {
   id: string;
@@ -1143,6 +1145,43 @@ export interface Maker {
   /** That it understands. */
   languages: string[];
   used: boolean;
+  /** It is a workflow of the user's own ComfyUI. */
+  flow?: boolean;
+}
+/** The user's own ComfyUI. */
+export interface ComfyView {
+  address: string;
+  here: boolean;
+  version?: string;
+  card?: string;
+  problem?: string;
+}
+/** Something that it has made before. */
+export interface ComfyRun {
+  id: string;
+  words: string;
+  makes: Makes;
+  at: number | null;
+  nodes: number;
+}
+/** What can be set in a workflow. A place is "node/input", and stands before its name for the user. */
+export interface FlowFound {
+  graph: Record<string, unknown>;
+  reading: { makes: Makes; ending: string; words: [string, string][]; seeds: string[]; firsts: [string, string][]; values: { dial: Dial; likely: boolean }[] };
+  /** Kinds of nodes that are not installed there. */
+  lacks: string[];
+}
+/** A workflow that was taken over. */
+export interface Flow {
+  id: string;
+  name: string;
+  makes: Makes;
+  graph: Record<string, unknown>;
+  words: string;
+  seeds: string[];
+  first: string | null;
+  ending: string;
+  dials: Dial[];
 }
 export type MediaSide = "pictures" | "sounds" | "films";
 /** `lacks`: why it cannot come to this computer, and what helps. */

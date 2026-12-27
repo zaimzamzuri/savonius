@@ -3,6 +3,7 @@
 //! this knows nothing about accounts and routes.
 
 pub mod advice;
+pub mod comfy;
 pub mod fetch;
 pub mod fit;
 pub mod gguf;

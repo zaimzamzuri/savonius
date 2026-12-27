@@ -21,6 +21,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0009_skills", include_str!("../../../migrations/0009_skills.sql")),
     ("0010_media", include_str!("../../../migrations/0010_media.sql")),
     ("0011_films", include_str!("../../../migrations/0011_films.sql")),
+    ("0012_workflows", include_str!("../../../migrations/0012_workflows.sql")),
 ];
 
 pub struct Db {
