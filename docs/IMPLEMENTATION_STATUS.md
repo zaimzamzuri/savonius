@@ -69,7 +69,7 @@ On 26 December 2026, on an M1 with 8 GB and macOS 27.2. So that nobody was distu
 | The pages in Chrome and in the browser part of macOS: menus, dialogs, the Tab key, text boxes that grow, both themes | Work |
 | Safeguards for the keys, the models, the programs and the desktop program | 95 were taken out one by one. Each time a test failed |
 
-**Still to be tried:** the window as a person sees it, with its menu, its icon in the Dock and in the menu bar, and saving a file. The question of macOS about the keys, the microphone and the local network. macOS 15, and other chips than the M1. GitHub will install, open, update and remove the app on a Mac of its own before the release.
+**Still to be tried:** the window as a person sees it, with its menu, its icon in the Dock and in the menu bar, and saving a file. The question of macOS about the keys, the microphone and the local network. macOS 15, and other chips than the M1. GitHub installs, opens, updates and removes the app on a Mac of its own before every release.
 
 ## Models on your own PC: what was really checked
 

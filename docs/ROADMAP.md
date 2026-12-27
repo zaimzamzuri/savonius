@@ -4,10 +4,8 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 ## Next
 
-1. **Everything on Windows.** Version 0.13.0 was built and tested on a Mac. It still has to run on a Windows PC with a graphics card.
-2. **The releases,** one after the other.
-
-And all the time: **check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
+1. **Check every provider with a real account.** OpenRouter and Groq first, then Kenari, Google, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
+2. **The rest on Windows with a graphics card:** llama.cpp, pictures, videos, music and voices as the app brings them, the video editor with its own programs, a real microphone, and a second PC. Models ran there already, with another copy of llama.cpp.
 
 ## Also open
 
