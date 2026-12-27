@@ -8,7 +8,7 @@ Your own ComfyUI works from here.
 
 ### New
 
-- **Your ComfyUI beside our models.** Do you have ComfyUI? *Media > Models and program* takes over your workflows, with your models and LoRAs. Choose something you have made there, tick what you want to set, and it is one more model in the form. You see how far it is, you can stop it, and the results come into the gallery.
+- **Your ComfyUI beside our models.** Do you have ComfyUI? *Media > Models and program* takes over your workflows, with your models and LoRAs. Choose something you have made there, tick what you want to set, and it is one more model in the form. You see how far it is and the picture so far, you can stop it, and the results come into the gallery.
 - **Chats order from it too.** "Draw a fox for the start page" takes your workflow when it is the one in use.
 - **On this computer or on another one at home.** On this computer the models that answer make room on the graphics card first.
 - **Never a cent.** A workflow with one of ComfyUI's paid nodes is refused.

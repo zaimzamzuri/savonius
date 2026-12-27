@@ -6,7 +6,6 @@ What is left, in the order that helps most. What is finished stands in the [stat
 
 1. **Check every provider with a real account.** Google, OpenRouter and Groq first, then Kenari, dl.new and Inferaft. Each check goes into the status with its date. You can help with this: connect an account, press *Full check*, and [tell us](https://github.com/zaimzamzuri/savonius/issues/new/choose) what it said.
 2. **Windows with a graphics card:** llama.cpp, pictures, videos, music and voices as the app brings them. Without a card all of it works, and models ran on a card with another copy of llama.cpp. Then a real microphone and a second PC.
-3. **A real ComfyUI**, with workflows for a picture, a video and a sound. So far a stand-in answers in its place.
 
 ## Also open
 

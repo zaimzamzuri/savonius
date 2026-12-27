@@ -40,7 +40,7 @@ Updated on 27 December 2026, for version 0.13.1.
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
-| 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **Tested with a stand-in, not yet with ComfyUI itself** |
+| 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
 
 ## Packaging and release
 
@@ -257,6 +257,27 @@ On 26 and 27 December 2026, on the same Mac with 8 GB, with the real programs in
 | Everything else: the line, stopping, a restart in between, all kinds of failure, saving into a project | Tested with a stand-in for both programs |
 
 [On Windows without a graphics card](#on-windows-without-a-graphics-card-what-was-really-checked) one of each kind was made. **Still to be tried:** all of it on Windows with a graphics card, and speech through this page with a real voice.
+
+## ComfyUI: what was really checked
+
+On 28 December 2026, on Windows machines of GitHub without a graphics card, with ComfyUI 0.50.0 installed as its manual says and started without any option for the app:
+
+| | |
+|---|---|
+| Finding it | Works without any setting |
+| A workflow from the list of what was made there | Taken over in the window. Names, limits and choices come from ComfyUI |
+| A picture with Stable Diffusion 1.5, 512 × 512 in 14 steps | Works, with its progress and the picture so far. About four minutes with the processor alone |
+| Words, values and the seed | Arrive in the right nodes. The same order twice gives the same file, to the byte |
+| Two pictures of one order, and a picture made from a picture | Works |
+| A video | Works as MP4 and as WebM. Eight pictures of Stable Diffusion were joined to a film, so no video model ran |
+| A sound with Stable Audio Open 1.0 | Works as FLAC and as MP3. 4 seconds of waves took 26 seconds |
+| Stop | Ends our own job, also one that waits. A job that the user had started in ComfyUI went on to its end |
+| A model that is gone, a broken picture, an add-on that is missing | Said in words, with the name of the node or the file |
+| ComfyUI closed in the middle, and started again | The job ends after half a minute and says why. The next one works again |
+| Every kind of node that costs nothing, 743 of them | Can be read and kept with all of its values |
+| A workflow with one of its paid nodes | Refused before anything is sent |
+
+An order from a chat was tested with a stand-in. **Still to be tried:** a graphics card, and ComfyUI on another PC.
 
 ## The video editor: what was really checked
 

@@ -136,6 +136,18 @@ fn readable(input: &str) -> String {
     letters.next().map(|c| c.to_uppercase().chain(letters).collect()).unwrap_or_else(|| input.to_string())
 }
 
+/// A place that the user can choose. Two of the same kind often have the same title, so what stands there now comes along.
+fn place_name(node: &Value, input: &str, value: &Value) -> String {
+    let title = match input {
+        "text" | "image" => title(node).to_string(),
+        _ => format!("{}, {}", title(node), readable(input)),
+    };
+    match tools::short(value.as_str().unwrap_or_default(), 48) {
+        now if now.is_empty() => format!("{title}: empty"),
+        now => format!("{title}: {now}"),
+    }
+}
+
 /// Some nodes have inputs that depend on a choice. Those are written behind it: "resize_type.width".
 fn short(input: &str) -> &str {
     input.rsplit('.').next().unwrap_or(input)
@@ -363,7 +375,7 @@ pub fn read(graph: &Map<String, Value>, info: &BTreeMap<String, Value>, out: &[O
             if value.is_string()
                 && (more["image_upload"].as_bool() == Some(true) || class == "LoadImage" && input == "image")
             {
-                firsts.push((place, title(node).to_string()));
+                firsts.push((place, place_name(node, input, value)));
                 continue;
             }
             let plain = readable(input);
@@ -373,7 +385,7 @@ pub fn read(graph: &Map<String, Value>, info: &BTreeMap<String, Value>, out: &[O
                 name = "What it should not show".into();
             }
             if value.is_string() && choices(kind, more, value).is_empty() && is_text(input) && !is_special(kind) {
-                words.push((place.clone(), format!("{} ({})", title(node), readable(input))));
+                words.push((place.clone(), place_name(node, input, value)));
             }
             let Some(mut dial) = dial(&name, place.clone(), value, kind, more) else { continue };
             // At 1 it begins from nothing, and there is no reason to change that.
@@ -891,6 +903,8 @@ mod tests {
         let found = read(&graph, &info(), &[]).unwrap();
         assert_eq!((found.makes, found.ending.as_str()), (Makes::Picture, "png"));
         assert_eq!(found.words.iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["6/text", "7/text"]);
+        // Both nodes have the same title there.
+        assert_eq!((&*found.words[0].1, &*found.words[1].1), ("CLIPTextEncode: a bottle", "CLIPTextEncode: watermark"));
         assert_eq!((found.seeds, found.firsts.len()), (vec!["3/seed".to_string()], 0));
         let of = |place: &str| found.values.iter().find(|f| f.dial.goes == place).unwrap();
         let width = of("5/width");
