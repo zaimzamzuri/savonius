@@ -5,7 +5,7 @@ members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "
 default-members = ["crates/domain", "crates/store", "crates/providers", "crates/mock", "crates/tools", "crates/mcp", "crates/local", "crates/film", "crates/bots", "crates/link", "crates/engine", "crates/api", "crates/pages", "crates/cli"]
 
 [workspace.package]
-version = "0.13.1"
+version = "0.14.0"
 edition = "2024"
 publish = false
 

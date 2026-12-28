@@ -31,7 +31,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **What was tested.** The tests of version 0.13.1 pass. The models on your own PC, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. For a service, press *Full check*: the app tells you what works with your key. The whole list: [status](docs/IMPLEMENTATION_STATUS.md).
+> **What was tested.** The tests of version 0.14.0 pass. The models on your own PC with llama.cpp, OpenVINO and MLX, your own ComfyUI, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. For a service, press *Full check*: the app tells you what works with your key. The whole list: [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
@@ -125,7 +125,9 @@ Afterwards every answer is looked at too. If it reports a cost, if another model
 
 ## Models on your own PC
 
-No account, no limit, and what you write stays there. One click brings [llama.cpp](https://github.com/ggml-org/llama.cpp), the free program that runs open models, in the build for your graphics card, for the processor alone or for your Mac.
+No account, no limit, and what you write stays there. One click brings [llama.cpp](https://github.com/ggml-org/llama.cpp), the free program that runs open models, in the build for your graphics card, for the processor alone or for your Mac. On a chip by Intel, [OpenVINO](https://github.com/openvinotoolkit/openvino) can stand beside it. On a Mac, [MLX](https://github.com/ml-explore/mlx) can. The model you choose decides which one works.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/engines-dark.svg"><img src=".github/readme/engines-light.svg" width="830" alt="The right engine for each chip. With a chip by Intel: a GGUF file runs in llama.cpp and an int4-ov model in OpenVINO. With a chip by Apple: llama.cpp and MLX. With any other graphics card or processor: llama.cpp. The bill beside it says 0.00."></picture></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/local-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/local-light.webp" alt="The page My PCs: what is in this computer, the model that suits it best, what is loaded right now with its speed, and more models with the room each one needs."></picture>
 
@@ -211,6 +213,12 @@ Open models make them on your own computer, as often as you like. Each is an opt
 
 <p align="center"><sub>Or just ask in a chat: "Make a banner for this page and save it in the project." Any model can do that, also one that cannot draw.</sub></p>
 
+### Bring your own ComfyUI
+
+Tick what you want to set in your workflow, and it becomes a simple form in the app. Your models and your LoRAs do the work, here or on another PC of yours, and any model in the chat can use it.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/comfy-dark.svg"><img src=".github/readme/comfy-light.svg" width="830" alt="A workflow in ComfyUI becomes a form. The text, the strength of the LoRA and the steps are ticked in the workflow and appear as fields. A press on Make the picture turns grey noise into a paper owl on a branch. Done, 0.00."></picture></p>
+
 ### Cut a video by saying what should happen
 
 "Cut the silences and the ums." "Make a vertical clip from the best part." "Add Malay and English subtitles." The timeline changes in front of you, and you can do all of it by hand too.
@@ -260,7 +268,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 ## Every feature
 
-**315 features in 36 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
+**318 features in 36 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
 
 <details>
 <summary><b>Free models in one place</b> · 10</summary>
@@ -279,10 +287,12 @@ The AI does not watch every frame. It works from what is said, with the time of 
 </details>
 
 <details>
-<summary><b>Models on your own PC</b> · 15</summary>
+<summary><b>Models on your own PC</b> · 17</summary>
 
 - **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
 - **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
+- **On a Mac, MLX too.** Apple's own program for its chips comes with one click, and runs the models that are published for it. They stand beside the others, in chats, in teams and for your other PCs.
+- **With a chip by Intel, OpenVINO too.** Intel's own program for its processors and graphics, brought with one click as well, with the models that are published for it. Some of them see pictures.
 - **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
 - **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
 - **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
@@ -295,7 +305,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 - **Goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first, or only when you ask for it.
 - **Pictures, tools and thinking,** where the model can do them. The app reads that from the model itself.
 - **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
-- **Your own files too.** Put model files (GGUF) into the folder, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
+- **Your own files too.** Put model files (GGUF) into the folder, or folders with models for MLX or OpenVINO, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
 
 </details>
 
@@ -453,7 +463,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 </details>
 
 <details>
-<summary><b>Pictures, videos, music and sounds</b> · 13</summary>
+<summary><b>Pictures, videos, music and sounds</b> · 14</summary>
 
 - **Made on your own computer.** Open models do it, for free and as often as you like. No account and no service.
 - **Pictures** from a description: photos, drawings, posters, and signs with words that can be read.
@@ -468,6 +478,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 - **A gallery** keeps everything, with the words and values it was made with. Use them again, change a little, and compare.
 - **All values are yours:** size, length, steps, tempo, key, what should not be heard, and the seed that brings the same result back.
 - **Free for your work too.** The models have the licences Apache-2.0 and MIT.
+- **Your own ComfyUI, if you have one.** Its workflows stand beside the models, with your styles, LoRAs and models. You choose which values you want to set. Chats can order from them too, and it may run on another PC at home.
 
 </details>
 

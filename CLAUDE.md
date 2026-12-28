@@ -2,7 +2,7 @@
 
 A desktop workbench for Windows, and for Macs with Apple's chips, that gets as much work as possible done with free cloud model allowances and with models on the user's own PCs. Rust core, SQLite, a local web interface in a Tauri window. How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Where it stands: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
-**Version 0.13.1 is the newest release.** No provider was tried with a real key yet.
+**Version 0.14.0 is the newest release.** No provider was tried with a real key yet.
 
 ## Rules that never bend
 

@@ -2,7 +2,7 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.14.0, not released yet
+## 0.14.0, 2026-12-28
 
 Your own ComfyUI works from here, and models that are made for Apple's or Intel's chips run too.
 

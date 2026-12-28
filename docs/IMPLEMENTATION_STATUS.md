@@ -1,6 +1,6 @@
 # Status
 
-Updated on 27 December 2026, for version 0.13.1.
+Updated on 28 December 2026, for version 0.14.0.
 
 **In short:** models on your own PC work with the real llama.cpp, and other programs and AIs reach the app through the official libraries of OpenAI, Anthropic and MCP. The providers in the cloud, Telegram, Discord and Tailscale were only tested against stand-ins and never with a real account, and several PCs were only played on a single computer. So the app must not be called "fully integrated" yet.
 
@@ -40,9 +40,9 @@ Updated on 27 December 2026, for version 0.13.1.
 | 29 The app on a Mac | For Apple's own chips and macOS 15 or newer: one line to install it, one click to update it, keys in the keychain, models on the graphics part of the chip. **Tried on one Mac, an M1 with 8 GB, without its window being seen** |
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
-| 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
-| 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. For 0.14.0. **[Tried with the real MLX](#mlx-what-was-really-checked) on Macs of GitHub** |
-| 34 OpenVINO with a chip by Intel | The same for Windows, with Intel's own server: brought with one click, its models searched and loaded from Hugging Face, conversations, pictures, tools, thinking, answers in a given form, two answers at the same time. For 0.14.0. **[Tried with the real OpenVINO](#openvino-what-was-really-checked) on PCs of GitHub, on processors only** |
+| 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
+| 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. **[Tried with the real MLX](#mlx-what-was-really-checked) on Macs of GitHub** |
+| 34 OpenVINO with a chip by Intel | The same for Windows, with Intel's own server: brought with one click, its models searched and loaded from Hugging Face, conversations, pictures, tools, thinking, answers in a given form, two answers at the same time. **[Tried with the real OpenVINO](#openvino-what-was-really-checked) on PCs of GitHub, on processors only** |
 
 ## Packaging and release
 
