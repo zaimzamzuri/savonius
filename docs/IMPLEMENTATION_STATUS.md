@@ -41,7 +41,7 @@ Updated on 27 December 2026, for version 0.13.1.
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
 | 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
-| 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. For 0.14.0 |
+| 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. For 0.14.0. **[Tried with the real MLX](#mlx-what-was-really-checked) on Macs of GitHub** |
 
 ## Packaging and release
 
@@ -279,6 +279,30 @@ On 28 December 2026, on Windows machines of GitHub without a graphics card, with
 | A workflow with one of its paid nodes | Refused before anything is sent |
 
 An order from a chat was tested with a stand-in. **Still to be tried:** a graphics card, and ComfyUI on another PC.
+
+## MLX: what was really checked
+
+On 28 December 2026, with the whole app on two Macs of GitHub (macOS 26 and macOS 15, each a part of an M1 with 7 GB of memory), with MLX 0.33.0 and mlx-lm 0.32.2 as the app brings them, and with Qwen3 0.6B and 1.7B in 4 bits:
+
+| | |
+|---|---|
+| MLX, brought with one click | Works. 11 to 17 seconds, 109 MB for macOS 15 and 145 MB for macOS 26. Stopping it on its way works too |
+| The search, the page of a model, its download | Works. Only kinds that this MLX knows are shown |
+| *Get it* in the window without MLX | Brings the model and MLX together. A chat follows in the same window |
+| Answers, also after thinking | Works |
+| Going on with a chat | What was read before is not read again: 1,063 of 1,094 tokens were still there |
+| Reading a file with a tool, and answering from it | Works with the 1.7B model in two of three tries. The one with 0.6B is too small for tools |
+| Two answers at the same time | Works |
+| Stopping an answer | Works, and the next one comes at once |
+| A chat on a Mac with little memory | The app chose 16,384 tokens there by itself |
+| A question that is too long | Refused with a reason before it is sent |
+| Half a file, a kind that is not known, a model with a program of its own | Refused with a reason. The program did not run |
+| Somebody without the key, a page in a browser | Turned away. The server listens only on this computer |
+| llama.cpp beside it, with a model of its own | Both answer |
+| MLX ended by force | The next question loads the model again |
+| Deleting the model, removing MLX, closing the app | Nothing stays behind, and llama.cpp stays |
+
+**Still to be tried:** a larger model on a Mac with more memory.
 
 ## The video editor: what was really checked
 
