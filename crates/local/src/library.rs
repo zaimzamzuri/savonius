@@ -3,6 +3,8 @@
 
 use crate::gguf::{self, Facts, Part, split_name};
 use crate::huggingface::{Use, label, use_of};
+use crate::mlx::{self, Kinds};
+use crate::program::Runs;
 use crate::tuning::{Ahead, Tuning};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -29,6 +31,8 @@ pub struct Model {
     pub facts: Facts,
     pub eyes: Vec<Extra>,
     pub helpers: Vec<Extra>,
+    /// Which program runs it.
+    pub runs: Runs,
     /// Why it cannot be used.
     pub problem: Option<String>,
 }
@@ -103,12 +107,15 @@ struct File {
 }
 
 impl Library {
-    pub fn list(&self, folder: &Path) -> Vec<Model> {
+    /// `mlx`: what the MLX of this computer knows. Elsewhere such models are passed over: nothing there could run them.
+    pub fn list(&self, folder: &Path, mlx: Option<&Kinds>) -> Vec<Model> {
         let mut folders: BTreeMap<PathBuf, Vec<File>> = BTreeMap::new();
-        collect(folder, 0, &mut 0, &mut folders);
+        collect(folder, 0, &mut 0, mlx.is_some(), &mut folders);
         let mut out = Vec::new();
-        for files in folders.into_values() {
-            self.models(folder, files, &mut out);
+        for (at, files) in folders {
+            let (models, others): (Vec<File>, Vec<File>) = files.into_iter().partition(|f| is_gguf(&f.name));
+            self.models(folder, models, &mut out);
+            out.extend(mlx.and_then(|kinds| self.for_mlx(folder, &at, &others, kinds)));
         }
         // The same model from two makers.
         let mut ids: HashSet<String> = HashSet::new();
@@ -130,12 +137,50 @@ impl Library {
         out
     }
 
+    /// A model for MLX is a whole folder.
+    fn for_mlx(&self, root: &Path, at: &Path, files: &[File], kinds: &Kinds) -> Option<Model> {
+        let (mut weights, mut others): (Vec<&File>, Vec<&File>) = files.iter().partition(|f| mlx::is_weights(&f.name));
+        if weights.is_empty() || !files.iter().any(|f| f.name == mlx::ABOUT) {
+            return None;
+        }
+        let missing = mlx::all_weights(at)
+            .map_or(0, |all| all.iter().filter(|name| !weights.iter().any(|f| f.name == **name)).count());
+        weights.sort_by(|a, b| a.name.cmp(&b.name));
+        others.sort_by(|a, b| a.name.cmp(&b.name));
+        let read = self.known(weights.iter().chain(&others).copied(), || {
+            let paths: Vec<PathBuf> = weights.iter().map(|f| f.path.clone()).collect();
+            // Models for other programs look just the same from outside.
+            mlx::read(at, &paths).map(|facts| facts.unwrap_or(Facts { part: Part::Other, ..Default::default() }))
+        });
+        let (facts, problem) = match read {
+            Ok(facts) if facts.part == Part::Other => return None,
+            Ok(facts) if missing > 0 => {
+                (facts, Some(format!("{missing} of its files are missing. Download the model again.")))
+            }
+            Ok(facts) => {
+                let lacks = kinds.lacks(&facts.architecture);
+                (facts, lacks)
+            }
+            Err(why) => (Facts::default(), Some(why)),
+        };
+        let folder = at.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (name, label) = mlx::named(&folder);
+        Some(Model {
+            id: format!("{}:{}", plain(name), plain(&label)),
+            name: name.to_string(),
+            label,
+            size: files.iter().map(|f| f.size).sum(),
+            files: weights.into_iter().chain(others).map(|f| place(root, f)).collect(),
+            facts,
+            runs: Runs::Mlx,
+            problem,
+            ..Default::default()
+        })
+    }
+
     /// The models of one folder, with the files there that help them.
     fn models(&self, root: &Path, files: Vec<File>, out: &mut Vec<Model>) {
-        let place = |f: &File| {
-            let steps = f.path.strip_prefix(root).unwrap_or(&f.path).iter().map(|s| s.to_string_lossy());
-            steps.collect::<Vec<_>>().join("/")
-        };
+        let place = |f: &File| place(root, f);
         let mut groups: BTreeMap<String, Vec<(u32, u32, &File)>> = BTreeMap::new();
         let mut extras: Vec<(Use, &File)> = Vec::new();
         for f in &files {
@@ -207,20 +252,30 @@ impl Library {
                 facts,
                 eyes: of(Use::Eyes),
                 helpers: of(Use::Helper),
+                runs: Runs::Llama,
                 problem,
             });
         }
     }
 
     fn facts(&self, files: &[&File]) -> std::result::Result<Facts, String> {
-        let paths: Vec<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
-        let state: State = files.iter().map(|f| (f.size, f.changed)).collect();
+        self.known(files.iter().copied(), || gguf::read(&files.iter().map(|f| f.path.clone()).collect::<Vec<_>>()))
+    }
+
+    /// What was read before, if none of these files has changed since then.
+    fn known<'a>(
+        &self,
+        files: impl IntoIterator<Item = &'a File>,
+        read: impl FnOnce() -> Result<Facts>,
+    ) -> std::result::Result<Facts, String> {
+        let (paths, state): (Vec<PathBuf>, State) =
+            files.into_iter().map(|f| (f.path.clone(), (f.size, f.changed))).unzip();
         if let Some((before, facts)) = self.seen.lock().unwrap_or_else(PoisonError::into_inner).get(&paths)
             && *before == state
         {
             return facts.clone();
         }
-        let facts = gguf::read(&paths).map_err(|e| e.message);
+        let facts = read().map_err(|e| e.message);
         self.seen.lock().unwrap_or_else(PoisonError::into_inner).insert(paths, (state, facts.clone()));
         facts
     }
@@ -242,12 +297,23 @@ pub fn id_of(stem: &str) -> String {
     }
 }
 
+fn is_gguf(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".gguf")
+}
+
+/// Below the folder for models, with "/" between the steps.
+fn place(root: &Path, file: &File) -> String {
+    let steps = file.path.strip_prefix(root).unwrap_or(&file.path).iter().map(|s| s.to_string_lossy());
+    steps.collect::<Vec<_>>().join("/")
+}
+
 fn stem(name: &str) -> &str {
     name.get(..name.len().saturating_sub(5)).unwrap_or(name)
 }
 
-fn collect(folder: &Path, depth: usize, count: &mut usize, into: &mut BTreeMap<PathBuf, Vec<File>>) {
+fn collect(folder: &Path, depth: usize, count: &mut usize, mlx: bool, into: &mut BTreeMap<PathBuf, Vec<File>>) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
+    let mut here = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         // A link to a folder could lead round in a circle.
@@ -255,26 +321,29 @@ fn collect(folder: &Path, depth: usize, count: &mut usize, into: &mut BTreeMap<P
         if kind.is_dir() {
             // Windows keeps what was deleted in "$RECYCLE.BIN", and the folder can be a whole drive.
             if depth < DEEPEST && !name.starts_with(['.', '$']) {
-                collect(&entry.path(), depth + 1, count, into);
+                collect(&entry.path(), depth + 1, count, mlx, into);
             }
-        } else if name.to_ascii_lowercase().ends_with(".gguf") && *count < MOST_FILES {
+        } else if (is_gguf(&name) || (mlx && mlx::belongs(&name))) && here.len() < MOST_FILES {
             let Ok(about) = std::fs::metadata(entry.path()) else { continue };
-            *count += 1;
-            into.entry(folder.to_path_buf()).or_default().push(File {
-                path: entry.path(),
-                name,
-                size: about.len(),
-                changed: about.modified().ok(),
-            });
+            here.push(File { path: entry.path(), name, size: about.len(), changed: about.modified().ok() });
         }
+    }
+    // Lists and texts are everywhere. They only count beside the weights of a model.
+    if !here.iter().any(|f| mlx::is_weights(&f.name)) {
+        here.retain(|f| is_gguf(&f.name));
+    }
+    here.truncate(MOST_FILES - *count);
+    *count += here.len();
+    if !here.is_empty() {
+        into.insert(folder.to_path_buf(), here);
     }
 }
 
 /// Whether models lie there already. No file is opened for that.
 pub fn holds_models(folder: &Path) -> bool {
     let mut found = BTreeMap::new();
-    collect(folder, 0, &mut 0, &mut found);
-    !found.is_empty()
+    collect(folder, 0, &mut 0, true, &mut found);
+    found.values().flatten().any(|f| is_gguf(&f.name) || mlx::is_weights(&f.name))
 }
 
 /// Only what is harmless in the name of a route.
@@ -341,7 +410,7 @@ mod tests {
         std::fs::write(root.join("broken.gguf"), "x").unwrap();
         std::fs::write(root.join("still-coming.gguf.part"), "x").unwrap();
         let library = Library::default();
-        let list = library.list(&root);
+        let list = library.list(&root, None);
         let ids: Vec<&str> = list.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids.len(), 8, "{ids:?}");
         for id in
@@ -357,7 +426,7 @@ mod tests {
         assert_eq!((odd.eyes.len(), odd.helpers.len()), (1, 2), "whatever the makers call these files");
         assert!(of("big:q4_k_m").problem.as_ref().unwrap().contains("Part 2 of 2"));
         assert!(of("broken").problem.is_some() && of("a:q4_0").problem.is_none());
-        assert_eq!(library.list(&root), list, "the same again from memory");
+        assert_eq!(library.list(&root, None), list, "the same again from memory");
         let (a, usual) = (of("a:q4_0"), Tuning::default());
         assert_eq!((a.title().as_str(), a.place()), ("A Q4_0", "all/A-Q4_0.gguf"));
         assert_eq!(a.eyes_for(&usual).unwrap().path, "all/mmproj-A-Q8_0.gguf");
@@ -369,7 +438,7 @@ mod tests {
 
         // One of two that share their eyes.
         remove(&root, of("small-1b:q4_k_m"), &list).unwrap();
-        let left = library.list(&root);
+        let left = library.list(&root, None);
         assert_eq!(left.iter().find(|m| m.id == "small-1b:q8_0").unwrap().eyes.len(), 1);
         assert!(left.iter().any(|m| m.id == "small-1b:q4_k_m"), "the one of the other maker has the short name now");
         let last = left.iter().find(|m| m.id == "small-1b:q8_0").unwrap();

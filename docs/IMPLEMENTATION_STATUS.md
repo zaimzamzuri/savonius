@@ -41,6 +41,7 @@ Updated on 27 December 2026, for version 0.13.1.
 | 30 Pictures, videos, music and sounds | Two more programs that run open models on the computer, a page with a form for each kind, a line in which one thing is made after the other, a gallery, tools with which a chat has something made, and texts read aloud into a file. **All four kinds were made on Windows without a graphics card, and all but music on a Mac.** With a graphics card on Windows nothing was made yet |
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
 | 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
+| 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. For 0.14.0 |
 
 ## Packaging and release
 
@@ -349,6 +350,7 @@ No fault is known that is not fixed. These limits are:
 - A bot takes files up to 20 MB, and sends at most ten pictures back with an answer. The rest is in the app.
 - A helper has to be on. The app cannot wake it, and a closed lid or *Sleep* in the start menu counts more than its wish to stay awake. New versions are installed at the helper itself.
 - One model runs on one PC and is not spread over several.
+- Models for MLX see no pictures here, and *Optimize* does not measure them. MLX needs macOS 15 or newer.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
 - Music and sounds show no percentage while they are being made, because the program does not say how far it is.

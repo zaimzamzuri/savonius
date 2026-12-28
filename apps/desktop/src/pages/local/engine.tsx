@@ -1,5 +1,5 @@
-// llama.cpp, the program that runs the models, and the others that the app brings in the same way: one fixed version of each,
-// which it starts and stops by itself.
+// llama.cpp and MLX, the programs that run the models, and the others that the app brings in the same way: one fixed version of
+// each, which it starts and stops by itself.
 
 import { CircleStop, Download, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -31,14 +31,22 @@ export function Wrong({ text }: { text: string }) {
 
 export interface Program {
   title: string;
-  /** Where the engine is asked about it. */
+  /** Where the engine is asked about it, and what stands behind the "?" there. */
   place: string;
+  which?: string;
   about: string;
   /** What is no longer possible without it. */
   gone: string;
 }
+const place = (p: Program, more = "") => `${p.place}${more}${p.which ? `?${p.which}` : ""}`;
 /** Leaves the choice of the build as it is set, or changes it. */
-const install = (p: Program, build?: string) => attempt(() => post(p.place, { build }));
+const install = (p: Program, build?: string) => attempt(() => post(place(p), { build }));
+/** The one that only Macs have. */
+export const mlx = (base: string): Program => ({
+  ...{ title: "MLX", place: `${base}/engine`, which: "runs=mlx" },
+  about: "Made by Apple for its own chips. It runs the models that are published for MLX, beside those of llama.cpp.",
+  gone: "The models for MLX stay on the drive, but none of them can answer until it is back.",
+});
 
 function Builds({ e, wish, program, onClose }: { e: LocalEngine; wish: string; program: Program; onClose: () => void }) {
   const at = useAt();
@@ -87,8 +95,13 @@ export function EngineCard({ e, wish, held, card, inside, program: other }: { e:
   const first = e.choices.find((c) => c.id === (wish === "auto" ? e.first : wish));
   const forget = async () => {
     const yes = await ask({ title: `Remove ${title}?`, text: program.gone, yes: "Remove", bad: true });
-    if (yes !== null) await attempt(() => remove(program.place), "Removed.");
+    if (yes !== null) await attempt(() => remove(place(program)), "Removed.");
   };
+  const items = [
+    e.choices.length > 1 && { label: "Take another build", icon: Repeat, note: inside ? "If the usual one does not run" : "For another card, or for the processor alone", pick: () => setChoosing(true) },
+    e.state === "ready" && { label: "Install it again", icon: Download, pick: () => void install(program) },
+    e.state !== "missing" && { label: "Remove it", icon: Trash2, bad: true, line: true, pick: () => void forget() },
+  ].filter((i) => i !== false);
   const name = (
     <span className="font-medium">
       <Outside href={e.page} className="text-text no-underline hover:underline touch:py-1.5">
@@ -118,33 +131,27 @@ export function EngineCard({ e, wish, held, card, inside, program: other }: { e:
           </div>
         </div>
         {e.work ? (
-          <Button small icon={CircleStop} onClick={() => attempt(() => post(`${program.place}/stop`))}>
+          <Button small icon={CircleStop} onClick={() => attempt(() => post(place(program, "/stop")))}>
             Stop
           </Button>
         ) : (
           <>
-            {e.state !== "ready" && (
+            {e.state !== "ready" && !e.lacks && (
               <Button kind="main" icon={Download} disabled={held} onClick={() => install(program)}>
                 {e.state === "old" ? "Bring it up to date" : "Install it"}
               </Button>
             )}
-            <Pop role="menu" align="end" label={title} trigger={(p) => <IconButton {...p} small icon={MoreHorizontal} label={`More for ${title}`} disabled={held} />}>
-              {(close) => (
-                <Menu
-                  close={close}
-                  items={[
-                    { label: "Take another build", icon: Repeat, note: inside ? "If the usual one does not run" : "For another card, or for the processor alone", pick: () => setChoosing(true) },
-                    e.state === "ready" && { label: "Install it again", icon: Download, pick: () => void install(program) },
-                    e.state !== "missing" && { label: "Remove it", icon: Trash2, bad: true, line: true, pick: () => void forget() },
-                  ]}
-                />
-              )}
-            </Pop>
+            {items.length > 0 && (
+              <Pop role="menu" align="end" label={title} trigger={(p) => <IconButton {...p} small icon={MoreHorizontal} label={`More for ${title}`} disabled={held} />}>
+                {(close) => <Menu close={close} items={items} />}
+              </Pop>
+            )}
           </>
         )}
       </div>
       {!!e.work?.size && <Bar done={e.work.done} all={e.work.size} label={`${title}: ${percent(e.work.done / e.work.size)}`} />}
-      {e.problem && !e.work && <Wrong text={e.problem} />}
+      {e.lacks && e.state !== "ready" && <Notice>{e.lacks}</Notice>}
+      {e.problem && !e.work && !e.lacks && <Wrong text={e.problem} />}
       {card && wish === "auto" && e.state === "ready" && e.there?.card === false && !e.work && !e.problem && (
         <Notice
           tone="warn"

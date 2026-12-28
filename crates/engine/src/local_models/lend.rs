@@ -3,7 +3,7 @@
 
 use super::files::Download;
 use super::view::download_view;
-use super::{LocalModels, Standing, faulty, stopped};
+use super::{LocalModels, Runs, faulty, stopped};
 use crate::settings::Voice as Wishes;
 use domain::ids::is_plain;
 use local::fit::Need;
@@ -131,7 +131,7 @@ impl LocalModels {
     /// The small model that would do this now, and whether it is here.
     pub(crate) fn small_one(&self, does: Does, how: &Wishes) -> Option<(SmallModel, bool)> {
         let model = self.small_model(does, how)?.clone();
-        let ready = matches!(self.state().standing, Standing::Ready(_));
+        let ready = self.state().motor(Runs::Llama).is_ready();
         let here = ready && self.state().small.contains(&model.id);
         Some((model, here))
     }

@@ -5,6 +5,7 @@ use super::{LocalModels, Ran, SETTLES, faulty, lock, stopped};
 use local::fit::{self, Start};
 use local::library::Model;
 use local::machine::{MIB, Machine};
+use local::program::Runs;
 use local::server::Abilities;
 use local::size_words;
 use local::speed::{self, Work};
@@ -50,7 +51,12 @@ impl LocalModels {
         if let Some(problem) = &model.problem {
             return Err(Failure::failed(problem.clone()));
         }
-        self.engine()?;
+        if model.runs == Runs::Mlx {
+            return Err(Failure::refused(
+                "Optimize tries out the settings of llama.cpp. MLX has none of them: it always uses the whole graphics part of the Mac.",
+            ));
+        }
+        self.engine(Runs::Llama)?;
         let minutes = self.settings.get().local.optimize_minutes;
         let (cancel, begun) = (self.closed.child_token(), self.clock.now());
         {
@@ -143,7 +149,7 @@ impl LocalModels {
         );
         let best = outcome.after.tuning.clone();
         let found: Option<Seen> = lock(&seen).iter().rev().find(|s: &&Seen| s.tuning == best).cloned();
-        let engine = self.engine()?.mark;
+        let engine = self.engine(Runs::Llama)?.mark;
         let written = self.keep(model.place(), |k| {
             if let Some(Seen { tuning, abilities, loading }) = found {
                 k.abilities = Some(abilities);

@@ -19,7 +19,7 @@ Everything the app keeps is in one folder on your computer:
 | `backups.json` | Fingerprints of the copies that were made here. Any other file counts as one [from elsewhere](SECURITY.md#backups-from-elsewhere) |
 | `skills\` | Your own skills, each in a folder with its `SKILL.md` |
 | `models\` | Models that run on this computer, unless you chose another folder |
-| `llama.cpp\`, `stable-diffusion.cpp\`, `audio.cpp\` | The programs that run them |
+| `llama.cpp\`, `stable-diffusion.cpp\`, `audio.cpp\`, on a Mac also `mlx\` | The programs that run them |
 | `updates\` | The note about the newest version, and its installer until it has run |
 | `logs\` | One file a day, kept for 14 days |
 | `servers\` | Working folders of tool servers |

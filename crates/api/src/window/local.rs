@@ -8,7 +8,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
-use engine::local_models::{Goal, Tuning, Wish};
+use engine::local_models::{Goal, Runs, Tuning, Wish};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -56,11 +56,18 @@ async fn look(State(app): Here) -> StatusCode {
 
 #[derive(Deserialize)]
 struct Engine {
-    /// "auto", or the id of a build. Left out: as it is set.
+    /// "auto", or the id of a build of llama.cpp. Left out: as it is set.
     build: Option<String>,
 }
 
-async fn install(State(app): Here, Input(wish): Input<Engine>) -> Answer<StatusCode> {
+/// Which of the two programs is meant. Left out: llama.cpp.
+#[derive(Deserialize)]
+struct Which {
+    #[serde(default)]
+    runs: Runs,
+}
+
+async fn install(State(app): Here, Words(w): Words<Which>, Input(wish): Input<Engine>) -> Answer<StatusCode> {
     let local = &app.desk.local;
     if let Some(build) = wish.build {
         if build != "auto" && !local.knows_build(&build) {
@@ -69,27 +76,29 @@ async fn install(State(app): Here, Input(wish): Input<Engine>) -> Answer<StatusC
         app.desk.settings.change(|s| s.local.build = build)?;
         app.desk.hub.changed("settings");
     }
-    local.install()?;
+    local.install(w.runs)?;
     Ok(DONE)
 }
 
-async fn stop_installing(State(app): Here) -> StatusCode {
-    app.desk.local.stop_installing();
+async fn stop_installing(State(app): Here, Words(w): Words<Which>) -> StatusCode {
+    app.desk.local.stop_installing(w.runs);
     DONE
 }
 
-async fn uninstall(State(app): Here) -> Answer<StatusCode> {
-    app.desk.local.uninstall().await?;
+async fn uninstall(State(app): Here, Words(w): Words<Which>) -> Answer<StatusCode> {
+    app.desk.local.uninstall(w.runs).await?;
     Ok(DONE)
 }
 
 #[derive(Deserialize)]
 struct Search {
     q: String,
+    #[serde(default)]
+    runs: Runs,
 }
 
 async fn search(State(app): Here, Words(s): Words<Search>) -> Answer<Json<Value>> {
-    Ok(Json(json!(app.desk.local.search(&s.q).await?)))
+    Ok(Json(json!(app.desk.local.search(&s.q, s.runs).await?)))
 }
 
 #[derive(Deserialize)]

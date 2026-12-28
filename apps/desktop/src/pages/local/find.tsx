@@ -5,15 +5,15 @@ import { type ReactNode, useState } from "react";
 import { query } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { brief, compact, dayOf, size } from "../../lib/format";
-import { fitOf, repoOf, smallest, sum } from "../../lib/local";
+import { TITLES, fitOf, repoOf, smallest, sum } from "../../lib/local";
 import { Outside } from "../../lib/markdown";
 import { useAt } from "../../lib/pcs";
-import type { FoundRepo, LocalPick, LocalView, Remote, RepoPage } from "../../lib/types";
-import { Badge, Button, Card, Dialog, Fold, Loading, Notice, Search, Switch, Trouble, cx } from "../../ui";
+import type { FoundRepo, LocalPick, LocalView, Remote, RepoPage, Runs } from "../../lib/types";
+import { Badge, Button, Card, Dialog, Fold, Loading, Notice, Search, Segments, Switch, Trouble, cx } from "../../ui";
 import { Abilities } from "./model";
 
-/** Orders the files of a model. True when it is on its way. */
-export type Bring = (name: string, repo: string, files: Remote[]) => Promise<boolean>;
+/** Orders the files of a model, and the program that runs it if that is missing. True when it is on its way. */
+export type Bring = (name: string, repo: string, files: Remote[], runs?: Runs) => Promise<boolean>;
 
 const best = (which: string, pc: string): [string, string] =>
   which === "quick" ? ["Quickest", "Smaller, and it answers faster."] : [`Best for ${pc}`, "The strongest one in this list that still runs well there."];
@@ -111,10 +111,13 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
   const [eyes, helper] = [smallest(data?.eyes ?? [])?.file, smallest(data?.helpers ?? [])?.file];
   const files = chosen ? [...chosen.files, ...(eyes && sees ? [eyes] : []), ...(helper && helped ? [helper] : [])] : [];
   const all = sum(files);
+  // The page of a model for MLX has one variant, and says in its own name which.
+  const apple = data?.runs === "mlx";
+  const lacks = apple && v.mlx?.lacks;
   const get = async () => {
     setBusy(true);
     const name = repo.split("/")[1].replace(/-GGUF$/i, "");
-    if (await bring(chosen?.label ? `${name} ${chosen.label}` : name, repo, files)) onClose();
+    if (await bring(chosen?.label && !apple ? `${name} ${chosen.label}` : name, repo, files, data?.runs)) onClose();
     setBusy(false);
   };
   return (
@@ -128,7 +131,7 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
           <Button kind="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button kind="main" icon={Download} busy={busy} disabled={!chosen || data?.gated} onClick={get}>
+          <Button kind="main" icon={Download} busy={busy} disabled={!chosen || data?.gated || !!lacks} onClick={get}>
             Get it{chosen && ` (${size(all)})`}
           </Button>
         </>
@@ -149,8 +152,9 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
             </Outside>
           </p>
           {data.gated && <Notice tone="warn">Its owner wants people to sign in at Hugging Face first, so the app cannot bring it. Others often publish the same model openly: look for its name.</Notice>}
+          {lacks && <Notice tone="warn">{lacks}</Notice>}
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-[0.8125rem] font-medium">Which one? The smaller, the less exact.</legend>
+            <legend className="mb-1 text-[0.8125rem] font-medium">{apple ? "This one runs with MLX. Other sizes of it have pages of their own." : "Which one? The smaller, the less exact."}</legend>
             {data.variants.map((x, i) => {
               const [tone, fit, note] = fitOf(x.fit, v.machine);
               const on = i === (at ?? usual);
@@ -158,7 +162,7 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
                 <label key={x.files[0]?.path ?? i} className={cx("flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors", on ? "border-accent bg-tint" : "border-line hover:bg-sunken")}>
                   <input type="radio" name="variant" className="accent-accent" checked={on} onChange={() => setAt(i)} />
                   <span className="min-w-0 flex-1 truncate font-medium">{x.label || x.files[0]?.path}</span>
-                  {i === usual && <Badge tip="A good balance of size and exactness, and what most people take">usual</Badge>}
+                  {i === usual && !apple && <Badge tip="A good balance of size and exactness, and what most people take">usual</Badge>}
                   <Badge tone={tone} tip={note}>
                     {fit}
                   </Badge>
@@ -181,7 +185,8 @@ export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
   const [text, setText] = useState("");
   const [asked, setAsked] = useState<string | null>(null);
   const [repo, setRepo] = useState<string | null>(null);
-  const { data, error, reload } = useData<FoundRepo[]>(asked === null ? null : `${at.base}/search${query({ q: asked })}`);
+  const [runs, setRuns] = useState<Runs>("llama");
+  const { data, error, reload } = useData<FoundRepo[]>(asked === null ? null : `${at.base}/search${query({ q: asked, runs: runs === "llama" ? undefined : runs })}`);
   const look = () => {
     const named = repoOf(text);
     if (named) setRepo(named);
@@ -192,24 +197,35 @@ export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
       <div>
         <h2 className="text-base">Every other model</h2>
         <p className="text-sm text-soft">
-          From <Outside href="https://huggingface.co/models?library=gguf">Hugging Face</Outside>, where makers publish them. The model comes to {at.name} and runs there, not on their computers.
+          From <Outside href={`https://huggingface.co/models?library=${runs === "mlx" ? "mlx" : "gguf"}`}>Hugging Face</Outside>, where makers publish them. The model comes to {at.name} and runs there, not on their computers.
         </p>
       </div>
       <form
-        className="flex gap-2"
+        className="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           look();
         }}
       >
         <Search value={text} onChange={setText} placeholder="A name, or the address of a model" className="w-96 max-w-full" />
+        {v.mlx && !v.mlx.lacks && (
+          <Segments<Runs>
+            label="For which program"
+            value={runs}
+            onPick={setRuns}
+            options={[
+              ["llama", "For llama.cpp"],
+              ["mlx", "For MLX"],
+            ]}
+          />
+        )}
         <Button type="submit">{text.trim() ? "Search" : "Show popular ones"}</Button>
       </form>
       {asked !== null && (
         <Card>
           {error && <Trouble error={error} retry={reload} />}
           {!data && !error && <Loading />}
-          {data && !data.length && <p className="px-4 py-6 text-center text-sm text-faint">Nothing was found that runs with llama.cpp.</p>}
+          {data && !data.length && <p className="px-4 py-6 text-center text-sm text-faint">Nothing was found that runs with {TITLES[runs]}.</p>}
           <ul>
             {data?.map((f) => (
               <li key={f.repo} className="border-b border-line last:border-0">

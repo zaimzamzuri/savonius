@@ -4,7 +4,7 @@ import { Brain, CircleStop, Eye, FileText, Gauge, ListChecks, MessageSquare, Mor
 import { useState } from "react";
 import { get, post, query } from "../../lib/api";
 import { brief, percent, size, when } from "../../lib/format";
-import { fitOf, gain, lies, oneMemory, speeds } from "../../lib/local";
+import { TITLES, engineOf, fitOf, gain, lies, oneMemory, speeds } from "../../lib/local";
 import { type At, routeOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { Facts, LocalModel, LocalView } from "../../lib/types";
@@ -76,7 +76,10 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const [fitTone, fit, fitNote] = fitOf(m.fit, v.machine);
   const one = oneMemory(v.machine);
   const here = m.state === "ready" || m.state === "busy";
-  const able = v.engine.state === "ready" && !v.optimizing && !m.coming;
+  const able = engineOf(v, m.runs)?.state === "ready" && !v.optimizing && !m.coming;
+  // Optimize tries out the settings of llama.cpp. MLX has none of them.
+  const tunes = m.runs !== "mlx";
+  const program = TITLES[m.runs] ?? TITLES.llama;
   const load = (anyway = false) => attempt(() => post(`${at.base}/models/start`, { id: m.id, anyway }));
   const leave = () => attempt(() => post(`${at.base}/models/stop`, { id: m.id }));
   // The numbers of Optimize belong to the settings it found. With others they say nothing.
@@ -106,7 +109,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
               {m.tuned_at && <span className="text-faint"> (measured {when(m.tuned_at)})</span>}
             </p>
           )}
-          {!o && able && !m.problem && <p className="text-[0.8375rem] text-faint">Runs with the usual settings. Optimize finds the best ones for {at.name}.</p>}
+          {!o && able && tunes && !m.problem && <p className="text-[0.8375rem] text-faint">Runs with the usual settings. Optimize finds the best ones for {at.name}.</p>}
         </div>
         <div className="flex items-center gap-1.5">
           {m.state === "loading" || here ? (
@@ -118,19 +121,21 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
               Load it
             </Button>
           )}
-          <Button small kind={o && m.tuned_here !== false ? "plain" : "main"} icon={Gauge} disabled={!able} onClick={() => setOpen("optimize")}>
-            Optimize
-          </Button>
+          {tunes && (
+            <Button small kind={o && m.tuned_here !== false ? "plain" : "main"} icon={Gauge} disabled={!able} onClick={() => setOpen("optimize")}>
+              Optimize
+            </Button>
+          )}
           <Pop role="menu" align="end" label={`More for ${m.title}`} trigger={(p) => <IconButton {...p} small icon={MoreHorizontal} label={`More for ${m.title}`} />}>
             {(shut) => (
               <Menu
                 close={shut}
                 items={[
                   { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(routeOf(at, m.id))}`) },
-                  { label: "Settings", icon: SlidersHorizontal, note: "Memory, graphics, threads and more, by hand", disabled: !!v.optimizing, pick: () => setOpen("settings") },
+                  { label: "Settings", icon: SlidersHorizontal, note: tunes ? "Memory, graphics, threads and more, by hand" : "Memory, and answers at the same time", disabled: !!v.optimizing, pick: () => setOpen("settings") },
                   o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
                   !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
-                  here && { label: "What llama.cpp wrote", icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`${at.base}/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
+                  here && { label: `What ${program} wrote`, icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`${at.base}/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
                   { label: "Delete", icon: Trash2, bad: true, line: true, disabled: !!v.optimizing, pick: () => void forget(at, m.id, m.title, whole(m, v.models), " The chats with it stay.") },
                 ]}
               />
@@ -154,7 +159,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
       {open === "found" && o && <FoundDialog m={m} one={one} onClose={close} />}
       {open === "settings" && <TuningDialog m={m} one={one} idle={idle} onClose={close} />}
       {log !== null && (
-        <Dialog title={`What llama.cpp wrote about ${m.title}`} width="52rem" onClose={() => setLog(null)}>
+        <Dialog title={`What ${program} wrote about ${m.title}`} width="52rem" onClose={() => setLog(null)}>
           <pre className="max-h-[60vh] overflow-auto rounded-lg bg-sunken p-3 text-[0.78rem] whitespace-pre-wrap">{log || "Nothing so far."}</pre>
         </Dialog>
       )}

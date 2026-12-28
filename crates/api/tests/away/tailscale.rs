@@ -37,6 +37,7 @@ impl Stage {
             exe: std::env::current_exe().unwrap(),
             before: before.iter().map(Into::into).chain(["--".into()]).collect(),
             set: vec![(FOLDER.into(), self.0.to_string_lossy().into_owned())],
+            ..Default::default()
         }
     }
 }

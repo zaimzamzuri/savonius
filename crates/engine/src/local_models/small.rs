@@ -2,7 +2,7 @@
 //! runs in a program of its own. It starts when it is needed, and ends after a while without work.
 
 use super::view::download_view;
-use super::{Engine, LocalModels, SETTLES, Standing, Wish, lock, patience, stopped};
+use super::{Engine, LocalModels, Runs, SETTLES, Wish, lock, patience, stopped};
 use crate::settings::Voice as Wishes;
 use domain::redact::Redactor;
 use local::fit::{self, Need, Start};
@@ -72,7 +72,7 @@ impl LocalModels {
             return Ok(helper);
         }
         self.not_now()?;
-        let (engine, folder) = (self.engine()?, self.folder());
+        let (engine, folder) = (self.engine(Runs::Llama)?, self.folder());
         if !model.is_here(&folder) {
             let click = match does {
                 Does::Find => "One click on the page Brain brings it.",
@@ -226,14 +226,15 @@ impl LocalModels {
         }
         let missing = {
             let s = self.state();
-            s.work.is_none() && !matches!(s.standing, Standing::Ready(_))
+            let llama = s.motor(Runs::Llama);
+            llama.work.is_none() && !llama.is_ready()
         };
-        if missing { self.install() } else { Ok(()) }
+        if missing { self.install(Runs::Llama) } else { Ok(()) }
     }
 
     /// What there is for speech and for finding, what of it is here, and which of it is used.
     pub async fn small_view(&self, how: &Wishes) -> Value {
-        let ready = matches!(self.state().standing, Standing::Ready(_));
+        let ready = self.state().motor(Runs::Llama).is_ready();
         let machine = self.machine(false).await;
         let used = Does::ALL.map(|does| self.small_model(does, how).map(|m| m.id.clone()));
         let downloads = self.downloads().unwrap_or_default();
@@ -251,7 +252,7 @@ impl LocalModels {
         });
         json!({
             "models": models.collect::<Vec<_>>(), "listens": used[0], "reads": used[1], "finds": used[2],
-            "engine": if ready { json!({ "state": "ready" }) } else { self.engine_view(&s, &machine) },
+            "engine": if ready { json!({ "state": "ready" }) } else { self.engine_view(&s, Runs::Llama, &machine) },
         })
     }
 }

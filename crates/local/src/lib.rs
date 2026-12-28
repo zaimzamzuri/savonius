@@ -12,6 +12,7 @@ pub mod library;
 pub mod machine;
 pub mod meaning;
 pub mod media;
+pub mod mlx;
 #[cfg(any(test, feature = "pretend"))]
 #[doc(hidden)]
 pub mod pretend;

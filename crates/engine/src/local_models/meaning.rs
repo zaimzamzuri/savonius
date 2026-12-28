@@ -1,9 +1,10 @@
 //! What finds texts by their meaning. It runs beside everything else and on the processor alone, so nothing waits for it for
 //! long, and nothing leaves the memory for it.
 
-use super::{LocalModels, Standing};
+use super::LocalModels;
 use crate::settings::Voice as Wishes;
 use local::meaning::Numbers;
+use local::program::Runs;
 use local::small::Does;
 use std::sync::Arc;
 use tools::Result;
@@ -13,7 +14,7 @@ impl LocalModels {
     pub fn can_find(&self) -> bool {
         let s = self.state();
         let here = self.small.iter().any(|m| m.does == Does::Find && s.small.contains(&m.id));
-        here && matches!(s.standing, Standing::Ready(_))
+        here && s.motor(Runs::Llama).is_ready()
     }
 
     /// The numbers of each of these texts, and the model that they come from.
@@ -41,7 +42,7 @@ pub(crate) mod tests {
     /// The model that finds, with a file of three bytes in the place of half a gigabyte.
     pub(crate) fn finder() -> SmallModel {
         let model = SmallModel::list().unwrap().into_iter().find(|m| m.does == Does::Find).unwrap();
-        let file = Remote { path: "finder.gguf".into(), size: 3, sha256: String::new() };
+        let file = Remote { path: "finder.gguf".into(), size: 3, ..Default::default() };
         SmallModel { files: vec![file], memory: 2 * GIB, ..model }
     }
 

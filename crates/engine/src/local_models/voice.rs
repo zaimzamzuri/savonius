@@ -58,7 +58,12 @@ mod tests {
         let folder = local::sample::folder();
         let file = |path: String, bytes: &[u8]| {
             std::fs::write(folder.join("one"), bytes).unwrap();
-            Remote { path, size: bytes.len() as u64, sha256: tools::hash_file(&folder.join("one")).unwrap() }
+            Remote {
+                path,
+                size: bytes.len() as u64,
+                sha256: tools::hash_file(&folder.join("one")).unwrap(),
+                ..Default::default()
+            }
         };
         let files = [file(format!("{id}.gguf"), files[0]), file(format!("mmproj-{id}.gguf"), files[1])];
         std::fs::remove_dir_all(&folder).unwrap();

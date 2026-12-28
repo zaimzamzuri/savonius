@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { EngineCard, Wrong } from "../pages/local/engine";
-import { Recommended } from "../pages/local/find";
+import { EngineCard, Wrong, mlx } from "../pages/local/engine";
+import { Find, Recommended } from "../pages/local/find";
 import { ModelCard, SmallCard } from "../pages/local/model";
 import { FoundDialog, OptimizeDialog } from "../pages/local/optimize";
+import { TuningDialog } from "../pages/local/tuning";
 import { fitOf, gain, known, lies, onItsWay, oneMemory, repoOf, smallest } from "./local";
 import { OnPc, there as pc } from "./pcs";
 import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
@@ -34,7 +35,7 @@ const tuning: Tuning = {
 const facts = { name: "Tea 9B", architecture: "tea", licence: "apache-2.0", context: 262_144, layers: 32, weights: 5 * GB, experts: 0, tools: true, thinks: false, predicts: false, part: "model" as const };
 const need = { all: 7 * GB, core: 7 * GB, experts: false };
 const model: LocalModel = {
-  ...{ id: "tea", route_id: "this-pc:tea", title: "Tea 9B Q4", name: "Tea 9B", label: "Q4", place: "maker/tea/tea-q4.gguf", size: 5 * GB, facts, eyes: [], helpers: [] },
+  ...{ id: "tea", route_id: "this-pc:tea", title: "Tea 9B Q4", name: "Tea 9B", label: "Q4", place: "maker/tea/tea-q4.gguf", size: 5 * GB, runs: "llama", facts, eyes: [], helpers: [] },
   ...{ state: "off", coming: false, problem: null, need, fit: "card", tuning, context: 32_768, abilities: null, ran: null, outcome: null },
   ...{ tuned_at: null, used_at: null, tuned_here: null },
 };
@@ -129,6 +130,32 @@ test("llama.cpp says what to do next", () => {
   const work = show({ state: "missing", there: null, work: { name: "For NVIDIA cards", size: 600 * 1024 ** 2, done: 150 * 1024 ** 2, waits: null } });
   expect(work).toContain("150 MB of 600 MB");
   expect(work).not.toContain("Install it");
+});
+
+test("a Mac has a second program, and its models show only what that one knows", () => {
+  const apple: LocalEngine = { ...engine, there: { build: "macos-26", name: "For macOS 26 and newer", card: true, devices: ["Apple M1 (5.3 GB)"] }, first: "macos-26", choices: [{ ...engine.choices[0], id: "macos-26", name: "For macOS 26 and newer" }] };
+  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...apple, ...more }} wish="auto" held={false} inside program={mlx("/local")} />);
+  expect(show({})).toContain("For macOS 26 and newer · Apple M1 (5.3 GB)");
+  expect(show({ state: "missing", there: null })).toContain("Made by Apple for its own chips");
+  expect(show({ state: "missing", there: null }), "there is nothing to choose or to remove").not.toContain("More for MLX");
+  const old = show({ state: "missing", there: null, first: null, choices: [], lacks: "MLX needs macOS 15 or newer." });
+  expect(old).toContain("macOS 15 or newer");
+  expect(old).not.toContain("Install it");
+
+  const theirs = { runs: "mlx" as const, title: "Tea 9B MLX 4bit" };
+  const buttons = (html: string) => html.match(/<button[^>]*disabled=""/g)?.length ?? 0;
+  expect(card(theirs, { mlx: apple })).not.toContain("Optimize");
+  expect(buttons(card(theirs, { mlx: apple, engine: { ...engine, state: "missing", there: null } })), "it does not need llama.cpp").toBe(0);
+  expect(buttons(card(theirs, { mlx: { ...apple, state: "missing", there: null } })), "but MLX").toBe(1);
+  const settings = (more: Partial<LocalModel>) => renderToStaticMarkup(<TuningDialog m={{ ...model, ...more }} one idle={10} onClose={() => {}} />);
+  expect(settings(theirs)).toContain("How exactly it remembers");
+  expect(settings(theirs)).not.toMatch(/Optimize|llama|Threads|graphics, processor/);
+  expect(settings({})).toMatch(/Threads for writing/);
+  expect(settings({}).match(/How exactly it remembers/g)).toHaveLength(1);
+
+  const find = (v: Partial<LocalView>) => renderToStaticMarkup(<Find v={{ ...view, ...v }} bring={async () => true} />);
+  expect(find({ mlx: apple })).toContain("For MLX");
+  for (const none of [undefined, null, { ...apple, lacks: "MLX needs macOS 15 or newer." }]) expect(find({ mlx: none })).not.toContain("For MLX");
 });
 
 test("a model for speech is no broken model that answers", () => {

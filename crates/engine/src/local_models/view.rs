@@ -8,6 +8,7 @@ use local::fit::{fit, rough};
 use local::huggingface::usual;
 use local::library::Model;
 use local::machine::{self, Drive, DriveKind, GIB, Machine};
+use local::program::Runs;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -54,7 +55,9 @@ impl LocalModels {
                 "path": folder, "usual": local.folder.is_empty(), "room": room,
                 "better": better(&drives, &folder, room.unwrap_or(u64::MAX)),
             },
-            "engine": self.engine_view(&s, &machine),
+            "engine": self.engine_view(&s, Runs::Llama, &machine),
+            // Null: this computer cannot have it.
+            "mlx": self.engine_view(&s, Runs::Mlx, &machine),
             "models": models,
             "picks": picks.collect::<Vec<_>>(),
             "downloads": downloads.iter().map(|d| download_view(d, s.active.as_ref())).collect::<Vec<_>>(),
@@ -66,12 +69,14 @@ impl LocalModels {
         })
     }
 
-    pub(super) fn engine_view(&self, s: &State, machine: &Machine) -> Value {
-        let fitting: Vec<&str> = self.builds.fitting(machine).iter().map(|b| b.id.as_str()).collect();
-        let choices = self.builds.builds.iter().map(|b| {
+    pub(super) fn engine_view(&self, s: &State, runs: Runs, machine: &Machine) -> Value {
+        let (Some(all), motor) = (self.builds(runs), s.motor(runs)) else { return Value::Null };
+        let fitting: Vec<&str> = all.fitting(machine).iter().map(|b| b.id.as_str()).collect();
+        // Of MLX there is one for each macOS, and nothing to choose.
+        let choices = all.builds.iter().filter(|b| runs == Runs::Llama || Some(&b.id.as_str()) == fitting.first()).map(|b| {
             json!({ "id": b.id, "name": b.name, "size": b.size(), "card": b.needs_card(), "fits": fitting.contains(&b.id.as_str()) })
         });
-        let (state, there, old) = match &s.standing {
+        let (state, there, old) = match &motor.standing {
             Standing::Missing => ("missing", None, None),
             Standing::Old(version) => ("old", None, Some(version)),
             Standing::Ready(e) => {
@@ -80,13 +85,13 @@ impl LocalModels {
             }
         };
         json!({
-            "state": state, "there": there, "old": old, "first": fitting.first(),
-            "version": self.builds.version, "released": self.builds.released, "licence": self.builds.licence, "page": self.builds.page,
+            "state": state, "there": there, "old": old, "first": fitting.first(), "lacks": self.lacks(runs, machine),
+            "version": all.version, "released": all.released, "licence": all.licence, "page": all.page,
             "choices": choices.collect::<Vec<_>>(),
-            "work": s.work.as_ref().map(|w| json!({
+            "work": motor.work.as_ref().map(|w| json!({
                 "name": w.name, "size": w.size, "done": w.progress.done.load(Ordering::Relaxed), "waits": w.progress.waits(),
             })),
-            "problem": s.engine_problem,
+            "problem": motor.problem,
         })
     }
 
@@ -102,14 +107,14 @@ impl LocalModels {
             None if s.helpers.iter().flatten().any(|h| h.place == m.place()) => "ready",
             None => "off",
         };
-        let engine = match &s.standing {
+        let engine = match &s.motor(m.runs).standing {
             Standing::Ready(e) => e.mark.as_str(),
             _ => "",
         };
         let coming = s.active.iter().any(|a| m.files.iter().any(|f| a.places.contains(f)));
         json!({
             "id": m.id, "route_id": format!("{THIS_PC}:{}", m.id), "title": m.title(), "name": m.name, "label": m.label,
-            "place": m.place(), "size": m.size, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
+            "place": m.place(), "size": m.size, "runs": m.runs, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
             "state": state, "coming": coming, "problem": m.problem.as_ref().or(s.problems.get(&m.id)),
             "need": need, "fit": fit(need, machine),
             "tuning": kept.tuning, "context": kept.tuning.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),

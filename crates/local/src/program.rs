@@ -1,6 +1,6 @@
-//! The programs that run models: llama.cpp for those that answer (config/llama.toml), and two more for pictures and sounds
-//! (config/media.toml). The app brings one fixed version of each and picks the build that fits the graphics card. Each lies in
-//! a folder of its own and changes nothing else on the computer.
+//! The programs that run models: llama.cpp for those that answer (config/llama.toml), MLX beside it on Macs (config/mlx.toml),
+//! and two more for pictures and sounds (config/media.toml). The app brings one fixed version of each and picks the build that
+//! fits the graphics card. Each lies in a folder of its own and changes nothing else on the computer.
 
 use crate::fetch::{Fetch, Piece, Told, Word, enough_room, is_there, part_of, stopped};
 use crate::machine::{Machine, Maker};
@@ -19,6 +19,27 @@ const OWN: &str = include_str!("../../../config/llama.toml");
 /// Unpacked, a build takes about this many times the room of its packed files.
 const GROWS: u64 = 4;
 
+/// Which program runs a model that answers. The files of the model decide that.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Runs {
+    #[default]
+    Llama,
+    /// Made by Apple for its own chips. It reads models in a form of its own.
+    Mlx,
+}
+
+impl Runs {
+    pub const ALL: [Self; 2] = [Self::Llama, Self::Mlx];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Llama => "llama.cpp",
+            Self::Mlx => "MLX",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Builds {
@@ -35,6 +56,9 @@ pub struct Builds {
     pub address: String,
     #[serde(rename = "build")]
     pub builds: Vec<Build>,
+    /// What every build needs as well.
+    #[serde(default, rename = "part", skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Packed>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -59,12 +83,27 @@ pub struct Build {
     pub files: Vec<Packed>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Packed {
     pub name: String,
     pub size: u64,
     pub sha256: String,
+    /// Its whole address, or what follows on the one of the program. None: its name does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The folder below the one of the program into which it is unpacked. Empty: that one itself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub to: String,
+}
+
+impl Packed {
+    fn address_below(&self, base: &str) -> String {
+        match self.address.as_deref().unwrap_or(&self.name) {
+            whole if whole.starts_with("https://") => whole.into(),
+            rest => format!("{base}{rest}"),
+        }
+    }
 }
 
 impl Build {
@@ -101,6 +140,15 @@ pub struct Installed {
 impl Builds {
     pub fn own() -> std::result::Result<Self, String> {
         toml::from_str(OWN).map_err(|e| format!("config/llama.toml: {e}"))
+    }
+
+    /// Puts what every build needs into each of them.
+    pub fn whole(mut self) -> Self {
+        let parts = std::mem::take(&mut self.parts);
+        for build in &mut self.builds {
+            build.files.extend(parts.iter().cloned());
+        }
+        self
     }
 
     /// Those that run here, the best first.
@@ -142,9 +190,10 @@ impl Builds {
         let mut before = 0;
         for file in &build.files {
             let piece = Piece {
-                address: format!("{}{}", self.address, file.name),
+                address: file.address_below(&self.address),
                 size: file.size,
                 sha256: file.sha256.clone(),
+                ..Default::default()
             };
             let all = |word: Word| {
                 told(match word {
@@ -161,7 +210,7 @@ impl Builds {
             let fresh = part_of(&folder);
             clear(&fresh)?;
             for file in &files {
-                unpack(&packed.join(&file.name), &fresh, &stop)?;
+                unpack(&packed.join(&file.name), &below(&fresh, &file.to), &stop)?;
             }
             if find(&fresh, &program).is_none() {
                 return Err(Failure::failed(format!("The download holds no {program}. Please report this.")));
@@ -210,6 +259,10 @@ fn clear(folder: &Path) -> Result<()> {
         ))),
         _ => Ok(()),
     }
+}
+
+fn below(folder: &Path, to: &str) -> PathBuf {
+    if to.is_empty() { folder.to_path_buf() } else { folder.join(to) }
 }
 
 /// The program lies in the folder itself or one below.
@@ -290,6 +343,10 @@ mod tests {
         Card { maker: Maker::Nvidia, memory: 12 * GIB, driver, compute, ..Default::default() }
     }
 
+    fn apple() -> Card {
+        Card { maker: Maker::Apple, shared: true, memory: 5 * GIB, ..Default::default() }
+    }
+
     #[test]
     fn every_computer_gets_the_right_build() {
         let builds = Builds::own().unwrap();
@@ -304,8 +361,7 @@ mod tests {
         assert!(builds.fitting(&Machine { system: "plan9".into(), ..Default::default() }).is_empty());
         let mac = |cards| Machine { system: "macos-aarch64".into(), cards, ..Default::default() };
         let ids = |machine: &Machine| builds.fitting(machine).iter().map(|b| b.id.clone()).collect::<Vec<_>>();
-        let chip = Card { maker: Maker::Apple, shared: true, memory: 5 * GIB, ..Default::default() };
-        assert_eq!(ids(&mac(vec![chip])), ["metal", "mac-cpu"]);
+        assert_eq!(ids(&mac(vec![apple()])), ["metal", "mac-cpu"]);
         assert_eq!(ids(&mac(vec![])), ["mac-cpu"], "a Mac that only exists in software");
         assert!(ids(&Machine { system: "macos-x86_64".into(), ..Default::default() }).is_empty());
     }
@@ -329,6 +385,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_mac_gets_the_right_mlx() {
+        let builds = crate::mlx::Mlx::own().unwrap().program;
+        let mac =
+            |macos: u32| Machine { system: "macos-aarch64".into(), macos, cards: vec![apple()], ..Default::default() };
+        let best = |macos| builds.fitting(&mac(macos)).first().map(|b| b.id.clone());
+        assert_eq!(best(28).as_deref(), Some("macos-27"));
+        assert_eq!(best(26).as_deref(), Some("macos-26"));
+        assert_eq!(best(15).as_deref(), Some("macos-15"));
+        assert_eq!((best(14), builds.wants_macos(&mac(14))), (None, Some(15)));
+        assert!(builds.fitting(&machine(vec![nvidia("621.24", 8.6)])).is_empty());
+        let mut sums = std::collections::HashMap::new();
+        for build in &builds.builds {
+            assert!(build.files.len() > 30, "{}: with everything that all of them need", build.id);
+            let python = build.files.iter().filter(|f| f.to.is_empty()).collect::<Vec<_>>();
+            assert!(python.len() == 1 && python[0].name.starts_with("cpython-3.13."), "{python:?}");
+            for file in &build.files {
+                assert!(file.sha256.len() == 64 && file.sha256.bytes().all(|b| b.is_ascii_hexdigit()), "{}", file.name);
+                let address = file.address_below(&builds.address);
+                let theirs = [
+                    "https://files.pythonhosted.org/packages/",
+                    "https://github.com/astral-sh/python-build-standalone/",
+                ];
+                assert!(theirs.iter().any(|t| address.starts_with(t)), "{address}");
+                assert!(address.replace("%2B", "+").ends_with(&format!("/{}", file.name)), "{address}");
+                assert!(
+                    file.name.ends_with(".whl") && file.to == "site" || file.name.ends_with(".tar.gz"),
+                    "{}",
+                    file.name
+                );
+                assert_eq!(sums.entry(&file.name).or_insert(&file.sha256), &&file.sha256);
+            }
+        }
+    }
+
     fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         for (name, bytes) in files {
@@ -341,7 +432,11 @@ mod tests {
     #[tokio::test]
     async fn installs_once_and_tidies_up() {
         let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-        let packed = [pack(&[(name, b"program"), ("sub/one.dll", b"1")]), pack(&[("two.dll", b"2")])];
+        let packed = [
+            pack(&[(name, b"program"), ("sub/one.dll", b"1")]),
+            pack(&[("two.dll", b"2")]),
+            pack(&[("three.py", b"3")]),
+        ];
         let served = packed.clone();
         let app = axum::Router::new().route(
             "/{n}",
@@ -354,7 +449,12 @@ mod tests {
             name: n.to_string(),
             size: bytes.len() as u64,
             sha256: Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect(),
+            // The last one is what every build needs, and lies in a folder below.
+            to: if n == 2 { "site".into() } else { String::new() },
+            address: (n == 2).then(|| "2".into()),
         });
+        let mut files: Vec<Packed> = files.collect();
+        let part = files.pop().unwrap();
         let build = Build {
             id: "test".into(),
             name: "Test".into(),
@@ -364,9 +464,12 @@ mod tests {
             compute: None,
             any_card: false,
             macos: 0,
-            files: files.collect(),
+            files,
         };
-        let builds = Builds { version: "b7".into(), address, builds: vec![], ..Builds::own().unwrap() };
+        let builds =
+            Builds { version: "b7".into(), address, builds: vec![build], parts: vec![part], ..Builds::own().unwrap() };
+        let builds = builds.whole();
+        let build = builds.builds[0].clone();
         let root = crate::sample::folder();
         for old in ["b6-test", "b6-vulkan", "my own things"] {
             std::fs::create_dir_all(root.join(old)).unwrap();

@@ -1,5 +1,5 @@
-//! The models on this computer. Each one runs in a llama-server of its own, which is started when somebody asks the model
-//! something. It ends when nobody needed it for a while, or when another model needs the room.
+//! The models on this computer. Each one runs in a llama-server of its own, or in MLX, which is started when somebody asks the
+//! model something. It ends when nobody needed it for a while, or when another model needs the room.
 
 mod files;
 mod lend;
@@ -15,6 +15,7 @@ mod voice;
 
 pub use files::Wish;
 pub(crate) use files::{Progress, Work};
+pub use local::program::Runs;
 pub use local::small::Does;
 pub use local::tune::Goal;
 pub use local::tuning::Tuning;
@@ -37,6 +38,7 @@ use local::huggingface::HuggingFace;
 use local::library::{self, Library, Model, below};
 use local::machine::Machine;
 use local::media::Workshop;
+use local::mlx::{self, Mlx};
 use local::program::Builds;
 use local::server::{self, Abilities, Program, Running, Taken};
 use local::size_words;
@@ -64,8 +66,13 @@ const FRESH: Duration = Duration::from_secs(4);
 const SETTLES: Duration = Duration::from_secs(3);
 /// One question loads a model no more often than this. One that always ends again would keep the computer busy for nothing.
 const LOADS: u32 = 4;
-/// The setting that says which llama.cpp is there.
-pub const ENGINE: &str = "llama";
+/// The settings that say which llama.cpp and which MLX are there.
+pub(crate) fn engine_setting(runs: Runs) -> &'static str {
+    match runs {
+        Runs::Llama => "llama",
+        Runs::Mlx => "mlx",
+    }
+}
 
 /// What tests put in the place of the real thing.
 #[derive(Clone, Default)]
@@ -78,6 +85,8 @@ pub struct StandIn {
     pub home: Option<String>,
     /// The llama.cpp that has to be installed first. None: the program above is simply there.
     pub builds: Option<Builds>,
+    /// The same for MLX, and the program that runs instead of it. None: this computer is no Mac.
+    pub mlx: Option<(Mlx, Program)>,
     /// Smaller files in the place of the small models that listen, speak and find.
     pub small: Option<Vec<SmallModel>>,
     /// The same for what makes pictures and sounds, and the program that runs instead of both of theirs.
@@ -131,11 +140,15 @@ impl Kept {
     fn need(&self, model: &Model) -> Need {
         let beside = model.beside(&self.tuning);
         let estimate = fit::need(&model.facts, &self.tuning, beside);
+        // MLX takes the memory for a conversation only when it is written, so what it had says little about what it may need.
+        if model.runs == Runs::Mlx {
+            return estimate;
+        }
         self.ran_so().map_or(estimate, |r| fit::known(r.taken, model.facts.resident() + beside, estimate))
     }
 }
 
-/// The llama.cpp that is installed.
+/// The llama.cpp or the MLX that is installed.
 #[derive(Clone)]
 struct Engine {
     program: Program,
@@ -155,6 +168,21 @@ enum Standing {
     /// It belongs to an earlier version of this app.
     Old(String),
     Ready(Engine),
+}
+
+/// One of the programs that run models, and how it stands.
+#[derive(Default)]
+struct Motor {
+    standing: Standing,
+    /// It is being installed.
+    work: Option<Work>,
+    problem: Option<String>,
+}
+
+impl Motor {
+    fn is_ready(&self) -> bool {
+        matches!(self.standing, Standing::Ready(_))
+    }
 }
 
 /// A model that is in memory.
@@ -213,10 +241,8 @@ struct Coming {
 #[derive(Default)]
 struct State {
     machine: Option<(Instant, Machine)>,
-    standing: Standing,
-    /// llama.cpp is being installed.
-    work: Option<Work>,
-    engine_problem: Option<String>,
+    /// In the order of `Runs`.
+    motors: [Motor; 2],
     models: Vec<Model>,
     /// By the place of the model in the folder.
     kept: HashMap<String, Kept>,
@@ -240,6 +266,12 @@ struct State {
 }
 
 impl State {
+    fn motor(&self, runs: Runs) -> &Motor {
+        &self.motors[runs as usize]
+    }
+    fn motor_mut(&mut self, runs: Runs) -> &mut Motor {
+        &mut self.motors[runs as usize]
+    }
     /// What the models that run here have taken of the graphics card.
     fn on_card(&self) -> u64 {
         let helpers = self.helpers.iter().flatten().map(|h| h.small.running.taken());
@@ -264,6 +296,8 @@ pub struct LocalModels {
     /// The app's own folder.
     data: PathBuf,
     builds: Builds,
+    /// None: this computer cannot have it, because it has no chip by Apple.
+    mlx: Option<Mlx>,
     picks: Vec<Pick>,
     small: Vec<SmallModel>,
     workshop: Workshop,
@@ -341,8 +375,17 @@ impl LocalModels {
             Some(builds) => builds.clone(),
             None => Builds::own().map_err(store::Error::Other)?,
         };
+        let mlx = match &stand_in {
+            StandIn { mlx: Some((mlx, _)), .. } => Some(mlx.clone()),
+            // What tests put in the place of this computer is no Mac unless they say so.
+            StandIn { program: Some(_), .. } => None,
+            _ if cfg!(all(target_os = "macos", target_arch = "aarch64")) => {
+                Some(Mlx::own().map_err(store::Error::Other)?)
+            }
+            _ => None,
+        };
         let mut fetch = Fetch::new(user_agent).map_err(store::Error::Other)?;
-        if stand_in.home.is_some() || stand_in.builds.is_some() {
+        if stand_in.home.is_some() || stand_in.builds.is_some() || stand_in.mlx.is_some() {
             fetch = fetch.hasty();
         }
         let faces = match &stand_in.home {
@@ -368,6 +411,7 @@ impl LocalModels {
             registry,
             data,
             builds,
+            mlx,
             fetch,
             faces,
             stand_in,
@@ -380,7 +424,10 @@ impl LocalModels {
             looking: Default::default(),
             closed: CancellationToken::new(),
         };
-        out.state().standing = out.find_engine();
+        for runs in Runs::ALL {
+            let standing = out.find_engine(runs);
+            out.state().motor_mut(runs).standing = standing;
+        }
         Ok(out)
     }
 
@@ -429,7 +476,7 @@ impl LocalModels {
         let work = tokio::task::spawn_blocking(move || {
             let small = me.small.iter().filter(|v| v.is_here(&folder)).map(|v| v.id.clone()).collect();
             let makers = me.workshop.models.iter().filter(|m| m.is_here(&folder)).map(|m| m.id.clone()).collect();
-            let mut models = me.library.list(&folder);
+            let mut models = me.library.list(&folder, me.mlx.as_ref().map(|m| &m.models));
             // The parts of a model for pictures answer nobody. They are shown where the pictures are made.
             models.retain(|m| !me.workshop.is_only_ours(m.place()));
             (models, small, makers)
@@ -449,15 +496,17 @@ impl LocalModels {
         lock(&self.said).models.iter().any(|m| m.skip.is_none())
     }
 
-    fn engine(&self) -> Result<Engine> {
+    fn engine(&self, runs: Runs) -> Result<Engine> {
         let s = self.state();
-        match &s.standing {
+        let motor = s.motor(runs);
+        match &motor.standing {
             Standing::Ready(engine) => Ok(engine.clone()),
-            _ if s.work.is_some() => {
-                Err(Failure::failed("llama.cpp is being installed right now. Try again when that is done."))
+            _ if motor.work.is_some() => {
+                let title = runs.title();
+                Err(Failure::failed(format!("{title} is being installed right now. Try again when that is done.")))
             }
-            Standing::Old(_) => Err(Failure::failed(OLD)),
-            Standing::Missing => Err(Failure::failed(MISSING)),
+            Standing::Old(_) => Err(Failure::failed(old(runs))),
+            Standing::Missing => Err(Failure::failed(missing(runs))),
         }
     }
 
@@ -551,11 +600,11 @@ impl LocalModels {
     /// The models as a provider would list them.
     fn listed(&self, s: &State) -> Vec<ListedModel> {
         let coming: Vec<&str> = s.active.iter().flat_map(|a| a.places.iter().map(String::as_str)).collect();
-        let nothing_runs = match &s.standing {
+        let nothing_runs = Runs::ALL.map(|runs| match &s.motor(runs).standing {
             Standing::Ready(_) => None,
-            Standing::Old(_) => Some(OLD),
-            Standing::Missing => Some(MISSING),
-        };
+            Standing::Old(_) => Some(old(runs)),
+            Standing::Missing => Some(missing(runs)),
+        });
         let one = |m: &Model| {
             let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
             let (able, tuning) = (kept.able(), &kept.tuning);
@@ -572,6 +621,9 @@ impl LocalModels {
                 parallel_tools: able.map(|a| a.parallel_tools),
                 reasoning: Some(m.facts.thinks),
                 reasoning_levels: levels,
+                // MLX writes as it likes. llama.cpp can be held to a form.
+                json_mode: (m.runs == Runs::Mlx).then_some(false),
+                structured_output: (m.runs == Runs::Mlx).then_some(false),
                 ..Default::default()
             };
             let skip = match &m.problem {
@@ -579,7 +631,7 @@ impl LocalModels {
                     Some("It is still on its way.".into())
                 }
                 Some(problem) => Some(problem.clone()),
-                None => nothing_runs.map(str::to_string),
+                None => nothing_runs[m.runs as usize].clone(),
             };
             ListedModel { id: m.id.clone(), name: Some(m.title()), free: true, caps, skip, ..Default::default() }
         };
@@ -645,7 +697,7 @@ impl LocalModels {
         if let Some(problem) = &model.problem {
             return Err(Failure::failed(problem.clone()));
         }
-        self.engine()?;
+        self.engine(model.runs)?;
         // The page can stop it as well.
         let stop = cancel.child_token();
         let sign = self.sign(id, &stop);
@@ -740,7 +792,7 @@ impl LocalModels {
         Ok(())
     }
 
-    /// Starts llama.cpp with one model and waits until it is ready.
+    /// Starts llama.cpp or MLX with one model and waits until it is ready.
     async fn run(
         &self,
         model: &Model,
@@ -749,14 +801,14 @@ impl LocalModels {
         need: Need,
         cancel: &CancellationToken,
     ) -> Result<(Running, Engine)> {
-        let (engine, folder) = (self.engine()?, self.folder());
+        let (engine, folder) = (self.engine(model.runs)?, self.folder());
         let first = below(&folder, model.place());
         let eyes = model.eyes_for(tuning).map(|e| below(&folder, &e.path));
         let helper = model.helper_for(tuning).map(|e| below(&folder, &e.path));
         let on_card = engine.card && tuning.uses_card();
         let remember = fit::remember(need, machine, on_card);
         let command = |port: u16| {
-            tuning.command(&tuning::Start {
+            let start = tuning::Start {
                 id: &model.id,
                 model: &first,
                 eyes: eyes.as_deref(),
@@ -766,7 +818,11 @@ impl LocalModels {
                 has_card: engine.card,
                 spare: fit::usual_spare(machine),
                 remember,
-            })
+            };
+            match model.runs {
+                Runs::Llama => tuning.command(&start),
+                Runs::Mlx => mlx::command(tuning, &start),
+            }
         };
         let patience = patience(model.size + model.beside(tuning));
         let running = server::start(&engine.program, &command, patience, cancel).await?;
@@ -915,13 +971,13 @@ impl LocalModels {
     /// Something is under way that the end of the app would cut off.
     pub fn at_work(&self) -> bool {
         let s = self.state();
-        s.optimizing.is_some() || s.active.is_some() || s.work.is_some()
+        s.optimizing.is_some() || s.active.is_some() || s.motors.iter().any(|m| m.work.is_some())
     }
 
     /// Something is under way that begins from the start when the app ends. Downloads of models are not: they go on.
     pub fn has_to_finish(&self) -> bool {
         let s = self.state();
-        s.optimizing.is_some() || s.work.is_some()
+        s.optimizing.is_some() || s.motors.iter().any(|m| m.work.is_some())
     }
 
     /// Whether the models may be somewhere else from now on. An empty name is the app's own folder.
@@ -977,8 +1033,7 @@ impl LocalModels {
     /// Loads a model by hand. It goes on by itself, and the page shows how it stands.
     pub fn start(self: &Arc<Self>, id: &str, anyway: bool) -> Result<()> {
         self.not_now()?;
-        self.model(id)?;
-        self.engine()?;
+        self.engine(self.model(id)?.runs)?;
         let (me, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             if me.load(&id, anyway, &CancellationToken::new(), &|_| {}).await.is_ok() {
@@ -1024,6 +1079,11 @@ impl LocalModels {
         self.not_now()?;
         tuning.check()?;
         let model = self.model(id)?;
+        if model.runs == Runs::Mlx && mlx::known(&tuning) != tuning {
+            return Err(Failure::invalid(
+                "MLX has no such setting. With it a model has a memory, how exactly that is kept, answers at the same time, and minutes until it leaves.",
+            ));
+        }
         if self.kept(&model).tuning == tuning {
             return Ok(());
         }
@@ -1069,7 +1129,7 @@ impl LocalModels {
         helps || s.loaded.contains_key(id) || s.leaving.iter().any(|m| m == id) || s.starting.iter().any(|c| c.id == id)
     }
 
-    /// The last lines that llama.cpp wrote about a model that is in memory.
+    /// The last lines that llama.cpp or MLX wrote about a model that is in memory.
     pub fn log(&self, id: &str) -> Option<String> {
         self.state().loaded.get(id).map(|m| m.running.log(300))
     }
@@ -1090,9 +1150,16 @@ impl LocalModels {
     }
 }
 
-const MISSING: &str =
-    "llama.cpp, the program that runs models here, is not installed yet. One click on the page My PCs does that.";
-const OLD: &str = "llama.cpp has to be brought up to date first. One click on the page My PCs does that.";
+fn missing(runs: Runs) -> String {
+    match runs {
+        Runs::Llama => "llama.cpp, the program that runs models here, is not installed yet. One click on the page My PCs does that.",
+        Runs::Mlx => "MLX, the program that runs this model, is not installed yet. One click on the page My PCs does that.",
+    }
+    .into()
+}
+fn old(runs: Runs) -> String {
+    format!("{} has to be brought up to date first. One click on the page My PCs does that.", runs.title())
+}
 
 /// The page shows that a model is being loaded for as long as this lives.
 struct Sign<'a> {

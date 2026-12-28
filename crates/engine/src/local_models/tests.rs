@@ -329,7 +329,7 @@ async fn a_question_that_is_stopped_stops_the_loading() {
 
 // What comes from the internet ---------------------------------------------------------------------
 
-/// Answers like Hugging Face for one model with these files. They only come while `open` says so.
+/// Answers like Hugging Face for one model with these files, maker/Small-GGUF. They only come while `open` says so.
 pub(crate) struct Faces {
     pub(crate) address: String,
     pub(crate) open: Arc<AtomicBool>,
@@ -337,19 +337,30 @@ pub(crate) struct Faces {
 
 impl Faces {
     pub(crate) async fn start(files: Vec<(&'static str, Vec<u8>)>) -> Self {
+        let about = json!({ "id": "maker/Small-GGUF", "sha": "0123456789abcdef", "gated": false, "cardData": { "license": "apache-2.0" } });
+        Self::of(about, files).await
+    }
+
+    pub(crate) async fn of(about: Value, files: Vec<(&'static str, Vec<u8>)>) -> Self {
         let folder = local::sample::folder();
         let sum = |bytes: &[u8]| {
             std::fs::write(folder.join("one"), bytes).unwrap();
             tools::hash_file(&folder.join("one")).unwrap()
         };
-        let entry = |(path, bytes): &(&str, Vec<u8>)| json!({ "type": "file", "path": path, "size": bytes.len(), "lfs": { "oid": sum(bytes) } });
+        // Small texts lie in Git itself, and have no other sum than that of Git.
+        let entry = |(path, bytes): &(&str, Vec<u8>)| match path.ends_with(".json") {
+            true => json!({ "type": "file", "path": path, "size": bytes.len(), "oid": local::fetch::git_sum(bytes) }),
+            false => json!({ "type": "file", "path": path, "size": bytes.len(), "lfs": { "oid": sum(bytes) } }),
+        };
         let tree = Value::Array(files.iter().map(entry).collect()).to_string();
-        let about = json!({ "id": "maker/Small-GGUF", "sha": "0123456789abcdef", "gated": false, "cardData": { "license": "apache-2.0" } });
         std::fs::remove_dir_all(&folder).unwrap();
+        let repo = about["id"].as_str().unwrap().to_string();
+        let (page, tree_at) = (format!("/api/models/{repo}"), format!("/api/models/{repo}/tree/"));
+        let files_at = format!("/{repo}/resolve/0123456789abcdef/");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let open = Arc::new(AtomicBool::new(true));
-        let (all, door) = (Arc::new((files, tree, about.to_string())), open.clone());
+        let (all, door) = (Arc::new((files, tree, about.to_string(), [page, tree_at, files_at])), open.clone());
         tokio::spawn(async move {
             while let Ok((mut guest, _)) = listener.accept().await {
                 let (all, door) = (all.clone(), door.clone());
@@ -358,16 +369,15 @@ impl Faces {
                     let n = guest.read(&mut head).await.unwrap_or(0);
                     let head = String::from_utf8_lossy(&head[..n]).into_owned();
                     let path = head.split(' ').nth(1).unwrap_or_default().to_string();
-                    let (files, tree, about) = &*all;
+                    let (files, tree, about, [page, tree_at, files_at]) = &*all;
                     let body: Option<&[u8]> = match path.as_str() {
-                        "/api/models/maker/Small-GGUF" => Some(about.as_bytes()),
-                        p if p.starts_with("/api/models/maker/Small-GGUF/tree/") => Some(tree.as_bytes()),
+                        p if p == page => Some(about.as_bytes()),
+                        p if p.starts_with(tree_at) => Some(tree.as_bytes()),
                         p => {
                             while !door.load(Ordering::SeqCst) {
                                 tokio::time::sleep(Duration::from_millis(10)).await;
                             }
-                            let name =
-                                p.strip_prefix("/maker/Small-GGUF/resolve/0123456789abcdef/").unwrap_or_default();
+                            let name = p.strip_prefix(files_at.as_str()).unwrap_or_default();
                             files.iter().find(|(n, _)| *n == name).map(|(_, bytes)| bytes.as_slice())
                         }
                     };
@@ -444,7 +454,7 @@ async fn a_download_that_is_given_up_leaves_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn llama_cpp_is_put_in_place_once() {
-    let packed = Packed { name: "none.zip".into(), size: 5, sha256: "0".repeat(64) };
+    let packed = Packed { name: "none.zip".into(), size: 5, sha256: "0".repeat(64), ..Default::default() };
     let build = Build {
         id: "pretend".into(),
         name: "Pretend".into(),
@@ -474,7 +484,7 @@ async fn llama_cpp_is_put_in_place_once() {
     let e = ask(&lab, "Hello", &[SMALL]).await.0.unwrap_err();
     assert!(e.message.contains("llama.cpp"), "it says what is missing: {e:?}");
 
-    lab.local.install().unwrap();
+    lab.local.install(Runs::Llama).unwrap();
     until("the installation ends", || !lab.local.at_work()).await;
     let engine = lab.local.view().await["engine"].clone();
     assert_eq!((engine["state"].as_str(), engine["choices"][0]["fits"].as_bool()), (Some("missing"), Some(true)));
@@ -487,7 +497,7 @@ async fn llama_cpp_is_put_in_place_once() {
         std::fs::create_dir_all(root.join(folder)).unwrap();
         std::fs::write(root.join(folder).join(exe), "").unwrap();
     }
-    lab.local.install().unwrap();
+    lab.local.install(Runs::Llama).unwrap();
     until("the installation ends", || !lab.local.at_work()).await;
     let engine = lab.local.view().await["engine"].clone();
     assert_eq!(
@@ -506,7 +516,7 @@ async fn llama_cpp_is_put_in_place_once() {
     let engine = next.local.view().await["engine"].clone();
     assert_eq!((engine["state"].as_str(), engine["old"].as_str()), (Some("old"), Some("b2")));
     assert!(!next.local.is_ready());
-    lab.local.uninstall().await.unwrap();
+    lab.local.uninstall(Runs::Llama).await.unwrap();
     assert!(!lab.local.is_ready() && !root.join("b2-pretend").exists() && place.exists(), "the models stay");
 }
 
@@ -523,7 +533,7 @@ async fn a_missing_part_of_windows_stops_the_installation_at_once() {
         compute: None,
         any_card: false,
         macos: 0,
-        files: vec![Packed { name: format!("{id}.zip"), size: 5, sha256: "0".repeat(64) }],
+        files: vec![Packed { name: format!("{id}.zip"), size: 5, sha256: "0".repeat(64), ..Default::default() }],
     };
     let builds = Builds {
         title: "llama.cpp".into(),
@@ -535,6 +545,7 @@ async fn a_missing_part_of_windows_stops_the_installation_at_once() {
         page: String::new(),
         address: "http://127.0.0.1:1/".into(),
         builds: vec![build("first"), build("second")],
+        parts: vec![],
     };
     let program = pretend::program("local_models::tests::play", "no-runtime");
     let lab =
@@ -542,12 +553,181 @@ async fn a_missing_part_of_windows_stops_the_installation_at_once() {
     let here = lab.data.join("llama.cpp").join("b2-first");
     std::fs::create_dir_all(&here).unwrap();
     std::fs::write(here.join("llama-server.exe"), "").unwrap();
-    lab.local.install().unwrap();
+    lab.local.install(Runs::Llama).unwrap();
     until("the installation ends", || !lab.local.at_work()).await;
     let engine = lab.local.view().await["engine"].clone();
     let problem = engine["problem"].as_str().unwrap();
     assert!(problem.contains(local::server::RUNTIME) && problem.contains("The first"), "{problem}");
     assert!(here.exists(), "it is not loaded a second time after that");
+}
+
+// MLX ----------------------------------------------------------------------------------------------
+
+const APPLE: &str = "qwen3-0.6b:mlx-4bit";
+
+/// A Mac with this macOS, and an MLX for macOS 15 and newer whose files cannot be fetched.
+fn mac(macos: u32) -> StandIn {
+    let machine = move |_| Machine {
+        system: "macos-aarch64".into(),
+        macos,
+        cards: vec![Card { maker: Maker::Apple, memory: 6 * GIB, shared: true, ..Default::default() }],
+        memory: Memory { total: 16 * GIB, free: 12 * GIB },
+        ..Default::default()
+    };
+    let mut mlx = Mlx::own().unwrap();
+    mlx.program.address = "http://127.0.0.1:1/".into();
+    mlx.program.builds.retain(|b| b.id == "macos-15");
+    let build = &mut mlx.program.builds[0];
+    build.files = vec![Packed { name: "none.whl".into(), size: 5, sha256: "0".repeat(64), ..Default::default() }];
+    let program = pretend::program("local_models::tests::play", pretend::MLX);
+    StandIn { machine: Some(Arc::new(machine)), mlx: Some((mlx, program)), ..stand_in(1) }
+}
+
+/// As if MLX had been downloaded and unpacked.
+fn put_mlx(lab: &Lab) -> std::path::PathBuf {
+    let version = Mlx::own().unwrap().program.version;
+    let bin = lab.data.join("mlx").join(format!("{version}-macos-15")).join("python").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join(format!("python3{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
+    bin
+}
+
+fn shelf(lab: &Lab, name: &str) -> std::path::PathBuf {
+    lab.local.folder().join("mlx-community").join(name)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mac_runs_both_kinds_of_models() {
+    let lab = Lab::built(Arc::new(SystemClock), mac(26));
+    sample("Small").write(&lab.local.folder().join("maker").join("Small-Q4_K_M.gguf"));
+    local::sample::mlx(&shelf(&lab, "Qwen3-0.6B-4bit"), "qwen3");
+    lab.local.look().await;
+    let state = async |which: &str| lab.local.view().await[which]["state"].as_str().map(String::from);
+    assert_eq!((state("engine").await.as_deref(), state("mlx").await.as_deref()), (Some("ready"), Some("missing")));
+    let e = ask(&lab, "Hello", &[APPLE]).await.0.unwrap_err();
+    assert!(e.message.contains("MLX") && e.message.contains("not installed"), "it says what is missing: {e:?}");
+    assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.", "the others do not need it");
+
+    lab.local.install(Runs::Mlx).unwrap();
+    assert!(lab.local.install(Runs::Mlx).unwrap_err().message.contains("MLX is already being installed"));
+    until("the installation ends", || !lab.local.at_work()).await;
+    let view = lab.local.view().await;
+    assert!(view["mlx"]["problem"].as_str().unwrap().contains("cannot be reached"), "{}", view["mlx"]);
+    assert_eq!((&view["engine"]["problem"], view["engine"]["state"].as_str()), (&Value::Null, Some("ready")));
+    put_mlx(&lab);
+    lab.local.install(Runs::Mlx).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    let there = lab.local.view().await["mlx"].clone();
+    assert_eq!((there["state"].as_str(), &there["problem"]), (Some("ready"), &Value::Null));
+    assert_eq!(there["there"]["devices"][0], "Apple M1 (5.3 GB)");
+
+    assert_eq!(text(ask(&lab, "Hello", &[APPLE]).await.0), "This is Qwen3-0.6B-4bit.", "it is told the folder");
+    let now = shown(&lab, APPLE).await;
+    assert_eq!((now["runs"].as_str(), now["state"].as_str()), (Some("mlx"), Some("ready")));
+    assert_eq!(now["ran"]["taken"]["card"].as_u64(), Some(1_100 * MIB));
+    assert!(lab.local.log(APPLE).unwrap().contains("MLX0"));
+    let routes = lab.registry.routes(crate::registry::Which::NotPaid).unwrap();
+    let caps = |id: &str| routes.iter().find(|r| r.route.upstream_id == id).unwrap().route.caps.clone();
+    assert_eq!((caps(APPLE).json_mode, caps(APPLE).structured_output), (Some(false), Some(false)));
+    assert_eq!((caps(SMALL).json_mode, caps(APPLE).context_window), (Some(true), Some(32_768)));
+
+    // What only llama.cpp has is not taken for a wish that is fulfilled.
+    let e = lab.local.change(APPLE, Tuning { card_layers: Some(3), ..Default::default() }).unwrap_err();
+    assert!(e.message.contains("MLX has no such setting"), "{e:?}");
+    lab.local.change(APPLE, Tuning { context: Some(4_096), ..Default::default() }).unwrap();
+    assert!(lab.local.optimize(APPLE, Goal::Balanced).unwrap_err().message.contains("settings of llama.cpp"));
+    ask(&lab, "Hello", &[APPLE]).await.0.unwrap();
+    assert_eq!(shown(&lab, APPLE).await["abilities"]["context"], 4_096);
+
+    // It is there after the next start, and going it leaves llama.cpp and all models.
+    let next = lab.start_again_with(mac(26));
+    next.local.look().await;
+    assert_eq!(next.local.view().await["mlx"]["state"], "ready");
+    next.local.uninstall(Runs::Mlx).await.unwrap();
+    assert!(!lab.data.join("mlx").read_dir().unwrap().any(|e| e.unwrap().path().is_dir()));
+    let view = next.local.view().await;
+    assert_eq!((view["mlx"]["state"].as_str(), view["engine"]["state"].as_str()), (Some("missing"), Some("ready")));
+    assert_eq!(view["models"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_for_mlx_comes_from_hugging_face() {
+    let folder = local::sample::folder();
+    local::sample::mlx(&folder, "qwen3");
+    let names = ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json"];
+    let files = names.map(|n| (n, std::fs::read(folder.join(n)).unwrap())).to_vec();
+    std::fs::remove_dir_all(folder).unwrap();
+    let repo = "mlx-community/Qwen3-0.6B-4bit";
+    let about = json!({ "id": repo, "sha": "0123456789abcdef", "gated": false, "tags": ["mlx"], "config": { "model_type": "qwen3" } });
+    let faces = Faces::of(about, files).await;
+    let lab = Lab::built(Arc::new(SystemClock), StandIn { home: Some(faces.address.clone()), ..mac(26) });
+    put_mlx(&lab);
+    lab.local.install(Runs::Mlx).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    let page = lab.local.page_of(repo).await.unwrap();
+    assert_eq!(
+        (page["runs"].as_str(), page["variants"][0]["label"].as_str()),
+        (Some("mlx"), Some("MLX 4bit")),
+        "{page}"
+    );
+    let wish = |files: &[&str]| Wish { repo: repo.into(), files: files.iter().map(|f| f.to_string()).collect() };
+    let e = lab.local.order(&wish(&["model.safetensors"])).await.unwrap_err();
+    assert!(e.message.contains("not on the page"), "a part of it is no model: {e:?}");
+    let d = lab.local.order(&wish(&names)).await.unwrap();
+    assert_eq!(d.name, "Qwen3-0.6B MLX 4bit");
+    assert_eq!(d.files.last().unwrap().file.path, "model.safetensors", "the weights come last");
+    until("it is here", || lab.local.is_ready() && !lab.local.at_work()).await;
+    assert!(shelf(&lab, "Qwen3-0.6B-4bit").join("config.json").is_file());
+    assert!(lab.local.order(&wish(&names)).await.unwrap_err().message.contains("already here"));
+    assert_eq!(text(ask(&lab, "Hello", &[APPLE]).await.0), "This is Qwen3-0.6B-4bit.");
+    lab.local.delete(APPLE).await.unwrap();
+    assert!(!lab.local.folder().join("mlx-community").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn where_mlx_cannot_be() {
+    // An older macOS could be brought up to date.
+    let lab = Lab::built(Arc::new(SystemClock), mac(14));
+    lab.local.look().await;
+    let mlx = lab.local.view().await["mlx"].clone();
+    assert!(mlx["lacks"].as_str().unwrap().contains("macOS 15 or newer"), "{mlx}");
+    assert_eq!(mlx["choices"], json!([]));
+    lab.local.install(Runs::Mlx).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    assert!(lab.local.view().await["mlx"]["problem"].as_str().unwrap().contains("macOS 15 or newer"));
+
+    // Another computer never can, and does not count models for it as its own.
+    let lab = lab_on(&["Small"], stand_in(1)).await;
+    local::sample::mlx(&shelf(&lab, "Qwen3-0.6B-4bit"), "qwen3");
+    lab.local.look().await;
+    let view = lab.local.view().await;
+    assert_eq!((&view["mlx"], view["models"].as_array().unwrap().len()), (&Value::Null, 1));
+    for e in [lab.local.install(Runs::Mlx).unwrap_err(), lab.local.search("x", Runs::Mlx).await.unwrap_err()] {
+        assert!(e.message.contains("only runs on Macs"), "{e:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_that_mlx_cannot_run_says_why() {
+    let lab = Lab::built(Arc::new(SystemClock), mac(26));
+    put_mlx(&lab);
+    lab.local.install(Runs::Mlx).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    for name in ["Damaged-4bit", "No-Memory-4bit", "Too-New-4bit"] {
+        local::sample::mlx(&shelf(&lab, name), "qwen3");
+    }
+    local::sample::mlx(&shelf(&lab, "Later-4bit"), "tomorrow");
+    lab.local.look().await;
+    for (id, words) in [
+        ("damaged:mlx-4bit", "damaged or not complete"),
+        ("no-memory:mlx-4bit", "not enough memory"),
+        ("too-new:mlx-4bit", "newer than the MLX"),
+        ("later:mlx-4bit", "does not know this kind of model (tomorrow)"),
+    ] {
+        let e = ask(&lab, "Hello", &[id]).await.0.unwrap_err();
+        assert!(e.message.contains(words), "{id}: {e:?}");
+        assert!(shown(&lab, id).await["problem"].as_str().unwrap().contains(words), "{id}");
+    }
 }
 
 // Optimize -----------------------------------------------------------------------------------------

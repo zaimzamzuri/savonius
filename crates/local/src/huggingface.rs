@@ -3,6 +3,8 @@
 
 use crate::fetch::{Fetch, Piece};
 use crate::gguf::split_name;
+use crate::mlx::{self, Kinds};
+use crate::program::Runs;
 use regex::Regex;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -46,6 +48,8 @@ pub struct Repo {
     /// The exact state of the page, so that all files belong together.
     pub revision: String,
     pub page: String,
+    /// Which program can run it.
+    pub runs: Runs,
     pub variants: Vec<Variant>,
     pub eyes: Vec<Extra>,
     pub helpers: Vec<Extra>,
@@ -73,6 +77,9 @@ pub struct Remote {
     pub path: String,
     pub size: u64,
     pub sha256: String,
+    /// Small files have only this one, the sum by which Git knows them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub git: String,
 }
 
 /// "maker/model", with letters that are harmless in a folder and in an address.
@@ -152,29 +159,36 @@ impl HuggingFace {
         Self { fetch, home: home.trim_end_matches('/').into() }
     }
 
-    /// Without words: what many people look at right now.
-    pub async fn search(&self, words: &str, cancel: &CancellationToken) -> Result<Vec<Found>> {
+    /// Without words: what many people look at right now. `mlx`: only what this MLX can run.
+    pub async fn search(&self, words: &str, mlx: Option<&Kinds>, cancel: &CancellationToken) -> Result<Vec<Found>> {
         let words = words.trim();
         let mut url = self.url(&["api", "models"])?;
         {
             let mut ask = url.query_pairs_mut();
-            ask.append_pair("filter", "gguf").append_pair("limit", &MOST_FOUND.to_string());
+            // Of those for MLX many are for sounds or pictures, or newer than what is here. They are left out below.
+            let (kind, most) = if mlx.is_some() { ("mlx", MOST_FOUND * 2) } else { ("gguf", MOST_FOUND) };
+            ask.append_pair("filter", kind).append_pair("limit", &most.to_string());
             ask.append_pair("sort", if words.is_empty() { "trendingScore" } else { "downloads" })
                 .append_pair("direction", "-1");
             if !words.is_empty() {
                 ask.append_pair("search", words);
             }
-            for more in ["gguf", "downloads", "likes", "gated", "tags", "pipeline_tag", "lastModified", "cardData"] {
+            let about = if mlx.is_some() { "config" } else { "gguf" };
+            for more in [about, "downloads", "likes", "gated", "tags", "pipeline_tag", "lastModified", "cardData"] {
                 ask.append_pair("expand[]", more);
             }
         }
         let answer = self.fetch.json(url.as_str(), cancel).await?;
         let list =
             answer.as_array().ok_or_else(|| Failure::failed("Hugging Face answered something else than a list."))?;
-        Ok(list.iter().map(found).filter(|f| is_repo(&f.repo)).take(MOST_FOUND).collect())
+        let runs = |f: &Found| mlx.is_none_or(|kinds| kinds.lacks(&f.architecture).is_none());
+        // The MLX of this app only reads and writes texts, whatever the model could do elsewhere.
+        let seen = |f: Found| Found { pictures: f.pictures && mlx.is_none(), ..f };
+        Ok(list.iter().map(found).filter(|f| is_repo(&f.repo) && runs(f)).map(seen).take(MOST_FOUND).collect())
     }
 
-    pub async fn look(&self, repo: &str, cancel: &CancellationToken) -> Result<Repo> {
+    /// `mlx`: what the MLX of this computer knows, if there can be one.
+    pub async fn look(&self, repo: &str, mlx: Option<&Kinds>, cancel: &CancellationToken) -> Result<Repo> {
         let (maker, model) = parts(repo)?;
         let about = self.fetch.json(self.url(&["api", "models", maker, model])?.as_str(), cancel).await?;
         let revision = about["sha"].as_str().filter(|s| s.len() >= 7 && s.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -184,19 +198,28 @@ impl HuggingFace {
         url.set_query(Some("recursive=true"));
         let files = self.fetch.json(url.as_str(), cancel).await?;
         let files: Vec<Remote> = files.as_array().map(|l| l.iter().filter_map(remote).collect()).unwrap_or_default();
-        let mut out = Repo {
-            about: Found { repo: repo.to_string(), ..found(&about) },
-            revision: revision.to_string(),
-            page: format!("{}/{repo}", self.home),
-            ..sorted(files)
-        };
+        let (models, others) = files.into_iter().partition(|f| f.path.to_ascii_lowercase().ends_with(".gguf"));
+        let mut found = sorted(models);
+        let known = Found { repo: repo.to_string(), ..self::found(&about) };
+        if let (true, Some(kinds), Some(whole)) = (found.variants.is_empty(), mlx, for_mlx(repo, &about, others)) {
+            if let Some(why) = kinds.lacks(&known.architecture) {
+                return Err(Failure::new(FailureKind::NotFound, why));
+            }
+            found = whole;
+        }
+        let mut out =
+            Repo { about: known, revision: revision.to_string(), page: format!("{}/{repo}", self.home), ..found };
         if out.variants.is_empty() {
+            let (programs, end) = match mlx {
+                Some(_) => ("llama.cpp or MLX", "GGUF or MLX"),
+                None => ("llama.cpp", "GGUF"),
+            };
             return Err(Failure::new(
                 FailureKind::NotFound,
-                format!("{repo} has no files for llama.cpp. Look for the same name with GGUF at its end."),
+                format!("{repo} has no files for {programs}. Look for the same name with {end} at its end."),
             ));
         }
-        out.about.pictures |= !out.eyes.is_empty();
+        out.about.pictures = (out.about.pictures && out.runs != Runs::Mlx) || !out.eyes.is_empty();
         Ok(out)
     }
 
@@ -208,7 +231,8 @@ impl HuggingFace {
         }
         let mut steps = vec![maker, model, "resolve", revision];
         steps.extend(file.path.split('/'));
-        Ok(Piece { address: self.url(&steps)?.into(), size: file.size, sha256: file.sha256.clone() })
+        let (sha256, git) = (file.sha256.clone(), file.git.clone());
+        Ok(Piece { address: self.url(&steps)?.into(), size: file.size, sha256, git })
     }
 
     fn url(&self, steps: &[&str]) -> Result<Url> {
@@ -237,7 +261,9 @@ fn found(v: &Value) -> Found {
             _ => tag("license:"),
         },
     };
-    let template = v["gguf"]["chat_template"].as_str().unwrap_or_default();
+    let config = &v["config"];
+    let template = v["gguf"]["chat_template"].as_str().or(config["chat_template_jinja"].as_str());
+    let template = template.or(config["tokenizer_config"]["chat_template"].as_str()).unwrap_or_default();
     Found {
         repo: text(&v["id"]),
         licence,
@@ -246,7 +272,10 @@ fn found(v: &Value) -> Found {
         downloads: v["downloads"].as_u64().unwrap_or(0),
         likes: v["likes"].as_u64().unwrap_or(0),
         updated: text(&v["lastModified"]),
-        architecture: text(&v["gguf"]["architecture"]),
+        architecture: match text(&v["gguf"]["architecture"]) {
+            none if none.is_empty() => text(&config["model_type"]),
+            own => own,
+        },
         context: v["gguf"]["context_length"].as_u64().unwrap_or(0),
         pictures: v["pipeline_tag"].as_str().is_some_and(|t| t.contains("image-text") || t == "any-to-any"),
         tools: template.contains("tools"),
@@ -255,11 +284,38 @@ fn found(v: &Value) -> Found {
 
 /// Only files whose sum is known: without it nobody could tell whether they arrived whole.
 fn remote(v: &Value) -> Option<Remote> {
-    let path = v["path"].as_str().filter(|p| p.to_ascii_lowercase().ends_with(".gguf") && is_path(p))?;
-    let sha256 = v["lfs"]["oid"].as_str().map(|s| s.trim_start_matches("sha256:"))?;
-    let right = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
+    let gguf = |p: &str| p.to_ascii_lowercase().ends_with(".gguf");
+    let path = v["path"].as_str().filter(|p| (gguf(p) || mlx::belongs(p)) && is_path(p))?;
     let size = v["size"].as_u64().filter(|n| *n > 0)?;
-    right.then(|| Remote { path: path.into(), size, sha256: sha256.to_ascii_lowercase() })
+    let sum = |v: &Value, long: usize| {
+        let sum = v.as_str().map(|s| s.trim_start_matches("sha256:")).unwrap_or_default();
+        (sum.len() == long && sum.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sum.to_ascii_lowercase())
+    };
+    let mut out = Remote { path: path.into(), size, ..Default::default() };
+    match sum(&v["lfs"]["oid"], 64) {
+        Some(sha256) => out.sha256 = sha256,
+        // Large files always have the other one.
+        None if gguf(path) || v["lfs"].is_object() => return None,
+        None => out.git = sum(&v["oid"], 40)?,
+    }
+    Some(out)
+}
+
+/// A page with a model for MLX: all of its files together are the model.
+fn for_mlx(repo: &str, about: &Value, files: Vec<Remote>) -> Option<Repo> {
+    let says = |v: &Value| v.as_str() == Some("mlx");
+    let ours = says(&about["library_name"]) || about["tags"].as_array().is_some_and(|t| t.iter().any(says));
+    // What lies in folders belongs to something else, or is there a second time in another form.
+    let (weights, mut files): (Vec<Remote>, Vec<Remote>) =
+        files.into_iter().filter(|f| !f.path.contains('/')).partition(|f| mlx::is_weights(&f.path));
+    if !ours || weights.is_empty() || !files.iter().any(|f| f.path == mlx::ABOUT) {
+        return None;
+    }
+    // The weights come last: once they are here, everything is.
+    files.extend(weights);
+    let label = mlx::named(repo.rsplit('/').next().unwrap_or(repo)).1;
+    let size = files.iter().map(|f| f.size).sum();
+    Some(Repo { runs: Runs::Mlx, variants: vec![Variant { label, size, files }], ..Default::default() })
 }
 
 /// Puts the files of a page into groups: each way the model was rounded, and the files that help it.
@@ -410,16 +466,93 @@ mod tests {
 
         let place = HuggingFace::at(Fetch::new("test").unwrap(), &home);
         let cancel = CancellationToken::new();
-        let list = place.search(" big & small ", &cancel).await.unwrap();
+        let list = place.search(" big & small ", None, &cancel).await.unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!((list[0].licence.as_str(), list[0].gated, list[0].context), ("apache-2.0", true, 1_048_576));
         assert!(list[0].tools && list[0].pictures);
 
-        let repo = place.look("maker/Big-GGUF", &cancel).await.unwrap();
+        let repo = place.look("maker/Big-GGUF", None, &cancel).await.unwrap();
         assert_eq!((repo.revision.as_str(), repo.variants.len()), ("3491e7cd686ae33d", 2));
         let piece = place.piece("maker/Big-GGUF", &repo.revision, &repo.variants[0].files[0]).unwrap();
         assert_eq!(piece.address, format!("{home}/maker/Big-GGUF/resolve/3491e7cd686ae33d/Q2/Big-IQ2_XS.gguf"));
-        assert_eq!(place.look("maker/Other", &cancel).await.unwrap_err().kind, FailureKind::NotFound);
-        assert_eq!(place.look("nonsense", &cancel).await.unwrap_err().kind, FailureKind::Invalid);
+        assert_eq!(place.look("maker/Other", None, &cancel).await.unwrap_err().kind, FailureKind::NotFound);
+        assert_eq!(place.look("nonsense", None, &cancel).await.unwrap_err().kind, FailureKind::Invalid);
+    }
+
+    /// The page of a model for MLX, as it is there: large files with one sum, small ones with another.
+    fn page_for_mlx() -> Value {
+        let small = |path: &str, sum: &str| json!({ "type": "file", "path": path, "size": 100, "oid": sum.repeat(40) });
+        json!([
+            small("README.md", "a"),
+            small("config.json", "b"),
+            { "type": "file", "path": "model.safetensors", "size": 5_000, "oid": "c".repeat(40), "lfs": { "oid": "d".repeat(64), "size": 5_000 } },
+            small("run.py", "e"),
+            small("tokenizer.json", "f"),
+            { "type": "file", "path": "without_a_sum.json", "size": 5 },
+            small("../evil.json", "1"),
+            file("original/model.safetensors", 9_000, "2"),
+        ])
+    }
+
+    #[tokio::test]
+    async fn models_for_mlx() {
+        use axum::extract::Query;
+        use axum::routing::get;
+        use std::collections::HashMap;
+        let one = |kind: &str| {
+            json!({
+                "id": format!("mlx-community/{kind}-1B-4bit"), "sha": "3491e7cd686ae33d", "library_name": "mlx", "tags": ["mlx"],
+                "pipeline_tag": "image-text-to-text", "config": { "model_type": kind, "chat_template_jinja": "{{ tools }}" }
+            })
+        };
+        let app = axum::Router::new()
+            .route(
+                "/api/models",
+                get(async move |Query(q): Query<HashMap<String, String>>| {
+                    assert_eq!(q["filter"], "mlx");
+                    axum::Json(json!([one("qwen3"), one("tomorrow"), { "id": "mlx-community/a-voice" }]))
+                }),
+            )
+            .route(
+                "/api/models/{maker}/{name}",
+                get(async move |axum::extract::Path((maker, name)): axum::extract::Path<(String, String)>| {
+                    let mut one = one(name.split('-').next().unwrap());
+                    if maker == "someone" {
+                        (one["library_name"], one["tags"]) = (Value::Null, json!([]));
+                    }
+                    axum::Json(one)
+                }),
+            )
+            .route("/api/models/{maker}/{name}/tree/3491e7cd686ae33d", get(async || axum::Json(page_for_mlx())));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let home = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let (place, cancel) = (HuggingFace::at(Fetch::new("test").unwrap(), &home), CancellationToken::new());
+        let kinds = Kinds { knows: ["qwen3".to_string()].into() };
+
+        let list = place.search("", Some(&kinds), &cancel).await.unwrap();
+        assert_eq!(list.iter().map(|f| f.repo.as_str()).collect::<Vec<_>>(), ["mlx-community/qwen3-1B-4bit"]);
+        assert!(list[0].tools && !list[0].pictures, "MLX only reads and writes texts here");
+
+        let repo = place.look("mlx-community/qwen3-1B-4bit", Some(&kinds), &cancel).await.unwrap();
+        assert_eq!((repo.runs, repo.variants.len(), repo.about.pictures), (Runs::Mlx, 1, false));
+        let all = &repo.variants[0];
+        assert_eq!((all.label.as_str(), all.size), ("MLX 4bit", 5_200));
+        let names: Vec<_> = all.files.iter().map(|f| (f.path.as_str(), f.sha256.len(), f.git.len())).collect();
+        assert_eq!(names, [("config.json", 0, 40), ("tokenizer.json", 0, 40), ("model.safetensors", 64, 0)]);
+        assert_eq!(place.piece(&repo.about.repo, &repo.revision, &all.files[0]).unwrap().git, "b".repeat(40));
+
+        let why = async |name: &str, kinds: Option<&Kinds>| place.look(name, kinds, &cancel).await.unwrap_err().message;
+        assert!(
+            why("mlx-community/tomorrow-1B", Some(&kinds))
+                .await
+                .contains("does not know this kind of model (tomorrow)")
+        );
+        let elsewhere = why("mlx-community/qwen3-1B-4bit", None).await;
+        assert!(elsewhere.contains("no files for llama.cpp.") && !elsewhere.contains("MLX"), "{elsewhere}");
+        assert!(
+            why("someone/qwen3-1B", Some(&kinds)).await.contains("no files for llama.cpp or MLX"),
+            "not made for it"
+        );
     }
 }

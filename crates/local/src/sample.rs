@@ -1,5 +1,6 @@
 //! The smallest model files that read like real ones, for tests.
 
+use serde_json::json;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
@@ -7,6 +8,29 @@ pub struct Sample {
     keys: Vec<(String, u32, Vec<u8>)>,
     /// Name and size in bytes.
     pub tensors: Vec<(String, u64)>,
+}
+
+/// A folder with the smallest model for MLX that reads like a real one: two layers and 8 KB of weights.
+pub fn mlx(folder: &Path, kind: &str) {
+    let about = json!({
+        "model_type": kind, "hidden_size": 256, "num_hidden_layers": 2, "num_attention_heads": 4,
+        "max_position_embeddings": 65_536, "quantization": { "group_size": 64, "bits": 4 }
+    });
+    let part = |from: u64, to: u64| json!({ "dtype": "U32", "shape": [(to - from) / 4], "data_offsets": [from, to] });
+    let head = json!({
+        "__metadata__": { "format": "mlx" }, "model.embed_tokens.weight": part(0, 4_096),
+        "model.layers.0.mlp.switch_mlp.up_proj.weight": part(4_096, 6_144), "model.layers.1.self_attn.q_proj.weight": part(6_144, 8_192)
+    });
+    let head = head.to_string().into_bytes();
+    let weights = [&(head.len() as u64).to_le_bytes()[..], &head, &[0; 8_192]].concat();
+    std::fs::create_dir_all(folder).expect("the folder for passing files can be written");
+    let write = |name: &str, bytes: &[u8]| {
+        std::fs::write(folder.join(name), bytes).expect("the folder for passing files can be written");
+    };
+    write("config.json", about.to_string().as_bytes());
+    write("model.safetensors", &weights);
+    write("tokenizer.json", b"{}");
+    write("tokenizer_config.json", json!({ "chat_template": "{{ tools }} <think>" }).to_string().as_bytes());
 }
 
 /// An empty folder of its own.

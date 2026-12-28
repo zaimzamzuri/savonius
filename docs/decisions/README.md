@@ -45,3 +45,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [39](0039-pictures-and-sounds.md) | Pictures, videos, music and sounds | 2026-12-26 |
 | [40](0040-a-video-editor-that-models-can-read.md) | A video editor that models can read | 2026-12-27 |
 | [41](0041-the-users-own-comfyui.md) | The user's own ComfyUI | 2026-12-28 |
+| [42](0042-mlx-beside-llama-cpp.md) | MLX beside llama.cpp on Macs | 2026-12-28 |

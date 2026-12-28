@@ -197,9 +197,11 @@ What the app cannot do for you:
 ## Models on this PC
 
 - **llama.cpp is a program of other people**, and it runs with your rights. The app brings one fixed version, straight from its makers' releases on GitHub, and unpacks it only if the download has the fingerprint that is written down in this app ([config/llama.toml](../config/llama.toml)). A newer one comes only with a newer version of the app.
+- **On a Mac there can be MLX beside it** ([why](decisions/0042-mlx-beside-llama-cpp.md)), only if you want it. It is made of about forty packages of other people, with a Python of its own. For each of them the same holds: a fixed version, straight from where its makers publish it, and only with the fingerprint that is written down in this app ([config/mlx.toml](../config/mlx.toml)). A small server of ours stands in front of it, because the one that comes with MLX would answer any program and any web page.
 - **Only this app reaches it.** Each model gets a port of its own on this computer and a key that changes at every start. It loads nothing from the internet by itself.
 - **It writes nothing of your words down.** What it says about itself stays in memory while it runs. Only when it does not start, its last lines go into the app's log. Your words are in neither.
-- **Model files come from Hugging Face**, and each one has to match the fingerprint that is written there. That proves the file is whole. It does not prove that its maker is honest: a file could be made to use a fault in llama.cpp, and a model can be trained to answer badly. So take models from people you know. The ones the app recommends are published by the makers of llama.cpp or by Unsloth, and the app names their exact state, so that nobody can swap them later.
+- **Model files come from Hugging Face**, and each one has to match the fingerprint that is written there. That proves the file is whole. It does not prove that its maker is honest: a file could be made to use a fault in llama.cpp or MLX, and a model can be trained to answer badly. So take models from people you know. The ones the app recommends are published by the makers of llama.cpp or by Unsloth, and the app names their exact state, so that nobody can swap them later.
+- **No programs out of models.** Some models for MLX bring Python of their own. The app does not download such files, and refuses a model that needs them.
 - **A model on this PC gets no more rights than others.** The same tools, the same questions, the same rules.
 
 ## Pictures, videos, music and sounds

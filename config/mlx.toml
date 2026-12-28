@@ -1,0 +1,380 @@
+# MLX, the program of Apple that runs models on its own chips, with mlx-lm, which knows the models. The app installs fixed
+# versions of both and of everything they need, from the places where their makers publish them, and checks each file against
+# its sum before it is unpacked. Newer versions come with a new version of the app. Nothing of the user's own Python is
+# touched.
+# Sizes and sums: https://pypi.org/pypi/mlx/0.33.0/json and the same page of every other package, and
+# https://github.com/astral-sh/python-build-standalone/releases/tag/20261215, read on 2026-12-28. Only versions that had been
+# public for a week were taken.
+
+[program]
+title = "MLX"
+program = "python/bin/python3"
+starts = ""
+# That of MLX. When only something else in here changes it gets a "-2", so that installed copies are brought up to date.
+version = "0.33.0"
+released = "2026-12-18"
+licence = "MIT"
+page = "https://github.com/ml-explore/mlx-lm"
+address = "https://files.pythonhosted.org/packages/"
+
+# The first one that the macOS of a Mac is new enough for is taken. The newer ones can do more with the newest chips.
+
+[[program.build]]
+id = "macos-27"
+name = "For macOS 27 and newer"
+system = "macos-aarch64"
+maker = "apple"
+macos = 27
+
+[[program.build.file]]
+name = "mlx-0.33.0-cp313-cp313-macosx_27_0_arm64.whl"
+size = 682457
+sha256 = "f86f18d6266c8f4b3d6ec5efb7503ed1c411ef2de4c4fb8f7da5d4dc93050ad1"
+address = "b5/92/e85be93a379f9912cd60b315c4da96afecf3bcd9b9e775174a4ffc9583f6/mlx-0.33.0-cp313-cp313-macosx_27_0_arm64.whl"
+to = "site"
+
+[[program.build.file]]
+name = "mlx_metal-0.33.0-py3-none-macosx_27_0_arm64.whl"
+size = 83275527
+sha256 = "badd3decd5bbd9ddd905a6f35e5ac6111a72a43294acd0679b5414ab9dafc6e0"
+address = "e6/a0/07d860dc4c2a7502c8620a454975095e5423c3fa5686d9cbf69cb9698a11/mlx_metal-0.33.0-py3-none-macosx_27_0_arm64.whl"
+to = "site"
+
+[[program.build]]
+id = "macos-26"
+name = "For macOS 26 and newer"
+system = "macos-aarch64"
+maker = "apple"
+macos = 26
+
+[[program.build.file]]
+name = "mlx-0.33.0-cp313-cp313-macosx_26_0_arm64.whl"
+size = 682457
+sha256 = "d27ded162714cfd4af4a38b07814fc6924846cde823f60efe8dd9e92a17a1b57"
+address = "d8/4c/0372d5252988a86aa5d24031e3bca49a3e1d6e06044905528dc822162790/mlx-0.33.0-cp313-cp313-macosx_26_0_arm64.whl"
+to = "site"
+
+[[program.build.file]]
+name = "mlx_metal-0.33.0-py3-none-macosx_26_0_arm64.whl"
+size = 82398488
+sha256 = "a9d7fdb8586e99280ab25e3d9b978a00951f8147e8f23e2cec54c85bbd299fb7"
+address = "ca/61/cf1053951a27d0026b634f4ad46b860ff082404c44836e24a6af7ea80d0e/mlx_metal-0.33.0-py3-none-macosx_26_0_arm64.whl"
+to = "site"
+
+[[program.build]]
+id = "macos-15"
+name = "For macOS 15 and newer"
+system = "macos-aarch64"
+maker = "apple"
+macos = 15
+
+[[program.build.file]]
+name = "mlx-0.33.0-cp313-cp313-macosx_15_0_arm64.whl"
+size = 682467
+sha256 = "f4880c399eeec894697e3a5a38e66759bdf7296c3a33ac070fbb27eab85b7d63"
+address = "a1/b5/56551309f232b4bae141f2fffa01d4dca0d0056d10f7b59c33cc4f0f1fb9/mlx-0.33.0-cp313-cp313-macosx_15_0_arm64.whl"
+to = "site"
+
+[[program.build.file]]
+name = "mlx_metal-0.33.0-py3-none-macosx_15_0_arm64.whl"
+size = 46719870
+sha256 = "fa23fed91f314ab5582aafc3aef731d16b4f0ac311322363fa604817cdbaa193"
+address = "40/38/cf323af2368b4475c7d61fec941e39c7d70f5c0f1d2908abbb3ee32209a7/mlx_metal-0.33.0-py3-none-macosx_15_0_arm64.whl"
+to = "site"
+
+# What every one of them needs: a Python of its own, and mlx-lm with its packages.
+
+[[program.part]]
+name = "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+size = 22986874
+sha256 = "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
+address = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+
+[[program.part]]
+name = "annotated_doc-0.0.7-py3-none-any.whl"
+size = 5286
+sha256 = "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6"
+address = "5e/b1/9530d6bee606979d54501adcc767d958a38929827f11a524b0d93429d2ad/annotated_doc-0.0.7-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "annotated_types-0.8.0-py3-none-any.whl"
+size = 13427
+sha256 = "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+address = "99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "anyio-4.16.0-py3-none-any.whl"
+size = 134521
+sha256 = "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+address = "a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "click-8.5.1-py3-none-any.whl"
+size = 126163
+sha256 = "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+address = "31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "filelock-4.7.0-py3-none-any.whl"
+size = 250968
+sha256 = "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b"
+address = "98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "fsspec-2026.9.0-py3-none-any.whl"
+size = 221738
+sha256 = "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+address = "6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "h11-0.16.0-py3-none-any.whl"
+size = 37515
+sha256 = "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+address = "04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "hf_xet-1.8.2-cp38-abi3-macosx_11_0_arm64.whl"
+size = 3721200
+sha256 = "64917f32e5e92494afec745d5cdaddf0cd9a3dbb7939eeb1b223c5a5e108457e"
+address = "9a/81/e58d9a7790b05d6a8cbcc542780ebef1683595b67a7be077454693d609e8/hf_xet-1.8.2-cp38-abi3-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "httpcore2-2.18.1-py3-none-any.whl"
+size = 87299
+sha256 = "7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252"
+address = "3a/99/f09b0debe5548a1c72bda118309d664b281d463670d7afc54094e21784ab/httpcore2-2.18.1-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "httpx2-2.18.1-py3-none-any.whl"
+size = 99428
+sha256 = "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372"
+address = "ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "huggingface_hub-2.8.0-py3-none-any.whl"
+size = 874943
+sha256 = "e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6"
+address = "3f/46/7eaf352186f0255785a32016ea418f1f8a835b660a91c2cf14af70474ed5/huggingface_hub-2.8.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "idna-3.22-py3-none-any.whl"
+size = 70668
+sha256 = "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+address = "30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "jinja2-3.1.6-py3-none-any.whl"
+size = 134899
+sha256 = "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"
+address = "62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "kernels-0.19.3-cp310-abi3-macosx_11_0_arm64.whl"
+size = 2283067
+sha256 = "8f2bcbc0bae608f8b768fbccf95c5ecdb083c13fc5146a83d3df6f2a08048b38"
+address = "28/7c/0dde179082c3e9ebb5b6fb12bdf2542686477859c0fb8614c40edbe97cd6/kernels-0.19.3-cp310-abi3-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "markdown_it_py-4.4.0-py3-none-any.whl"
+size = 100181
+sha256 = "54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad"
+address = "18/9e/fe8e0e95757f448e97099819bdfcd0efeea28b85abb4944c13fa9165fe16/markdown_it_py-4.4.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "markupsafe-3.0.4-cp313-cp313-macosx_11_0_arm64.whl"
+size = 12061
+sha256 = "73e77980c7207854f00fc4e71fb1626868d5740ab4012623d55c7a99ad122a72"
+address = "ca/e0/4030bea613677e333c8a2c901fd405055f657f9d06acba5b7357984b6ef7/markupsafe-3.0.4-cp313-cp313-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "mdurl-0.1.2-py3-none-any.whl"
+size = 9979
+sha256 = "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"
+address = "b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "mlx_lm-0.32.2-py3-none-any.whl"
+size = 546040
+sha256 = "5c0991248cfff5872503d74f466d2532dd8cb7fb3670cb9be7a06d7305dadc04"
+address = "d1/4f/000eefdeb41388782b47e7f39904cf2d9e7e49a60df5e172097c358dba8e/mlx_lm-0.32.2-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "numpy-2.5.5-cp313-cp313-macosx_14_0_arm64.whl"
+size = 5508218
+sha256 = "e0cf407a83118faf0463ade48a4533982f1737c7c58aac29e08855f7d9ad2977"
+address = "03/bd/a1a721ab8da5632c811caf56b7735646a440eddbbf6e57817ae1a900c9c9/numpy-2.5.5-cp313-cp313-macosx_14_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "packaging-26.4-py3-none-any.whl"
+size = 140049
+sha256 = "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+address = "ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "protobuf-7.37.1-cp310-abi3-macosx_10_9_universal2.whl"
+size = 486514
+sha256 = "e68478a816f168492354ee05fea56fd114ecf3d19014a9e8bd2afb15ecb82713"
+address = "ec/5e/92e4f253cdc5a3c5ff1ddddef8342294480e75d7fd36cf3b0329ee21fa67/protobuf-7.37.1-cp310-abi3-macosx_10_9_universal2.whl"
+to = "site"
+
+[[program.part]]
+name = "pydantic-2.14.4-py3-none-any.whl"
+size = 494865
+sha256 = "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc"
+address = "8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "pydantic_core-2.50.5-cp313-cp313-macosx_11_0_arm64.whl"
+size = 2110593
+sha256 = "639a51931869c0594d8723b2f529c547db1aa33dc9571d001dc205d896170c08"
+address = "6f/8a/53d7448d3e0c3fd8fb30621ef493e5340d6779f80cba2d515fc81915f96e/pydantic_core-2.50.5-cp313-cp313-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "pygments-2.21.0-py3-none-any.whl"
+size = 1250147
+sha256 = "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+address = "71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "pyyaml-6.0.5-cp313-cp313-macosx_11_0_arm64.whl"
+size = 180512
+sha256 = "a4b16f83777eef76db37cc56ff6a00db7a9fd140e3b3eac8e3c10ba8bde7fe9b"
+address = "8b/87/1a880870af3b20046734a240d26cef63c8233c4decbed3cdcc8d04314004/pyyaml-6.0.5-cp313-cp313-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "regex-2026.12.19-cp313-cp313-macosx_11_0_arm64.whl"
+size = 300999
+sha256 = "46967511ce88502a10748162b8802afe8a2910ebf0b013079a173e71c3c5c4f8"
+address = "bc/f9/f535dddfb2b57a6cc7ec83b702e14256d8f7b2609a0e47d094a057ac1e34/regex-2026.12.19-cp313-cp313-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "rich-15.0.0-py3-none-any.whl"
+size = 310654
+sha256 = "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
+address = "82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "safetensors-0.8.0-cp310-abi3-macosx_11_0_arm64.whl"
+size = 484562
+sha256 = "c80201d22cbf405b80647a60ada77bba06c8fba2da2743ba1e89cdcc39a81f25"
+address = "f5/b1/fa7c600e7dceae12e9606c7578cbc9ff1e1ed55844883ee5c92205e86226/safetensors-0.8.0-cp310-abi3-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "sentencepiece-0.2.3-cp313-cp313-macosx_11_0_arm64.whl"
+size = 1426935
+sha256 = "80fe42d6ecd3860ee43327de31687f222af8e93f7d66e248d241cf9a0466eb73"
+address = "4e/86/7ccc32fa2059e6d9217e31fe6d502dcb24a5760013f850292f59b85dc115/sentencepiece-0.2.3-cp313-cp313-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "shellingham-1.5.4-py2.py3-none-any.whl"
+size = 9755
+sha256 = "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"
+address = "e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "tokenizers-0.23.3-cp310-abi3-macosx_11_0_arm64.whl"
+size = 3101381
+sha256 = "68649e97d5b43c44c031d8d848874a6eecae8f8fe40ea989aa777a5a83aca716"
+address = "b2/72/01e49f032bb346e5aaf06c10c74fe8aeec847173adbadd66eb7c53054bf2/tokenizers-0.23.3-cp310-abi3-macosx_11_0_arm64.whl"
+to = "site"
+
+[[program.part]]
+name = "tomlkit-0.15.3-py3-none-any.whl"
+size = 55467
+sha256 = "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1"
+address = "c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "tqdm-4.70.2-py3-none-any.whl"
+size = 80326
+sha256 = "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e"
+address = "62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "transformers-5.27.1-py3-none-any.whl"
+size = 14024846
+sha256 = "fa82934c056b7cbec8f5db14b2a9ed6ea80ca9e61594f35e434ce208ed5f3ca8"
+address = "07/b3/ddfec4c96dec0665e71b5d3df9137959e934888d392fa491532b90e8ba12/transformers-5.27.1-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "truststore-0.10.5-py3-none-any.whl"
+size = 19017
+sha256 = "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+address = "51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "typer-0.29.5-py3-none-any.whl"
+size = 124255
+sha256 = "4faa8363dddaf3637e17aa3c172ae6d8e036da07cf8956d405e9acaff78d737b"
+address = "0b/83/931bcfca2b987c78713060d24dcd017f39584588d0a6e0caafff037a4089/typer-0.29.5-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "typing_extensions-4.16.0-py3-none-any.whl"
+size = 45571
+sha256 = "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+address = "49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl"
+to = "site"
+
+[[program.part]]
+name = "typing_inspection-0.4.5-py3-none-any.whl"
+size = 14874
+sha256 = "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+address = "de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl"
+to = "site"
+
+# The kinds of models that mlx-lm 0.32.2 can run, as they call themselves in "model_type" of their config.json: the files in its
+# folder "models", and the other names in MODEL_REMAPPING of its utils.py. A model of another kind is refused before anything
+# is downloaded.
+[models]
+knows = [
+    "afm7", "afmoe", "apertus", "baichuan_m1", "bailing_hybrid", "bailing_moe", "bailing_moe_linear", "bailing_moe_v3",
+    "bitnet", "cohere", "cohere2", "dbrx", "deepseek", "deepseek_v2", "deepseek_v3", "deepseek_v32", "deepseek_v41",
+    "deepseek_v41_text", "dots1", "ernie4_5", "ernie4_5_moe", "exaone", "exaone4", "exaone_moe", "falcon_h1",
+    "falcon_mamba", "gear", "gemma", "gemma2", "gemma3", "gemma3_text", "gemma3n", "gemma4", "gemma4_text",
+    "gemma4_unified", "glm", "glm4", "glm4_moe", "glm4_moe_lite", "glm_moe_dsa", "gpt2", "gpt_bigcode", "gpt_neox",
+    "gpt_oss", "gptj", "granite", "granitemoe", "granitemoehybrid", "helium", "hunyuan", "hunyuan_v1_dense", "internlm2",
+    "internlm3", "iquestcoder", "iquestloopcoder", "jamba", "joyai_llm_flash", "kimi_k2", "kimi_k25", "kimi_k3",
+    "kimi_linear", "kimi_vl", "Klear", "laguna", "lfm2", "lfm2-vl", "lfm2_moe", "lille-130m", "llama", "llama4",
+    "llama4_text", "llava", "longcat_flash", "longcat_flash_ngram", "mamba", "mamba2", "mellum", "mimo", "mimo_v2_flash",
+    "minicpm", "minicpm3", "minimax", "minimax_m2", "minimax_m3_vl", "ministral3", "mistral", "mistral3", "mistral4",
+    "mixtral", "muse_glimmer", "muse_spark", "nanbeige", "nanochat", "nemotron", "nemotron-nas", "nemotron_h", "olmo",
+    "olmo2", "olmo3", "olmo_hybrid", "olmoe", "openelm", "phi", "phi-msft", "phi3", "phi3small", "phimoe", "phixtral",
+    "pixtral", "plamo", "plamo2", "plamo3", "prism_hadamard_qwen35", "qwen", "qwen2", "qwen2_5_vl", "qwen2_moe",
+    "qwen2_vl", "qwen3", "qwen3_5", "qwen3_5_moe", "qwen3_moe", "qwen3_next", "qwen3_vl", "qwen3_vl_moe",
+    "recurrent_gemma", "rwkv7", "seed_oss", "smollm3", "solar_open", "spark2_5", "stablelm", "starcoder2", "step3p5",
+    "talkie", "telechat3", "xverse", "youtu_llm",
+]

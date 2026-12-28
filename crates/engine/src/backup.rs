@@ -7,7 +7,7 @@
 //! database is finished under another name and takes the place of the old one in a single step, so that a cut in the
 //! middle leaves either the old state or the new one.
 
-use crate::local_models::ENGINE as LLAMA;
+use crate::local_models::{Runs, engine_setting};
 use crate::media::Side;
 use crate::settings::Settings;
 use domain::brand::{VERSION, brand};
@@ -542,7 +542,8 @@ fn learn(new: &Db, today: &Path, now: i64) -> Result<()> {
              DELETE FROM main.local_downloads;
              INSERT INTO main.local_downloads SELECT * FROM today.local_downloads;",
         )?;
-        for program in Side::ALL.map(Side::setting).into_iter().chain([LLAMA.to_string()]) {
+        let models = Runs::ALL.map(|runs| engine_setting(runs).to_string());
+        for program in Side::ALL.map(Side::setting).into_iter().chain(models) {
             tx.execute("DELETE FROM main.settings WHERE key = ?1", [&program])?;
             tx.execute("INSERT INTO main.settings SELECT * FROM today.settings WHERE key = ?1", [&program])?;
         }

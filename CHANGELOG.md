@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## 0.14.0, not released yet
 
-Your own ComfyUI works from here.
+Your own ComfyUI works from here, and Macs run the models that are made for Apple's chips.
 
 ### New
 
@@ -12,6 +12,7 @@ Your own ComfyUI works from here.
 - **Chats order from it too.** "Draw a fox for the start page" takes your workflow when it is the one in use.
 - **On this computer or on another one at home.** On this computer the models that answer make room on the graphics card first.
 - **Never a cent.** A workflow with one of ComfyUI's paid nodes is refused.
+- **MLX on Macs.** Apple's own program for its chips comes with one click, beside llama.cpp. Choose *For MLX* in the search on *My PCs*, and get any model there that is published for it. It stands beside the others: in chats, in teams, and for your other PCs. MLX needs macOS 15.
 
 ## 0.13.1, 2026-12-27
 

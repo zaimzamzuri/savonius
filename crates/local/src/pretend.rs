@@ -5,6 +5,7 @@ pub mod comfy;
 pub mod cutter;
 pub mod studio;
 
+use crate::program::Runs;
 use crate::server::Program;
 use axum::extract::{Json, State};
 use axum::http::header::CONTENT_TYPE;
@@ -12,6 +13,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
@@ -27,6 +29,9 @@ pub const ENDLESS: &str = "on and on";
 /// After these words nothing is read any more until the program is started again. That is what llama.cpp does when the
 /// memory of a card was not enough once. A text with them gets no numbers.
 pub const BREAKS: &str = "too much for me";
+
+/// Plays our server for MLX. The name of the model says what goes wrong, as above.
+pub const MLX: &str = "mlx";
 
 /// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
 pub fn spoken(words: &str) -> Vec<u8> {
@@ -49,6 +54,7 @@ pub fn program(test: &str, role: &str) -> Program {
         // Behind the two dashes the test program takes our own arguments for names of tests, and there are none like that.
         before: ["--exact", test, "--ignored", "--nocapture", "--test-threads=1", "--"].map(Into::into).to_vec(),
         set: vec![(ROLE.into(), role.into())],
+        runs: if role == MLX { Runs::Mlx } else { Runs::Llama },
     }
 }
 
@@ -81,14 +87,27 @@ pub fn play() {
     }
     if args.iter().any(|a| a == "--list-devices") {
         say("Available devices:");
+        if role == MLX {
+            say("  MLX0: Apple M1 (5461 MiB, 5461 MiB free)");
+            std::process::exit(0);
+        }
         say("  CUDA0: Pretend RTX (12288 MiB, 11000 MiB free)");
         say("  BLAS: Accelerate (0 MiB, 0 MiB free)");
         std::process::exit(0);
     }
     let file = argument(&args, "--model").unwrap_or_default().to_ascii_lowercase();
     let known = ["no-memory", "too-new", "damaged", "silent", "dies"];
+    let bad = known.into_iter().find(|k| file.contains(k));
+    if let (MLX, Some(bad)) = (role.as_str(), bad) {
+        say(match bad {
+            "no-memory" => "error: RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory",
+            "too-new" => "error: ValueError: Model type tomorrow not supported.",
+            _ => "error: RuntimeError: [load_safetensors] Incomplete metadata in model.safetensors",
+        });
+        std::process::exit(1);
+    }
     let role = match role.as_str() {
-        BY_NAME => known.into_iter().find(|k| file.contains(k)).unwrap_or("good").to_string(),
+        BY_NAME => bad.unwrap_or("good").to_string(),
         _ => role,
     };
     match role.as_str() {
@@ -131,6 +150,13 @@ async fn serve(role: String, args: Vec<String>) {
         .route("/tts", post(read))
         .route("/v1/embeddings", post(mean))
         .with_state(stage.clone());
+    if stage.role == MLX {
+        // Everything is on the graphics part, and memory for a conversation is taken when somebody speaks.
+        say("mlx:       MLX0 model buffer size = 1000.00 MiB");
+        say("mlx:       MLX0 compute buffer size = 50.00 MiB");
+        say("mlx:       MLX0 compute buffer size = 100.00 MiB");
+        return axum::serve(listener, app).await.expect("it serves until it is stopped");
+    }
     say("load_tensors: offloaded 20/33 layers to GPU");
     say("load_tensors:   CPU_Mapped model buffer size =    40.00 MiB");
     say("load_tensors:        CUDA0 model buffer size =  1000.00 MiB");
@@ -163,7 +189,17 @@ async fn props(State(s): State<Arc<Stage>>, headers: HeaderMap) -> Response {
     if !knows_key(&s, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let context = argument(&s.args, "--ctx-size").and_then(|n| n.parse().ok()).unwrap_or(32_768);
+    let context = argument(&s.args, "--ctx-size").or(argument(&s.args, "--context"));
+    let context = context.and_then(|n| n.parse().ok()).unwrap_or(32_768);
+    if s.role == MLX {
+        return Json(json!({
+            "default_generation_settings": { "n_ctx": context },
+            "modalities": { "vision": false, "audio": false },
+            "chat_template_caps": { "supports_tools": true, "supports_tool_calls": true, "supports_parallel_tool_calls": true },
+            "build_info": "mlx-lm 0.32.2, mlx 0.33.0",
+        }))
+        .into_response();
+    }
     Json(json!({
         "default_generation_settings": { "n_ctx": context },
         "total_slots": 1,
@@ -295,7 +331,9 @@ async fn chat(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
     if text.contains(SLOWLY) {
         tokio::time::sleep(Duration::from_millis(900)).await;
     }
-    let model = argument(&s.args, "--alias").unwrap_or("pretend");
+    // MLX is told no name, only a folder.
+    let folder = argument(&s.args, "--model").and_then(|m| Path::new(m).file_name()?.to_str());
+    let model = argument(&s.args, "--alias").or(folder).unwrap_or("pretend");
     let words = format!("This is {model}.");
     let usage = json!({ "prompt_tokens": text.len() / 4, "completion_tokens": written });
     if ask["stream"] == true {

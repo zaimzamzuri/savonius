@@ -1,18 +1,18 @@
-// The models on one PC of the user: what it has, llama.cpp, the models that are there, and where to get more.
+// The models on one PC of the user: what it has, llama.cpp and MLX, the models that are there, and where to get more.
 
 import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { far, post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
-import { known, oneMemory } from "../../lib/local";
+import { TITLES, engineOf, known, oneMemory } from "../../lib/local";
 import { type Local, changeLocal, topicOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { LocalView } from "../../lib/types";
 import { Button, Card, Empty, Input, Loading, Notice, Trouble, attempt, toast } from "../../ui";
 import { Browse } from "../../ui/folder";
 import { Download } from "./download";
-import { EngineCard } from "./engine";
+import { EngineCard, mlx } from "./engine";
 import { type Bring, Find, Recommended } from "./find";
 import { ModelCard, SMALL, SmallCard } from "./model";
 import { Optimizing } from "./optimize";
@@ -92,7 +92,7 @@ function Folder({ v, brand }: { v: LocalView; brand: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-64 flex-1">
             {at.id ? <Typed v={v} onPick={move} /> : <code className="block text-[0.82rem] break-all select-all">{path}</code>}
-            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) that you put there yourself show up here too. If you choose another folder, the files that are in this one stay where they are.</p>
+            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) {v.mlx && "and folders with models for MLX "}that you put there yourself show up here too. If you choose another folder, the files that are in this one stay where they are.</p>
           </div>
           {!at.id && !far && (
             <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "models" }))}>
@@ -127,15 +127,16 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
   const at = useAt();
   const { data: v, error, reload } = useData<LocalView>(at.base, topicOf(at), "settings");
   if (!v) return error ? <Trouble error={error} retry={reload} /> : <Loading />;
-  const bring: Bring = async (name, repo, files) => {
-    const alone = v.engine.state === "ready" || v.engine.work;
+  const bring: Bring = async (name, repo, files, runs = "llama") => {
+    const engine = engineOf(v, runs);
+    const alone = !engine || engine.state === "ready" || engine.work;
     const ordered = await attempt(async () => {
       await post(`${at.base}/downloads`, { repo, files: files.map((f) => f.path) });
-      // Without llama.cpp a model is only a large file.
-      if (!alone) await post(`${at.base}/engine`, {});
+      // Without the program that runs it a model is only a large file.
+      if (!alone) await post(`${at.base}/engine${runs === "llama" ? "" : `?runs=${runs}`}`, {});
       return true;
     });
-    if (ordered) toast(alone ? `${name} is on its way.` : `${name} is on its way, and llama.cpp with it.`);
+    if (ordered) toast(alone ? `${name} is on its way.` : `${name} is on its way, and ${TITLES[runs]} with it.`);
     return !!ordered;
   };
   return (
@@ -143,6 +144,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
       {error && <Trouble error={error} retry={reload} />}
       <Computer v={v} />
       <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} inside={oneMemory(v.machine)} />
+      {v.mlx && <EngineCard e={v.mlx} wish="auto" held={!!v.optimizing} inside program={mlx(at.base)} />}
       {v.optimizing && <Optimizing o={v.optimizing} />}
       {v.downloads.length > 0 && (
         <section aria-label="On their way" className="flex flex-col gap-3">

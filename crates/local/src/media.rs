@@ -173,7 +173,7 @@ impl Part {
         format!("{}/{}", self.repo, self.path)
     }
     pub fn file(&self) -> Remote {
-        Remote { path: self.path.clone(), size: self.size, sha256: self.sha256.clone() }
+        Remote { path: self.path.clone(), size: self.size, sha256: self.sha256.clone(), ..Default::default() }
     }
     pub fn is_here(&self, folder: &Path) -> bool {
         is_there(&below(folder, &self.place()), self.size)

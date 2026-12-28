@@ -2,7 +2,12 @@
 
 import type { Tone } from "../ui";
 import { number, size } from "./format";
-import type { Fit, Goal, LocalDownload, Machine, Outcome, Remote, Taken, Trial } from "./types";
+import type { Fit, Goal, LocalDownload, LocalView, Machine, Outcome, Remote, Runs, Taken, Trial } from "./types";
+
+/** The program that runs a model, as people know it. */
+export const TITLES: Record<Runs, string> = { llama: "llama.cpp", mlx: "MLX" };
+/** How it stands on that computer. */
+export const engineOf = (v: Pick<LocalView, "engine" | "mlx">, runs: Runs) => (runs === "mlx" ? v.mlx : v.engine);
 
 /** The part of a card's or a processor's name that people know it by. */
 export const known = (name: string) =>

@@ -398,7 +398,8 @@ impl Updates {
     async fn bring(&self, app: &App, note: &Note, cancel: &CancellationToken) -> Result<(), String> {
         let setup = note.setup().ok_or("The new version is not there for this kind of computer.")?;
         let address = Url::parse(&self.source.address).and_then(|u| u.join(&setup.path)).map_err(|e| e.to_string())?;
-        let piece = Piece { address: address.into(), size: setup.size, sha256: setup.sha256.clone() };
+        let piece =
+            Piece { address: address.into(), size: setup.size, sha256: setup.sha256.clone(), ..Default::default() };
         let (file, told_at) = (self.place(note), Mutex::new(Instant::now()));
         let told = |word: Word| {
             let waits = match &word {

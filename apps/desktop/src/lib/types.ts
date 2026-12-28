@@ -907,6 +907,8 @@ export interface Extra {
   path: string;
   size: number;
 }
+/** The program that runs a model. MLX is Apple's own and only exists on Macs. */
+export type Runs = "llama" | "mlx";
 export interface LocalModel {
   id: string;
   /** Its id in the list of all models. */
@@ -916,6 +918,7 @@ export interface LocalModel {
   label: string;
   place: string;
   size: number;
+  runs: Runs;
   facts: Facts;
   eyes: Extra[];
   helpers: Extra[];
@@ -976,6 +979,8 @@ export interface LocalEngine {
   old: string | null;
   /** The build that fits this computer best. */
   first: string | null;
+  /** Why it cannot come to this computer, if that can be changed. */
+  lacks?: string | null;
   version: string;
   released: string;
   licence: string;
@@ -1008,6 +1013,8 @@ export interface LocalView {
     better: string | null;
   };
   engine: LocalEngine;
+  /** Null: this computer cannot have it. A PC with an earlier version of the app does not speak of it. */
+  mlx?: LocalEngine | null;
   models: LocalModel[];
   picks: LocalPick[];
   downloads: LocalDownload[];
@@ -1309,6 +1316,8 @@ export interface FoundRepo {
 }
 export interface RepoPage extends FoundRepo {
   page: string;
+  /** Only with an earlier version of the app on another PC it is not said. */
+  runs?: Runs;
   variants: { label: string; size: number; files: Remote[]; fit: Fit }[];
   eyes: { label: string; file: Remote }[];
   helpers: { label: string; file: Remote }[];

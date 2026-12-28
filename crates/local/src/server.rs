@@ -1,8 +1,9 @@
-//! One running model: a llama-server of its own that the app starts and stops. It listens on this computer only, and it
-//! answers only to a key that is made anew at every start.
+//! One running model: a llama-server of its own that the app starts and stops, or MLX in the same way. It listens on this
+//! computer only, and it answers only to a key that is made anew at every start.
 
 use crate::fetch::stopped;
 use crate::machine::MIB;
+use crate::program::Runs;
 use crate::size_words;
 use regex::Regex;
 use reqwest::Client;
@@ -30,6 +31,7 @@ pub struct Program {
     pub exe: PathBuf,
     pub before: Vec<OsString>,
     pub set: Vec<(String, String)>,
+    pub runs: Runs,
 }
 
 /// What a model can do, as the server reports it once it runs.
@@ -43,7 +45,7 @@ pub struct Abilities {
     pub pictures: bool,
     /// The words with which it can be told how long to think, from short to long.
     pub efforts: Vec<String>,
-    /// Which llama.cpp this is.
+    /// Which llama.cpp or MLX this is.
     pub build: String,
 }
 
@@ -92,6 +94,7 @@ pub struct Running {
     pub abilities: Abilities,
     /// Seconds until it was ready.
     pub loading: f64,
+    runs: Runs,
     log: Arc<Mutex<Log>>,
     stop: CancellationToken,
     ended: watch::Receiver<Option<End>>,
@@ -222,7 +225,7 @@ pub async fn devices(program: &Program) -> Result<Vec<String>> {
     launch.timeout = Duration::from_secs(120);
     let end = process::execute(&launch, &CancellationToken::new()).await?;
     if end.code != Some(0) {
-        return Err(Failure::failed(explain(&end.output, end.code)));
+        return Err(Failure::failed(explain(program.runs, &end.output, end.code)));
     }
     let one = |line: &str| {
         let found = DEVICE.captures(line)?;
@@ -302,6 +305,7 @@ async fn try_start(
         key,
         abilities: Abilities::default(),
         loading: 0.0,
+        runs: program.runs,
         log,
         stop,
         ended,
@@ -318,8 +322,9 @@ async fn try_start(
             }
             end = over(&mut ended) => {
                 let words = running.log(LOG_LINES);
-                tracing::warn!("llama.cpp did not start (code {:?}). Its last words:\n{}", end.code, running.log(25));
-                return Err((Failure::failed(explain(&words, end.code)), words.contains("couldn't bind")));
+                let title = program.runs.title();
+                tracing::warn!("{title} did not start (code {:?}). Its last words:\n{}", end.code, running.log(25));
+                return Err((Failure::failed(explain(program.runs, &words, end.code)), words.contains("couldn't bind")));
             }
             _ = tokio::time::sleep(Duration::from_millis(200)) => {}
         }
@@ -377,10 +382,10 @@ impl Running {
     }
     /// Waits until it ends, and says why if nobody wanted that. Whoever waits does not keep it alive.
     pub fn end(&self) -> impl Future<Output = Option<String>> + Send + use<> {
-        let (mut ended, log) = (self.ended.clone(), self.log.clone());
+        let (mut ended, log, runs) = (self.ended.clone(), self.log.clone(), self.runs);
         async move {
             let end = over(&mut ended).await;
-            (!end.wanted).then(|| explain(&lock(&log).end(LOG_LINES), end.code))
+            (!end.wanted).then(|| explain(runs, &lock(&log).end(LOG_LINES), end.code))
         }
     }
     /// Ends it and waits until its memory is free again.
@@ -413,14 +418,22 @@ pub(crate) fn cannot_run(title: &str, code: Option<i32>) -> Option<String> {
 }
 
 /// Makes a sentence with a way out of what the server wrote last.
-fn explain(log: &str, code: Option<i32>) -> String {
-    if let Some(why) = cannot_run("llama.cpp", code) {
+fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
+    let title = runs.title();
+    if let Some(why) = cannot_run(title, code) {
         return why;
     }
     let low = log.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
-    if has(&["unknown model architecture", "unknown pre-tokenizer"]) {
-        return "This model is newer than the llama.cpp of this app. A coming version of the app will know it. Until then choose another model.".into();
+    if has(&["unknown model architecture", "unknown pre-tokenizer"])
+        || (low.contains("model type") && low.contains("not supported"))
+    {
+        return format!(
+            "This model is newer than the {title} of this app. A coming version of the app will know it. Until then choose another model."
+        );
+    }
+    if low.contains("trust_remote_code") {
+        return "This model needs a program of its own that comes with it. The app runs no programs of strangers, so choose another model.".into();
     }
     if has(&[
         "out of memory",
@@ -429,6 +442,9 @@ fn explain(log: &str, code: Option<i32>) -> String {
         "outofdevicememory",
         "bad allocation",
         "not enough memory",
+        // As Apple's Metal says it.
+        "insufficient memory",
+        "attempting to allocate",
     ]) {
         return "There was not enough memory for the model. Let it remember less (a smaller context), close other programs, above all games and videos, or choose a smaller model.".into();
     }
@@ -438,21 +454,25 @@ fn explain(log: &str, code: Option<i32>) -> String {
         "invalid magic",
         "failed to read magic",
         "invalid data",
+        // And as MLX does.
+        "[load_safetensors]",
+        "no safetensors found",
+        "parameters not in model",
     ]) {
         return "The file of the model is damaged or not complete. Delete it and download it again.".into();
     }
     if let Some(line) =
         log.lines().find(|l| l.contains("error while handling argument") || l.contains("error: invalid argument"))
     {
-        return format!("llama.cpp does not accept one of the additional options: {}", short(line));
+        return format!("{title} does not accept one of the additional options: {}", short(line));
     }
     let last = log.lines().rev().find(|l| {
         let l = l.to_ascii_lowercase();
         l.contains("error") || l.contains("failed") || l.contains("exception")
     });
     match last.or_else(|| log.lines().rev().find(|l| !l.trim().is_empty())) {
-        Some(line) => format!("llama.cpp ended by itself. Its last words: {}", short(line)),
-        None => format!("llama.cpp ended without a word (code {}).", code.map_or("none".into(), |c| c.to_string())),
+        Some(line) => format!("{title} ended by itself. Its last words: {}", short(line)),
+        None => format!("{title} ended without a word (code {}).", code.map_or("none".into(), |c| c.to_string())),
     }
 }
 
@@ -648,9 +668,37 @@ mod tests {
 
     #[test]
     fn numbers_of_windows() {
-        assert!(explain("", Some(0xC000_0135_u32 as i32)).contains(RUNTIME));
-        assert!(explain(" \n", Some(7)).contains("without a word (code 7)"));
-        assert!(explain("llama_x: error: no luck", Some(1)).contains("no luck"));
-        assert!(explain("error while handling argument \"--foo\": x", Some(1)).contains("additional options"));
+        let explain = |log: &str, code: i32| super::explain(Runs::Llama, log, Some(code));
+        assert!(explain("", 0xC000_0135_u32 as i32).contains(RUNTIME));
+        assert!(explain(" \n", 7).contains("without a word (code 7)"));
+        assert!(explain("llama_x: error: no luck", 1).contains("no luck"));
+        assert!(explain("error while handling argument \"--foo\": x", 1).contains("additional options"));
+    }
+
+    #[test]
+    fn what_mlx_says_in_the_words_of_the_app() {
+        for (line, words) in [
+            ("error: ValueError: Model type tomorrow not supported.", "newer than the MLX"),
+            (
+                "error: RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory (00000008:kIOGPUCommandBufferCallbackErrorOutOfMemory)",
+                "not enough memory",
+            ),
+            (
+                "error: RuntimeError: [metal::malloc] Attempting to allocate 9 bytes which is greater than the maximum allowed buffer size of 8 bytes.",
+                "not enough memory",
+            ),
+            (
+                "error: RuntimeError: [load_safetensors] Invalid json header length model.safetensors",
+                "download it again",
+            ),
+            (
+                "error: ValueError: The repository contains custom code. Please pass the argument `trust_remote_code=True`",
+                "programs of strangers",
+            ),
+            ("error: KeyError: 'x'", "MLX ended by itself"),
+        ] {
+            let why = explain(Runs::Mlx, line, Some(1));
+            assert!(why.contains(words), "{line}: {why}");
+        }
     }
 }

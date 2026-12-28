@@ -422,6 +422,9 @@ mod tests {
             r#"{"error":{"message":"This model's maximum context length is 131072 tokens.","code":"context_length_exceeded"}}"#,
         );
         assert_eq!(e.kind, ErrorKind::ContextTooLong);
+        // MLX says it in plain words.
+        let e = read(400, r#"{"error": "request (7929 tokens) exceeds the available context size (4096 tokens)"}"#);
+        assert_eq!(e.kind, ErrorKind::ContextTooLong);
     }
 
     #[test]

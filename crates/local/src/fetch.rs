@@ -6,6 +6,7 @@ use futures_util::StreamExt;
 use reqwest::{Client, Response, StatusCode, Url, header, redirect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
@@ -23,6 +24,8 @@ const PAUSES: &[u64] = &[1, 2, 5, 10, 20, 30, 60, 60];
 const SILENCE: Duration = Duration::from_secs(45);
 const LONGEST_PAUSE: u64 = 180;
 const LONGEST_LIST: usize = 32 << 20;
+/// A page keeps files up to this size in Git itself, and names them by Git's own sum.
+const MOST_IN_GIT: u64 = 32 << 20;
 
 /// A file on the web, and how to tell that it arrived whole.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +33,30 @@ pub struct Piece {
     pub address: String,
     pub size: u64,
     pub sha256: String,
+    /// Small files on Hugging Face have no other sum than the one by which Git knows them.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub git: String,
+}
+
+impl Piece {
+    /// Whether this is the file that was meant. `sum` is the SHA-256 of what came. A file without any sum is never right.
+    fn is(&self, file: &Path, sum: &str) -> std::io::Result<bool> {
+        if !self.sha256.is_empty() {
+            return Ok(sum.eq_ignore_ascii_case(&self.sha256));
+        }
+        if self.git.is_empty() || self.size > MOST_IN_GIT {
+            return Ok(false);
+        }
+        Ok(git_sum(&std::fs::read(file)?).eq_ignore_ascii_case(&self.git))
+    }
+}
+
+/// The sum by which Git knows a file.
+pub fn git_sum(bytes: &[u8]) -> String {
+    let mut own = Sha1::new();
+    own.update(format!("blob {}\0", bytes.len()));
+    own.update(bytes);
+    words_of(own)
 }
 
 /// What is heard of a file on its way.
@@ -215,7 +242,7 @@ impl Fetch {
         // Until all of it is really on the drive takes a while.
         let closed = tokio::task::spawn_blocking(move || writer.close()).await;
         let sum = closed.map_err(|e| Failure::failed(e.to_string()))?.map_err(|e| no_writing(&part, &e))?;
-        if !sum.eq_ignore_ascii_case(&piece.sha256) {
+        if !piece.is(&part, &sum).map_err(|e| no_writing(&part, &e))? {
             let _ = std::fs::remove_file(&part);
             return Err(Failure::failed(
                 "The file arrived damaged: its sum is not the one its makers name. Nothing of it was kept. Download it again.",
@@ -368,7 +395,7 @@ pub fn sum_of(file: &Path) -> std::io::Result<String> {
     }
 }
 
-fn words_of(sum: Sha256) -> String {
+fn words_of(sum: impl Digest) -> String {
     sum.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -511,7 +538,12 @@ mod tests {
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             // What an earlier run of the app has left.
             std::fs::write(part_of(&to), &file[..400_000]).unwrap();
-            let piece = Piece { address: format!("{address}/moved"), size: file.len() as u64, sha256: sum(&file) };
+            let piece = Piece {
+                address: format!("{address}/moved"),
+                size: file.len() as u64,
+                sha256: sum(&file),
+                ..Default::default()
+            };
             let seen = AtomicU64::new(0);
             let told = |w: Word| match w {
                 Word::There(n) => seen.store(n, Ordering::SeqCst),
@@ -532,6 +564,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_small_file_is_known_by_the_sum_of_git() {
+        // What "git hash-object" says about a file with this one line.
+        assert_eq!(git_sum(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
+        let file = content(1_000);
+        let server =
+            Arc::new(Server { file: file.clone(), breath: usize::MAX, ranges: true, asked: AtomicUsize::new(0) });
+        let address = format!("{}/moved", serve(server).await);
+        let folder = crate::sample::folder();
+        let (fetch, cancel) = (Fetch::new("test").unwrap().hasty(), CancellationToken::new());
+        let right = Piece { address, size: 1_000, git: git_sum(&file), ..Default::default() };
+        fetch.file(&right, &folder.join("a.json"), &cancel, &|_| {}).await.unwrap();
+        assert_eq!(std::fs::read(folder.join("a.json")).unwrap(), file);
+        for wrong in [
+            Piece { git: git_sum(b"another"), ..right.clone() },
+            // The better sum decides, if there is one.
+            Piece { sha256: "0".repeat(64), ..right.clone() },
+            Piece { git: String::new(), ..right.clone() },
+        ] {
+            assert!(fetch.file(&wrong, &folder.join("b.json"), &cancel, &|_| {}).await.is_err(), "{wrong:?}");
+            assert!(!folder.join("b.json").exists());
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
     async fn a_wrong_file_gets_no_name() {
         let file = content(300_000);
         let server =
@@ -541,7 +598,7 @@ mod tests {
         let to = folder.join("model.gguf");
         let fetch = Fetch::new("test").unwrap().hasty();
         let get = async |path: &str, size: u64, sha256: String| {
-            let piece = Piece { address: format!("{address}/{path}"), size, sha256 };
+            let piece = Piece { address: format!("{address}/{path}"), size, sha256, ..Default::default() };
             fetch.file(&piece, &to, &CancellationToken::new(), &|_| {}).await.unwrap_err().message
         };
         let size = file.len() as u64;
@@ -551,7 +608,7 @@ mod tests {
         assert!(get("away", size, sum(&file)).await.contains("not safe"));
         assert!(get("file", u64::MAX / 8, sum(&file)).await.contains("not enough room"));
         assert!(!to.exists(), "nothing of it counts as a model");
-        let no = Piece { address: "http://example.com/x".into(), size: 5, sha256: String::new() };
+        let no = Piece { address: "http://example.com/x".into(), size: 5, sha256: String::new(), ..Default::default() };
         assert!(
             fetch
                 .file(&no, &to, &CancellationToken::new(), &|_| {})
@@ -566,7 +623,8 @@ mod tests {
     #[tokio::test]
     async fn a_lost_connection_is_said_while_it_is_tried_again() {
         let folder = crate::sample::folder();
-        let piece = Piece { address: "http://127.0.0.1:1/file".into(), size: 10, sha256: String::new() };
+        let piece =
+            Piece { address: "http://127.0.0.1:1/file".into(), size: 10, sha256: String::new(), ..Default::default() };
         let heard = std::sync::Mutex::new(vec![]);
         let told = |w: Word| {
             if let Word::Waits(why) = w {
@@ -588,7 +646,12 @@ mod tests {
         let address = serve(server).await;
         let folder = crate::sample::folder();
         let to = folder.join("model.gguf");
-        let piece = Piece { address: format!("{address}/file"), size: file.len() as u64, sha256: sum(&file) };
+        let piece = Piece {
+            address: format!("{address}/file"),
+            size: file.len() as u64,
+            sha256: sum(&file),
+            ..Default::default()
+        };
         let cancel = CancellationToken::new();
         let stop = cancel.clone();
         // As soon as the first piece is there.
