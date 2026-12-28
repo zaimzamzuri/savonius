@@ -42,6 +42,7 @@ Updated on 27 December 2026, for version 0.13.1.
 | 31 A video editor that the AI can use | A timeline beside the chat that the user and models change in the same way, words written down with their times, pauses and ums cut out, titles, music, subtitles in several languages, the format for telephones, every step taken back, and a finished file. **Tried on Windows and on a Mac with the real FFmpeg, the real Whisper and a small real model** |
 | 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. For 0.14.0. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
 | 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. For 0.14.0. **[Tried with the real MLX](#mlx-what-was-really-checked) on Macs of GitHub** |
+| 34 OpenVINO with a chip by Intel | The same for Windows, with Intel's own server: brought with one click, its models searched and loaded from Hugging Face, conversations, pictures, tools, thinking, answers in a given form, two answers at the same time. For 0.14.0. **[Tried with the real OpenVINO](#openvino-what-was-really-checked) on PCs of GitHub, on processors only** |
 
 ## Packaging and release
 
@@ -304,6 +305,36 @@ On 28 December 2026, with the whole app on two Macs of GitHub (macOS 26 and macO
 | Deleting the model, removing MLX, closing the app | Nothing stays behind, and llama.cpp stays |
 
 **Still to be tried:** a larger model on a Mac with more memory.
+
+## OpenVINO: what was really checked
+
+On 28 December 2026, with the whole app on Windows PCs of GitHub (4 threads and 16 GB of memory each, without graphics), with OpenVINO Model Server 2026.5.1 as the app brings it, and with small models by Intel in int4: Qwen3 0.6B and 1.7B, and Qwen3.5 0.8B. GitHub gives processors by Intel or by AMD, as it comes. Where it was one by Intel, the app offered OpenVINO by itself. For the longer trials the app was told that there is one, so that they could run on both.
+
+| | |
+|---|---|
+| OpenVINO, brought with one click | Works. 9 to 13 seconds for 148 MB. Stopping it on its way works too |
+| A PC without a chip by Intel | OpenVINO is not offered there, and refused with a reason |
+| The search, the page of a model, its download | Works. Only models are shown that hold conversations and that this OpenVINO can run |
+| *Get it* in the window without OpenVINO | Brings the model and OpenVINO together. A chat follows in the same window |
+| Answers, also after thinking | Works |
+| Going on with a chat | What was read before is not read again: 1,056 of 1,100 tokens were still there |
+| Finding a word again in a text of 4,700 tokens | Four of four with the 0.6B model, also where a part had been read before. In one of 10,200 tokens it gave a similar word instead |
+| Pictures | Three pictures of one colour each, and Qwen3.5 0.8B named all three |
+| Reading a file with a tool, and answering from it | The 1.7B model did it in three of three tries |
+| An answer in a given form | Kept to by the program itself |
+| Two answers at the same time | Works. Each has half of the memory for conversations |
+| Stopping an answer | Works, and the next one comes at once |
+| A chat that fills its memory | The answer ends there and is marked as not finished |
+| A question that is too long | Refused with a reason before it is sent |
+| Half a file, a missing one, a folder with orders of its own for the program | Refused with a reason. A graph of a stranger beside a model was not read |
+| A folder with letters beyond A to Z | Works where Windows keeps short names, as it does on its own drive. On a drive without them the app says so and names the way out |
+| Somebody without the key, a page in a browser | Get no answer. The server listens only on this computer |
+| What it writes down | Nothing of what was said |
+| llama.cpp beside it, with a model of its own | Both answer at the same time |
+| OpenVINO ended by force | The next question loads the model again |
+| Deleting the model, removing OpenVINO, closing the app | Nothing stays behind, and llama.cpp stays |
+
+**Still to be tried:** graphics by Intel, in a processor or as a card.
 
 ## The video editor: what was really checked
 

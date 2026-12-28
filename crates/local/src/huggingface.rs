@@ -193,7 +193,11 @@ impl HuggingFace {
         // The MLX of this app only reads and writes texts, whatever the model could do elsewhere.
         let blind = kinds.is_some_and(|k| k.runs == Runs::Mlx);
         let seen = |f: Found| Found { pictures: f.pictures && !blind, ..f };
-        let talks = |v: &&Value| kinds.is_none() || (other_work(v).is_none() && !template(v).is_empty() && !is_toy(v));
+        // MLX knows by itself how to speak with a few models that do not say it.
+        let must_say = kinds.is_some_and(|k| k.runs == Runs::OpenVino);
+        let talks = |v: &&Value| {
+            kinds.is_none() || (other_work(v).is_none() && !is_toy(v) && !(must_say && template(v).is_empty()))
+        };
         let list = list.iter().filter(talks).map(found);
         Ok(list.filter(|f| is_repo(&f.repo) && runs(f)).map(seen).take(MOST_FOUND).collect())
     }
@@ -553,12 +557,19 @@ mod tests {
                 "pipeline_tag": "image-text-to-text", "config": { "model_type": kind, "chat_template_jinja": "{{ tools }}" }
             })
         };
+        // This one has no template, and that one only looks as if it could answer.
+        let mut quiet = one("qwen3");
+        (quiet["id"], quiet["config"]["chat_template_jinja"]) = (json!("mlx-community/quiet"), Value::Null);
+        let mut numbers = one("qwen3");
+        (numbers["id"], numbers["pipeline_tag"]) = (json!("mlx-community/numbers"), json!("feature-extraction"));
         let app = axum::Router::new()
             .route(
                 "/api/models",
                 get(async move |Query(q): Query<HashMap<String, String>>| {
                     assert_eq!(q["filter"], "mlx");
-                    axum::Json(json!([one("qwen3"), one("tomorrow"), { "id": "mlx-community/a-voice" }]))
+                    axum::Json(
+                        json!([one("qwen3"), quiet, numbers, one("tomorrow"), { "id": "mlx-community/a-voice" }]),
+                    )
                 }),
             )
             .route(
@@ -579,7 +590,8 @@ mod tests {
         let kinds = Kinds { runs: Runs::Mlx, knows: ["qwen3".to_string()].into() };
 
         let list = place.search("", Some(&kinds), &cancel).await.unwrap();
-        assert_eq!(list.iter().map(|f| f.repo.as_str()).collect::<Vec<_>>(), ["mlx-community/qwen3-1B-4bit"]);
+        let shown: Vec<_> = list.iter().map(|f| f.repo.as_str()).collect();
+        assert_eq!(shown, ["mlx-community/qwen3-1B-4bit", "mlx-community/quiet"]);
         assert!(list[0].tools && !list[0].pictures, "MLX only reads and writes texts here");
 
         let repo = place.look("mlx-community/qwen3-1B-4bit", Some(&kinds), &cancel).await.unwrap();

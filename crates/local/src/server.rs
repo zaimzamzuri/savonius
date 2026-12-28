@@ -469,6 +469,7 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
         // And OpenVINO.
         "incorrect weights in bin file",
         "is_valid_weights_range",
+        "pugi::status_ok",
     ]) {
         return "The file of the model is damaged or not complete. Delete it and download it again.".into();
     }
@@ -735,6 +736,10 @@ mod tests {
         for (reason, words) in [
             (
                 "Check 'is_valid_weights_range(m_weights_provider->size(), offset, size)' failed at src\\core\\x.cpp:900:\nIncorrect weights in bin file!",
+                "download it again",
+            ),
+            (
+                "Check 'res.status == pugi::status_ok' failed at src\\frontends\\ir\\src\\input_model.cpp:218:\nError parsing start element tag at offset 49999",
                 "download it again",
             ),
             (
