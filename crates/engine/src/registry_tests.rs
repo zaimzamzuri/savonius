@@ -241,6 +241,20 @@ async fn failures_rest_a_route_longer_and_longer() {
     assert_eq!(lab.registry.route(&id).unwrap().route.caps.tools, Some(false));
 }
 
+/// Whoever closed a game and asked again waited for up to 110 seconds, although the model had room by then.
+#[tokio::test]
+async fn a_model_of_ones_own_rests_only_briefly() {
+    let lab = Lab::with(&[("one", "glm-5.3")]).await;
+    let id = lab.route_id("one", "glm-5.3");
+    let route = lab.registry.route(&id).unwrap().route;
+    for _ in 0..8 {
+        let error = ProviderError::not_sent(ErrorKind::LocalModelFailed, "There is not enough free memory.");
+        lab.registry.note_failure(&route, &error, false).unwrap();
+    }
+    let pause = lab.registry.route(&id).unwrap().state.cooldown_until.unwrap() - lab.clock.now();
+    assert!((1..=18_750).contains(&pause), "{pause}");
+}
+
 fn said(key: &str, funded: Option<bool>) -> AccountInput {
     AccountInput { key: Some(key.into()), funded, ..Default::default() }
 }

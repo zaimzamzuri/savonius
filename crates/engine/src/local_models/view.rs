@@ -97,7 +97,8 @@ impl LocalModels {
 
     fn model_view(&self, s: &State, m: &Model, machine: &Machine) -> Value {
         let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
-        let need = kept.need(m);
+        let settings = self.settings_of(s, m, &kept);
+        let need = kept.need(m, &settings);
         let state = match s.loaded.get(&m.id) {
             _ if s.starting.iter().any(|c| c.id == m.id) => "loading",
             Some(l) if l.is_busy() => "busy",
@@ -117,7 +118,7 @@ impl LocalModels {
             "place": m.place(), "size": m.size, "runs": m.runs, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
             "state": state, "coming": coming, "problem": m.problem.as_ref().or(s.problems.get(&m.id)),
             "need": need, "fit": fit(need, machine),
-            "tuning": kept.tuning, "context": kept.tuning.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),
+            "tuning": kept.tuning, "context": settings.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),
             "outcome": kept.outcome, "tuned_at": kept.tuned_at, "used_at": kept.used_at,
             // Another card, driver or llama.cpp may want other settings.
             "tuned_here": kept.tuned_for.as_ref().map(|mark| *mark == format!("{} | {engine}", machine.mark())),

@@ -1183,6 +1183,8 @@ impl Registry {
                 self.learn_no_tools(&route.id)?;
                 (None, false)
             }
+            // On the user's own computer a long pause protects nobody, and what took the memory can be closed at once.
+            ErrorKind::LocalModelFailed => (Some(now + growing(3_000, 15_000, failures.into())), true),
             kind if kind.is_outage() => {
                 (Some(retry_at.unwrap_or(now + growing(3_000, 15 * MINUTE, failures.into()))), true)
             }

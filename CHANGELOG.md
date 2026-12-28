@@ -12,7 +12,11 @@ Your own ComfyUI works from here, and Macs run the models that are made for Appl
 - **Chats order from it too.** "Draw a fox for the start page" takes your workflow when it is the one in use.
 - **On this computer or on another one at home.** On this computer the models that answer make room on the graphics card first.
 - **Never a cent.** A workflow with one of ComfyUI's paid nodes is refused.
-- **MLX on Macs.** Apple's own program for its chips comes with one click, beside llama.cpp. Choose *For MLX* in the search on *My PCs*, and get any model there that is published for it. It stands beside the others: in chats, in teams, and for your other PCs. MLX needs macOS 15.
+- **MLX on Macs.** Apple's own program for its chips comes with one click, beside llama.cpp. Choose *For MLX* in the search on *My PCs*, and get one of the many models that are published for it. It stands beside the others: in chats, in teams, and for your other PCs. MLX needs macOS 15.
+
+### Repaired
+
+- **A model on your own computer that found no room** can be asked again right after you have closed something. Until now each failure made the next question wait longer, up to several minutes.
 
 ## 0.13.1, 2026-12-27
 

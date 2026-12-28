@@ -13,8 +13,8 @@
 - **No programs out of models.** A model that brings Python of its own is refused before it is loaded.
 - **Known before it is downloaded.** The kinds of models that this MLX can run stand in the same file. The search shows only those, and any other one is refused with a reason.
 - **Texts only.** Models for MLX see no pictures here. The same model as a file for llama.cpp does.
-- **Few settings.** MLX always works with the whole graphics part, so there is nothing for Optimize to try.
+- **Few settings.** MLX always works with the whole graphics part, so there is nothing for Optimize to try. How much a conversation remembers goes by the memory of the Mac, and by what is free when the model is loaded. Whoever sets it has the last word.
 
 **Alternatives.** Asking the user to install Python and mlx-lm would be the end of "one click". The server of mlx-lm without changes would give every web page in a browser a way to the model. LM Studio and Ollama run MLX too, and whoever has one of them can add its address.
 
-**Consequences.** MLX brings about forty packages of other people, which run with the rights of the user as llama.cpp does. Our server uses inner parts of mlx-lm, so a newer version has to be tried out together with the app. MLX needs macOS 15, and a Mac that only exists in software may have no graphics part for it.
+**Consequences.** MLX brings about forty packages of other people, which run with the rights of the user as llama.cpp does. Our server uses inner parts of mlx-lm, so a newer version has to be tried out together with the app. MLX needs macOS 15 and the graphics part of the chip. With the processor alone even a very small model gave no answer in fifteen minutes, so the app does not start it there.

@@ -291,7 +291,7 @@ impl LocalModels {
                             "llama.cpp runs, but it does not find the graphics card. A newer driver from the maker of the card usually helps. This was the build \"{}\".",
                             build.name
                         ),
-                        Runs::Mlx => "MLX runs, but it does not find the graphics part of this Mac. A Mac that only exists in software has none. llama.cpp runs without it.".into(),
+                        Runs::Mlx => "MLX runs, but it does not find the graphics part of this Mac. A Mac that only exists in software can lack it. llama.cpp runs without it.".into(),
                     });
                 }
                 Ok(devices) => {

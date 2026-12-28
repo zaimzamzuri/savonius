@@ -70,7 +70,7 @@ What the marks mean:
 - It needs macOS 15 or newer.
 - You see at once if a model is of a kind that this MLX does not know yet.
 - Models for MLX read and write texts. For pictures take the same model for llama.cpp.
-- There is no *Optimize* for them, because MLX always works with the whole graphics part. What can be set is under *⋯ > Settings*.
+- There is no *Optimize* for them, because MLX always works with the whole graphics part. How much a chat remembers goes by the memory of your Mac. What can be set is under *⋯ > Settings*.
 
 **What matters to you?** Optimize asks that first. *Balanced* is fast and remembers as much as costs no speed. *Fastest* remembers less of a long chat. *Longest memory* is for long work on code. Settings that could make answers worse are never tried.
 

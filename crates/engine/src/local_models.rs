@@ -137,9 +137,16 @@ impl Kept {
     fn able(&self) -> Option<&Abilities> {
         self.abilities.as_ref().filter(|_| self.ran_so().is_some())
     }
-    fn need(&self, model: &Model) -> Need {
-        let beside = model.beside(&self.tuning);
-        let estimate = fit::need(&model.facts, &self.tuning, beside);
+    /// What it starts with. Nothing finds better settings for MLX, so what nobody chose there goes by the size of the computer.
+    fn settings(&self, model: &Model, machine: &Machine) -> Tuning {
+        match model.runs {
+            Runs::Llama => self.tuning.clone(),
+            Runs::Mlx => fit::with_room(&model.facts, &self.tuning, |need| fit::holds(need, machine)),
+        }
+    }
+    fn need(&self, model: &Model, settings: &Tuning) -> Need {
+        let beside = model.beside(settings);
+        let estimate = fit::need(&model.facts, settings, beside);
         // MLX takes the memory for a conversation only when it is written, so what it had says little about what it may need.
         if model.runs == Runs::Mlx {
             return estimate;
@@ -189,6 +196,8 @@ impl Motor {
 struct Loaded {
     id: String,
     title: String,
+    /// What it was started with.
+    settings: Tuning,
     running: Running,
     /// One for each answer it can write at the same time.
     turns: Arc<Semaphore>,
@@ -597,6 +606,16 @@ impl LocalModels {
         (models, awake, trying)
     }
 
+    /// What a model runs with right now, or will be started with.
+    fn settings_of(&self, s: &State, model: &Model, kept: &Kept) -> Tuning {
+        let now = s.loaded.get(&model.id).map(|l| &l.settings).filter(|_| kept.tuning.context.is_none());
+        match (now, &s.machine) {
+            (Some(now), _) => now.clone(),
+            (None, Some((_, machine))) => kept.settings(model, machine),
+            (None, None) => kept.tuning.clone(),
+        }
+    }
+
     /// The models as a provider would list them.
     fn listed(&self, s: &State) -> Vec<ListedModel> {
         let coming: Vec<&str> = s.active.iter().flat_map(|a| a.places.iter().map(String::as_str)).collect();
@@ -607,9 +626,11 @@ impl LocalModels {
         });
         let one = |m: &Model| {
             let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
-            let (able, tuning) = (kept.able(), &kept.tuning);
+            let (able, tuning) = (kept.able(), &self.settings_of(s, m, &kept));
             let shared = tuning.context(&m.facts) / tuning.at_once.unwrap_or(1).max(1);
-            let context = able.map(|a| a.context).filter(|n| *n > 0).unwrap_or(shared);
+            // With MLX the next start can have more room than the last one had.
+            let known = able.filter(|_| m.runs == Runs::Llama).map(|a| a.context).filter(|n| *n > 0);
+            let context = known.unwrap_or(shared);
             let sees = able.map_or(m.eyes_for(tuning).is_some(), |a| a.pictures);
             let levels =
                 if m.facts.thinks { levels(able.map(|a| a.efforts.as_slice()).unwrap_or_default()) } else { vec![] };
@@ -753,13 +774,24 @@ impl LocalModels {
         told: Told<'_>,
     ) -> Result<()> {
         let kept = self.kept(model);
-        let need = kept.need(model);
+        let mut settings = kept.settings(model, &self.machine(false).await);
+        let mut need = kept.need(model, &settings);
         if kept.tuning.uses_card() {
             self.hush(|h| h.card && h.is_idle(small::NEEDED)).await;
         }
-        let machine = self.make_room(need, &kept.tuning, anyway, true, told).await?;
+        let machine = match self.make_room(need, &settings, anyway, true, told).await {
+            // Other programs have taken a lot. A conversation that remembers less is better than none.
+            Err(e) if model.runs == Runs::Mlx && kept.tuning.context.is_none() && e.kind == FailureKind::Failed => {
+                let machine = self.machine(true).await;
+                let has_room = |n| !matches!(fit::start(n, &kept.tuning, &machine, false), Start::Tight(..));
+                settings = fit::with_room(&model.facts, &kept.tuning, has_room);
+                need = kept.need(model, &settings);
+                self.make_room(need, &settings, anyway, true, told).await?
+            }
+            out => out?,
+        };
         told(&format!("Loading {} into memory.", model.title()));
-        let (running, engine) = self.run(model, &kept.tuning, &machine, need, cancel).await?;
+        let (running, engine) = self.run(model, &settings, &machine, need, cancel).await?;
         let (taken, abilities) = (running.taken(), running.abilities.clone());
         tracing::info!(
             "{} is in memory after {:.1} s: {} on the card, {} in RAM",
@@ -780,6 +812,7 @@ impl LocalModels {
         let loaded = Arc::new(Loaded {
             id: model.id.clone(),
             title: model.title(),
+            settings,
             running,
             turns: Arc::new(Semaphore::new(at_once as usize)),
             at_once,

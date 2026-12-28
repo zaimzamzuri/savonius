@@ -17,7 +17,7 @@ use local::pretend::{self, BY_NAME, SLOWLY};
 use local::program::{Build, Packed};
 use local::sample::Sample;
 use serde_json::{Value, json};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(crate) const SMALL: &str = "small:q4_k_m";
@@ -648,6 +648,59 @@ async fn a_mac_runs_both_kinds_of_models() {
     let view = next.local.view().await;
     assert_eq!((view["mlx"]["state"].as_str(), view["engine"]["state"].as_str()), (Some("missing"), Some("ready")));
     assert_eq!(view["models"].as_array().unwrap().len(), 2);
+}
+
+/// A Mac with 7 GB called a model of 0.3 GB too large, because a conversation of the usual length would need 3.5 GB.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_a_small_mac_a_conversation_with_mlx_remembers_less() {
+    let free = Arc::new(AtomicU64::new(3_600 * MIB));
+    let now = free.clone();
+    let machine = move |_| Machine {
+        system: "macos-aarch64".into(),
+        macos: 26,
+        cards: vec![Card { maker: Maker::Apple, memory: 4_778 * MIB, shared: true, ..Default::default() }],
+        memory: Memory { total: 7 * GIB, free: now.load(Ordering::Relaxed) },
+        ..Default::default()
+    };
+    let lab = Lab::built(Arc::new(SystemClock), StandIn { machine: Some(Arc::new(machine)), ..mac(26) });
+    let folder = shelf(&lab, "Qwen3-0.6B-4bit");
+    local::sample::mlx(&folder, "qwen3");
+    let about = json!({
+        "model_type": "qwen3", "hidden_size": 1_024, "head_dim": 128, "num_hidden_layers": 28, "num_attention_heads": 16,
+        "num_key_value_heads": 8, "max_position_embeddings": 40_960, "quantization": { "group_size": 64, "bits": 4 }
+    });
+    std::fs::write(folder.join("config.json"), about.to_string()).unwrap();
+    put_mlx(&lab);
+    lab.local.install(Runs::Mlx).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    lab.local.look().await;
+    let window = || {
+        let routes = lab.registry.routes(crate::registry::Which::NotPaid).unwrap();
+        routes.iter().find(|r| r.route.upstream_id == APPLE).unwrap().route.caps.context_window
+    };
+    let seen = async || {
+        let m = shown(&lab, APPLE).await;
+        (m["context"].as_u64().unwrap(), m["fit"].as_str().unwrap().to_string())
+    };
+    assert_eq!(seen().await, (16_384, "card".into()));
+    ask(&lab, "Hello", &[APPLE]).await.0.unwrap();
+    assert_eq!((shown(&lab, APPLE).await["abilities"]["context"].as_u64(), window()), (Some(16_384), Some(16_384)));
+
+    // Other programs have taken a lot since then.
+    lab.local.stop(APPLE);
+    until("it has left", || lab.local.state().leaving.is_empty()).await;
+    free.store(2_200 * MIB, Ordering::Relaxed);
+    ask(&lab, "Hello", &[APPLE]).await.0.unwrap();
+    assert_eq!((seen().await.0, window()), (8_192, Some(8_192)));
+    lab.local.stop(APPLE);
+    until("it has left", || lab.local.state().leaving.is_empty()).await;
+    assert_eq!(seen().await.0, 16_384, "the next start can have more room");
+
+    // What the user has chosen stays, and it is said when that has no room.
+    lab.local.change(APPLE, Tuning { context: Some(32_768), ..Default::default() }).unwrap();
+    assert_eq!(seen().await.0, 32_768);
+    let e = ask(&lab, "Hello", &[APPLE]).await.0.unwrap_err();
+    assert!(e.message.contains("not enough free memory"), "{e:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

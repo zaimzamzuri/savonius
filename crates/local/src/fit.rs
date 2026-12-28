@@ -21,6 +21,9 @@ const LEAST: f64 = 10.0;
 /// leaves ten of them. Two bars of the slowest DDR4 give 34 on paper.
 const ASIDE: u64 = 2 * GIB + GIB / 2;
 
+/// With less memory for a conversation than this, a question with tools has no room.
+const LEAST_TALK: u32 = 4_096;
+
 /// An allowance for what llama.cpp needs while it works, on top of weights and conversation.
 fn work(weights: u64) -> u64 {
     GIB / 2 + weights / 50
@@ -84,17 +87,41 @@ pub fn usual_spare(machine: &Machine) -> u32 {
     if machine.shares() { USUAL_SPARE / 2 } else { USUAL_SPARE }
 }
 
-/// What this computer could hold if nothing else ran.
-pub fn fit(need: Need, machine: &Machine) -> Fit {
+/// For a program that has no Optimize: a conversation remembers the usual amount, or half of it, and half again, until the
+/// model has room. What the user has chosen stays.
+pub fn with_room(facts: &Facts, tuning: &Tuning, has_room: impl Fn(Need) -> bool) -> Tuning {
+    let mut out = tuning.clone();
+    if tuning.context.is_none() {
+        let mut talk = tuning.context(facts);
+        while talk / 2 >= LEAST_TALK && !has_room(need(facts, &out, 0)) {
+            talk /= 2;
+            out.context = Some(talk);
+        }
+    }
+    out
+}
+
+/// What this computer has for models if nothing else runs: on the card, and in RAM beside it.
+fn room(machine: &Machine) -> (u64, u64) {
     let (quarter, spare) = (machine.memory.total / 4, u64::from(usual_spare(machine)) << 20);
-    let (card, ram) = if machine.shares() {
+    if machine.shares() {
         // One memory for both, so it does not count twice.
         let all = machine.memory.total.saturating_sub(KEPT_ON_A_MAC.max(quarter));
         let card = machine.card_memory().saturating_sub(spare).min(all);
         (card, all - card)
     } else {
         (machine.card_memory().saturating_sub(SCREEN + spare), machine.memory.total.saturating_sub(KEPT.max(quarter)))
-    };
+    }
+}
+
+/// Whether all of it finds room on the card.
+pub fn holds(need: Need, machine: &Machine) -> bool {
+    need.all <= room(machine).0
+}
+
+/// What this computer could hold if nothing else ran.
+pub fn fit(need: Need, machine: &Machine) -> Fit {
+    let (card, ram) = room(machine);
     let fast = machine.pace().is_none_or(|pace| pace >= need.read as f64 * LEAST);
     // One part in twenty may land in RAM without much harm.
     if card > 0 && need.all / 20 * 19 <= card && fast {
