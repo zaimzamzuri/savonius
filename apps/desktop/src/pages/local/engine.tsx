@@ -1,14 +1,14 @@
-// llama.cpp and MLX, the programs that run the models, and the others that the app brings in the same way: one fixed version of
+// llama.cpp, MLX and OpenVINO, the programs that run the models, and the others that the app brings in the same way: one fixed version of
 // each, which it starts and stops by itself.
 
 import { CircleStop, Download, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { post, remove } from "../../lib/api";
 import { percent, size } from "../../lib/format";
-import { onItsWay } from "../../lib/local";
+import { TITLES, onItsWay } from "../../lib/local";
 import { Outside } from "../../lib/markdown";
 import { useAt } from "../../lib/pcs";
-import type { LocalEngine } from "../../lib/types";
+import type { LocalEngine, Runs } from "../../lib/types";
 import { Badge, Bar, Button, Card, Dialog, IconButton, Menu, Notice, Pop, ask, attempt, cx } from "../../ui";
 
 /** What went wrong. Only the address of Microsoft can be clicked: the rest of such a text may come out of a file. */
@@ -41,11 +41,12 @@ export interface Program {
 const place = (p: Program, more = "") => `${p.place}${more}${p.which ? `?${p.which}` : ""}`;
 /** Leaves the choice of the build as it is set, or changes it. */
 const install = (p: Program, build?: string) => attempt(() => post(place(p), { build }));
-/** The one that only Macs have. */
-export const mlx = (base: string): Program => ({
-  ...{ title: "MLX", place: `${base}/engine`, which: "runs=mlx" },
-  about: "Made by Apple for its own chips. It runs the models that are published for MLX, beside those of llama.cpp.",
-  gone: "The models for MLX stay on the drive, but none of them can answer until it is back.",
+const MADE: Partial<Record<Runs, string>> = { mlx: "Made by Apple for its own chips.", openvino: "Made by Intel for its own processors and graphics." };
+/** The one that some computers have beside llama.cpp. */
+export const beside = (base: string, runs: Runs): Program => ({
+  ...{ title: TITLES[runs], place: `${base}/engine`, which: `runs=${runs}` },
+  about: `${MADE[runs] ?? ""} It runs the models that are published for ${TITLES[runs]}, beside those of llama.cpp.`,
+  gone: `The models for ${TITLES[runs]} stay on the drive, but none of them can answer until it is back.`,
 });
 
 function Builds({ e, wish, program, onClose }: { e: LocalEngine; wish: string; program: Program; onClose: () => void }) {

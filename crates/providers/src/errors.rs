@@ -187,6 +187,7 @@ fn kind_of(status: u16, text: &str) -> ErrorKind {
             "prompt is too long",
             "input is too long",
             "exceeds the maximum number of tokens",
+            "exceeds model max length",
             "reduce the length",
             "input token count",
         ],
@@ -422,9 +423,13 @@ mod tests {
             r#"{"error":{"message":"This model's maximum context length is 131072 tokens.","code":"context_length_exceeded"}}"#,
         );
         assert_eq!(e.kind, ErrorKind::ContextTooLong);
-        // MLX says it in plain words.
-        let e = read(400, r#"{"error": "request (7929 tokens) exceeds the available context size (4096 tokens)"}"#);
-        assert_eq!(e.kind, ErrorKind::ContextTooLong);
+        // MLX and OpenVINO say it in plain words.
+        for why in [
+            "request (7929 tokens) exceeds the available context size (4096 tokens)",
+            "Calculator::Process() for node LLMExecutor failed: Number of prompt tokens: 77401 exceeds model max length: 40960",
+        ] {
+            assert_eq!(read(400, &format!(r#"{{"error": "{why}"}}"#)).kind, ErrorKind::ContextTooLong, "{why}");
+        }
     }
 
     #[test]

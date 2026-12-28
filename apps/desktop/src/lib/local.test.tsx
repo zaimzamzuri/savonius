@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { EngineCard, Wrong, mlx } from "../pages/local/engine";
+import { EngineCard, Wrong, beside } from "../pages/local/engine";
 import { Find, Recommended } from "../pages/local/find";
 import { ModelCard, SmallCard } from "../pages/local/model";
 import { FoundDialog, OptimizeDialog } from "../pages/local/optimize";
 import { TuningDialog } from "../pages/local/tuning";
-import { fitOf, gain, known, lies, onItsWay, oneMemory, repoOf, smallest } from "./local";
+import { builtIn, engineOf, fitOf, gain, known, lies, onItsWay, oneMemory, repoOf, smallest } from "./local";
 import { OnPc, there as pc } from "./pcs";
 import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
 
@@ -133,8 +133,8 @@ test("llama.cpp says what to do next", () => {
 });
 
 test("a Mac has a second program, and its models show only what that one knows", () => {
-  const apple: LocalEngine = { ...engine, there: { build: "macos-26", name: "For macOS 26 and newer", card: true, devices: ["Apple M1 (5.3 GB)"] }, first: "macos-26", choices: [{ ...engine.choices[0], id: "macos-26", name: "For macOS 26 and newer" }] };
-  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...apple, ...more }} wish="auto" held={false} inside program={mlx("/local")} />);
+  const apple: NonNullable<LocalView["other"]> = { ...engine, runs: "mlx", there: { build: "macos-26", name: "For macOS 26 and newer", card: true, devices: ["Apple M1 (5.3 GB)"] }, first: "macos-26", choices: [{ ...engine.choices[0], id: "macos-26", name: "For macOS 26 and newer" }] };
+  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...apple, ...more }} wish="auto" held={false} inside program={beside("/local", "mlx")} />);
   expect(show({})).toContain("For macOS 26 and newer · Apple M1 (5.3 GB)");
   expect(show({ state: "missing", there: null })).toContain("Made by Apple for its own chips");
   expect(show({ state: "missing", there: null }), "there is nothing to choose or to remove").not.toContain("More for MLX");
@@ -144,9 +144,9 @@ test("a Mac has a second program, and its models show only what that one knows",
 
   const theirs = { runs: "mlx" as const, title: "Tea 9B MLX 4bit" };
   const buttons = (html: string) => html.match(/<button[^>]*disabled=""/g)?.length ?? 0;
-  expect(card(theirs, { mlx: apple })).not.toContain("Optimize");
-  expect(buttons(card(theirs, { mlx: apple, engine: { ...engine, state: "missing", there: null } })), "it does not need llama.cpp").toBe(0);
-  expect(buttons(card(theirs, { mlx: { ...apple, state: "missing", there: null } })), "but MLX").toBe(1);
+  expect(card(theirs, { other: apple })).not.toContain("Optimize");
+  expect(buttons(card(theirs, { other: apple, engine: { ...engine, state: "missing", there: null } })), "it does not need llama.cpp").toBe(0);
+  expect(buttons(card(theirs, { other: { ...apple, state: "missing", there: null } })), "but MLX").toBe(1);
   const settings = (more: Partial<LocalModel>) => renderToStaticMarkup(<TuningDialog m={{ ...model, ...more }} one idle={10} onClose={() => {}} />);
   expect(settings(theirs)).toContain("How exactly it remembers");
   expect(settings(theirs)).not.toMatch(/Optimize|llama|Threads|graphics, processor/);
@@ -154,8 +154,35 @@ test("a Mac has a second program, and its models show only what that one knows",
   expect(settings({}).match(/How exactly it remembers/g)).toHaveLength(1);
 
   const find = (v: Partial<LocalView>) => renderToStaticMarkup(<Find v={{ ...view, ...v }} bring={async () => true} />);
-  expect(find({ mlx: apple })).toContain("For MLX");
-  for (const none of [undefined, null, { ...apple, lacks: "MLX needs macOS 15 or newer." }]) expect(find({ mlx: none })).not.toContain("For MLX");
+  expect(find({ other: apple })).toContain("For MLX");
+  for (const none of [undefined, null, { ...apple, lacks: "MLX needs macOS 15 or newer." }]) expect(find({ other: none })).not.toContain("For MLX");
+});
+
+test("a PC with a chip by Intel has OpenVINO beside llama.cpp", () => {
+  const intel: NonNullable<LocalView["other"]> = { ...engine, runs: "openvino", there: { build: "windows", name: "For Intel processors and graphics", card: false, devices: ["Intel UHD Graphics 770"] }, first: "windows", choices: [{ ...engine.choices[0], id: "windows", card: false }] };
+  const show = (more: Partial<LocalEngine>) => renderToStaticMarkup(<EngineCard e={{ ...intel, ...more }} wish="auto" held={false} inside program={beside("/local", "openvino")} />);
+  expect(show({})).toContain("For Intel processors and graphics · Intel UHD Graphics 770");
+  expect(show({ state: "missing", there: null })).toMatch(/Made by Intel for its own processors and graphics.*published for OpenVINO/);
+
+  const theirs = { runs: "openvino" as const, title: "Tea 9B OpenVINO int4", fit: "ram" as const, facts: { ...facts, sees: true } };
+  const shown = card(theirs, { other: intel });
+  expect(shown).toContain("Runs from RAM");
+  expect(shown).toContain("Sees pictures");
+  expect(shown).not.toMatch(/Optimize|Without a card/);
+  const settings = renderToStaticMarkup(<TuningDialog m={{ ...model, ...theirs }} one={false} idle={10} onClose={() => {}} />);
+  expect(settings).toContain("Only the processor works");
+  expect(settings).toContain("OpenVINO counts in whole GB");
+  expect(settings).not.toMatch(/Optimize|llama|Threads|How exactly|MLX|Mac/);
+
+  const find = renderToStaticMarkup(<Find v={{ ...view, other: intel }} bring={async () => true} />);
+  expect(find).toContain("For OpenVINO");
+  expect(find).not.toContain("For MLX");
+  // What runs with one of them never falls back to the state of the other.
+  expect([engineOf({ engine, other: intel }, "openvino"), engineOf({ engine, other: intel }, "mlx"), engineOf({ engine, other: null }, "llama")]).toEqual([intel, null, engine]);
+
+  const laptop = { ...view.machine, cards: [], built_in: [{ name: "Intel(R) Arc(TM) 140V GPU (16GB)", maker: "intel" }] };
+  expect(builtIn({ machine: laptop, other: intel })?.name).toContain("140V");
+  expect([builtIn({ machine: laptop, other: null }), builtIn({ machine: { ...laptop, cards: [{ name: "Arc B580", memory: 12 * GB, free: null, shared: false, driver: "", busy: null }] }, other: intel }), builtIn({ machine: { ...laptop, built_in: undefined }, other: intel })]).toEqual([undefined, undefined, undefined]);
 });
 
 test("a model for speech is no broken model that answers", () => {

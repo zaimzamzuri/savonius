@@ -895,6 +895,8 @@ export interface Facts {
   tools: boolean;
   thinks: boolean;
   predicts: boolean;
+  /** It looks at pictures without a file beside it. */
+  sees?: boolean;
   part: "model" | "eyes" | "helper" | "embedding" | "listener" | "reader" | "other";
 }
 export interface Need {
@@ -907,8 +909,8 @@ export interface Extra {
   path: string;
   size: number;
 }
-/** The program that runs a model. MLX is Apple's own and only exists on Macs. */
-export type Runs = "llama" | "mlx";
+/** The program that runs a model. MLX is Apple's own and only exists on Macs, and OpenVINO is Intel's for its chips. */
+export type Runs = "llama" | "mlx" | "openvino";
 export interface LocalModel {
   id: string;
   /** Its id in the list of all models. */
@@ -994,6 +996,8 @@ export interface Machine {
   memory: { total: number; free: number };
   /** `shared`: the graphics part of a Mac. It has no memory of its own, and `memory` is how much of the RAM it may use. */
   cards: { name: string; memory: number; free: number | null; shared: boolean; driver: string; busy: number | null }[];
+  /** Graphics in a processor. They count as no card, because they take their memory from the RAM. */
+  built_in?: { name: string; maker: string }[];
 }
 export interface Drive {
   /** What people call it. */
@@ -1013,8 +1017,9 @@ export interface LocalView {
     better: string | null;
   };
   engine: LocalEngine;
-  /** Null: this computer cannot have it. A PC with an earlier version of the app does not speak of it. */
-  mlx?: LocalEngine | null;
+  /** MLX on a Mac, OpenVINO on a PC with a chip by Intel. Null: this computer can have neither. A PC with an earlier version
+   *  of the app does not speak of it. */
+  other?: (LocalEngine & { runs: Runs }) | null;
   models: LocalModel[];
   picks: LocalPick[];
   downloads: LocalDownload[];

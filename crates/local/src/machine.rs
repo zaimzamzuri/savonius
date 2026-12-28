@@ -3,7 +3,7 @@
 
 use crate::advice::pace;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use tools::process::{Launch, execute};
@@ -43,6 +43,8 @@ pub struct Machine {
     pub packs: u64,
     /// Graphics cards with memory of their own, the largest first. On a Mac it is the graphics part of the chip.
     pub cards: Vec<Card>,
+    /// Graphics that are a part of the processor and have hardly any memory of their own. llama.cpp is not faster with them.
+    pub built_in: Vec<Card>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -125,10 +127,12 @@ impl Machine {
             memory: system::memory(),
             packs: system::packs(),
             cards: system::cards(),
+            built_in: vec![],
         })
         .await
         .unwrap_or_default();
-        out.cards.retain(|c| c.shared || c.memory >= OWN_MEMORY);
+        let (cards, built_in) = out.cards.into_iter().partition(|c| c.shared || c.memory >= OWN_MEMORY);
+        (out.cards, out.built_in) = (cards, built_in);
         for card in &mut out.cards {
             card.pace = pace(&card.name);
         }
@@ -174,6 +178,18 @@ impl Machine {
 /// The drives of this computer that stay in it. Not the ones on a network or on a stick.
 pub fn drives() -> Vec<Drive> {
     system::drives()
+}
+
+/// Whether this is a Windows PC in which something was made by Intel: the processor, or graphics in or beside it.
+pub fn has_intel() -> bool {
+    cfg!(all(windows, target_arch = "x86_64"))
+        && (system::processor().name.to_ascii_lowercase().contains("intel")
+            || system::cards().iter().any(|c| c.maker == Maker::Intel))
+}
+
+/// The second name that Windows has for most files and folders, with plain letters only.
+pub fn short_name(path: &Path) -> Option<PathBuf> {
+    system::short_name(path)
 }
 
 /// How much fits into a folder, which need not exist yet.

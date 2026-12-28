@@ -375,7 +375,9 @@ No fault is known that is not fixed. These limits are:
 - A bot takes files up to 20 MB, and sends at most ten pictures back with an answer. The rest is in the app.
 - A helper has to be on. The app cannot wake it, and a closed lid or *Sleep* in the start menu counts more than its wish to stay awake. New versions are installed at the helper itself.
 - One model runs on one PC and is not spread over several.
-- Models for MLX see no pictures here, and *Optimize* does not measure them. MLX needs macOS 15 or newer.
+- Models for MLX see no pictures here. MLX needs macOS 15 or newer.
+- OpenVINO comes only for Windows with a chip by Intel, and does not use the small extra chip for AI (NPU).
+- *Optimize* does not measure models for MLX and OpenVINO.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
 - Music and sounds show no percentage while they are being made, because the program does not say how far it is.

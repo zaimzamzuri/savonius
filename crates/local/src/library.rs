@@ -3,9 +3,9 @@
 
 use crate::gguf::{self, Facts, Part, split_name};
 use crate::huggingface::{Use, label, use_of};
-use crate::mlx::{self, Kinds};
 use crate::program::Runs;
 use crate::tuning::{Ahead, Tuning};
+use crate::whole::{ABOUT, Kinds};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -107,15 +107,16 @@ struct File {
 }
 
 impl Library {
-    /// `mlx`: what the MLX of this computer knows. Elsewhere such models are passed over: nothing there could run them.
-    pub fn list(&self, folder: &Path, mlx: Option<&Kinds>) -> Vec<Model> {
+    /// `kinds`: what the program beside llama.cpp knows, if this computer can have one. Models for the others are passed over:
+    /// nothing here could run them.
+    pub fn list(&self, folder: &Path, kinds: Option<&Kinds>) -> Vec<Model> {
         let mut folders: BTreeMap<PathBuf, Vec<File>> = BTreeMap::new();
-        collect(folder, 0, &mut 0, mlx.is_some(), &mut folders);
+        collect(folder, 0, &mut 0, kinds, &mut folders);
         let mut out = Vec::new();
         for (at, files) in folders {
             let (models, others): (Vec<File>, Vec<File>) = files.into_iter().partition(|f| is_gguf(&f.name));
             self.models(folder, models, &mut out);
-            out.extend(mlx.and_then(|kinds| self.for_mlx(folder, &at, &others, kinds)));
+            out.extend(kinds.and_then(|kinds| self.whole(folder, &at, &others, kinds)));
         }
         // The same model from two makers.
         let mut ids: HashSet<String> = HashSet::new();
@@ -137,20 +138,19 @@ impl Library {
         out
     }
 
-    /// A model for MLX is a whole folder.
-    fn for_mlx(&self, root: &Path, at: &Path, files: &[File], kinds: &Kinds) -> Option<Model> {
-        let (mut weights, mut others): (Vec<&File>, Vec<&File>) = files.iter().partition(|f| mlx::is_weights(&f.name));
-        if weights.is_empty() || !files.iter().any(|f| f.name == mlx::ABOUT) {
+    /// A model for MLX or OpenVINO is a whole folder.
+    fn whole(&self, root: &Path, at: &Path, files: &[File], kinds: &Kinds) -> Option<Model> {
+        let (mut weights, mut others): (Vec<&File>, Vec<&File>) = files.iter().partition(|f| kinds.is_weights(&f.name));
+        if weights.is_empty() || !files.iter().any(|f| f.name == ABOUT) {
             return None;
         }
-        let missing = mlx::all_weights(at)
-            .map_or(0, |all| all.iter().filter(|name| !weights.iter().any(|f| f.name == **name)).count());
+        let missing = kinds.needs(at).iter().filter(|name| !files.iter().any(|f| f.name == **name)).count();
         weights.sort_by(|a, b| a.name.cmp(&b.name));
         others.sort_by(|a, b| a.name.cmp(&b.name));
         let read = self.known(weights.iter().chain(&others).copied(), || {
             let paths: Vec<PathBuf> = weights.iter().map(|f| f.path.clone()).collect();
             // Models for other programs look just the same from outside.
-            mlx::read(at, &paths).map(|facts| facts.unwrap_or(Facts { part: Part::Other, ..Default::default() }))
+            kinds.read(at, &paths).map(|facts| facts.unwrap_or(Facts { part: Part::Other, ..Default::default() }))
         });
         let (facts, problem) = match read {
             Ok(facts) if facts.part == Part::Other => return None,
@@ -158,13 +158,13 @@ impl Library {
                 (facts, Some(format!("{missing} of its files are missing. Download the model again.")))
             }
             Ok(facts) => {
-                let lacks = kinds.lacks(&facts.architecture);
+                let lacks = kinds.lacks(&facts.architecture, facts.sees);
                 (facts, lacks)
             }
             Err(why) => (Facts::default(), Some(why)),
         };
         let folder = at.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let (name, label) = mlx::named(&folder);
+        let (name, label) = kinds.named(&folder);
         Some(Model {
             id: format!("{}:{}", plain(name), plain(&label)),
             name: name.to_string(),
@@ -172,7 +172,7 @@ impl Library {
             size: files.iter().map(|f| f.size).sum(),
             files: weights.into_iter().chain(others).map(|f| place(root, f)).collect(),
             facts,
-            runs: Runs::Mlx,
+            runs: kinds.runs,
             problem,
             ..Default::default()
         })
@@ -311,7 +311,13 @@ fn stem(name: &str) -> &str {
     name.get(..name.len().saturating_sub(5)).unwrap_or(name)
 }
 
-fn collect(folder: &Path, depth: usize, count: &mut usize, mlx: bool, into: &mut BTreeMap<PathBuf, Vec<File>>) {
+fn collect(
+    folder: &Path,
+    depth: usize,
+    count: &mut usize,
+    kinds: Option<&Kinds>,
+    into: &mut BTreeMap<PathBuf, Vec<File>>,
+) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
     let mut here = Vec::new();
     for entry in entries.flatten() {
@@ -321,15 +327,15 @@ fn collect(folder: &Path, depth: usize, count: &mut usize, mlx: bool, into: &mut
         if kind.is_dir() {
             // Windows keeps what was deleted in "$RECYCLE.BIN", and the folder can be a whole drive.
             if depth < DEEPEST && !name.starts_with(['.', '$']) {
-                collect(&entry.path(), depth + 1, count, mlx, into);
+                collect(&entry.path(), depth + 1, count, kinds, into);
             }
-        } else if (is_gguf(&name) || (mlx && mlx::belongs(&name))) && here.len() < MOST_FILES {
+        } else if (is_gguf(&name) || kinds.is_some_and(|k| k.belongs(&name))) && here.len() < MOST_FILES {
             let Ok(about) = std::fs::metadata(entry.path()) else { continue };
             here.push(File { path: entry.path(), name, size: about.len(), changed: about.modified().ok() });
         }
     }
     // Lists and texts are everywhere. They only count beside the weights of a model.
-    if !here.iter().any(|f| mlx::is_weights(&f.name)) {
+    if !here.iter().any(|f| kinds.is_some_and(|k| k.is_weights(&f.name))) {
         here.retain(|f| is_gguf(&f.name));
     }
     here.truncate(MOST_FILES - *count);
@@ -341,9 +347,12 @@ fn collect(folder: &Path, depth: usize, count: &mut usize, mlx: bool, into: &mut
 
 /// Whether models lie there already. No file is opened for that.
 pub fn holds_models(folder: &Path) -> bool {
-    let mut found = BTreeMap::new();
-    collect(folder, 0, &mut 0, true, &mut found);
-    found.values().flatten().any(|f| is_gguf(&f.name) || mlx::is_weights(&f.name))
+    // Those for another computer are somebody's models as well.
+    [Runs::Mlx, Runs::OpenVino].into_iter().any(|runs| {
+        let (kinds, mut found) = (Kinds { runs, ..Default::default() }, BTreeMap::new());
+        collect(folder, 0, &mut 0, Some(&kinds), &mut found);
+        found.values().flatten().any(|f| is_gguf(&f.name) || kinds.is_weights(&f.name))
+    })
 }
 
 /// Only what is harmless in the name of a route.

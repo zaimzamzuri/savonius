@@ -1,13 +1,14 @@
 //! Everything the page My PCs shows about this computer, in one piece.
 
 use super::files::{Active, Download};
-use super::{LocalModels, Standing, State};
+use super::{LocalModels, Standing, State, Tuning, seen_by};
 use crate::registry::THIS_PC;
 use local::advice::advise;
 use local::fit::{fit, rough};
 use local::huggingface::usual;
 use local::library::Model;
 use local::machine::{self, Drive, DriveKind, GIB, Machine};
+use local::openvino;
 use local::program::Runs;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -22,7 +23,7 @@ impl LocalModels {
     /// The files of a model on Hugging Face, and how each choice would fit here.
     pub async fn page_of(&self, repo: &str) -> Result<Value> {
         let page = self.look_at(repo).await?;
-        let machine = self.machine(false).await;
+        let machine = seen_by(page.runs, &Tuning::default(), &self.machine(false).await);
         let mut out = json!(page);
         let shown = out["variants"].as_array_mut().into_iter().flatten();
         for (variant, known) in shown.zip(&page.variants) {
@@ -56,8 +57,8 @@ impl LocalModels {
                 "better": better(&drives, &folder, room.unwrap_or(u64::MAX)),
             },
             "engine": self.engine_view(&s, Runs::Llama, &machine),
-            // Null: this computer cannot have it.
-            "mlx": self.engine_view(&s, Runs::Mlx, &machine),
+            // MLX on a Mac, OpenVINO on a PC with a chip by Intel. Null: this computer can have neither.
+            "other": self.other.as_ref().map(|o| self.engine_view(&s, o.models.runs, &machine)),
             "models": models,
             "picks": picks.collect::<Vec<_>>(),
             "downloads": downloads.iter().map(|d| download_view(d, s.active.as_ref())).collect::<Vec<_>>(),
@@ -80,12 +81,17 @@ impl LocalModels {
             Standing::Missing => ("missing", None, None),
             Standing::Old(version) => ("old", None, Some(version)),
             Standing::Ready(e) => {
-                let there = json!({ "build": e.build, "name": e.name, "card": e.card, "devices": e.devices });
+                let mut there = json!({ "build": e.build, "name": e.name, "card": e.card, "devices": e.devices });
+                if runs == Runs::OpenVino {
+                    // It lists nothing itself, but it always takes the first graphics that it can work with.
+                    let first = openvino::graphics(machine).next().map_or(&machine.processor.name, |c| &c.name);
+                    there["devices"] = json!([first]);
+                }
                 ("ready", Some(there), None)
             }
         };
         json!({
-            "state": state, "there": there, "old": old, "first": fitting.first(), "lacks": self.lacks(runs, machine),
+            "runs": runs, "state": state, "there": there, "old": old, "first": fitting.first(), "lacks": self.lacks(runs, machine),
             "version": all.version, "released": all.released, "licence": all.licence, "page": all.page,
             "choices": choices.collect::<Vec<_>>(),
             "work": motor.work.as_ref().map(|w| json!({
@@ -117,7 +123,7 @@ impl LocalModels {
             "id": m.id, "route_id": format!("{THIS_PC}:{}", m.id), "title": m.title(), "name": m.name, "label": m.label,
             "place": m.place(), "size": m.size, "runs": m.runs, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
             "state": state, "coming": coming, "problem": m.problem.as_ref().or(s.problems.get(&m.id)),
-            "need": need, "fit": fit(need, machine),
+            "need": need, "fit": fit(need, &seen_by(m.runs, &settings, machine)),
             "tuning": kept.tuning, "context": settings.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),
             "outcome": kept.outcome, "tuned_at": kept.tuned_at, "used_at": kept.used_at,
             // Another card, driver or llama.cpp may want other settings.

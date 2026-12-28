@@ -33,6 +33,27 @@ pub fn mlx(folder: &Path, kind: &str) {
     write("tokenizer_config.json", json!({ "chat_template": "{{ tools }} <think>" }).to_string().as_bytes());
 }
 
+/// The same for OpenVINO: two layers and 3 KB of numbers. `sees`: it looks at pictures as well.
+pub fn openvino(folder: &Path, kind: &str, sees: bool) {
+    std::fs::create_dir_all(folder).expect("the folder for passing files can be written");
+    let write = |name: &str, bytes: &[u8]| {
+        std::fs::write(folder.join(name), bytes).expect("the folder for passing files can be written");
+    };
+    let about = json!({
+        "model_type": kind, "hidden_size": 256, "num_hidden_layers": 2, "num_attention_heads": 4,
+        "max_position_embeddings": 65_536
+    });
+    write("config.json", about.to_string().as_bytes());
+    write(
+        "tokenizer_config.json",
+        json!({ "chat_template": "<think> <tool_call></tool_call>" }).to_string().as_bytes(),
+    );
+    for name in crate::openvino::needs(sees) {
+        write(&name, &[0; 1_024][..if name.ends_with(".bin") { 1_024 } else { 9 }]);
+    }
+    write("openvino_config.json", b"{}");
+}
+
 /// An empty folder of its own.
 pub fn folder() -> PathBuf {
     let out = std::env::temp_dir().join(domain::ids::new_id("sample"));

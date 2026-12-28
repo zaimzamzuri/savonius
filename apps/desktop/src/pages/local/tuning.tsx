@@ -1,5 +1,5 @@
-// Every setting a model runs with. An empty field means that llama.cpp decides, from what is free at that moment. MLX has only a
-// few of them.
+// Every setting a model runs with. An empty field means that llama.cpp decides, from what is free at that moment. MLX and
+// OpenVINO have only a few of them.
 
 import { useState } from "react";
 import { type Problem, asProblem, patch } from "../../lib/api";
@@ -73,8 +73,9 @@ export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: bo
       )}
     </Field>
   );
-  const remember = amount("remember", "RAM for chats", "Keeps what it has read, so that going on with a chat is quick.", { unit: "MB" });
-  const apple = m.runs === "mlx";
+  const intel = m.runs === "openvino";
+  const few = intel || m.runs === "mlx";
+  const remember = amount("remember", "RAM for chats", `Keeps what it has read, so that going on with a chat is quick.${intel ? " OpenVINO counts in whole GB." : ""}`, { unit: "MB" });
   const guess = (way: Ahead, on: boolean) => set({ ahead: on ? [...t.ahead, way] : t.ahead.filter((a) => a !== way) });
   const { facts } = m;
   return (
@@ -84,7 +85,7 @@ export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: bo
       onClose={onClose}
       footer={
         <>
-          <Button kind="quiet" className="mr-auto" tip={apple ? "As the app sets it" : "llama.cpp decides everything"} disabled={busy} onClick={() => save({})}>
+          <Button kind="quiet" className="mr-auto" tip={few ? "As the app sets it" : "llama.cpp decides everything"} disabled={busy} onClick={() => save({})}>
             Everything by itself
           </Button>
           <Button kind="quiet" onClick={onClose}>
@@ -97,18 +98,19 @@ export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: bo
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-soft">{apple ? "MLX always works with the whole graphics part of the Mac, so there is little to set." : "Optimize finds good values for most of this in one click. Whatever you leave empty is decided anew at every start."}</p>
+        <p className="text-sm text-soft">{intel ? "OpenVINO finds most settings for this computer by itself, so there is little to set." : few ? "MLX always works with the whole graphics part of the Mac, so there is little to set." : "Optimize finds good values for most of this in one click. Whatever you leave empty is decided anew at every start."}</p>
         {m.tuned_at && <Notice>If you change something here, the numbers that Optimize measured no longer hold.</Notice>}
         <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {amount("context", "Memory of the conversation", `Up to ${brief(facts.context)} for this model. More of it needs more memory.`, { unit: "tokens", usual: "32768" })}
           {amount("at_once", "Answers at the same time", "They share the memory of the conversation: with 2, each chat has half of it.", { usual: "1" })}
           {amount("idle_minutes", "Leaves the memory after", "When nobody asks it anything. 0: it stays until you stop it.", { unit: "minutes", usual: String(idle) })}
           {m.eyes.length > 0 && file("eyes", "The part that sees pictures", m.eyes, "None")}
-          {apple && remember}
-          {apple && exact("Less exact needs less memory, answers can get worse, and they come one after the other.")}
+          {few && remember}
+          {few && !intel && exact("Less exact needs less memory, answers can get worse, and they come one after the other.")}
         </div>
         {m.eyes.length > 0 && t.eyes !== "" && <Switch on={t.eyes_in_ram} onChange={(eyes_in_ram) => set({ eyes_in_ram })} label="The processor looks at pictures" note={`Leaves more of ${one ? "what the graphics part may use" : "the graphics card"} to the rest. Pictures then take longer.`} />}
-        {!apple && (
+        {intel && <Switch on={t.card_layers === 0} onChange={(on) => set({ card_layers: on ? 0 : null })} label="Only the processor works" note="Otherwise OpenVINO takes the graphics by Intel, if this computer has any." />}
+        {!few && (
           <Fold title="More" note="graphics, processor, guessing ahead">
             <div className="flex flex-col gap-5 pt-1">
               <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">

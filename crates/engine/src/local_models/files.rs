@@ -1,17 +1,17 @@
-//! What comes from the internet: llama.cpp and MLX themselves, and the files of models. One thing after the other, only when the user has
+//! What comes from the internet: llama.cpp, MLX and OpenVINO themselves, and the files of models. One thing after the other, only when the user has
 //! asked for it, and all of it can be stopped and goes on later where it was.
 
-use super::{Engine, LocalModels, Standing, engine_setting, faulty, stopped};
+use super::{Engine, LocalModels, Standing, engine_setting, faulty, stopped, whose};
 use domain::ids::new_id;
 use local::advice::Pick;
 use local::fetch::{Word, enough_room, is_there, part_of};
 use local::huggingface::{Found, Remote, Repo};
 use local::library::below;
 use local::machine::Machine;
-use local::mlx;
 use local::program::{Build, Builds, Installed, Runs};
 use local::server::{self, Program};
 use local::small::SmallModel;
+use local::{mlx, openvino};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -127,13 +127,13 @@ struct Noted {
 }
 
 impl LocalModels {
-    // llama.cpp and MLX -----------------------------------------------------------------------------
+    // The programs ----------------------------------------------------------------------------------
 
     /// None: this program is not for this computer.
     pub(super) fn builds(&self, runs: Runs) -> Option<&Builds> {
         match runs {
             Runs::Llama => Some(&self.builds),
-            Runs::Mlx => self.mlx.as_ref().map(|m| &m.program),
+            _ => self.other.as_ref().filter(|o| o.models.runs == runs).map(|o| &o.program),
         }
     }
 
@@ -141,6 +141,7 @@ impl LocalModels {
         self.data.join(match runs {
             Runs::Llama => "llama.cpp",
             Runs::Mlx => "mlx",
+            Runs::OpenVino => "openvino",
         })
     }
 
@@ -150,10 +151,9 @@ impl LocalModels {
                 let own = Program { exe: there.program, ..Default::default() };
                 Ok(self.stand_in.program.clone().unwrap_or(own))
             }
-            Runs::Mlx => match &self.stand_in.mlx {
-                Some((_, program)) => Ok(program.clone()),
-                None => mlx::program(&there),
-            },
+            _ if let Some((_, program)) = &self.stand_in.other => Ok(program.clone()),
+            Runs::Mlx => mlx::program(&there),
+            Runs::OpenVino => openvino::program(&there),
         }
     }
 
@@ -195,12 +195,12 @@ impl LocalModels {
         }
     }
 
-    /// Brings llama.cpp or MLX here. It goes on by itself, and the page shows how it stands.
+    /// Brings one of the programs here. It goes on by itself, and the page shows how it stands.
     pub fn install(self: &Arc<Self>, runs: Runs) -> Result<()> {
         self.not_now()?;
         let title = runs.title();
         if self.builds(runs).is_none() {
-            return Err(Failure::refused(format!("{title} only runs on Macs with a chip by Apple.")));
+            return Err(Failure::refused(whose(runs)));
         }
         let cancel = self.closed.child_token();
         {
@@ -235,7 +235,7 @@ impl LocalModels {
         Ok(())
     }
 
-    /// Whether there is such a build of llama.cpp at all. Of MLX the right one is always taken.
+    /// Whether there is such a build of llama.cpp at all. Of the others the right one is always taken.
     pub fn knows_build(&self, id: &str) -> bool {
         self.builds.builds.iter().any(|b| b.id == id)
     }
@@ -250,19 +250,14 @@ impl LocalModels {
     async fn put_in_place(self: &Arc<Self>, runs: Runs, cancel: &CancellationToken) -> Result<()> {
         let machine = self.machine(true).await;
         let title = runs.title();
-        let mut last = Failure::failed(match runs {
-            Runs::Llama => {
-                "There is no llama.cpp for this computer. It needs Windows on an Intel or AMD processor, or a Mac with an M1 or newer."
-            }
-            Runs::Mlx => "MLX only runs on Macs with a chip by Apple.",
-        });
+        let mut last = Failure::failed(whose(runs));
         let Some(all) = self.builds(runs) else { return Err(last) };
         if let Some(why) = self.lacks(runs, &machine) {
             return Err(Failure::failed(why));
         }
         let wish = match runs {
             Runs::Llama => self.settings.get().local.build.clone(),
-            Runs::Mlx => "auto".into(),
+            _ => "auto".into(),
         };
         let builds: Vec<Build> = match wish.as_str() {
             "auto" => all.fitting(&machine).into_iter().cloned().collect(),
@@ -291,7 +286,7 @@ impl LocalModels {
                             "llama.cpp runs, but it does not find the graphics card. A newer driver from the maker of the card usually helps. This was the build \"{}\".",
                             build.name
                         ),
-                        Runs::Mlx => "MLX runs, but it does not find the graphics part of this Mac. A Mac that only exists in software can lack it. llama.cpp runs without it.".into(),
+                        _ => "MLX runs, but it does not find the graphics part of this Mac. A Mac that only exists in software can lack it. llama.cpp runs without it.".into(),
                     });
                 }
                 Ok(devices) => {
@@ -331,7 +326,7 @@ impl LocalModels {
         ))
     }
 
-    /// Takes llama.cpp or MLX away again. The models stay.
+    /// Takes one of the programs away again. The models stay.
     pub async fn uninstall(self: &Arc<Self>, runs: Runs) -> Result<()> {
         self.not_now()?;
         if self.state().motor(runs).work.is_some() {
@@ -362,16 +357,16 @@ impl LocalModels {
 
     /// `runs`: for which program.
     pub async fn search(&self, words: &str, runs: Runs) -> Result<Vec<Found>> {
-        let mlx = match (runs, &self.mlx) {
+        let kinds = match (runs, &self.other) {
             (Runs::Llama, _) => None,
-            (Runs::Mlx, Some(mlx)) => Some(&mlx.models),
-            (Runs::Mlx, None) => return Err(Failure::refused("MLX only runs on Macs with a chip by Apple.")),
+            (_, Some(other)) if other.models.runs == runs => Some(&other.models),
+            _ => return Err(Failure::refused(whose(runs))),
         };
-        self.faces.search(words, mlx, &self.closed).await
+        self.faces.search(words, kinds, &self.closed).await
     }
 
     pub async fn look_at(&self, repo: &str) -> Result<Repo> {
-        self.faces.look(repo.trim(), self.mlx.as_ref().map(|m| &m.models), &self.closed).await
+        self.faces.look(repo.trim(), self.other.as_ref().map(|o| &o.models), &self.closed).await
     }
 
     /// Writes down that a model is wanted, and begins if nothing else is on its way.
@@ -383,7 +378,7 @@ impl LocalModels {
         let of = |v: &SmallModel| wish.files.iter().all(|f| v.files.iter().any(|known| known.path == *f));
         let small = self.small.iter().find(|v| v.repo == wish.repo && of(v));
         let ours = self.parts_for(wish);
-        let mut for_mlx = None;
+        let mut whole = None;
         let (revision, main, extras): (String, Vec<Remote>, Vec<Remote>) = match (pick, small, &ours) {
             (Some(p), ..) => (p.revision.clone(), p.files.clone(), helps(p)),
             (None, Some(v), _) => {
@@ -399,20 +394,20 @@ impl LocalModels {
                     return Err(Failure::refused(why));
                 }
                 let main: Vec<Remote> = page.variants.into_iter().flat_map(|v| v.files).collect();
-                if page.runs == Runs::Mlx {
+                if let Some(other) = self.other.as_ref().filter(|o| o.models.runs == page.runs) {
                     // All of these files together are the model.
                     if wish.files.len() != main.len() {
                         return Err(Failure::invalid(MOVED));
                     }
-                    let (name, label) = mlx::named(wish.repo.rsplit('/').next().unwrap_or_default());
-                    for_mlx = Some(format!("{name} {label}"));
+                    let (name, label) = other.models.named(wish.repo.rsplit('/').next().unwrap_or_default());
+                    whole = Some(format!("{name} {label}"));
                 }
                 (page.revision, main, page.eyes.into_iter().chain(page.helpers).map(|e| e.file).collect())
             }
         };
         let wanted = |f: &Remote| wish.files.contains(&f.path);
         let ours = ours.as_ref().map(|(name, ..)| name);
-        let name = match pick.map(|p| &p.name).or(small.map(|v| &v.name)).or(ours).or(for_mlx.as_ref()) {
+        let name = match pick.map(|p| &p.name).or(small.map(|v| &v.name)).or(ours).or(whole.as_ref()) {
             Some(name) => name.clone(),
             None => main.iter().find(|f| wanted(f)).map(|f| stem(&f.path)).unwrap_or_default(),
         };

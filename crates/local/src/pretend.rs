@@ -32,6 +32,8 @@ pub const BREAKS: &str = "too much for me";
 
 /// Plays our server for MLX. The name of the model says what goes wrong, as above.
 pub const MLX: &str = "mlx";
+/// Plays OpenVINO in the same way. A model with "no-graphics" in its name only starts on the processor.
+pub const OPENVINO: &str = "openvino";
 
 /// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
 pub fn spoken(words: &str) -> Vec<u8> {
@@ -54,7 +56,11 @@ pub fn program(test: &str, role: &str) -> Program {
         // Behind the two dashes the test program takes our own arguments for names of tests, and there are none like that.
         before: ["--exact", test, "--ignored", "--nocapture", "--test-threads=1", "--"].map(Into::into).to_vec(),
         set: vec![(ROLE.into(), role.into())],
-        runs: if role == MLX { Runs::Mlx } else { Runs::Llama },
+        runs: match role {
+            MLX => Runs::Mlx,
+            OPENVINO => Runs::OpenVino,
+            _ => Runs::Llama,
+        },
     }
 }
 
@@ -85,6 +91,10 @@ pub fn play() {
     if role.starts_with(studio::STUDIO) {
         studio::play(&role, &args);
     }
+    if args.iter().any(|a| a == "--version") {
+        say("OpenVINO Model Server 2026.5.1.pretend");
+        std::process::exit(0);
+    }
     if args.iter().any(|a| a == "--list-devices") {
         say("Available devices:");
         if role == MLX {
@@ -95,9 +105,13 @@ pub fn play() {
         say("  BLAS: Accelerate (0 MiB, 0 MiB free)");
         std::process::exit(0);
     }
-    let file = argument(&args, "--model").unwrap_or_default().to_ascii_lowercase();
+    let file = argument(&args, "--model").or(argument(&args, "--model_path")).unwrap_or_default().to_ascii_lowercase();
     let known = ["no-memory", "too-new", "damaged", "silent", "dies"];
     let bad = known.into_iter().find(|k| file.contains(k));
+    if role == OPENVINO && file.contains("no-graphics") && argument(&args, "--target_device") != Some("CPU") {
+        say("[modelmanager][error] Exception from src/plugins/intel_gpu/src/runtime/ocl/ocl_engine.cpp:202: no luck");
+        std::process::exit(1);
+    }
     if let (MLX, Some(bad)) = (role.as_str(), bad) {
         say(match bad {
             "no-memory" => "error: RuntimeError: [METAL] Command buffer execution failed: Insufficient Memory",
@@ -134,22 +148,32 @@ pub fn play() {
 }
 
 async fn serve(role: String, args: Vec<String>) {
-    let port = argument(&args, "--port").expect("the app always says which port").to_string();
+    let port = argument(&args, "--port")
+        .or(argument(&args, "--rest_port"))
+        .expect("the app always says which port")
+        .to_string();
     let Ok(listener) = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await else {
         // Another test was quicker. The real one says it like this, and then the app takes the next port.
         say("start: couldn't bind HTTP server socket, hostname: 127.0.0.1");
         std::process::exit(1);
     };
-    let key = std::env::var("LLAMA_API_KEY").unwrap_or_default();
+    let key = std::env::var(if role == OPENVINO { "API_KEY" } else { "LLAMA_API_KEY" }).unwrap_or_default();
     let stage = Arc::new(Stage { role, key, args, asked: AtomicU32::new(0), broken: AtomicBool::new(false) });
     let app = axum::Router::new()
-        .route("/health", get(health))
-        .route("/props", get(props))
         .route("/v1/chat/completions", post(chat))
         .route("/v1/audio/transcriptions", post(hear))
         .route("/tts", post(read))
-        .route("/v1/embeddings", post(mean))
-        .with_state(stage.clone());
+        .route("/v1/embeddings", post(mean));
+    // What one of them does not have, nobody may ask it for.
+    let app = match stage.role.as_str() {
+        OPENVINO => app.route("/v2/health/ready", get(health)),
+        _ => app.route("/health", get(health)).route("/props", get(props)),
+    }
+    .with_state(stage.clone());
+    if stage.role == OPENVINO {
+        say("[modelmanager][info][modelmanager.cpp:238] Available devices for Open VINO: CPU");
+        return axum::serve(listener, app).await.expect("it serves until it is stopped");
+    }
     if stage.role == MLX {
         // Everything is on the graphics part, and memory for a conversation is taken when somebody speaks.
         say("mlx:       MLX0 model buffer size = 1000.00 MiB");
@@ -333,7 +357,7 @@ async fn chat(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
     }
     // MLX is told no name, only a folder.
     let folder = argument(&s.args, "--model").and_then(|m| Path::new(m).file_name()?.to_str());
-    let model = argument(&s.args, "--alias").or(folder).unwrap_or("pretend");
+    let model = argument(&s.args, "--alias").or(argument(&s.args, "--model_name")).or(folder).unwrap_or("pretend");
     let words = format!("This is {model}.");
     let usage = json!({ "prompt_tokens": text.len() / 4, "completion_tokens": written });
     if ask["stream"] == true {

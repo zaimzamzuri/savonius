@@ -35,7 +35,7 @@ One engine in Rust, one local database, and a web page as the window. The engine
 | `mock` | A provider on this computer that speaks the real protocol. Tests use it to act out trouble, the app uses it for practice answers | `domain` |
 | `tools` | What models may do here: files, programs, git, web, a browser, documents, SQLite files. The rules for permissions | `domain` |
 | `mcp` | The Model Context Protocol from both sides: a client for tool servers, and what the app needs to be one itself | `tools` |
-| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp and MLX, finding the best settings, and the programs for pictures, sounds and videos | `tools` |
+| `local` | Models on this computer: what the computer has, what fits, model files and where they come from, llama.cpp, MLX and OpenVINO, finding the best settings, and the programs for pictures, sounds and videos | `tools` |
 | `film` | What a film is and what can be done with it: clips, lines that are said, pauses, titles, sounds. The same as a text for models, and as a command for FFmpeg | `tools` |
 | `link` | The encrypted line between the user's PCs: their keys, the code for the first time, finding each other | `domain` |
 | `bots` | Bots at Telegram and Discord: fetching what is written to them, and putting an answer into the form of each | Nothing |
@@ -113,6 +113,8 @@ To the router and the gateway it is a provider like any other, with the id `this
 llama.cpp has one fixed version for each version of the app ([config/llama.toml](../config/llama.toml)). The models the app recommends, with their exact state, are data too ([config/local-models.toml](../config/local-models.toml)).
 
 On a Mac there is a second program, MLX ([why](decisions/0042-mlx-beside-llama-cpp.md)). `local/mlx.rs` reads its models, which are folders, and starts `mlx/serve.py`, a small server that speaks as `llama-server` does. So everything above holds for both, and only the model says which one it is. Its versions stand in [config/mlx.toml](../config/mlx.toml).
+
+On Windows with a chip by Intel the second program is OpenVINO ([why](decisions/0043-openvino-beside-llama-cpp.md)). `local/openvino.rs` reads its models and starts Intel's own server, whose version stands in [config/openvino.toml](../config/openvino.toml). What the two have in common, models that are folders, is in `local/whole.rs`.
 
 ## A picture or a sound
 

@@ -73,12 +73,12 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const [log, setLog] = useState<string | null>(null);
   const close = () => setOpen(null);
   const [tone, word] = STATES[m.state];
-  const [fitTone, fit, fitNote] = fitOf(m.fit, v.machine);
+  const [fitTone, fit, fitNote] = fitOf(m.fit, v.machine, m.runs);
   const one = oneMemory(v.machine);
   const here = m.state === "ready" || m.state === "busy";
   const able = engineOf(v, m.runs)?.state === "ready" && !v.optimizing && !m.coming;
-  // Optimize tries out the settings of llama.cpp. MLX has none of them.
-  const tunes = m.runs !== "mlx";
+  // Optimize tries out the settings of llama.cpp. The others have none of them.
+  const tunes = !(m.runs in TITLES) || m.runs === "llama";
   const program = TITLES[m.runs] ?? TITLES.llama;
   const load = (anyway = false) => attempt(() => post(`${at.base}/models/start`, { id: m.id, anyway }));
   const leave = () => attempt(() => post(`${at.base}/models/stop`, { id: m.id }));
@@ -97,7 +97,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
             <Badge tone={fitTone} tip={fitNote}>
               {fit}
             </Badge>
-            <Abilities facts={m.facts} sees={m.eyes.length > 0 && m.tuning.eyes !== ""} />
+            <Abilities facts={m.facts} sees={!!m.facts.sees || (m.eyes.length > 0 && m.tuning.eyes !== "")} />
           </h3>
           <p className="mt-0.5 text-[0.8375rem] text-soft">
             {m.coming ? "Its files are still on their way" : word} · {size(m.size)} · remembers {brief(m.context)} tokens · {where || `needs about ${size(m.need.all)} of memory`}

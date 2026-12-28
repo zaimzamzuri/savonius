@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## 0.14.0, not released yet
 
-Your own ComfyUI works from here, and Macs run the models that are made for Apple's chips.
+Your own ComfyUI works from here, and models that are made for Apple's or Intel's chips run too.
 
 ### New
 
@@ -13,6 +13,7 @@ Your own ComfyUI works from here, and Macs run the models that are made for Appl
 - **On this computer or on another one at home.** On this computer the models that answer make room on the graphics card first.
 - **Never a cent.** A workflow with one of ComfyUI's paid nodes is refused.
 - **MLX on Macs.** Apple's own program for its chips comes with one click, beside llama.cpp. Choose *For MLX* in the search on *My PCs*, and get one of the many models that are published for it. It stands beside the others: in chats, in teams, and for your other PCs. MLX needs macOS 15.
+- **OpenVINO on PCs with a chip by Intel.** Intel's own program for its processors and graphics comes with one click too. Choose *For OpenVINO* in the search, and get one of the models that Intel and others publish for it, also some that see pictures.
 
 ### Repaired
 

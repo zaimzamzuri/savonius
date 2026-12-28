@@ -1,5 +1,5 @@
-//! The programs that run models: llama.cpp for those that answer (config/llama.toml), MLX beside it on Macs (config/mlx.toml),
-//! and two more for pictures and sounds (config/media.toml). The app brings one fixed version of each and picks the build that
+//! The programs that run models: llama.cpp for those that answer (config/llama.toml), beside it MLX on Macs (config/mlx.toml) and
+//! OpenVINO on PCs with a chip by Intel (config/openvino.toml), and two more for pictures and sounds (config/media.toml). The app brings one fixed version of each and picks the build that
 //! fits the graphics card. Each lies in a folder of its own and changes nothing else on the computer.
 
 use crate::fetch::{Fetch, Piece, Told, Word, enough_room, is_there, part_of, stopped};
@@ -27,16 +27,25 @@ pub enum Runs {
     Llama,
     /// Made by Apple for its own chips. It reads models in a form of its own.
     Mlx,
+    /// The same by Intel.
+    #[serde(rename = "openvino")]
+    OpenVino,
 }
 
 impl Runs {
-    pub const ALL: [Self; 2] = [Self::Llama, Self::Mlx];
+    pub const ALL: [Self; 3] = [Self::Llama, Self::Mlx, Self::OpenVino];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Llama => "llama.cpp",
             Self::Mlx => "MLX",
+            Self::OpenVino => "OpenVINO",
         }
+    }
+
+    /// Where it looks for the key that everybody has to know who asks it.
+    pub(crate) fn key(self) -> &'static str {
+        if self == Self::OpenVino { "API_KEY" } else { "LLAMA_API_KEY" }
     }
 }
 
@@ -387,7 +396,7 @@ mod tests {
 
     #[test]
     fn every_mac_gets_the_right_mlx() {
-        let builds = crate::mlx::Mlx::own().unwrap().program;
+        let builds = crate::whole::Other::mlx().unwrap().program;
         let mac =
             |macos: u32| Machine { system: "macos-aarch64".into(), macos, cards: vec![apple()], ..Default::default() };
         let best = |macos| builds.fitting(&mac(macos)).first().map(|b| b.id.clone());

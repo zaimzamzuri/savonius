@@ -111,13 +111,13 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
   const [eyes, helper] = [smallest(data?.eyes ?? [])?.file, smallest(data?.helpers ?? [])?.file];
   const files = chosen ? [...chosen.files, ...(eyes && sees ? [eyes] : []), ...(helper && helped ? [helper] : [])] : [];
   const all = sum(files);
-  // The page of a model for MLX has one variant, and says in its own name which.
-  const apple = data?.runs === "mlx";
-  const lacks = apple && v.mlx?.lacks;
+  // The page of a model for MLX or OpenVINO has one variant, and says in its own name which.
+  const single = data?.runs && data.runs !== "llama" ? TITLES[data.runs] : undefined;
+  const lacks = single && v.other?.lacks;
   const get = async () => {
     setBusy(true);
     const name = repo.split("/")[1].replace(/-GGUF$/i, "");
-    if (await bring(chosen?.label && !apple ? `${name} ${chosen.label}` : name, repo, files, data?.runs)) onClose();
+    if (await bring(chosen?.label && !single ? `${name} ${chosen.label}` : name, repo, files, data?.runs)) onClose();
     setBusy(false);
   };
   return (
@@ -154,15 +154,15 @@ function RepoDialog({ repo, v, bring, onClose }: { repo: string; v: LocalView; b
           {data.gated && <Notice tone="warn">Its owner wants people to sign in at Hugging Face first, so the app cannot bring it. Others often publish the same model openly: look for its name.</Notice>}
           {lacks && <Notice tone="warn">{lacks}</Notice>}
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1 text-[0.8125rem] font-medium">{apple ? "This one runs with MLX. Other sizes of it have pages of their own." : "Which one? The smaller, the less exact."}</legend>
+            <legend className="mb-1 text-[0.8125rem] font-medium">{single ? `This one runs with ${single}. Other sizes of it have pages of their own.` : "Which one? The smaller, the less exact."}</legend>
             {data.variants.map((x, i) => {
-              const [tone, fit, note] = fitOf(x.fit, v.machine);
+              const [tone, fit, note] = fitOf(x.fit, v.machine, data.runs);
               const on = i === (at ?? usual);
               return (
                 <label key={x.files[0]?.path ?? i} className={cx("flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors", on ? "border-accent bg-tint" : "border-line hover:bg-sunken")}>
                   <input type="radio" name="variant" className="accent-accent" checked={on} onChange={() => setAt(i)} />
                   <span className="min-w-0 flex-1 truncate font-medium">{x.label || x.files[0]?.path}</span>
-                  {i === usual && !apple && <Badge tip="A good balance of size and exactness, and what most people take">usual</Badge>}
+                  {i === usual && !single && <Badge tip="A good balance of size and exactness, and what most people take">usual</Badge>}
                   <Badge tone={tone} tip={note}>
                     {fit}
                   </Badge>
@@ -197,7 +197,7 @@ export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
       <div>
         <h2 className="text-base">Every other model</h2>
         <p className="text-sm text-soft">
-          From <Outside href={`https://huggingface.co/models?library=${runs === "mlx" ? "mlx" : "gguf"}`}>Hugging Face</Outside>, where makers publish them. The model comes to {at.name} and runs there, not on their computers.
+          From <Outside href={`https://huggingface.co/models?library=${runs === "llama" ? "gguf" : runs}`}>Hugging Face</Outside>, where makers publish them. The model comes to {at.name} and runs there, not on their computers.
         </p>
       </div>
       <form
@@ -208,14 +208,14 @@ export function Find({ v, bring }: { v: LocalView; bring: Bring }) {
         }}
       >
         <Search value={text} onChange={setText} placeholder="A name, or the address of a model" className="w-96 max-w-full" />
-        {v.mlx && !v.mlx.lacks && (
+        {v.other && !v.other.lacks && (
           <Segments<Runs>
             label="For which program"
             value={runs}
             onPick={setRuns}
             options={[
               ["llama", "For llama.cpp"],
-              ["mlx", "For MLX"],
+              [v.other.runs, `For ${TITLES[v.other.runs]}`],
             ]}
           />
         )}

@@ -17,6 +17,11 @@ pub fn memory() -> Memory {
     Memory { total: of("MemTotal:"), free: of("MemAvailable:") }
 }
 
+/// Only Windows has a second name for a file.
+pub fn short_name(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 pub fn packs() -> u64 {
     0
 }

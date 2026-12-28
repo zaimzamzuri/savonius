@@ -1,0 +1,37 @@
+# OpenVINO Model Server, the program of Intel that runs models on its own processors and on the graphics in and beside them.
+# The app installs one fixed version of it, from the file its makers publish, and checks that file against its sum before it is
+# unpacked. A newer version comes with a new version of the app.
+# Size and sum: https://api.github.com/repos/openvinotoolkit/model_server/releases/tags/v2026.5.1, read on 2026-12-28.
+
+[program]
+title = "OpenVINO"
+program = "ovms"
+starts = ""
+version = "2026.5.1"
+released = "2026-12-09"
+licence = "Apache-2.0"
+page = "https://github.com/openvinotoolkit/model_server"
+address = "https://github.com/openvinotoolkit/model_server/releases/download/v2026.5.1/"
+
+# One for everything: it finds out by itself what the computer has.
+[[program.build]]
+id = "windows"
+name = "For Intel processors and graphics"
+system = "windows-x86_64"
+
+[[program.build.file]]
+name = "ovms_windows.zip"
+size = 147895668
+sha256 = "c78aea96296e15919b18c57c53cfdfde2e521844a56471df140930f46e7a680a"
+
+# The kinds of models that see pictures and that this version can put together, as they call themselves in "model_type" of
+# their config.json: https://github.com/openvinotoolkit/openvino.genai/blob/2026.5.1.0/src/cpp/src/visual_language/vlm_config.cpp,
+# without those that listen or speak. A model of another kind is refused before anything is downloaded. Models that only read
+# and write texts need no such list.
+[models]
+knows = [
+    "deepseek_ocr2", "gemma3", "gemma3n", "gemma4", "gemma4_unified", "internvl_chat", "lfm3_vl", "llava", "llava-qwen2",
+    "llava_next", "llava_next_video", "minicpm_ocr", "minicpmo", "minicpmv", "minicpmv4_6", "minicpmv4_7", "mistral3", "molmo2",
+    "muse_glimmer", "phi3_v", "phi4mm", "qwen2_5_vl", "qwen2_vl", "qwen3_5", "qwen3_5_moe", "qwen3_vl", "qwen4_exp",
+    "videochat_flash_qwen",
+]

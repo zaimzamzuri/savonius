@@ -3,8 +3,9 @@
 
 use crate::fetch::{Fetch, Piece};
 use crate::gguf::split_name;
-use crate::mlx::{self, Kinds};
+use crate::openvino;
 use crate::program::Runs;
+use crate::whole::{ABOUT, Kinds};
 use regex::Regex;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -159,21 +160,28 @@ impl HuggingFace {
         Self { fetch, home: home.trim_end_matches('/').into() }
     }
 
-    /// Without words: what many people look at right now. `mlx`: only what this MLX can run.
-    pub async fn search(&self, words: &str, mlx: Option<&Kinds>, cancel: &CancellationToken) -> Result<Vec<Found>> {
+    /// Without words: what many people look at right now. `kinds`: only what this MLX or this OpenVINO can run.
+    pub async fn search(&self, words: &str, kinds: Option<&Kinds>, cancel: &CancellationToken) -> Result<Vec<Found>> {
         let words = words.trim();
         let mut url = self.url(&["api", "models"])?;
         {
             let mut ask = url.query_pairs_mut();
-            // Of those for MLX many are for sounds or pictures, or newer than what is here. They are left out below.
-            let (kind, most) = if mlx.is_some() { ("mlx", MOST_FOUND * 2) } else { ("gguf", MOST_FOUND) };
-            ask.append_pair("filter", kind).append_pair("limit", &most.to_string());
-            ask.append_pair("sort", if words.is_empty() { "trendingScore" } else { "downloads" })
+            // Of the others many are for sounds or pictures, or newer than what is here. They are left out below.
+            let (tag, most, about) = match kinds {
+                Some(kinds) => (kinds.tag(), MOST_FOUND * 2, "config"),
+                None => ("gguf", MOST_FOUND, "gguf"),
+            };
+            ask.append_pair("filter", tag).append_pair("limit", &most.to_string());
+            // Most models with the tag of OpenVINO only turn texts into numbers. Intel's own page has the ones to begin with.
+            let intel = words.is_empty() && kinds.is_some_and(|k| k.runs == Runs::OpenVino);
+            if intel {
+                ask.append_pair("author", "OpenVINO");
+            }
+            ask.append_pair("sort", if words.is_empty() && !intel { "trendingScore" } else { "downloads" })
                 .append_pair("direction", "-1");
             if !words.is_empty() {
                 ask.append_pair("search", words);
             }
-            let about = if mlx.is_some() { "config" } else { "gguf" };
             for more in [about, "downloads", "likes", "gated", "tags", "pipeline_tag", "lastModified", "cardData"] {
                 ask.append_pair("expand[]", more);
             }
@@ -181,14 +189,17 @@ impl HuggingFace {
         let answer = self.fetch.json(url.as_str(), cancel).await?;
         let list =
             answer.as_array().ok_or_else(|| Failure::failed("Hugging Face answered something else than a list."))?;
-        let runs = |f: &Found| mlx.is_none_or(|kinds| kinds.lacks(&f.architecture).is_none());
+        let runs = |f: &Found| kinds.is_none_or(|kinds| kinds.lacks(&f.architecture, f.pictures).is_none());
         // The MLX of this app only reads and writes texts, whatever the model could do elsewhere.
-        let seen = |f: Found| Found { pictures: f.pictures && mlx.is_none(), ..f };
-        Ok(list.iter().map(found).filter(|f| is_repo(&f.repo) && runs(f)).map(seen).take(MOST_FOUND).collect())
+        let blind = kinds.is_some_and(|k| k.runs == Runs::Mlx);
+        let seen = |f: Found| Found { pictures: f.pictures && !blind, ..f };
+        let talks = |v: &&Value| kinds.is_none() || (other_work(v).is_none() && !template(v).is_empty() && !is_toy(v));
+        let list = list.iter().filter(talks).map(found);
+        Ok(list.filter(|f| is_repo(&f.repo) && runs(f)).map(seen).take(MOST_FOUND).collect())
     }
 
-    /// `mlx`: what the MLX of this computer knows, if there can be one.
-    pub async fn look(&self, repo: &str, mlx: Option<&Kinds>, cancel: &CancellationToken) -> Result<Repo> {
+    /// `kinds`: what the program beside llama.cpp knows, if this computer can have one.
+    pub async fn look(&self, repo: &str, kinds: Option<&Kinds>, cancel: &CancellationToken) -> Result<Repo> {
         let (maker, model) = parts(repo)?;
         let about = self.fetch.json(self.url(&["api", "models", maker, model])?.as_str(), cancel).await?;
         let revision = about["sha"].as_str().filter(|s| s.len() >= 7 && s.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -197,29 +208,44 @@ impl HuggingFace {
         let mut url = self.url(&["api", "models", maker, model, "tree", revision])?;
         url.set_query(Some("recursive=true"));
         let files = self.fetch.json(url.as_str(), cancel).await?;
-        let files: Vec<Remote> = files.as_array().map(|l| l.iter().filter_map(remote).collect()).unwrap_or_default();
+        let files: Vec<Remote> =
+            files.as_array().map(|l| l.iter().filter_map(|f| remote(f, kinds)).collect()).unwrap_or_default();
         let (models, others) = files.into_iter().partition(|f| f.path.to_ascii_lowercase().ends_with(".gguf"));
         let mut found = sorted(models);
         let known = Found { repo: repo.to_string(), ..self::found(&about) };
-        if let (true, Some(kinds), Some(whole)) = (found.variants.is_empty(), mlx, for_mlx(repo, &about, others)) {
-            if let Some(why) = kinds.lacks(&known.architecture) {
+        if let (true, Some(kinds)) = (found.variants.is_empty(), kinds)
+            && let Some(all) = whole(repo, &about, others, kinds)
+        {
+            if let Some(work) = other_work(&about) {
+                let why = format!(
+                    "This model does not hold conversations. It is made for something else ({}).",
+                    crate::server::short(work)
+                );
                 return Err(Failure::new(FailureKind::NotFound, why));
             }
-            found = whole;
+            if let Some(why) = kinds.lacks(&known.architecture, all.about.pictures) {
+                return Err(Failure::new(FailureKind::NotFound, why));
+            }
+            found = all;
         }
+        let sees = found.about.pictures;
         let mut out =
             Repo { about: known, revision: revision.to_string(), page: format!("{}/{repo}", self.home), ..found };
         if out.variants.is_empty() {
-            let (programs, end) = match mlx {
-                Some(_) => ("llama.cpp or MLX", "GGUF or MLX"),
-                None => ("llama.cpp", "GGUF"),
+            let (programs, end) = match kinds.map(|k| k.runs) {
+                Some(Runs::Mlx) => ("llama.cpp or MLX", "GGUF or MLX"),
+                Some(Runs::OpenVino) => ("llama.cpp or OpenVINO", "GGUF or ov"),
+                _ => ("llama.cpp", "GGUF"),
             };
             return Err(Failure::new(
                 FailureKind::NotFound,
                 format!("{repo} has no files for {programs}. Look for the same name with {end} at its end."),
             ));
         }
-        out.about.pictures = (out.about.pictures && out.runs != Runs::Mlx) || !out.eyes.is_empty();
+        out.about.pictures = match out.runs {
+            Runs::Llama => out.about.pictures || !out.eyes.is_empty(),
+            _ => sees,
+        };
         Ok(out)
     }
 
@@ -248,6 +274,24 @@ fn parts(repo: &str) -> Result<(&str, &str)> {
         .ok_or_else(|| Failure::invalid("A model on Hugging Face has a name like ggml-org/gpt-oss-20b-GGUF."))
 }
 
+/// How a model wants to be spoken to. One without that cannot hold a conversation.
+fn template(v: &Value) -> &str {
+    let config = &v["config"];
+    let own = v["gguf"]["chat_template"].as_str().or(config["chat_template_jinja"].as_str());
+    own.or(config["tokenizer_config"]["chat_template"].as_str()).unwrap_or_default()
+}
+
+/// What a model is for, when that is not to answer. Many have the same kind and a template as well, but turn texts into
+/// numbers, put them in order, or hear and speak. Of the good ones by Intel about half do not say what they are for.
+fn other_work(v: &Value) -> Option<&str> {
+    v["pipeline_tag"].as_str().filter(|t| !["text-generation", "image-text-to-text", "any-to-any"].contains(t))
+}
+
+/// Made for trying out programs: it answers with random words, and is loaded very often.
+fn is_toy(v: &Value) -> bool {
+    v["id"].as_str().is_some_and(|name| name.contains("tiny") && name.contains("random"))
+}
+
 fn found(v: &Value) -> Found {
     let text = |v: &Value| v.as_str().unwrap_or_default().chars().take(120).collect::<String>();
     let tag = |start: &str| {
@@ -262,8 +306,6 @@ fn found(v: &Value) -> Found {
         },
     };
     let config = &v["config"];
-    let template = v["gguf"]["chat_template"].as_str().or(config["chat_template_jinja"].as_str());
-    let template = template.or(config["tokenizer_config"]["chat_template"].as_str()).unwrap_or_default();
     Found {
         repo: text(&v["id"]),
         licence,
@@ -278,14 +320,14 @@ fn found(v: &Value) -> Found {
         },
         context: v["gguf"]["context_length"].as_u64().unwrap_or(0),
         pictures: v["pipeline_tag"].as_str().is_some_and(|t| t.contains("image-text") || t == "any-to-any"),
-        tools: template.contains("tools"),
+        tools: template(v).contains("tools"),
     }
 }
 
 /// Only files whose sum is known: without it nobody could tell whether they arrived whole.
-fn remote(v: &Value) -> Option<Remote> {
+fn remote(v: &Value, kinds: Option<&Kinds>) -> Option<Remote> {
     let gguf = |p: &str| p.to_ascii_lowercase().ends_with(".gguf");
-    let path = v["path"].as_str().filter(|p| (gguf(p) || mlx::belongs(p)) && is_path(p))?;
+    let path = v["path"].as_str().filter(|p| (gguf(p) || kinds.is_some_and(|k| k.belongs(p))) && is_path(p))?;
     let size = v["size"].as_u64().filter(|n| *n > 0)?;
     let sum = |v: &Value, long: usize| {
         let sum = v.as_str().map(|s| s.trim_start_matches("sha256:")).unwrap_or_default();
@@ -301,21 +343,27 @@ fn remote(v: &Value) -> Option<Remote> {
     Some(out)
 }
 
-/// A page with a model for MLX: all of its files together are the model.
-fn for_mlx(repo: &str, about: &Value, files: Vec<Remote>) -> Option<Repo> {
-    let says = |v: &Value| v.as_str() == Some("mlx");
+/// A page with a model for MLX or OpenVINO: all of its files together are the model.
+fn whole(repo: &str, about: &Value, files: Vec<Remote>, kinds: &Kinds) -> Option<Repo> {
+    let says = |v: &Value| v.as_str() == Some(kinds.tag());
     let ours = says(&about["library_name"]) || about["tags"].as_array().is_some_and(|t| t.iter().any(says));
     // What lies in folders belongs to something else, or is there a second time in another form.
     let (weights, mut files): (Vec<Remote>, Vec<Remote>) =
-        files.into_iter().filter(|f| !f.path.contains('/')).partition(|f| mlx::is_weights(&f.path));
-    if !ours || weights.is_empty() || !files.iter().any(|f| f.path == mlx::ABOUT) {
+        files.into_iter().filter(|f| !f.path.contains('/')).partition(|f| kinds.is_weights(&f.path));
+    if !ours || weights.is_empty() || !files.iter().any(|f| f.path == ABOUT) {
+        return None;
+    }
+    let sees = kinds.runs == Runs::OpenVino && weights.iter().any(|f| f.path == openvino::SEES);
+    let there = |name: &String| files.iter().chain(&weights).any(|f| f.path == *name);
+    if kinds.runs == Runs::OpenVino && !openvino::needs(sees).iter().all(there) {
         return None;
     }
     // The weights come last: once they are here, everything is.
     files.extend(weights);
-    let label = mlx::named(repo.rsplit('/').next().unwrap_or(repo)).1;
+    let label = kinds.named(repo.rsplit('/').next().unwrap_or(repo)).1;
     let size = files.iter().map(|f| f.size).sum();
-    Some(Repo { runs: Runs::Mlx, variants: vec![Variant { label, size, files }], ..Default::default() })
+    let about = Found { pictures: sees, ..Default::default() };
+    Some(Repo { about, runs: kinds.runs, variants: vec![Variant { label, size, files }], ..Default::default() })
 }
 
 /// Puts the files of a page into groups: each way the model was rounded, and the files that help it.
@@ -397,7 +445,7 @@ mod tests {
 
     #[test]
     fn files_are_put_into_groups() {
-        let files: Vec<Remote> = page().as_array().unwrap().iter().filter_map(remote).collect();
+        let files: Vec<Remote> = page().as_array().unwrap().iter().filter_map(|f| remote(f, None)).collect();
         let repo = sorted(files);
         let labels: Vec<_> = repo.variants.iter().map(|v| (v.label.as_str(), v.size, v.files.len())).collect();
         assert_eq!(
@@ -528,7 +576,7 @@ mod tests {
         let home = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let (place, cancel) = (HuggingFace::at(Fetch::new("test").unwrap(), &home), CancellationToken::new());
-        let kinds = Kinds { knows: ["qwen3".to_string()].into() };
+        let kinds = Kinds { runs: Runs::Mlx, knows: ["qwen3".to_string()].into() };
 
         let list = place.search("", Some(&kinds), &cancel).await.unwrap();
         assert_eq!(list.iter().map(|f| f.repo.as_str()).collect::<Vec<_>>(), ["mlx-community/qwen3-1B-4bit"]);
@@ -554,5 +602,80 @@ mod tests {
             why("someone/qwen3-1B", Some(&kinds)).await.contains("no files for llama.cpp or MLX"),
             "not made for it"
         );
+    }
+
+    #[tokio::test]
+    async fn models_for_openvino() {
+        use axum::extract::RawQuery;
+        use axum::routing::get;
+        let one = |name: &str, kind: &str, task: Option<&str>| {
+            json!({
+                "id": format!("OpenVINO/{name}"), "sha": "3491e7cd686ae33d", "library_name": "openvino", "tags": ["openvino"],
+                "pipeline_tag": task, "config": { "model_type": kind, "chat_template_jinja": "{{ tools }}" }
+            })
+        };
+        // The best known ones of Intel do not say what they are for, and do not have the tag for conversations.
+        let reads = one("Later-1B-int4-ov", "tomorrow", None);
+        let sees = one("Qwen3.5-1B-int4-ov", "qwen3_5", Some("image-text-to-text"));
+        let blind = one("Eyes-1B-int4-ov", "tomorrow", Some("image-text-to-text"));
+        let numbers = one("Embedding-1B-int4-ov", "qwen3", Some("feature-extraction"));
+        let toy = one("llama-tiny-random", "llama", Some("text-generation"));
+        let mut mute = one("Base-1B-int4-ov", "llama", Some("text-generation"));
+        mute["config"]["chat_template_jinja"] = Value::Null;
+        let list = json!([reads, sees, blind, numbers, toy, mute]);
+        let files = |sees: bool, without: &'static str| {
+            let small = |path: &str| json!({ "type": "file", "path": path, "size": 100, "oid": "a".repeat(40) });
+            let mut names = openvino::needs(sees);
+            names.extend(
+                ["config.json", "graph.pbtxt", "run.py", "openvino_vision_embeddings_model.bin"].map(String::from),
+            );
+            json!(names.iter().filter(|n| *n != without).map(|n| small(n)).collect::<Vec<_>>())
+        };
+        let asked = list.clone();
+        let mut app = axum::Router::new().route(
+            "/api/models",
+            get(async move |RawQuery(q): RawQuery| {
+                let q = q.unwrap();
+                assert!(q.contains("filter=openvino&") && q.contains("sort=downloads"), "{q}");
+                assert_eq!(q.contains("author=OpenVINO"), !q.contains("search="), "{q}");
+                axum::Json(asked)
+            }),
+        );
+        let pages = [files(false, ""), files(true, ""), files(true, ""), files(false, "")];
+        for (at, files) in pages.into_iter().enumerate() {
+            let (about, name) = (list[at].clone(), list[at]["id"].as_str().unwrap().to_string());
+            app = app
+                .route(&format!("/api/models/{name}"), get(async move || axum::Json(about)))
+                .route(&format!("/api/models/{name}/tree/3491e7cd686ae33d"), get(async move || axum::Json(files)));
+        }
+        let half = one("Half-1B-int4-ov", "llama", Some("text-generation"));
+        app = app.route("/api/models/OpenVINO/Half-1B-int4-ov", get(async move || axum::Json(half))).route(
+            "/api/models/OpenVINO/Half-1B-int4-ov/tree/3491e7cd686ae33d",
+            get(async move || axum::Json(files(false, "openvino_tokenizer.bin"))),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let home = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let (place, cancel) = (HuggingFace::at(Fetch::new("test").unwrap(), &home), CancellationToken::new());
+        let kinds = Kinds { runs: Runs::OpenVino, knows: ["qwen3_5".to_string()].into() };
+
+        let found = place.search("", Some(&kinds), &cancel).await.unwrap();
+        let shown: Vec<_> = found.iter().map(|f| (f.repo.as_str(), f.pictures)).collect();
+        // One that only reads and writes runs whatever its kind. One that sees has to be known.
+        assert_eq!(shown, [("OpenVINO/Later-1B-int4-ov", false), ("OpenVINO/Qwen3.5-1B-int4-ov", true)]);
+        assert_eq!(place.search("1B", Some(&kinds), &cancel).await.unwrap().len(), 2);
+
+        let repo = place.look("OpenVINO/Later-1B-int4-ov", Some(&kinds), &cancel).await.unwrap();
+        assert_eq!((repo.runs, repo.variants[0].label.as_str()), (Runs::OpenVino, "OpenVINO int4"));
+        assert_eq!(
+            (repo.about.pictures, repo.variants[0].files.len()),
+            (false, 8),
+            "no program and no graph of theirs"
+        );
+        assert!(place.look("OpenVINO/Qwen3.5-1B-int4-ov", Some(&kinds), &cancel).await.unwrap().about.pictures);
+        let why = async |name: &str| place.look(name, Some(&kinds), &cancel).await.unwrap_err().message;
+        assert!(why("OpenVINO/Eyes-1B-int4-ov").await.contains("The OpenVINO of this app does not know"));
+        assert!(why("OpenVINO/Half-1B-int4-ov").await.contains("no files for llama.cpp or OpenVINO"));
+        assert!(why("OpenVINO/Embedding-1B-int4-ov").await.contains("made for something else (feature-extraction)"));
     }
 }

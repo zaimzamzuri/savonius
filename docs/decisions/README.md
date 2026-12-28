@@ -46,3 +46,4 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [40](0040-a-video-editor-that-models-can-read.md) | A video editor that models can read | 2026-12-27 |
 | [41](0041-the-users-own-comfyui.md) | The user's own ComfyUI | 2026-12-28 |
 | [42](0042-mlx-beside-llama-cpp.md) | MLX beside llama.cpp on Macs | 2026-12-28 |
+| [43](0043-openvino-beside-llama-cpp.md) | OpenVINO beside llama.cpp on PCs with a chip by Intel | 2026-12-28 |

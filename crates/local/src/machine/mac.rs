@@ -80,6 +80,11 @@ pub fn memory() -> Memory {
     Memory { total, free: used().map_or(0, |(_, all)| total.saturating_sub(all)) }
 }
 
+/// Only Windows has a second name for a file.
+pub fn short_name(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 /// macOS packs what programs hold and do not use to about half of its size, before anything gets slow:
 /// https://appleinsider.com/articles/13/06/12/compressed-memory-in-os-x-109-mavericks-aims-to-free-ram-extend-battery-life
 pub fn packs() -> u64 {

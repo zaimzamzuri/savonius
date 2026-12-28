@@ -1,5 +1,5 @@
-//! The models on this computer. Each one runs in a llama-server of its own, or in MLX, which is started when somebody asks the
-//! model something. It ends when nobody needed it for a while, or when another model needs the room.
+//! The models on this computer. Each one runs in a llama-server of its own, or in MLX or OpenVINO, which is started when somebody
+//! asks the model something. It ends when nobody needed it for a while, or when another model needs the room.
 
 mod files;
 mod lend;
@@ -38,13 +38,13 @@ use local::huggingface::HuggingFace;
 use local::library::{self, Library, Model, below};
 use local::machine::Machine;
 use local::media::Workshop;
-use local::mlx::{self, Mlx};
 use local::program::Builds;
 use local::server::{self, Abilities, Program, Running, Taken};
 use local::size_words;
 use local::small::SmallModel;
 use local::tune::Outcome;
-use local::tuning;
+use local::whole::Other;
+use local::{mlx, openvino, tuning};
 use optimize::Optimizing;
 use providers::profile::ListedModel;
 use serde::de::DeserializeOwned;
@@ -66,12 +66,21 @@ const FRESH: Duration = Duration::from_secs(4);
 const SETTLES: Duration = Duration::from_secs(3);
 /// One question loads a model no more often than this. One that always ends again would keep the computer busy for nothing.
 const LOADS: u32 = 4;
-/// The settings that say which llama.cpp and which MLX are there.
+/// Making a model ready for the graphics part of a computer can take minutes the first time. After that it is kept.
+const FIRST_TIME: Duration = Duration::from_secs(180);
+
+/// The settings that say which llama.cpp and which MLX or OpenVINO are there.
 pub(crate) fn engine_setting(runs: Runs) -> &'static str {
     match runs {
         Runs::Llama => "llama",
         Runs::Mlx => "mlx",
+        Runs::OpenVino => "openvino",
     }
+}
+
+/// The computer as the program of a model sees it.
+fn seen_by(runs: Runs, tuning: &Tuning, machine: &Machine) -> Machine {
+    if runs == Runs::OpenVino { openvino::seen(machine, tuning) } else { machine.clone() }
 }
 
 /// What tests put in the place of the real thing.
@@ -85,8 +94,8 @@ pub struct StandIn {
     pub home: Option<String>,
     /// The llama.cpp that has to be installed first. None: the program above is simply there.
     pub builds: Option<Builds>,
-    /// The same for MLX, and the program that runs instead of it. None: this computer is no Mac.
-    pub mlx: Option<(Mlx, Program)>,
+    /// The same for MLX or OpenVINO, and the program that runs instead of it. None: this computer can have neither.
+    pub other: Option<(Other, Program)>,
     /// Smaller files in the place of the small models that listen, speak and find.
     pub small: Option<Vec<SmallModel>>,
     /// The same for what makes pictures and sounds, and the program that runs instead of both of theirs.
@@ -137,25 +146,30 @@ impl Kept {
     fn able(&self) -> Option<&Abilities> {
         self.abilities.as_ref().filter(|_| self.ran_so().is_some())
     }
-    /// What it starts with. Nothing finds better settings for MLX, so what nobody chose there goes by the size of the computer.
+    /// What it starts with. Nothing finds better settings for MLX and OpenVINO, so what nobody chose there goes by the size of
+    /// the computer.
     fn settings(&self, model: &Model, machine: &Machine) -> Tuning {
         match model.runs {
             Runs::Llama => self.tuning.clone(),
-            Runs::Mlx => fit::with_room(&model.facts, &self.tuning, |need| fit::holds(need, machine)),
+            runs => {
+                let machine = seen_by(runs, &self.tuning, machine);
+                fit::with_room(&model.facts, &self.tuning, |need| fit::holds(need, &machine))
+            }
         }
     }
     fn need(&self, model: &Model, settings: &Tuning) -> Need {
         let beside = model.beside(settings);
         let estimate = fit::need(&model.facts, settings, beside);
         // MLX takes the memory for a conversation only when it is written, so what it had says little about what it may need.
-        if model.runs == Runs::Mlx {
+        // OpenVINO does not say what it has taken.
+        if model.runs != Runs::Llama {
             return estimate;
         }
         self.ran_so().map_or(estimate, |r| fit::known(r.taken, model.facts.resident() + beside, estimate))
     }
 }
 
-/// The llama.cpp or the MLX that is installed.
+/// The llama.cpp, or the MLX or OpenVINO, that is installed.
 #[derive(Clone)]
 struct Engine {
     program: Program,
@@ -251,7 +265,7 @@ struct Coming {
 struct State {
     machine: Option<(Instant, Machine)>,
     /// In the order of `Runs`.
-    motors: [Motor; 2],
+    motors: [Motor; 3],
     models: Vec<Model>,
     /// By the place of the model in the folder.
     kept: HashMap<String, Kept>,
@@ -262,6 +276,9 @@ struct State {
     leaving: Vec<String>,
     left_at: Option<Instant>,
     problems: HashMap<String, String>,
+    /// OpenVINO could not start these on the graphics part, so until the app ends or they get other settings the processor
+    /// works alone.
+    plain: HashSet<String>,
     active: Option<Active>,
     optimizing: Option<Optimizing>,
     /// The small models whose files are here.
@@ -305,8 +322,8 @@ pub struct LocalModels {
     /// The app's own folder.
     data: PathBuf,
     builds: Builds,
-    /// None: this computer cannot have it, because it has no chip by Apple.
-    mlx: Option<Mlx>,
+    /// The program beside llama.cpp: MLX on a Mac, OpenVINO on a PC with a chip by Intel. None: this computer can have neither.
+    other: Option<Other>,
     picks: Vec<Pick>,
     small: Vec<SmallModel>,
     workshop: Workshop,
@@ -384,17 +401,16 @@ impl LocalModels {
             Some(builds) => builds.clone(),
             None => Builds::own().map_err(store::Error::Other)?,
         };
-        let mlx = match &stand_in {
-            StandIn { mlx: Some((mlx, _)), .. } => Some(mlx.clone()),
-            // What tests put in the place of this computer is no Mac unless they say so.
+        let other = match &stand_in {
+            StandIn { other: Some((other, _)), .. } => Some(Ok(other.clone())),
+            // What tests put in the place of this computer can have neither unless they say so.
             StandIn { program: Some(_), .. } => None,
-            _ if cfg!(all(target_os = "macos", target_arch = "aarch64")) => {
-                Some(Mlx::own().map_err(store::Error::Other)?)
-            }
-            _ => None,
+            _ if cfg!(all(target_os = "macos", target_arch = "aarch64")) => Some(Other::mlx()),
+            _ => local::machine::has_intel().then(Other::openvino),
         };
+        let other = other.transpose().map_err(store::Error::Other)?;
         let mut fetch = Fetch::new(user_agent).map_err(store::Error::Other)?;
-        if stand_in.home.is_some() || stand_in.builds.is_some() || stand_in.mlx.is_some() {
+        if stand_in.home.is_some() || stand_in.builds.is_some() || stand_in.other.is_some() {
             fetch = fetch.hasty();
         }
         let faces = match &stand_in.home {
@@ -420,7 +436,7 @@ impl LocalModels {
             registry,
             data,
             builds,
-            mlx,
+            other,
             fetch,
             faces,
             stand_in,
@@ -485,7 +501,7 @@ impl LocalModels {
         let work = tokio::task::spawn_blocking(move || {
             let small = me.small.iter().filter(|v| v.is_here(&folder)).map(|v| v.id.clone()).collect();
             let makers = me.workshop.models.iter().filter(|m| m.is_here(&folder)).map(|m| m.id.clone()).collect();
-            let mut models = me.library.list(&folder, me.mlx.as_ref().map(|m| &m.models));
+            let mut models = me.library.list(&folder, me.other.as_ref().map(|o| &o.models));
             // The parts of a model for pictures answer nobody. They are shown where the pictures are made.
             models.retain(|m| !me.workshop.is_only_ours(m.place()));
             (models, small, makers)
@@ -628,10 +644,10 @@ impl LocalModels {
             let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
             let (able, tuning) = (kept.able(), &self.settings_of(s, m, &kept));
             let shared = tuning.context(&m.facts) / tuning.at_once.unwrap_or(1).max(1);
-            // With MLX the next start can have more room than the last one had.
+            // With the others the next start can have more room than the last one had.
             let known = able.filter(|_| m.runs == Runs::Llama).map(|a| a.context).filter(|n| *n > 0);
             let context = known.unwrap_or(shared);
-            let sees = able.map_or(m.eyes_for(tuning).is_some(), |a| a.pictures);
+            let sees = able.map_or(m.facts.sees || m.eyes_for(tuning).is_some(), |a| a.pictures);
             let levels =
                 if m.facts.thinks { levels(able.map(|a| a.efforts.as_slice()).unwrap_or_default()) } else { vec![] };
             let caps = Capabilities {
@@ -642,8 +658,8 @@ impl LocalModels {
                 parallel_tools: able.map(|a| a.parallel_tools),
                 reasoning: Some(m.facts.thinks),
                 reasoning_levels: levels,
-                // MLX writes as it likes. llama.cpp can be held to a form.
-                json_mode: (m.runs == Runs::Mlx).then_some(false),
+                // MLX writes as it likes. The others can be held to a form, and OpenVINO only to one that is described.
+                json_mode: (m.runs != Runs::Llama).then_some(false),
                 structured_output: (m.runs == Runs::Mlx).then_some(false),
                 ..Default::default()
             };
@@ -775,31 +791,50 @@ impl LocalModels {
     ) -> Result<()> {
         let kept = self.kept(model);
         let mut settings = kept.settings(model, &self.machine(false).await);
+        if self.state().plain.contains(&model.id) {
+            settings.card_layers = Some(0);
+        }
         let mut need = kept.need(model, &settings);
         if kept.tuning.uses_card() {
             self.hush(|h| h.card && h.is_idle(small::NEEDED)).await;
         }
-        let machine = match self.make_room(need, &settings, anyway, true, told).await {
+        let machine = match self.room_where(model, need, &settings, anyway, told).await {
             // Other programs have taken a lot. A conversation that remembers less is better than none.
-            Err(e) if model.runs == Runs::Mlx && kept.tuning.context.is_none() && e.kind == FailureKind::Failed => {
-                let machine = self.machine(true).await;
-                let has_room = |n| !matches!(fit::start(n, &kept.tuning, &machine, false), Start::Tight(..));
-                settings = fit::with_room(&model.facts, &kept.tuning, has_room);
+            Err(e) if model.runs != Runs::Llama && kept.tuning.context.is_none() && e.kind == FailureKind::Failed => {
+                let machine = seen_by(model.runs, &settings, &self.machine(true).await);
+                let has_room = |n| !matches!(fit::start(n, &settings, &machine, false), Start::Tight(..));
+                let usual = Tuning { context: None, ..settings.clone() };
+                settings = fit::with_room(&model.facts, &usual, has_room);
                 need = kept.need(model, &settings);
-                self.make_room(need, &settings, anyway, true, told).await?
+                self.room_where(model, need, &settings, anyway, told).await?
             }
             out => out?,
         };
         told(&format!("Loading {} into memory.", model.title()));
-        let (running, engine) = self.run(model, &settings, &machine, need, cancel).await?;
+        let mut started = self.run(model, &settings, &machine, need, cancel).await;
+        // Its graphics part, or the driver, can lack what a model needs. The processor has everything.
+        let had_graphics =
+            model.runs == Runs::OpenVino && settings.uses_card() && openvino::graphics(&machine).next().is_some();
+        if had_graphics
+            && let Err(e) = &started
+            && e.kind != FailureKind::Cancelled
+        {
+            tracing::warn!("{} did not start with the graphics part: {}", model.title(), e.message);
+            told(&format!("{} did not start with the graphics part, so the processor works alone.", model.title()));
+            settings.card_layers = Some(0);
+            let machine = self.room_where(model, need, &settings, anyway, told).await?;
+            started = self.run(model, &settings, &machine, need, cancel).await;
+            if started.is_ok() {
+                self.state().plain.insert(model.id.clone());
+            }
+        }
+        let (running, engine) = started?;
         let (taken, abilities) = (running.taken(), running.abilities.clone());
-        tracing::info!(
-            "{} is in memory after {:.1} s: {} on the card, {} in RAM",
-            model.title(),
-            running.loading,
-            size_words(taken.card + taken.eyes),
-            size_words(taken.ram)
-        );
+        let sizes = match taken == Taken::default() {
+            true => format!("about {}", size_words(need.all)),
+            false => format!("{} on the card, {} in RAM", size_words(taken.card + taken.eyes), size_words(taken.ram)),
+        };
+        tracing::info!("{} is in memory after {:.1} s: {sizes}", model.title(), running.loading);
         let ran = Ran { tuning: kept.tuning.clone(), taken, loading: running.loading, engine: engine.mark };
         self.quietly(self.keep(model.place(), |k| {
             // The user may have changed something in the meantime.
@@ -825,7 +860,7 @@ impl LocalModels {
         Ok(())
     }
 
-    /// Starts llama.cpp or MLX with one model and waits until it is ready.
+    /// Starts the program of a model and waits until it is ready.
     async fn run(
         &self,
         model: &Model,
@@ -839,7 +874,13 @@ impl LocalModels {
         let eyes = model.eyes_for(tuning).map(|e| below(&folder, &e.path));
         let helper = model.helper_for(tuning).map(|e| below(&folder, &e.path));
         let on_card = engine.card && tuning.uses_card();
-        let remember = fit::remember(need, machine, on_card);
+        let seen = seen_by(model.runs, tuning, machine);
+        let remember = match model.runs {
+            Runs::OpenVino if !seen.cards.is_empty() => fit::remember_on_card(need, &seen),
+            _ => fit::remember(need, machine, on_card),
+        };
+        let kept = self.root(model.runs).join(&engine.mark).join("kept");
+        let has_card = engine.card || (model.runs == Runs::OpenVino && openvino::graphics(machine).next().is_some());
         let command = |port: u16| {
             let start = tuning::Start {
                 id: &model.id,
@@ -848,19 +889,45 @@ impl LocalModels {
                 helper: helper.as_deref(),
                 facts: &model.facts,
                 port,
-                has_card: engine.card,
+                has_card,
                 spare: fit::usual_spare(machine),
                 remember,
             };
             match model.runs {
                 Runs::Llama => tuning.command(&start),
                 Runs::Mlx => mlx::command(tuning, &start),
+                Runs::OpenVino => openvino::command(tuning, &start, &kept),
             }
         };
-        let patience = patience(model.size + model.beside(tuning));
-        let running = server::start(&engine.program, &command, patience, cancel).await?;
+        let mut patience = patience(model.size + model.beside(tuning));
+        if model.runs == Runs::OpenVino {
+            patience += FIRST_TIME;
+        }
+        let mut running = server::start(&engine.program, &command, patience, cancel).await?;
+        if model.runs == Runs::OpenVino {
+            let version = self.other.as_ref().map(|o| o.program.version.as_str()).unwrap_or_default();
+            running.abilities = openvino::abilities(&model.facts, tuning, version);
+        }
         self.redactor.learn(&running.key);
         Ok((running, engine))
+    }
+
+    /// Waits until there is room for this model where its program puts it.
+    async fn room_where(
+        self: &Arc<Self>,
+        model: &Model,
+        need: Need,
+        settings: &Tuning,
+        anyway: bool,
+        told: Told<'_>,
+    ) -> Result<Machine> {
+        let mut weighed = settings.clone();
+        if model.runs == Runs::OpenVino {
+            // A card by another maker holds nothing for it, and graphics in the processor use the computer's own memory.
+            let on_card = !openvino::seen(&self.machine(false).await, settings).cards.is_empty();
+            weighed.card_layers = (!on_card).then_some(0);
+        }
+        self.make_room(need, &weighed, anyway, true, told).await
     }
 
     /// Waits until there is room for a model. Others leave for that, the one that was idle for longest first. `waits`: also
@@ -1112,16 +1179,26 @@ impl LocalModels {
         self.not_now()?;
         tuning.check()?;
         let model = self.model(id)?;
-        if model.runs == Runs::Mlx && mlx::known(&tuning) != tuning {
-            return Err(Failure::invalid(
-                "MLX has no such setting. With it a model has a memory, how exactly that is kept, answers at the same time, and minutes until it leaves.",
-            ));
+        let (known, words) = match model.runs {
+            Runs::Llama => (tuning.clone(), ""),
+            Runs::Mlx => (mlx::known(&tuning), "how exactly that is kept"),
+            Runs::OpenVino => (openvino::known(&tuning), "whether only the processor works"),
+        };
+        if known != tuning {
+            return Err(Failure::invalid(format!(
+                "{} has no such setting. With it a model has a memory, {words}, answers at the same time, RAM for earlier conversations, and minutes until it leaves.",
+                model.runs.title()
+            )));
         }
         if self.kept(&model).tuning == tuning {
             return Ok(());
         }
         self.keep(model.place(), |k| k.tuning = tuning).map_err(faulty)?;
-        self.state().problems.remove(id);
+        {
+            let mut s = self.state();
+            s.problems.remove(id);
+            s.plain.remove(id);
+        }
         self.stop(id);
         self.wake(id);
         self.publish();
@@ -1162,7 +1239,7 @@ impl LocalModels {
         helps || s.loaded.contains_key(id) || s.leaving.iter().any(|m| m == id) || s.starting.iter().any(|c| c.id == id)
     }
 
-    /// The last lines that llama.cpp or MLX wrote about a model that is in memory.
+    /// The last lines that its program wrote about a model that is in memory.
     pub fn log(&self, id: &str) -> Option<String> {
         self.state().loaded.get(id).map(|m| m.running.log(300))
     }
@@ -1184,11 +1261,18 @@ impl LocalModels {
 }
 
 fn missing(runs: Runs) -> String {
+    let what = if runs == Runs::Llama { "runs models here" } else { "runs this model" };
+    format!("{}, the program that {what}, is not installed yet. One click on the page My PCs does that.", runs.title())
+}
+/// Which computers can have it.
+fn whose(runs: Runs) -> &'static str {
     match runs {
-        Runs::Llama => "llama.cpp, the program that runs models here, is not installed yet. One click on the page My PCs does that.",
-        Runs::Mlx => "MLX, the program that runs this model, is not installed yet. One click on the page My PCs does that.",
+        Runs::Llama => {
+            "There is no llama.cpp for this computer. It needs Windows on an Intel or AMD processor, or a Mac with an M1 or newer."
+        }
+        Runs::Mlx => "MLX only runs on Macs with a chip by Apple.",
+        Runs::OpenVino => "OpenVINO is for Windows PCs with a processor or graphics by Intel.",
     }
-    .into()
 }
 fn old(runs: Runs) -> String {
     format!("{} has to be brought up to date first. One click on the page My PCs does that.", runs.title())

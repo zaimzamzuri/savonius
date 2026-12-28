@@ -114,9 +114,10 @@ fn room(machine: &Machine) -> (u64, u64) {
     }
 }
 
-/// Whether all of it finds room on the card.
+/// Whether all of it finds room in one place: on the card, or in RAM where there is none.
 pub fn holds(need: Need, machine: &Machine) -> bool {
-    need.all <= room(machine).0
+    let (card, ram) = room(machine);
+    need.all <= if card > 0 { card } else { ram }
 }
 
 /// What this computer could hold if nothing else ran.
@@ -171,6 +172,12 @@ pub fn start(need: Need, tuning: &Tuning, machine: &Machine, others: bool) -> St
 pub fn remember(need: Need, machine: &Machine, on_card: bool) -> u32 {
     let card = if on_card && !machine.shares() { machine.card_free() } else { 0 };
     let left = machine.memory.free.saturating_sub(need.all.saturating_sub(card)).saturating_sub(TIGHT);
+    ((left / 4) >> 20).min(8_192) as u32 / 256 * 256
+}
+
+/// The same for a program that keeps conversations beside the model on the card: a quarter of what is left there.
+pub fn remember_on_card(need: Need, machine: &Machine) -> u32 {
+    let left = machine.card_free().saturating_sub(need.all).saturating_sub(u64::from(usual_spare(machine)) << 20);
     ((left / 4) >> 20).min(8_192) as u32 / 256 * 256
 }
 

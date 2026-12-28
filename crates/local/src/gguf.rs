@@ -72,6 +72,8 @@ pub struct Facts {
     pub thinks: bool,
     /// It guesses its own next words, without a helper.
     pub predicts: bool,
+    /// It looks at pictures without a file beside it.
+    pub sees: bool,
 }
 
 impl Facts {
@@ -355,6 +357,7 @@ impl Header {
             tools: template.contains("tools"),
             thinks: template.contains("think") || template.contains("reasoning"),
             predicts: own("nextn_predict_layers") > 0,
+            sees: false,
             architecture,
         }
     }

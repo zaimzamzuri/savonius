@@ -3,7 +3,7 @@
 #![allow(unsafe_code)]
 
 use super::{Card, Drive, DriveKind, Memory, Processor, driver_number, maker_of};
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
@@ -12,7 +12,8 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
 };
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, OPEN_EXISTING,
+    CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives,
+    GetShortPathNameW, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::Ioctl::{
@@ -188,6 +189,15 @@ pub fn cards() -> Vec<Card> {
 pub fn nvidia_tool() -> Option<PathBuf> {
     let windows = PathBuf::from(std::env::var_os("SYSTEMROOT")?);
     Some(windows.join("System32").join("nvidia-smi.exe")).filter(|p| p.is_file())
+}
+
+/// None: the drive has no such names, or there is nothing at this place.
+pub fn short_name(path: &Path) -> Option<PathBuf> {
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut out = vec![0u16; 1_024];
+    // SAFETY: the name ends in a zero, and the length is that of the buffer. More than that is never written.
+    let length = unsafe { GetShortPathNameW(name.as_ptr(), out.as_mut_ptr(), out.len() as u32) } as usize;
+    (1..out.len()).contains(&length).then(|| std::ffi::OsString::from_wide(&out[..length]).into())
 }
 
 /// Free and all bytes of the drive a folder is on.

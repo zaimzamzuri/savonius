@@ -20,6 +20,7 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
 - **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
 - **On a Mac, MLX too.** Apple's own program for its chips comes with one click, and runs the models that are published for it. They stand beside the others, in chats, in teams and for your other PCs.
+- **With a chip by Intel, OpenVINO too.** Intel's own program for its processors and graphics, brought with one click as well, with the models that are published for it. Some of them see pictures.
 - **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
 - **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
 - **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
@@ -32,7 +33,7 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **Goes on when the cloud is empty.** When the free allowances are used up, your own PC takes over. Or let it go first, or only when you ask for it.
 - **Pictures, tools and thinking,** where the model can do them. The app reads that from the model itself.
 - **Every switch by hand.** Context, layers on the card, threads, batches, guessing ahead and more. Whatever you leave empty is decided at each start.
-- **Your own files too.** Put model files (GGUF) into the folder, on a Mac also folders with models for MLX, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
+- **Your own files too.** Put model files (GGUF) into the folder, or folders with models for MLX or OpenVINO, and they are there. Or choose a folder that is full of them already, such as the one of LM Studio. It can be on any drive.
 
 ## Your PCs together
 

@@ -1,5 +1,5 @@
-//! One running model: a llama-server of its own that the app starts and stops, or MLX in the same way. It listens on this
-//! computer only, and it answers only to a key that is made anew at every start.
+//! One running model: a llama-server of its own that the app starts and stops, or MLX or OpenVINO in the same way. It listens
+//! on this computer only, and it answers only to a key that is made anew at every start.
 
 use crate::fetch::stopped;
 use crate::machine::MIB;
@@ -45,7 +45,7 @@ pub struct Abilities {
     pub pictures: bool,
     /// The words with which it can be told how long to think, from short to long.
     pub efforts: Vec<String>,
-    /// Which llama.cpp or MLX this is.
+    /// Which llama.cpp, MLX or OpenVINO this is.
     pub build: String,
 }
 
@@ -219,7 +219,9 @@ fn follow(from: Option<impl AsyncRead + Unpin + Send + 'static>, log: &Arc<Mutex
 pub async fn devices(program: &Program) -> Result<Vec<String>> {
     let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
     let mut launch = Launch::new(program.exe.clone(), &[], &folder);
-    launch.args = program.before.iter().cloned().chain(["--list-devices".into()]).collect();
+    // OpenVINO has no such list. It only says which one it is, and that shows that it can run.
+    let ask = if program.runs == Runs::OpenVino { "--version" } else { "--list-devices" };
+    launch.args = program.before.iter().cloned().chain([ask.into()]).collect();
     launch.set = program.set.clone();
     // The first time a virus scanner looks at some hundred megabytes.
     launch.timeout = Duration::from_secs(120);
@@ -276,7 +278,7 @@ async fn try_start(
     launch.args = program.before.iter().cloned().chain(args).collect();
     launch.set = program.set.clone();
     // Other programs can read the arguments of a program, but not so easily what it was given this way.
-    launch.set.push(("LLAMA_API_KEY".into(), key.clone()));
+    launch.set.push((program.runs.key().into(), key.clone()));
     let Started { mut child, job } = process::start(&launch).map_err(|e| (e, false))?;
 
     let log = Arc::new(Mutex::new(Log::default()));
@@ -310,6 +312,7 @@ async fn try_start(
         stop,
         ended,
     };
+    let ready = if program.runs == Runs::OpenVino { "/v2/health/ready" } else { "/health" };
     // Whoever leaves this function without the model drops it, and that stops the program.
     let http = Client::builder().no_proxy().timeout(Duration::from_secs(5)).build();
     let http = http.map_err(|e| (Failure::failed(e.to_string()), false))?;
@@ -329,7 +332,7 @@ async fn try_start(
             _ = tokio::time::sleep(Duration::from_millis(200)) => {}
         }
         // While it loads, this answers with an error.
-        if http.get(format!("{}/health", running.address)).send().await.is_ok_and(|r| r.status().is_success()) {
+        if http.get(format!("{}{ready}", running.address)).send().await.is_ok_and(|r| r.status().is_success()) {
             break;
         }
         if begun.elapsed() > patience {
@@ -341,12 +344,15 @@ async fn try_start(
             return Err((Failure::new(FailureKind::Timeout, words), false));
         }
     }
-    let about = http.get(format!("{}/props", running.address)).bearer_auth(&running.key).send().await;
-    let about: Value = match about {
-        Ok(answer) => answer.json().await.unwrap_or_default(),
-        Err(_) => Value::Null,
-    };
-    running.abilities = Abilities::of(&about);
+    // OpenVINO says nothing about its model. Whoever starts it knows that from the files.
+    if program.runs != Runs::OpenVino {
+        let about = http.get(format!("{}/props", running.address)).bearer_auth(&running.key).send().await;
+        let about: Value = match about {
+            Ok(answer) => answer.json().await.unwrap_or_default(),
+            Err(_) => Value::Null,
+        };
+        running.abilities = Abilities::of(&about);
+    }
     running.loading = begun.elapsed().as_secs_f64();
     Ok(running)
 }
@@ -425,7 +431,7 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
     }
     let low = log.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
-    if has(&["unknown model architecture", "unknown pre-tokenizer"])
+    if has(&["unknown model architecture", "unknown pre-tokenizer", "vlm model type"])
         || (low.contains("model type") && low.contains("not supported"))
     {
         return format!(
@@ -445,6 +451,8 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
         // As Apple's Metal says it.
         "insufficient memory",
         "attempting to allocate",
+        // And OpenVINO of graphics.
+        "exceeded max size of memory",
     ]) {
         return "There was not enough memory for the model. Let it remember less (a smaller context), close other programs, above all games and videos, or choose a smaller model.".into();
     }
@@ -458,6 +466,9 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
         "[load_safetensors]",
         "no safetensors found",
         "parameters not in model",
+        // And OpenVINO.
+        "incorrect weights in bin file",
+        "is_valid_weights_range",
     ]) {
         return "The file of the model is damaged or not complete. Delete it and download it again.".into();
     }
@@ -465,6 +476,9 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
         log.lines().find(|l| l.contains("error while handling argument") || l.contains("error: invalid argument"))
     {
         return format!("{title} does not accept one of the additional options: {}", short(line));
+    }
+    if let Some(line) = reason(log).filter(|_| runs == Runs::OpenVino) {
+        return format!("{title} could not start the model: {}", short(line));
     }
     let last = log.lines().rev().find(|l| {
         let l = l.to_ascii_lowercase();
@@ -474,6 +488,14 @@ fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
         Some(line) => format!("{title} ended by itself. Its last words: {}", short(line)),
         None => format!("{title} ended without a word (code {}).", code.map_or("none".into(), |c| c.to_string())),
     }
+}
+
+/// OpenVINO writes the reason below some lines that only name places in its own source.
+fn reason(log: &str) -> Option<&str> {
+    let places = |l: &&str| l.contains("Exception from") || l.starts_with("Check '") || l.trim().is_empty();
+    let line = log.lines().skip_while(|l| !l.contains("Exception from")).find(|l| !places(l))?;
+    // Every other line begins with the time.
+    (!line.starts_with("[20")).then_some(line)
 }
 
 pub(crate) fn short(line: &str) -> String {
@@ -699,6 +721,32 @@ mod tests {
         ] {
             let why = explain(Runs::Mlx, line, Some(1));
             assert!(why.contains(words), "{line}: {why}");
+        }
+    }
+
+    #[test]
+    fn what_openvino_says_in_the_words_of_the_app() {
+        // 2026.5.1 on a PC of GitHub, 2026-12-28.
+        let log = |reason: &str| {
+            format!(
+                "[2026-12-28 04:48:56.903][5804][serving][error][servable_initializer.cpp:299] Error during llm node initialization for models_path: D:/x exception: Exception from src\\inference\\src\\cpp\\core.cpp:84:\n{reason}\n\n\n[2026-12-28 04:48:56.903][5240][modelmanager][error][modelmanager.cpp:277] Couldn't start model manager\nPython version:\n3.14.10"
+            )
+        };
+        for (reason, words) in [
+            (
+                "Check 'is_valid_weights_range(m_weights_provider->size(), offset, size)' failed at src\\core\\x.cpp:900:\nIncorrect weights in bin file!",
+                "download it again",
+            ),
+            (
+                "Exception from src\\inference\\src\\dev\\plugin.cpp:112:\nCheck '!m_device_map.empty()' failed at src\\plugins\\intel_gpu\\src\\plugin\\plugin.cpp:652:\n[GPU] Can't get PERFORMANCE_HINT property as no supported devices found or an error happened during devices query.",
+                "OpenVINO could not start the model: [GPU] Can't get",
+            ),
+            ("Unsupported 'tomorrow' VLM model type", "newer than the OpenVINO"),
+            ("bad allocation", "not enough memory"),
+            ("", "OpenVINO ended by itself"),
+        ] {
+            let why = explain(Runs::OpenVino, &log(reason), Some(1));
+            assert!(why.contains(words), "{reason}: {why}");
         }
     }
 }

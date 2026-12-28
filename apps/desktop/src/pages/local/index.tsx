@@ -1,18 +1,18 @@
-// The models on one PC of the user: what it has, llama.cpp and MLX, the models that are there, and where to get more.
+// The models on one PC of the user: what it has, llama.cpp and what runs beside it, the models that are there, and where to get more.
 
 import { Cpu, FolderOpen, Gpu, HardDrive, type LucideIcon, MemoryStick, Plug } from "lucide-react";
 import { useEffect, useState } from "react";
 import { far, post } from "../../lib/api";
 import { useData } from "../../lib/data";
 import { plural, size } from "../../lib/format";
-import { TITLES, engineOf, known, oneMemory } from "../../lib/local";
+import { TITLES, builtIn, engineOf, known, oneMemory } from "../../lib/local";
 import { type Local, changeLocal, topicOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { LocalView } from "../../lib/types";
 import { Button, Card, Empty, Input, Loading, Notice, Trouble, attempt, toast } from "../../ui";
 import { Browse } from "../../ui/folder";
 import { Download } from "./download";
-import { EngineCard, mlx } from "./engine";
+import { EngineCard, beside } from "./engine";
 import { type Bring, Find, Recommended } from "./find";
 import { ModelCard, SMALL, SmallCard } from "./model";
 import { Optimizing } from "./optimize";
@@ -23,15 +23,16 @@ const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
 function Computer({ v }: { v: LocalView }) {
   const { cards, memory, processor } = v.machine;
   const [card] = cards;
+  const inside = builtIn(v);
   // The longest one: on a Mac every other drive lies in a folder of the first.
   const drive = v.drives.filter((d) => v.folder.path.toLowerCase().startsWith(d.path.toLowerCase())).sort((a, b) => b.path.length - a.path.length)[0];
   const tiles: [LucideIcon, string, string, string, string?][] = [
     [
       Gpu,
-      card?.shared ? "Graphics part" : "Graphics card",
-      card ? known(card.name) : "None for models",
-      card?.shared ? `Works in the RAM, with up to ${size(card.memory)} of it` : card ? [size(card.memory), card.free !== null && `${size(card.free)} free`, cards.length > 1 && plural(cards.length - 1, "more card")].filter(Boolean).join(", ") : "The processor does the work",
-      card && [`${card.name}${card.driver && `, driver ${card.driver}`}`, ...cards.slice(1).map((c) => c.name)].join("\n"),
+      card?.shared || inside ? "Graphics part" : "Graphics card",
+      card ? known(card.name) : inside ? known(inside.name) : "None for models",
+      card?.shared ? `Works in the RAM, with up to ${size(card.memory)} of it` : card ? [size(card.memory), card.free !== null && `${size(card.free)} free`, cards.length > 1 && plural(cards.length - 1, "more card")].filter(Boolean).join(", ") : inside ? "In the processor. OpenVINO works with it" : "The processor does the work",
+      inside?.name ?? (card && [`${card.name}${card.driver && `, driver ${card.driver}`}`, ...cards.slice(1).map((c) => c.name)].join("\n")),
     ],
     [MemoryStick, "RAM", size(memory.total), `${size(memory.free)} free`],
     [Cpu, "Processor", known(processor.name) || "Not known", plural(processor.cores, "core"), processor.name],
@@ -92,7 +93,7 @@ function Folder({ v, brand }: { v: LocalView; brand: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-64 flex-1">
             {at.id ? <Typed v={v} onPick={move} /> : <code className="block text-[0.82rem] break-all select-all">{path}</code>}
-            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) {v.mlx && "and folders with models for MLX "}that you put there yourself show up here too. If you choose another folder, the files that are in this one stay where they are.</p>
+            <p className="mt-0.5 max-w-xl text-[0.8125rem] text-faint">Model files (GGUF) {v.other && `and folders with models for ${TITLES[v.other.runs]} `}that you put there yourself show up here too. If you choose another folder, the files that are in this one stay where they are.</p>
           </div>
           {!at.id && !far && (
             <Button small icon={FolderOpen} onClick={() => attempt(() => post("/system/open", { what: "models" }))}>
@@ -144,7 +145,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
       {error && <Trouble error={error} retry={reload} />}
       <Computer v={v} />
       <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} inside={oneMemory(v.machine)} />
-      {v.mlx && <EngineCard e={v.mlx} wish="auto" held={!!v.optimizing} inside program={mlx(at.base)} />}
+      {v.other && <EngineCard e={v.other} wish="auto" held={!!v.optimizing} inside program={beside(at.base, v.other.runs)} />}
       {v.optimizing && <Optimizing o={v.optimizing} />}
       {v.downloads.length > 0 && (
         <section aria-label="On their way" className="flex flex-col gap-3">

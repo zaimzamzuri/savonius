@@ -51,10 +51,13 @@ impl LocalModels {
         if let Some(problem) = &model.problem {
             return Err(Failure::failed(problem.clone()));
         }
-        if model.runs == Runs::Mlx {
-            return Err(Failure::refused(
-                "Optimize tries out the settings of llama.cpp. MLX has none of them: it always uses the whole graphics part of the Mac.",
-            ));
+        let why = match model.runs {
+            Runs::Llama => None,
+            Runs::Mlx => Some("MLX has none of them: it always uses the whole graphics part of the Mac."),
+            Runs::OpenVino => Some("OpenVINO has none of them: it finds its own for this computer."),
+        };
+        if let Some(why) = why {
+            return Err(Failure::refused(format!("Optimize tries out the settings of llama.cpp. {why}")));
         }
         self.engine(Runs::Llama)?;
         let minutes = self.settings.get().local.optimize_minutes;

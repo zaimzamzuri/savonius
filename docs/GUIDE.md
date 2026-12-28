@@ -72,13 +72,19 @@ What the marks mean:
 - Models for MLX read and write texts. For pictures take the same model for llama.cpp.
 - There is no *Optimize* for them, because MLX always works with the whole graphics part. How much a chat remembers goes by the memory of your Mac. What can be set is under *⋯ > Settings*.
 
+**OpenVINO, on a PC with a chip by Intel.** Intel makes a program of its own for its processors and its graphics, and publishes models for it on Hugging Face. Choose *For OpenVINO* beside the search at the bottom of *My PCs*, and get one. OpenVINO comes along the first time. You see this only on Windows, and only with a processor or graphics by Intel.
+
+- It takes the graphics by Intel if there are any, and the processor otherwise. If a model does not start with the graphics, the processor does it alone.
+- Under *⋯ > Settings* you can leave all of the work to the processor, set how much a chat remembers, and how many answers run at the same time. There is no *Optimize*, because OpenVINO finds the rest by itself.
+- The first start of a model takes longer when graphics do the work, because it is made ready for them once.
+
 **What matters to you?** Optimize asks that first. *Balanced* is fast and remembers as much as costs no speed. *Fastest* remembers less of a long chat. *Longest memory* is for long work on code. Settings that could make answers worse are never tried.
 
 **Several models** stay in memory together as long as they fit. When a new one needs the room, the one that was not used for longest leaves first, and never in the middle of an answer.
 
 **When does the app take them by itself?** When no free model in the cloud can answer, so work goes on when the allowance is used up. Under Settings > Choosing models you can also compare them with the cloud, always take them first, or only use them when you pick them.
 
-**Other models:** type a name or paste an address from Hugging Face at the bottom of the page. You see the licence, the size, and how each variant would run here, before anything is downloaded. Model files (GGUF) that you put into the folder yourself show up too, and on a Mac folders with models for MLX. The folder can be on any drive.
+**Other models:** type a name or paste an address from Hugging Face at the bottom of the page. You see the licence, the size, and how each variant would run here, before anything is downloaded. Model files (GGUF) that you put into the folder yourself show up too, and so do folders with models for MLX on a Mac, or for OpenVINO on a PC with a chip by Intel. The folder can be on any drive.
 
 **Do you have models already?** Under *Folder for models* choose the folder in which another program keeps them, for example LM Studio. They are used where they lie, nothing is copied, and nothing is written there until you download a model: what comes from then on goes there as well.
 

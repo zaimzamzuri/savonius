@@ -5,11 +5,11 @@
 //! would answer everybody.
 
 use crate::gguf::{Facts, Part};
-use crate::program::{Builds, Installed, Runs};
+use crate::program::{Installed, Runs};
 use crate::server::Program;
 use crate::tuning::{Exact, Start, Tuning};
+use crate::whole::{ABOUT, LONGEST, json_of, size, template, thinks};
 use regex::Regex;
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -19,50 +19,12 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tools::{Failure, Result};
 
-const OWN: &str = include_str!("../../../config/mlx.toml");
 /// What stands between the app and MLX.
 const SERVE: &str = include_str!("mlx/serve.py");
 const NAME: &str = "serve.py";
 
-/// Lists of all parts of a model, and texts about it. Real ones have some megabytes.
-const LONGEST: u64 = 64 << 20;
 /// MLX keeps each number of a conversation in two bytes.
 const BYTES: u64 = 2;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Mlx {
-    pub program: Builds,
-    pub models: Kinds,
-}
-
-/// What this version of MLX can do.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Kinds {
-    /// The kinds of models that it can run, as they call themselves.
-    pub knows: HashSet<String>,
-}
-
-impl Mlx {
-    pub fn own() -> std::result::Result<Self, String> {
-        let out: Self = toml::from_str(OWN).map_err(|e| format!("config/mlx.toml: {e}"))?;
-        Ok(Self { program: out.program.whole(), ..out })
-    }
-}
-
-impl Kinds {
-    /// Why a model of this kind cannot run here.
-    pub fn lacks(&self, kind: &str) -> Option<String> {
-        if self.knows.contains(kind) {
-            return None;
-        }
-        let kind = if kind.is_empty() { "it does not say which".into() } else { crate::server::short(kind) };
-        Some(format!(
-            "The MLX of this app does not know this kind of model ({kind}). A coming version of the app may know it. Until then take the same model as GGUF, for llama.cpp."
-        ))
-    }
-}
 
 /// The Python that was installed, told to play our server. The file is written again whenever this app has a newer one.
 pub fn program(there: &Installed) -> Result<Program> {
@@ -120,20 +82,9 @@ pub fn command(tuning: &Tuning, start: &Start) -> Result<Vec<OsString>> {
 
 // The models --------------------------------------------------------------------------------------
 
-/// Whether a file of this name belongs to such a model. Programs are not among them: none from a stranger runs here.
-pub fn belongs(name: &str) -> bool {
-    // Other texts can be the user's own notes, and what belongs to a model is deleted with it.
-    is_weights(name)
-        || ["merges.txt", "vocab.txt"].contains(&name)
-        || name.rsplit_once('.').is_some_and(|(_, end)| ["json", "jinja", "model", "tiktoken"].contains(&end))
-}
-
 pub fn is_weights(name: &str) -> bool {
     name.starts_with("model") && name.ends_with(".safetensors")
 }
-
-/// The file that says what a model is.
-pub const ABOUT: &str = "config.json";
 
 static ROUNDED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[-_.](?:mlx[-_.]?)?(\d+(?:\.\d+)?[-_]?bit(?:[-_.][\w.-]+)?|bf16|fp16|f16|mlx)$")
@@ -150,20 +101,6 @@ pub fn named(folder: &str) -> (&str, String) {
         }
         _ => (folder, "MLX".into()),
     }
-}
-
-fn text_of(file: &Path) -> Result<String> {
-    let mut out = String::new();
-    let read = File::open(file).and_then(|f| f.take(LONGEST).read_to_string(&mut out));
-    read.map_err(|e| Failure::failed(format!("{} cannot be read: {e}.", file.display())))?;
-    Ok(out)
-}
-
-fn json_of(file: &Path) -> Result<Value> {
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    serde_json::from_str(&text_of(file)?).map_err(|_| {
-        Failure::failed(format!("{name} is damaged or not complete. Delete the model and download it again."))
-    })
 }
 
 /// The files with weights that the list beside them names, if there is one. Without it one file is all there is.
@@ -227,74 +164,23 @@ pub fn read(folder: &Path, weights: &[PathBuf]) -> Result<Option<Facts>> {
             "This model needs a program of its own that comes with it. The app runs no programs of strangers.",
         ));
     }
-    let number = |key: &str| about["text_config"][key].as_u64().or(about[key].as_u64());
     let template = template(folder);
-    let (per_token, per_token_in_window, carried) = memory(&about, &number);
     let is_expert = |name: &str| name.contains("switch_mlp") || name.contains(".experts.");
     let experts = parts.iter().filter(|(name, _)| is_expert(name)).map(|(_, size)| size).sum();
     Ok(Some(Facts {
         part: Part::Model,
-        architecture: about["model_type"].as_str().unwrap_or_default().chars().take(80).collect(),
-        context: number("max_position_embeddings").or(number("max_seq_len")).or(number("n_positions")).unwrap_or(0),
-        layers: layers(&number).min(100_000) as u32,
         weights: parts.values().sum(),
         experts,
-        per_token,
-        per_token_in_window,
-        window: number("sliding_window").unwrap_or(0),
-        carried,
         tools: template.contains("tools"),
-        thinks: template.contains("think") || template.contains("reasoning"),
-        ..Default::default()
+        thinks: thinks(&template),
+        ..size(&about, BYTES)
     }))
-}
-
-/// The rules by which a model reads a conversation. They can stand in three places.
-fn template(folder: &Path) -> String {
-    if let Ok(text) = text_of(&folder.join("chat_template.jinja")) {
-        return text;
-    }
-    let from = |file: &str| match json_of(&folder.join(file)).ok()?["chat_template"].take() {
-        Value::String(text) => Some(text),
-        Value::Array(all) => Some(all.iter().filter_map(|t| t["template"].as_str()).collect::<Vec<_>>().join("\n")),
-        _ => None,
-    };
-    from("chat_template.json").or_else(|| from("tokenizer_config.json")).unwrap_or_default()
-}
-
-fn layers(number: &impl Fn(&str) -> Option<u64>) -> u64 {
-    number("num_hidden_layers").or(number("n_layer")).or(number("num_layers")).unwrap_or(0).min(10_000)
-}
-
-/// What a token takes in all layers that look back at the whole conversation and in those with a short view, and what the
-/// others take that carry a state along. What is not known counts as the first kind: too much is better than too little.
-fn memory(about: &Value, number: &impl Fn(&str) -> Option<u64>) -> (u64, u64, u64) {
-    let heads = number("num_attention_heads").or(number("n_head")).unwrap_or(1).max(1);
-    let kept = number("num_key_value_heads").unwrap_or(heads);
-    let wide = number("head_dim").unwrap_or(number("hidden_size").or(number("n_embd")).unwrap_or(0) / heads);
-    let one = kept.saturating_mul(wide).saturating_mul(2 * BYTES);
-    let state = number("linear_num_value_heads")
-        .unwrap_or(0)
-        .saturating_mul(number("linear_key_head_dim").unwrap_or(0))
-        .saturating_mul(number("linear_value_head_dim").unwrap_or(0))
-        .saturating_mul(2 * BYTES);
-    let kinds = about["text_config"]["layer_types"].as_array().or(about["layer_types"].as_array());
-    let (mut whole, mut near, mut carried) = (0u64, 0u64, 0u64);
-    for layer in 0..layers(number).saturating_sub(number("num_kv_shared_layers").unwrap_or(0)) {
-        match kinds.and_then(|k| k.get(layer as usize)?.as_str()).unwrap_or_default() {
-            kind if kind.contains("sliding") => near = near.saturating_add(one),
-            kind if ["linear", "mamba", "conv", "recurrent"].iter().any(|k| kind.contains(k)) => {
-                carried = carried.saturating_add(state);
-            }
-            _ => whole = whole.saturating_add(one),
-        }
-    }
-    (whole, near, carried)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::whole::{Kinds, Other};
     use crate::{library, sample};
     use serde_json::json;
 
@@ -374,7 +260,8 @@ mod tests {
         std::fs::write(at.join("notes.txt"), "x").unwrap();
         std::fs::write(at.join("run.py"), "x").unwrap();
         std::fs::write(root.join("list.json"), "{}").unwrap();
-        let (library, kinds) = (library::Library::default(), Kinds { knows: ["qwen3".to_string()].into() });
+        let (library, kinds) =
+            (library::Library::default(), Kinds { runs: Runs::Mlx, knows: ["qwen3".to_string()].into() });
         assert_eq!(library.list(&root, None).len(), 1, "elsewhere only what llama.cpp can run");
         let list = library.list(&root, Some(&kinds));
         let ids: Vec<&str> = list.iter().map(|m| m.id.as_str()).collect();
@@ -421,7 +308,7 @@ mod tests {
             ("model.py", false),
             ("README.md", false),
         ] {
-            assert_eq!(belongs(name), ours, "{name}");
+            assert_eq!(Kinds { runs: Runs::Mlx, ..Default::default() }.belongs(name), ours, "{name}");
         }
     }
 
@@ -466,11 +353,11 @@ mod tests {
 
     #[test]
     fn what_this_version_knows() {
-        let own = Mlx::own().unwrap();
+        let own = Other::mlx().unwrap();
         for kind in ["llama", "qwen3", "qwen3_moe", "gemma4", "gpt_oss", "mistral"] {
-            assert_eq!(own.models.lacks(kind), None, "{kind}");
+            assert_eq!(own.models.lacks(kind, false), None, "{kind}");
         }
-        assert!(own.models.lacks("").unwrap().contains("does not say"));
+        assert!(own.models.lacks("", false).unwrap().contains("does not say"));
         assert!(own.program.address.starts_with("https://"));
     }
 

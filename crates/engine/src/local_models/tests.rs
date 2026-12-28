@@ -574,18 +574,18 @@ fn mac(macos: u32) -> StandIn {
         memory: Memory { total: 16 * GIB, free: 12 * GIB },
         ..Default::default()
     };
-    let mut mlx = Mlx::own().unwrap();
+    let mut mlx = Other::mlx().unwrap();
     mlx.program.address = "http://127.0.0.1:1/".into();
     mlx.program.builds.retain(|b| b.id == "macos-15");
     let build = &mut mlx.program.builds[0];
     build.files = vec![Packed { name: "none.whl".into(), size: 5, sha256: "0".repeat(64), ..Default::default() }];
     let program = pretend::program("local_models::tests::play", pretend::MLX);
-    StandIn { machine: Some(Arc::new(machine)), mlx: Some((mlx, program)), ..stand_in(1) }
+    StandIn { machine: Some(Arc::new(machine)), other: Some((mlx, program)), ..stand_in(1) }
 }
 
 /// As if MLX had been downloaded and unpacked.
 fn put_mlx(lab: &Lab) -> std::path::PathBuf {
-    let version = Mlx::own().unwrap().program.version;
+    let version = Other::mlx().unwrap().program.version;
     let bin = lab.data.join("mlx").join(format!("{version}-macos-15")).join("python").join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join(format!("python3{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
@@ -603,7 +603,7 @@ async fn a_mac_runs_both_kinds_of_models() {
     local::sample::mlx(&shelf(&lab, "Qwen3-0.6B-4bit"), "qwen3");
     lab.local.look().await;
     let state = async |which: &str| lab.local.view().await[which]["state"].as_str().map(String::from);
-    assert_eq!((state("engine").await.as_deref(), state("mlx").await.as_deref()), (Some("ready"), Some("missing")));
+    assert_eq!((state("engine").await.as_deref(), state("other").await.as_deref()), (Some("ready"), Some("missing")));
     let e = ask(&lab, "Hello", &[APPLE]).await.0.unwrap_err();
     assert!(e.message.contains("MLX") && e.message.contains("not installed"), "it says what is missing: {e:?}");
     assert_eq!(text(ask(&lab, "Hello", &[SMALL]).await.0), "This is small:q4_k_m.", "the others do not need it");
@@ -612,12 +612,12 @@ async fn a_mac_runs_both_kinds_of_models() {
     assert!(lab.local.install(Runs::Mlx).unwrap_err().message.contains("MLX is already being installed"));
     until("the installation ends", || !lab.local.at_work()).await;
     let view = lab.local.view().await;
-    assert!(view["mlx"]["problem"].as_str().unwrap().contains("cannot be reached"), "{}", view["mlx"]);
+    assert!(view["other"]["problem"].as_str().unwrap().contains("cannot be reached"), "{}", view["other"]);
     assert_eq!((&view["engine"]["problem"], view["engine"]["state"].as_str()), (&Value::Null, Some("ready")));
     put_mlx(&lab);
     lab.local.install(Runs::Mlx).unwrap();
     until("the installation ends", || !lab.local.at_work()).await;
-    let there = lab.local.view().await["mlx"].clone();
+    let there = lab.local.view().await["other"].clone();
     assert_eq!((there["state"].as_str(), &there["problem"]), (Some("ready"), &Value::Null));
     assert_eq!(there["there"]["devices"][0], "Apple M1 (5.3 GB)");
 
@@ -642,11 +642,11 @@ async fn a_mac_runs_both_kinds_of_models() {
     // It is there after the next start, and going it leaves llama.cpp and all models.
     let next = lab.start_again_with(mac(26));
     next.local.look().await;
-    assert_eq!(next.local.view().await["mlx"]["state"], "ready");
+    assert_eq!(next.local.view().await["other"]["state"], "ready");
     next.local.uninstall(Runs::Mlx).await.unwrap();
     assert!(!lab.data.join("mlx").read_dir().unwrap().any(|e| e.unwrap().path().is_dir()));
     let view = next.local.view().await;
-    assert_eq!((view["mlx"]["state"].as_str(), view["engine"]["state"].as_str()), (Some("missing"), Some("ready")));
+    assert_eq!((view["other"]["state"].as_str(), view["engine"]["state"].as_str()), (Some("missing"), Some("ready")));
     assert_eq!(view["models"].as_array().unwrap().len(), 2);
 }
 
@@ -742,19 +742,19 @@ async fn where_mlx_cannot_be() {
     // An older macOS could be brought up to date.
     let lab = Lab::built(Arc::new(SystemClock), mac(14));
     lab.local.look().await;
-    let mlx = lab.local.view().await["mlx"].clone();
+    let mlx = lab.local.view().await["other"].clone();
     assert!(mlx["lacks"].as_str().unwrap().contains("macOS 15 or newer"), "{mlx}");
     assert_eq!(mlx["choices"], json!([]));
     lab.local.install(Runs::Mlx).unwrap();
     until("the installation ends", || !lab.local.at_work()).await;
-    assert!(lab.local.view().await["mlx"]["problem"].as_str().unwrap().contains("macOS 15 or newer"));
+    assert!(lab.local.view().await["other"]["problem"].as_str().unwrap().contains("macOS 15 or newer"));
 
     // Another computer never can, and does not count models for it as its own.
     let lab = lab_on(&["Small"], stand_in(1)).await;
     local::sample::mlx(&shelf(&lab, "Qwen3-0.6B-4bit"), "qwen3");
     lab.local.look().await;
     let view = lab.local.view().await;
-    assert_eq!((&view["mlx"], view["models"].as_array().unwrap().len()), (&Value::Null, 1));
+    assert_eq!((&view["other"], view["models"].as_array().unwrap().len()), (&Value::Null, 1));
     for e in [lab.local.install(Runs::Mlx).unwrap_err(), lab.local.search("x", Runs::Mlx).await.unwrap_err()] {
         assert!(e.message.contains("only runs on Macs"), "{e:?}");
     }
@@ -781,6 +781,93 @@ async fn a_model_that_mlx_cannot_run_says_why() {
         assert!(e.message.contains(words), "{id}: {e:?}");
         assert!(shown(&lab, id).await["problem"].as_str().unwrap().contains(words), "{id}");
     }
+}
+
+// OpenVINO -----------------------------------------------------------------------------------------
+
+const INTEL: &str = "qwen3-0.6b:openvino-int4";
+
+/// A PC with a processor by Intel that has graphics in it, and beside it a card by another maker that a game is using.
+fn intel() -> StandIn {
+    let machine = move |_| Machine {
+        system: "windows-x86_64".into(),
+        cards: vec![Card { maker: Maker::Nvidia, memory: 12 * GIB, free: Some(GIB), ..Default::default() }],
+        built_in: vec![Card { name: "UHD Graphics".into(), maker: Maker::Intel, ..Default::default() }],
+        memory: Memory { total: 16 * GIB, free: 9 * GIB },
+        ..Default::default()
+    };
+    let mut other = Other::openvino().unwrap();
+    other.program.address = "http://127.0.0.1:1/".into();
+    let program = pretend::program("local_models::tests::play", pretend::OPENVINO);
+    StandIn { machine: Some(Arc::new(machine)), other: Some((other, program)), ..stand_in(1) }
+}
+
+/// With these models, and as if OpenVINO had been downloaded and unpacked.
+async fn on_intel(names: &[&str]) -> Lab {
+    let lab = Lab::built(Arc::new(SystemClock), intel());
+    for name in names {
+        local::sample::openvino(&lab.local.folder().join("OpenVINO").join(name), "qwen3", false);
+    }
+    let version = Other::openvino().unwrap().program.version;
+    let home = lab.data.join("openvino").join(format!("{version}-windows")).join("ovms");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join(format!("ovms{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
+    lab.local.install(Runs::OpenVino).unwrap();
+    until("the installation ends", || !lab.local.at_work()).await;
+    lab.local.look().await;
+    lab
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_with_a_chip_by_intel_runs_models_for_openvino() {
+    let lab = on_intel(&["Qwen3-0.6B-int4-ov"]).await;
+    let there = lab.local.view().await["other"].clone();
+    assert_eq!((there["runs"].as_str(), there["state"].as_str()), (Some("openvino"), Some("ready")), "{there}");
+    assert_eq!(there["there"]["devices"], json!(["UHD Graphics"]), "what it will work on");
+    let before = shown(&lab, INTEL).await;
+    assert_eq!((before["fit"].as_str(), before["context"].as_u64()), (Some("ram"), Some(32_768)), "{before}");
+    assert_eq!(text(ask(&lab, "Hello", &[INTEL]).await.0), "This is qwen3-0.6b:openvino-int4.");
+    let now = shown(&lab, INTEL).await;
+    assert_eq!((now["runs"].as_str(), now["state"].as_str()), (Some("openvino"), Some("ready")));
+    // It says nothing about its models itself, so this comes from the files.
+    let able = &now["abilities"];
+    assert_eq!((able["tools"].as_bool(), able["context"].as_u64()), (Some(true), Some(32_768)), "{able}");
+    assert_eq!(able["build"], "OpenVINO 2026.5.1");
+    let routes = lab.registry.routes(crate::registry::Which::NotPaid).unwrap();
+    let caps = &routes.iter().find(|r| r.route.upstream_id == INTEL).unwrap().route.caps;
+    assert_eq!((caps.json_mode, caps.structured_output, caps.tools), (Some(false), Some(true), Some(true)));
+    assert_eq!(caps.context_window, Some(32_768));
+
+    let e = lab.local.change(INTEL, Tuning { card_layers: Some(3), ..Default::default() }).unwrap_err();
+    assert!(e.message.contains("OpenVINO has no such setting"), "{e:?}");
+    lab.local.change(INTEL, Tuning { context: Some(4_096), card_layers: Some(0), ..Default::default() }).unwrap();
+    assert!(lab.local.optimize(INTEL, Goal::Balanced).unwrap_err().message.contains("finds its own"));
+    ask(&lab, "Hello", &[INTEL]).await.0.unwrap();
+    assert_eq!(shown(&lab, INTEL).await["abilities"]["context"], 4_096);
+
+    let e = lab.local.search("x", Runs::Mlx).await.unwrap_err();
+    assert!(e.message.contains("only runs on Macs"), "{e:?}");
+    lab.local.uninstall(Runs::OpenVino).await.unwrap();
+    assert_eq!(lab.local.view().await["other"]["state"], "missing");
+    assert!(ask(&lab, "Hello", &[INTEL]).await.0.unwrap_err().message.contains("OpenVINO, the program that runs this"));
+
+    let lab = lab_on(&["Small"], stand_in(1)).await;
+    assert!(lab.local.install(Runs::OpenVino).unwrap_err().message.contains("processor or graphics by Intel"));
+}
+
+/// The driver of a graphics part can be too old, or lack what a model needs.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_the_graphics_part_the_processor_works_alone() {
+    let lab = on_intel(&["No-Graphics-int4-ov"]).await;
+    let id = "no-graphics:openvino-int4";
+    ask(&lab, "Hello", &[id]).await.0.unwrap();
+    let alone = || lab.local.state().plain.contains(id);
+    assert!(alone(), "the next start does not try it again");
+    assert_eq!(lab.local.loaded(id).unwrap().settings.card_layers, Some(0));
+    let now = shown(&lab, id).await;
+    assert_eq!((&now["problem"], &now["tuning"]["card_layers"]), (&Value::Null, &Value::Null), "nobody chose that");
+    lab.local.change(id, Tuning { context: Some(4_096), ..Default::default() }).unwrap();
+    assert!(!alone(), "with other settings it may work");
 }
 
 // Optimize -----------------------------------------------------------------------------------------
