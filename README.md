@@ -1,14 +1,18 @@
 <div align="center">
 
-<p><a href="https://zaimzamzuri.my/savonius/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg"><img src=".github/readme/hero-light.svg" width="830" alt="Savonius. Free AI, from every direction. The free parts of eleven AI services and models on your own PC. You pay 0.00. Beside the words a till prints an example bill: four questions, each with its model, its service, its tokens and the price 0.00. The total is 0.00, with a circle around it in blue pen."></picture></a></p>
+<p><a href="https://zaimzamzuri.my/savonius/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg"><img src=".github/readme/hero-light.svg" width="830" alt="Savonius. Free AI, from every direction. Eleven AI services, five chat websites and your own PCs, in one app. You pay 0.00. Beside the words a till prints an example bill: four questions, each with its model, its service, its tokens and the price 0.00. The total is 0.00, with a circle around it in blue pen."></picture></a></p>
 
-**Eleven AI services give a part of what they have away for free, and good open models run on your own PC.<br>Savonius brings both together in one app for Windows and Mac.**<br>It picks a model for every question, counts what is left, and never spends a cent. It works in your projects, remembers, speaks, makes pictures and music, and cuts your videos.
+**11 AI services + 5 chat websites + your own PCs = 0.00**<br><br>Eleven AI services give a part of what they have away for free, five chat websites join in by hand, and good open models run on your own PC.<br>**Savonius brings them together in one app for Windows and Mac.**<br>It picks a model for every question, counts what is left, and never spends a cent. It works in your projects, remembers, speaks, makes pictures and music, and cuts your videos.
 
-**[Website](https://zaimzamzuri.my/savonius/)** · **[Download](https://github.com/zaimzamzuri/savonius/releases/latest)** · [What is free](#what-is-free-today) · [Your own PC](#models-on-your-own-pc) · [What it makes](#pictures-music-sounds-and-videos) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
+**[Website](https://zaimzamzuri.my/savonius/)** · **[Download](https://github.com/zaimzamzuri/savonius/releases/latest)** · [What is free](#what-is-free-today) · [ChatGPT by hand](#chatgpt-joins-in-by-hand) · [The Brain](#the-brain) · [Your own PC](#models-on-your-own-pc) · [What it makes](#pictures-music-sounds-and-videos) · [Every feature](#every-feature) · [Guide](docs/GUIDE.md) · [Licence: AGPL-3.0](LICENSE)
 
 [![CI](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml/badge.svg)](https://github.com/zaimzamzuri/savonius/actions/workflows/ci.yml) [![Latest release](https://raw.githubusercontent.com/zaimzamzuri/zaimzamzuri/badges/savonius.svg)](https://github.com/zaimzamzuri/savonius/releases/latest) [![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-00765a)](LICENSE)
 
 </div>
+
+<!-- why: made by readme-art/usp/readme.py -->
+<p align="center"><a href="https://zaimzamzuri.my/savonius/#websites"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-1-dark.svg"><img src=".github/readme/why-1-light.svg" width="268" alt="ChatGPT joins in, by hand. You carry the question over, Savonius does the rest. Five chat websites, one conversation."></picture></a> <a href="https://zaimzamzuri.my/savonius/#brain"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-2-dark.svg"><img src=".github/readme/why-2-light.svg" width="268" alt="One memory for every model. The Brain keeps what you decided. The next model knows it too."></picture></a> <a href="https://zaimzamzuri.my/savonius/#pcs"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/why-3-dark.svg"><img src=".github/readme/why-3-light.svg" width="268" alt="Your PCs work as one. Your other PCs run models for this one. If one is off, work goes on."></picture></a></p>
+<!-- /why -->
 
 **On Windows**, one line in PowerShell:
 
@@ -37,7 +41,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-01-dark.svg"><img src=".github/readme/band-01-light.svg" width="830" alt="Line 1 of 11 on the bill: No bill, no surprise, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-01-dark.svg"><img src=".github/readme/band-01-light.svg" width="830" alt="Line 1 of 13 on the bill: No bill, no surprise, 0.00"></picture>
 
 ## Why Savonius
 
@@ -61,7 +65,7 @@ A Savonius rotor is a wind turbine that turns whichever way the wind blows. Say 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="Line 2 of 11 on the bill: The small print, up front, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-02-dark.svg"><img src=".github/readme/band-02-light.svg" width="830" alt="Line 2 of 13 on the bill: The small print, up front, 0.00"></picture>
 
 ## What is free today
 
@@ -94,7 +98,39 @@ Free offers change every few weeks, so the app reads the model lists again every
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="Line 3 of 11 on the bill: Picked on your own PC, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-03-dark.svg"><img src=".github/readme/band-03-light.svg" width="830" alt="Line 3 of 13 on the bill: You carry the note, 0.00"></picture>
+
+## ChatGPT joins in, by hand
+
+ChatGPT, Qwen, DeepSeek, Kimi and GLM are free for people and closed to programs. Savonius keeps to that and still brings them into your chat: it writes the text, you paste it there, and you bring the answer back.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/hand-dark.svg"><img src=".github/readme/hand-light.svg" width="830" alt="You carry a question from Savonius to ChatGPT and bring the answer back, then the next one to Kimi. Both answers stand in one conversation in Savonius, for 0.00."></picture></p>
+
+- **One conversation.** Ask ChatGPT, go on with a free model, and take the next question to Kimi. Each of them gets to know what was said before.
+- **Only what is new.** While a chat there has room, nothing is written twice. A new chat gets a summary and your instructions along.
+- **Nothing gets lost.** A question waits for you for 24 hours, also when the app was closed.
+- **Never behind your back.** Nothing in the app opens, asks or reads these websites. [How it works](docs/GUIDE.md#questions-that-you-take-to-a-website).
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="Line 4 of 13 on the bill: Say it once, 0.00"></picture>
+
+## The Brain
+
+What you decide in one chat is known in the next one, whichever model answers. The Brain writes down facts, decisions and lessons, and hands over the notes that fit your question.
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/brain-dark.svg"><img src=".github/readme/brain-light.svg" width="830" alt="On Monday you say: delivery is free from $50, we are closed on Mondays, and Mia's number, which is private. They become three notes in the Brain. On Thursday DeepSeek and Gemma both know the first two. Only the model on your own PC gets the private one."></picture></p>
+
+- **For every model.** In the cloud or on your own PC, each one gets the same memory.
+- **You see everything it knows.** Every note says where it came from. Change, pin, switch off or delete any of them.
+- **It asks before it believes.** What comes from web pages, strange files or a messenger waits for your OK, because such texts can hide instructions.
+- **Private notes stay at home.** Only models on your own PCs get them.
+- **Found by meaning.** Say it in other words or in another language, and it still finds the note.
+- **It moves with you.** One file takes everything to your other PC. Your keys are never in it. [More about the Brain](docs/GUIDE.md#the-brain).
+
+<br>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Line 5 of 13 on the bill: Picked on your own PC, 0.00"></picture>
 
 ## How it picks a model
 
@@ -121,7 +157,7 @@ Afterwards every answer is looked at too. If it reports a cost, if another model
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-04-dark.svg"><img src=".github/readme/band-04-light.svg" width="830" alt="Line 4 of 11 on the bill: Your card, your models, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Line 6 of 13 on the bill: Your card, your models, 0.00"></picture>
 
 ## Models on your own PC
 
@@ -143,7 +179,7 @@ You need no strong graphics card for the rest: without a model of your own, the 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-05-dark.svg"><img src=".github/readme/band-05-light.svg" width="830" alt="Line 5 of 11 on the bill: Nothing held back, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="Line 7 of 13 on the bill: Nothing held back, 0.00"></picture>
 
 ## What you get
 
@@ -195,7 +231,7 @@ Everything is in the one download, and nothing is held back for a paid version. 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-06-dark.svg"><img src=".github/readme/band-06-light.svg" width="830" alt="Line 6 of 11 on the bill: Pictures, songs, films, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="Line 8 of 13 on the bill: Pictures, songs, films, 0.00"></picture>
 
 ## Pictures, music, sounds and videos
 
@@ -231,7 +267,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-07-dark.svg"><img src=".github/readme/band-07-light.svg" width="830" alt="Line 7 of 11 on the bill: It remembers, it speaks, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-09-dark.svg"><img src=".github/readme/band-09-light.svg" width="830" alt="Line 9 of 13 on the bill: It speaks, it comes along, 0.00"></picture>
 
 ## Beside you, and on the go
 
@@ -249,7 +285,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-08-dark.svg"><img src=".github/readme/band-08-light.svg" width="830" alt="Line 8 of 11 on the bill: Small for what it does, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-10-dark.svg"><img src=".github/readme/band-10-light.svg" width="830" alt="Line 10 of 13 on the bill: Small for what it does, 0.00"></picture>
 
 ## Light on your PC
 
@@ -264,7 +300,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-09-dark.svg"><img src=".github/readme/band-09-light.svg" width="830" alt="Line 9 of 11 on the bill: All of it, one by one, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-11-dark.svg"><img src=".github/readme/band-11-light.svg" width="830" alt="Line 11 of 13 on the bill: All of it, one by one, 0.00"></picture>
 
 ## Every feature
 
@@ -806,7 +842,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-10-dark.svg"><img src=".github/readme/band-10-light.svg" width="830" alt="Line 10 of 11 on the bill: One line, then a key, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-12-dark.svg"><img src=".github/readme/band-12-light.svg" width="830" alt="Line 12 of 13 on the bill: One line, then a key, 0.00"></picture>
 
 ## Start in three steps
 
@@ -834,7 +870,7 @@ The [guide](docs/GUIDE.md) shows the rest. [Providers](docs/PROVIDERS.md) lists 
 
 <br>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-11-dark.svg"><img src=".github/readme/band-11-light.svg" width="830" alt="Line 11 of 11 on the bill: One address for them all, 0.00"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/band-13-dark.svg"><img src=".github/readme/band-13-light.svg" width="830" alt="Line 13 of 13 on the bill: One address for them all, 0.00"></picture>
 
 ## Terminal and other programs
 
