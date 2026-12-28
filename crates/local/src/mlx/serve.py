@@ -135,6 +135,70 @@ class Conversations(server.LRUPromptCache):
             self.trim_to(n_sequences=len(self) - 1)
 
 
+class Calls:
+    """Small models often write the right call of a tool and leave out the tags around it. An answer that begins like a call
+    of a tool that was offered is one. llama.cpp reads it in the same way."""
+
+    def __init__(self, ctx, tools, tag):
+        names = [t["function"]["name"] for t in tools if t.get("function", {}).get("name")]
+        self.begins = [f'{{"name":{json.dumps(name)},"arguments":' for name in names]
+        self.ctx, self.tag, self.usual, self.found = ctx, tag, ctx.tool_parser, False
+        ctx.tool_parser = self.parse
+
+    def judge(self, said):
+        """Whether it is a call. None: it can still become one."""
+        seen, fence = "".join(said.split()), "```json"
+        if fence.startswith(seen):
+            return None
+        seen = seen.removeprefix(fence).removeprefix("```")
+        if any(seen.startswith(b) for b in self.begins):
+            return True
+        return None if any(b.startswith(seen) for b in self.begins) else False
+
+    def read(self, answer):
+        """Passes on what the model writes, and puts the tag before a call that has none."""
+        state = self.ctx.text_sm.make_state(self.ctx.initial_state)
+        said, held, open_ = "", [], True
+        for part in answer:
+            if not open_:
+                yield part
+                continue
+            held.append(part)
+            if part.finish_reason != "stop":
+                state, pieces = server.TextStateMachine.split(state, part.text)
+                said += "".join(text for kind, text in pieces if kind == "normal")
+                open_ = all(kind != "tool" for kind, _ in pieces)
+            it_is = self.judge(said) if open_ and said.strip() else False
+            if it_is is None and part.finish_reason is None:
+                continue
+            open_ = open_ and not said.strip()
+            if it_is:
+                text = "".join(h.text for h in held)
+                begin = text.rfind(said.lstrip())
+                if begin >= 0:
+                    self.found = True
+                    held[0].text = text[:begin] + self.tag + text[text.index("{", begin) :]
+                    for h in held[1:]:
+                        h.text = ""
+            yield from held
+            held = []
+
+    def parse(self, text, tools=None):
+        if not self.found:
+            return self.usual(text, tools)
+        out, rest = [], text.strip()
+        # Several can stand one after the other. What follows the last one says nothing.
+        while rest.startswith("{"):
+            call, end = json.JSONDecoder().raw_decode(rest)
+            given = call.get("arguments")
+            given = json.loads(given) if isinstance(given, str) else given
+            if not isinstance(given, dict) or not isinstance(call.get("name"), str):
+                raise ValueError("not a call")
+            out.append({"name": call["name"], "arguments": given})
+            rest = rest[end:].lstrip(", \r\n\t")
+        return out
+
+
 class Generator(server.ResponseGenerator):
     ready = False
 
@@ -159,6 +223,13 @@ class Generator(server.ResponseGenerator):
         Memory.look()
         self.ready = True
         super()._generate()
+
+    def generate(self, request, args, progress_callback=None):
+        ctx, answer = super().generate(request, args, progress_callback)
+        # Models with other marks write their calls in other forms, and those have not been seen without them.
+        if request.tools and getattr(ctx.tool_parser, "__module__", "").endswith(".json_tools"):
+            answer = Calls(ctx, request.tools, self.model_provider.tokenizer.tool_call_start).read(answer)
+        return ctx, answer
 
     def _tokenize(self, tokenizer, request, args):
         more = args.chat_template_kwargs or {}
