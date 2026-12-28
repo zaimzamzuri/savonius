@@ -291,7 +291,8 @@ On 28 December 2026, with the whole app on two Macs of GitHub (macOS 26 and macO
 | *Get it* in the window without MLX | Brings the model and MLX together. A chat follows in the same window |
 | Answers, also after thinking | Works |
 | Going on with a chat | What was read before is not read again: 1,063 of 1,094 tokens were still there |
-| Reading a file with a tool, and answering from it | Works with the 1.7B model in two of three tries. The one with 0.6B is too small for tools |
+| Whether what was kept is right | Yes, looked at on macOS 15. Six follow-up questions, calculated in 32 bits, gave the same answers as reading all of it again, and the chances of the next word differed by less than 0.0001. In the 16 bits of the model, rounding can tip a word when two are almost equally likely, also without anything kept |
+| Reading a file with a tool, and answering from it | The 1.7B model did it in eight of nine tries. The one with 0.6B is too small for tools |
 | Two answers at the same time | Works |
 | Stopping an answer | Works, and the next one comes at once |
 | A chat on a Mac with little memory | The app chose 16,384 tokens there by itself |
