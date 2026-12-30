@@ -408,7 +408,8 @@ No fault is known that is not fixed. These limits are:
 - One model runs on one PC and is not spread over several.
 - Models for MLX see no pictures here. MLX needs macOS 15 or newer.
 - OpenVINO comes only for Windows with a chip by Intel, and does not use the small extra chip for AI (NPU).
-- *Optimize* does not measure models for MLX and OpenVINO.
+- *Optimize* does not measure models for MLX, OpenVINO and Strata, and none that Betelgeuse runs.
+- Strata only runs the models in the list of the app, and Betelgeuse only comes for Windows.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
 - Music and sounds show no percentage while they are being made, because the program does not say how far it is.

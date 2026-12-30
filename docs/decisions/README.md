@@ -47,3 +47,5 @@ Each file says what was decided, why, what else was possible and what follows fr
 | [41](0041-the-users-own-comfyui.md) | The user's own ComfyUI | 2026-12-28 |
 | [42](0042-mlx-beside-llama-cpp.md) | MLX beside llama.cpp on Macs | 2026-12-28 |
 | [43](0043-openvino-beside-llama-cpp.md) | OpenVINO beside llama.cpp on PCs with a chip by Intel | 2026-12-28 |
+| [44](0044-strata-for-large-models.md) | Strata for models that are larger than the card | 2026-12-31 |
+| [45](0045-betelgeuse-in-the-place-of-llama-cpp.md) | Betelgeuse in the place of llama.cpp | 2026-12-31 |

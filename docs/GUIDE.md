@@ -78,6 +78,16 @@ What the marks mean:
 - Under *⋯ > Settings* you can leave all of the work to the processor, set how much a chat remembers, and how many answers run at the same time. There is no *Optimize*, because OpenVINO finds the rest by itself.
 - The first start of a model takes longer when graphics do the work, because it is made ready for them once.
 
+**Strata, for models that are larger than your card.** Some models are made of many experts, and only a few of them work on each word. Strata keeps those that are asked for most on the graphics card and the rest in RAM. Under *Models for Strata* on *My PCs* you see which ones fit your computer. *Get it* brings the model, and Strata with it the first time.
+
+- It needs a graphics card: one by NVIDIA from the GTX 10 series on with a driver from 2025 or newer, one by AMD, or an Arc by Intel. Or a Mac with macOS 15.
+- After the files have arrived, the model is made ready for your computer. That is part of the download and can take some minutes.
+- If you change how much a chat remembers, the next question makes the model ready once more before it answers.
+- There is no *Optimize* for these models, because Strata finds the best settings by itself.
+- *Runs slowly* means that Strata asks for more RAM than your computer has. It then reads a part of the model from the drive for every answer.
+
+**Betelgeuse, with a card of the RTX 30 series.** It is a copy of llama.cpp that was made for these cards and runs the same files. Install it on *My PCs*. Then every model has a new choice under *⋯ > Settings*: *Which program runs it*. *Optimize* measures with llama.cpp. If you remove Betelgeuse, llama.cpp runs everything again.
+
 **What matters to you?** Optimize asks that first. *Balanced* is fast and remembers as much as costs no speed. *Fastest* remembers less of a long chat. *Longest memory* is for long work on code. Settings that could make answers worse are never tried.
 
 **Several models** stay in memory together as long as they fit. When a new one needs the room, the one that was not used for longest leaves first, and never in the middle of an answer.

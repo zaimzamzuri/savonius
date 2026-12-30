@@ -21,6 +21,8 @@ Savonius is a free app for Windows and the Mac that brings the free parts of man
 - **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
 - **On a Mac, MLX too.** Apple's own program for its chips comes with one click, and runs the models that are published for it. They stand beside the others, in chats, in teams and for your other PCs.
 - **With a chip by Intel, OpenVINO too.** Intel's own program for its processors and graphics, brought with one click as well, with the models that are published for it. Some of them see pictures.
+- **Models larger than your card, with Strata.** What is asked for most lies on the graphics card, and the rest in RAM. A list says which of them fit your computer, and one click brings a model with its program.
+- **Betelgeuse for the RTX 30 series.** A copy of llama.cpp made for these cards. You choose for each model which of the two runs it.
 - **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
 - **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
 - **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.

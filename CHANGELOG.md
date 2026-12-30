@@ -2,6 +2,15 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.15.0, not released yet
+
+Two more programs for the models on your own PC.
+
+### New
+
+- **Strata, for models that are larger than your graphics card.** The parts that are asked for most lie on the card, and the rest in RAM. *My PCs* has a list of eleven such models, for text and pictures, says which of them fit your computer, and brings one with its program in one click. For cards by NVIDIA, AMD and Intel, and for Macs with macOS 15.
+- **Betelgeuse, for the RTX 30 series.** A copy of llama.cpp that was made for exactly these cards. Install it on *My PCs*, then choose in the settings of a model which of the two runs it.
+
 ## 0.14.0, 2026-12-28
 
 Your own ComfyUI works from here, and models that are made for Apple's or Intel's chips run too.
