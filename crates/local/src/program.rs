@@ -1,5 +1,6 @@
-//! The programs that run models: llama.cpp for those that answer (config/llama.toml), beside it MLX on Macs (config/mlx.toml) and
-//! OpenVINO on PCs with a chip by Intel (config/openvino.toml), and two more for pictures and sounds (config/media.toml). The app brings one fixed version of each and picks the build that
+//! The programs that run models: llama.cpp for those that answer (config/llama.toml), beside it MLX on Macs (config/mlx.toml),
+//! OpenVINO on PCs with a chip by Intel (config/openvino.toml), Strata for large models on small cards (config/strata.toml) and
+//! Betelgeuse for some cards by NVIDIA (config/betelgeuse.toml), and two more for pictures and sounds (config/media.toml). The app brings one fixed version of each and picks the build that
 //! fits the graphics card. Each lies in a folder of its own and changes nothing else on the computer.
 
 use crate::fetch::{Fetch, Piece, Told, Word, enough_room, is_there, part_of, stopped};
@@ -30,22 +31,32 @@ pub enum Runs {
     /// The same by Intel.
     #[serde(rename = "openvino")]
     OpenVino,
+    /// It keeps the experts of a large model in RAM and works them out there. It has a list of models of its own.
+    Strata,
+    /// A relative of llama.cpp for some cards by NVIDIA. It runs the same files, so the user decides which of the two does.
+    Betelgeuse,
 }
 
 impl Runs {
-    pub const ALL: [Self; 3] = [Self::Llama, Self::Mlx, Self::OpenVino];
+    pub const ALL: [Self; 5] = [Self::Llama, Self::Mlx, Self::OpenVino, Self::Strata, Self::Betelgeuse];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Llama => "llama.cpp",
             Self::Mlx => "MLX",
             Self::OpenVino => "OpenVINO",
+            Self::Strata => "Strata",
+            Self::Betelgeuse => "Betelgeuse",
         }
     }
 
     /// Where it looks for the key that everybody has to know who asks it.
     pub(crate) fn key(self) -> &'static str {
-        if self == Self::OpenVino { "API_KEY" } else { "LLAMA_API_KEY" }
+        match self {
+            Self::OpenVino => "API_KEY",
+            Self::Strata => "STRATA_API_KEY",
+            _ => "LLAMA_API_KEY",
+        }
     }
 }
 
@@ -82,6 +93,9 @@ pub struct Build {
     pub driver: Option<f64>,
     #[serde(default)]
     pub compute: Option<f64>,
+    /// It was built for cards up to this number only. None: newer ones run it as well.
+    #[serde(default)]
+    pub compute_most: Option<f64>,
     /// It needs a graphics card, but whose does not matter.
     #[serde(default)]
     pub any_card: bool,
@@ -123,7 +137,10 @@ impl Build {
             && self.macos <= machine.macos
             && match self.maker {
                 Some(maker) => machine.cards.iter().any(|c| {
-                    c.maker == maker && least(c.driver.parse().ok(), self.driver) && least(c.compute, self.compute)
+                    c.maker == maker
+                        && least(c.driver.parse().ok(), self.driver)
+                        && least(c.compute, self.compute)
+                        && self.compute_most.is_none_or(|most| c.compute.is_some_and(|have| have <= most))
                 }),
                 None => !self.any_card || !machine.cards.is_empty(),
             }
@@ -274,9 +291,10 @@ fn below(folder: &Path, to: &str) -> PathBuf {
     if to.is_empty() { folder.to_path_buf() } else { folder.join(to) }
 }
 
-/// The program lies in the folder itself or one below.
+/// The program lies in the folder itself or one below. One in Python has the same name everywhere.
 fn find(folder: &Path, program: &str) -> Option<PathBuf> {
-    let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+    let ending = if program.ends_with(".py") { "" } else { std::env::consts::EXE_SUFFIX };
+    let name = format!("{program}{ending}");
     let own = folder.join(&name);
     if own.is_file() {
         return Some(own);
@@ -471,6 +489,7 @@ mod tests {
             maker: None,
             driver: None,
             compute: None,
+            compute_most: None,
             any_card: false,
             macos: 0,
             files,

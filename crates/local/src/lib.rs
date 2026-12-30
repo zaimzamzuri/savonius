@@ -3,6 +3,7 @@
 //! this knows nothing about accounts and routes.
 
 pub mod advice;
+pub mod betelgeuse;
 pub mod comfy;
 pub mod fetch;
 pub mod fit;
@@ -23,6 +24,7 @@ pub mod sample;
 pub mod server;
 pub mod small;
 pub mod speed;
+pub mod strata;
 pub mod tune;
 pub mod tuning;
 pub mod voice;

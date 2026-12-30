@@ -3,6 +3,7 @@
 
 use crate::gguf::Facts;
 use crate::huggingface::guesses_blocks;
+use crate::program::Runs;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::Path;
@@ -96,6 +97,10 @@ pub struct Tuning {
     pub idle_minutes: Option<u32>,
     /// More options of llama-server, as they stand in its documentation.
     pub extra: String,
+    /// The program that runs it, if the user wants another one than llama.cpp for its file. Older versions of the app on their
+    /// other computers do not know this, so it is only written down where somebody has chosen it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<Runs>,
 }
 
 /// Everything about one start that is not a matter of taste.

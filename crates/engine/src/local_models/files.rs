@@ -1,4 +1,4 @@
-//! What comes from the internet: llama.cpp, MLX and OpenVINO themselves, and the files of models. One thing after the other, only when the user has
+//! What comes from the internet: the programs that run models themselves, and the files of models. One thing after the other, only when the user has
 //! asked for it, and all of it can be stopped and goes on later where it was.
 
 use super::{Engine, LocalModels, Standing, engine_setting, faulty, stopped, whose};
@@ -11,7 +11,8 @@ use local::machine::Machine;
 use local::program::{Build, Builds, Installed, Runs};
 use local::server::{self, Program};
 use local::small::SmallModel;
-use local::{mlx, openvino};
+use local::strata;
+use local::{betelgeuse, mlx, openvino};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -133,6 +134,8 @@ impl LocalModels {
     pub(super) fn builds(&self, runs: Runs) -> Option<&Builds> {
         match runs {
             Runs::Llama => Some(&self.builds),
+            Runs::Strata => self.strata.as_ref().map(|s| &s.program),
+            Runs::Betelgeuse => self.betelgeuse.as_ref(),
             _ => self.other.as_ref().filter(|o| o.models.runs == runs).map(|o| &o.program),
         }
     }
@@ -142,7 +145,14 @@ impl LocalModels {
             Runs::Llama => "llama.cpp",
             Runs::Mlx => "mlx",
             Runs::OpenVino => "openvino",
+            Runs::Strata => "strata",
+            Runs::Betelgeuse => "betelgeuse",
         })
+    }
+
+    /// Where Strata keeps its engines and whatever it writes down.
+    pub(super) fn strata_state(&self) -> PathBuf {
+        self.root(Runs::Strata).join("state")
     }
 
     fn program_of(&self, runs: Runs, there: Installed) -> Result<Program> {
@@ -150,6 +160,17 @@ impl LocalModels {
             Runs::Llama => {
                 let own = Program { exe: there.program, ..Default::default() };
                 Ok(self.stand_in.program.clone().unwrap_or(own))
+            }
+            Runs::Strata => match (&self.stand_in.strata, &self.strata) {
+                (Some((_, server, _)), _) => Ok(server.clone()),
+                (None, of) => strata::program(
+                    &there,
+                    &self.strata_state(),
+                    of.as_ref().map(|s| s.feed.as_str()).unwrap_or_default(),
+                ),
+            },
+            Runs::Betelgeuse => {
+                Ok(self.stand_in.betelgeuse.as_ref().map_or_else(|| betelgeuse::program(there), |(_, p)| p.clone()))
             }
             _ if let Some((_, program)) = &self.stand_in.other => Ok(program.clone()),
             Runs::Mlx => mlx::program(&there),
@@ -280,12 +301,14 @@ impl LocalModels {
             // When a download fails, the next build would fail in the same way.
             let there = all.install(&build, &self.root(runs), &self.fetch, cancel, &told).await?;
             match server::devices(&self.program_of(runs, there)?).await {
-                Ok(devices) if build.needs_card() && devices.is_empty() => {
+                // Strata only says which one it is. Whether it can work with the card its setup finds out.
+                Ok(devices) if build.needs_card() && devices.is_empty() && runs != Runs::Strata => {
                     last = Failure::failed(match runs {
                         Runs::Llama => format!(
                             "llama.cpp runs, but it does not find the graphics card. A newer driver from the maker of the card usually helps. This was the build \"{}\".",
                             build.name
                         ),
+                        Runs::Betelgeuse => "Betelgeuse runs, but it does not find the graphics card. A newer driver from NVIDIA usually helps. llama.cpp runs the same models.".into(),
                         _ => "MLX runs, but it does not find the graphics part of this Mac. A Mac that only exists in software can lack it. llama.cpp runs without it.".into(),
                     });
                 }
@@ -340,6 +363,10 @@ impl LocalModels {
             if let Some(builds) = me.builds(runs) {
                 builds.tidy(&root, None);
             }
+            if runs == Runs::Strata {
+                // Its engines go too. If it comes back, it gets them anew for the models that are there.
+                let _ = std::fs::remove_dir_all(me.strata_state());
+            }
             let _ = std::fs::remove_dir_all(root.join("downloads"));
         });
         let _ = work.await;
@@ -371,6 +398,9 @@ impl LocalModels {
 
     /// Writes down that a model is wanted, and begins if nothing else is on its way.
     pub async fn order(self: &Arc<Self>, wish: &Wish) -> Result<Download> {
+        if wish.repo == strata::FOLDER {
+            return self.order_from_strata(wish);
+        }
         let helps = |p: &Pick| -> Vec<Remote> { p.eyes.iter().chain(&p.helper).cloned().collect() };
         let has = |p: &Pick, path: &String| p.files.iter().chain(&helps(p)).any(|f| f.path == *path);
         // The lists of this app name exact files. Everything else is looked up once more, so that nothing comes from the page.
@@ -432,11 +462,16 @@ impl LocalModels {
         if new.files.iter().all(|f| f.before) {
             return Err(Failure::invalid("This model is already here."));
         }
+        self.wait_for(new)
+    }
+
+    /// Writes it down as wanted. It begins at once if nothing else is on its way.
+    pub(super) fn wait_for(self: &Arc<Self>, new: Download) -> Result<Download> {
         let coming: Vec<String> = self.downloads()?.iter().flat_map(|d| d.files.iter().map(|f| d.place(f))).collect();
         if new.files.iter().any(|f| !f.before && coming.contains(&new.place(f))) {
             return Err(Failure::invalid("This model is already on its way."));
         }
-        enough_room(&folder, new.files.iter().filter(|f| !f.before).map(|f| f.file.size).sum())?;
+        enough_room(&self.folder(), new.files.iter().filter(|f| !f.before).map(|f| f.file.size).sum())?;
         let list = serde_json::to_string(&new.files).map_err(|e| Failure::failed(e.to_string()))?;
         self.db
             .write(|tx| {
@@ -504,7 +539,11 @@ impl LocalModels {
         self.publish();
         let me = self.clone();
         tokio::spawn(async move {
-            let written = match me.bring_files(&next, &progress, &at_first, &cancel).await {
+            let brought = match next.repo.as_str() {
+                strata::FOLDER => me.bring_from_strata(&next, &progress, &at_first, &cancel).await,
+                _ => me.bring_files(&next, &progress, &at_first, &cancel).await,
+            };
+            let written = match brought {
                 Ok(()) => me.db.write(|tx| {
                     tx.execute("DELETE FROM local_downloads WHERE id = ?1", [&next.id])?;
                     Ok(())
@@ -617,7 +656,11 @@ impl LocalModels {
         }
         let (folder, files) =
             (self.folder(), d.files.iter().filter(|f| !f.before).map(|f| d.place(f)).collect::<Vec<_>>());
-        let work = tokio::task::spawn_blocking(move || files.iter().try_for_each(|f| take_away(&folder, f)));
+        let offer = files.first().and_then(|f| self.strata.as_ref()?.at(f)).cloned();
+        let work = tokio::task::spawn_blocking(move || match offer {
+            Some(offer) => strata::remove(&folder, &offer),
+            None => files.iter().try_for_each(|f| take_away(&folder, f)),
+        });
         work.await.map_err(|e| Failure::failed(e.to_string()))??;
         self.db.write(|tx| Ok(tx.execute("DELETE FROM local_downloads WHERE id = ?1", [id])?)).map_err(faulty)?;
         self.look().await;

@@ -1,0 +1,41 @@
+# Betelgeuse, a relative of llama.cpp for some cards by NVIDIA: which version the app installs, and which build for which card.
+# Every file is checked against its size and SHA-256 before it is unpacked, so a new version needs new sums here.
+# Checked on 2026-12-31 against https://github.com/Betelgeuse-AI/Betelgeuse/releases/tag/v0.10.1 (SHA256SUMS.txt there).
+#
+# Its makers have built it for one kind of card only: compute capability 8.6, which is the RTX 30 series. Their own installer refuses
+# every other one. The two builds differ in the driver they want.
+
+title = "Betelgeuse"
+program = "bel-server"
+starts = ""
+version = "0.10.1"
+released = "2026-12-21"
+licence = "MIT"
+page = "https://github.com/Betelgeuse-AI/Betelgeuse"
+address = "https://github.com/Betelgeuse-AI/Betelgeuse/releases/download/v0.10.1/"
+
+[[build]]
+id = "cuda-13"
+name = "For NVIDIA RTX 30, newer driver"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 620.0
+compute = 8.6
+compute_most = 8.6
+[[build.file]]
+name = "betelgeuse-0.10.1-windows-x86_64-cuda13.zip"
+size = 491886220
+sha256 = "77eb0bffe33001b4893f3034610fe28ec404903f9f051a706a149defd78f68e1"
+
+[[build]]
+id = "cuda-12"
+name = "For NVIDIA RTX 30"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 551.61
+compute = 8.6
+compute_most = 8.6
+[[build.file]]
+name = "betelgeuse-0.10.1-windows-x86_64-cuda12.zip"
+size = 518063508
+sha256 = "1fad193e44c64dd7c3ff3e3c9c8cc10aa9627aef12db4515dd066929269bc974"

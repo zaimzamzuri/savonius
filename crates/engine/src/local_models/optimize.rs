@@ -52,7 +52,11 @@ impl LocalModels {
             return Err(Failure::failed(problem.clone()));
         }
         let why = match model.runs {
-            Runs::Llama => None,
+            Runs::Llama if self.runner_of(&model) == Runs::Betelgeuse => {
+                Some("Let llama.cpp run this model first, under Tuning.")
+            }
+            Runs::Llama | Runs::Betelgeuse => None,
+            Runs::Strata => Some("Strata has none of them: it finds its own for this computer."),
             Runs::Mlx => Some("MLX has none of them: it always uses the whole graphics part of the Mac."),
             Runs::OpenVino => Some("OpenVINO has none of them: it finds its own for this computer."),
         };

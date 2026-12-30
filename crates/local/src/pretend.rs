@@ -3,6 +3,7 @@
 
 pub mod comfy;
 pub mod cutter;
+pub mod strata;
 pub mod studio;
 
 use crate::program::Runs;
@@ -34,6 +35,8 @@ pub const BREAKS: &str = "too much for me";
 pub const MLX: &str = "mlx";
 /// Plays OpenVINO in the same way. A model with "no-graphics" in its name only starts on the processor.
 pub const OPENVINO: &str = "openvino";
+/// Plays Betelgeuse. It ends at once when it is told an option that the real one does not know.
+pub const BETELGEUSE: &str = "betelgeuse";
 
 /// A sound for the tests. It holds its words as they are, so that the pretend listener can write them down.
 pub fn spoken(words: &str) -> Vec<u8> {
@@ -59,6 +62,8 @@ pub fn program(test: &str, role: &str) -> Program {
         runs: match role {
             MLX => Runs::Mlx,
             OPENVINO => Runs::OpenVino,
+            strata::STRATA | strata::SETUP => Runs::Strata,
+            BETELGEUSE => Runs::Betelgeuse,
             _ => Runs::Llama,
         },
     }
@@ -91,8 +96,11 @@ pub fn play() {
     if role.starts_with(studio::STUDIO) {
         studio::play(&role, &args);
     }
+    if role == strata::SETUP {
+        strata::setup(&args);
+    }
     if args.iter().any(|a| a == "--version") {
-        say("OpenVINO Model Server 2026.5.1.pretend");
+        say(if role == strata::STRATA { "Strata 0.1.99" } else { "OpenVINO Model Server 2026.5.1.pretend" });
         std::process::exit(0);
     }
     if args.iter().any(|a| a == "--list-devices") {
@@ -104,6 +112,10 @@ pub fn play() {
         say("  CUDA0: Pretend RTX (12288 MiB, 11000 MiB free)");
         say("  BLAS: Accelerate (0 MiB, 0 MiB free)");
         std::process::exit(0);
+    }
+    if role == BETELGEUSE && args.iter().any(|a| a == "--moe-cache-fit") {
+        say("error: invalid argument: --moe-cache-fit");
+        std::process::exit(1);
     }
     let file = argument(&args, "--model").or(argument(&args, "--model_path")).unwrap_or_default().to_ascii_lowercase();
     let known = ["no-memory", "too-new", "damaged", "silent", "dies"];
@@ -157,7 +169,12 @@ async fn serve(role: String, args: Vec<String>) {
         say("start: couldn't bind HTTP server socket, hostname: 127.0.0.1");
         std::process::exit(1);
     };
-    let key = std::env::var(if role == OPENVINO { "API_KEY" } else { "LLAMA_API_KEY" }).unwrap_or_default();
+    let key = std::env::var(match role.as_str() {
+        OPENVINO => "API_KEY",
+        strata::STRATA => "STRATA_API_KEY",
+        _ => "LLAMA_API_KEY",
+    })
+    .unwrap_or_default();
     let stage = Arc::new(Stage { role, key, args, asked: AtomicU32::new(0), broken: AtomicBool::new(false) });
     let app = axum::Router::new()
         .route("/v1/chat/completions", post(chat))
@@ -172,6 +189,10 @@ async fn serve(role: String, args: Vec<String>) {
     .with_state(stage.clone());
     if stage.role == OPENVINO {
         say("[modelmanager][info][modelmanager.cpp:238] Available devices for Open VINO: CPU");
+        return axum::serve(listener, app).await.expect("it serves until it is stopped");
+    }
+    if stage.role == strata::STRATA {
+        say("[strata] experts loaded: 12.5 GB in RAM");
         return axum::serve(listener, app).await.expect("it serves until it is stopped");
     }
     if stage.role == MLX {
@@ -214,7 +235,7 @@ async fn props(State(s): State<Arc<Stage>>, headers: HeaderMap) -> Response {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let context = argument(&s.args, "--ctx-size").or(argument(&s.args, "--context"));
-    let context = context.and_then(|n| n.parse().ok()).unwrap_or(32_768);
+    let context = context.and_then(|n| n.parse().ok()).or(strata::context(&s.args)).unwrap_or(32_768);
     if s.role == MLX {
         return Json(json!({
             "default_generation_settings": { "n_ctx": context },
@@ -227,12 +248,12 @@ async fn props(State(s): State<Arc<Stage>>, headers: HeaderMap) -> Response {
     Json(json!({
         "default_generation_settings": { "n_ctx": context },
         "total_slots": 1,
-        "modalities": { "vision": argument(&s.args, "--mmproj").is_some(), "audio": false },
+        "modalities": { "vision": argument(&s.args, "--mmproj").is_some() || s.role == strata::STRATA, "audio": false },
         "chat_template_caps": {
             "supports_tools": true, "supports_tool_calls": true, "supports_parallel_tool_calls": true,
             "supports_reasoning_effort": true, "reasoning_effort_levels": ["low", "high", "max"], "reasoning_effort_rejected": ["max"]
         },
-        "build_info": "b13692-pretend",
+        "build_info": if s.role == strata::STRATA { "Strata 0.1.99" } else { "b13692-pretend" },
     }))
     .into_response()
 }
@@ -355,9 +376,11 @@ async fn chat(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
     if text.contains(SLOWLY) {
         tokio::time::sleep(Duration::from_millis(900)).await;
     }
-    // MLX is told no name, only a folder.
+    // MLX is told no name, only a folder, and Strata only a file with settings.
     let folder = argument(&s.args, "--model").and_then(|m| Path::new(m).file_name()?.to_str());
-    let model = argument(&s.args, "--alias").or(argument(&s.args, "--model_name")).or(folder).unwrap_or("pretend");
+    let settings = argument(&s.args, "--profile").and_then(|m| Path::new(m).file_stem()?.to_str());
+    let name = argument(&s.args, "--alias").or(argument(&s.args, "--model_name"));
+    let model = name.or(folder).or(settings).unwrap_or("pretend");
     let words = format!("This is {model}.");
     let usage = json!({ "prompt_tokens": text.len() / 4, "completion_tokens": written });
     if ask["stream"] == true {

@@ -1,0 +1,253 @@
+# Strata, a program that keeps the experts of a large model in RAM and works them out there, so that a card with 6 to 16 GB is
+# enough for models that are much larger: which version the app installs, and the models that can be had for it.
+# Checked on 2026-12-31 against https://github.com/Niko1221/Strata/releases/tag/v0.2.47.
+#
+# What is unpacked here is its control: a Python of its own, its server and its setup. The setup of Strata then brings the engine
+# that fits the card and the files of a model. It takes the engine from a list that its makers have signed, and it knows the size and
+# the sum of every file of a model. "feed" ties it to the list of this one release.
+
+feed = "https://github.com/Niko1221/Strata/releases/download/v0.2.47"
+
+[program]
+title = "Strata"
+program = "strata.py"
+starts = ""
+version = "0.1.99"
+released = "2026-12-30"
+licence = "MIT"
+page = "https://github.com/Niko1221/Strata"
+address = "https://github.com/Niko1221/Strata/releases/download/v0.2.47/"
+
+[[program.build]]
+id = "nvidia"
+name = "For NVIDIA cards"
+system = "windows-x86_64"
+maker = "nvidia"
+driver = 576.02
+compute = 6.0
+[[program.build.file]]
+name = "strata-control-0.1.99-windows-x86_64.zip"
+size = 64452145
+sha256 = "0be0d8b392bb18b8820d10653b5b49cdcf0bc151e351bbe18a0c18911bb6f79d"
+
+[[program.build]]
+id = "amd"
+name = "For AMD cards"
+system = "windows-x86_64"
+maker = "amd"
+[[program.build.file]]
+name = "strata-control-0.1.99-windows-x86_64.zip"
+size = 64452145
+sha256 = "0be0d8b392bb18b8820d10653b5b49cdcf0bc151e351bbe18a0c18911bb6f79d"
+
+[[program.build]]
+id = "intel"
+name = "For Intel Arc cards"
+system = "windows-x86_64"
+maker = "intel"
+[[program.build.file]]
+name = "strata-control-0.1.99-windows-x86_64.zip"
+size = 64452145
+sha256 = "0be0d8b392bb18b8820d10653b5b49cdcf0bc151e351bbe18a0c18911bb6f79d"
+
+[[program.build]]
+id = "mac"
+name = "For Macs with a chip by Apple"
+system = "macos-aarch64"
+any_card = true
+macos = 15
+[[program.build.file]]
+name = "strata-control-0.1.99-macos-arm64.tar.gz"
+size = 44607774
+sha256 = "37fc4e494694d3d9c31928e6e36f86c798be1212b29116c51014c2e2b1d5f7ba"
+
+# The models, the ones that need least first. Sizes in GB (1,000,000,000 bytes), from terminal/setup.py and terminal/strata_control/*_fit.py
+# of that release. "download": everything that comes for it. "weights": what has to be in RAM and on the card together, and "experts"
+# the part of it that can stay in RAM. "per_token" and "state": bytes for a conversation, for each token and once.
+
+[[model]]
+id = "inkling-2-mini-sq-10"
+name = "Inkling-2-Mini"
+label = "SQ-10"
+about = "Quick, and small enough for most cards"
+family = "inkling-2-mini"
+model = "SQ-10"
+download = 11.7
+weights = 10.47
+experts = 8.60
+per_token = 32768
+state = 172000000
+context = 1048576
+licence = "Apache-2.0"
+page = "https://huggingface.co/thinkingmachines/Inkling-2-Mini"
+mac = true
+
+[[model]]
+id = "inkling-2-mini-sq-15"
+name = "Inkling-2-Mini"
+label = "SQ-15"
+about = "The same, more exact"
+family = "inkling-2-mini"
+model = "SQ-15"
+download = 15.6
+weights = 14.35
+experts = 12.28
+per_token = 32768
+state = 172000000
+context = 1048576
+licence = "Apache-2.0"
+page = "https://huggingface.co/thinkingmachines/Inkling-2-Mini"
+mac = true
+
+[[model]]
+id = "inkling-2-mini-sq-20"
+name = "Inkling-2-Mini"
+label = "SQ-20"
+about = "The most exact of the three"
+family = "inkling-2-mini"
+model = "SQ-20"
+download = 20.6
+weights = 19.37
+experts = 15.68
+per_token = 32768
+state = 172000000
+context = 1048576
+licence = "Apache-2.0"
+page = "https://huggingface.co/thinkingmachines/Inkling-2-Mini"
+mac = true
+
+[[model]]
+id = "qwen4-35b-a3b-compact"
+name = "Qwen4-35B-A3B"
+label = "Compact"
+about = "A strong all-rounder for cards with 12 to 16 GB"
+family = "qwen4-35b-a3b"
+model = "Compact"
+download = 28.1
+weights = 15.26
+experts = 12.47
+per_token = 21760
+state = 63000000
+context = 524288
+licence = "Apache-2.0"
+page = "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+mac = true
+
+[[model]]
+id = "qwen4-35b-a3b-balanced"
+name = "Qwen4-35B-A3B"
+label = "Balanced"
+about = "The same, more exact"
+family = "qwen4-35b-a3b"
+model = "Balanced"
+download = 37.7
+weights = 24.87
+experts = 22.08
+per_token = 21760
+state = 63000000
+context = 524288
+licence = "Apache-2.0"
+page = "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+mac = true
+
+[[model]]
+id = "qwen4-35b-a3b-ultra"
+name = "Qwen4-35B-A3B"
+label = "Ultra"
+about = "The most exact of the three"
+family = "qwen4-35b-a3b"
+model = "Ultra"
+download = 40.9
+weights = 28.08
+experts = 25.29
+per_token = 21760
+state = 63000000
+context = 524288
+licence = "Apache-2.0"
+page = "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+mac = true
+
+[[model]]
+id = "qwen3.8-flash-next-coder-iq1_m"
+name = "Qwen3.8-Flash-Next-Coder"
+label = "IQ1_M"
+about = "Made for code, on a PC with 32 GB of RAM"
+family = "coder"
+model = "IQ1_M"
+download = 65.4
+weights = 29.6
+experts = 23.4
+per_token = 13728
+state = 170000000
+context = 262144
+licence = "Qwen Community License 1.0"
+page = "https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF"
+mac = false
+
+[[model]]
+id = "qwen3.8-flash-next-q2_0"
+name = "Qwen3.8-Flash-Next"
+label = "Q2_0"
+about = "A very large model, with 48 GB of RAM. The fastest size"
+family = "qwen"
+model = "Q2_0"
+download = 73.4
+weights = 37.6
+experts = 34.0
+per_token = 13728
+state = 170000000
+context = 262144
+licence = "Qwen Community License 1.0"
+page = "https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+mac = true
+
+[[model]]
+id = "qwen3.8-flash-next-iq2_xs"
+name = "Qwen3.8-Flash-Next"
+label = "IQ2_XS"
+about = "A little more exact, about as fast"
+family = "qwen"
+model = "IQ2_XS"
+download = 75.0
+weights = 39.2
+experts = 35.5
+per_token = 13728
+state = 170000000
+context = 262144
+licence = "Qwen Community License 1.0"
+page = "https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+mac = false
+
+[[model]]
+id = "qwen3.8-flash-next-iq3_xxs"
+name = "Qwen3.8-Flash-Next"
+label = "IQ3_XXS"
+about = "More exact and slower, with 64 GB of RAM"
+family = "qwen"
+model = "IQ3_XXS"
+download = 82.8
+weights = 47.0
+experts = 42.9
+per_token = 13728
+state = 170000000
+context = 262144
+licence = "Qwen Community License 1.0"
+page = "https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+mac = true
+
+[[model]]
+id = "qwen3.8-flash-next-iq3_s"
+name = "Qwen3.8-Flash-Next"
+label = "IQ3_S"
+about = "The most exact and the slowest, with 64 GB of RAM and little else open"
+family = "qwen"
+model = "IQ3_S"
+download = 90.6
+weights = 54.8
+experts = 50.3
+per_token = 13728
+state = 170000000
+context = 262144
+licence = "Qwen Community License 1.0"
+page = "https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
+mac = true

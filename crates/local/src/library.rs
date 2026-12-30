@@ -4,6 +4,7 @@
 use crate::gguf::{self, Facts, Part, split_name};
 use crate::huggingface::{Use, label, use_of};
 use crate::program::Runs;
+use crate::strata;
 use crate::tuning::{Ahead, Tuning};
 use crate::whole::{ABOUT, Kinds};
 use serde::{Deserialize, Serialize};
@@ -325,8 +326,9 @@ fn collect(
         // A link to a folder could lead round in a circle.
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_dir() {
-            // Windows keeps what was deleted in "$RECYCLE.BIN", and the folder can be a whole drive.
-            if depth < DEEPEST && !name.starts_with(['.', '$']) {
+            // Windows keeps what was deleted in "$RECYCLE.BIN", and the folder can be a whole drive. What Strata has brought was
+            // made for it, and it is listed by its notes.
+            if depth < DEEPEST && !name.starts_with(['.', '$']) && !entry.path().join(strata::NOTE).is_file() {
                 collect(&entry.path(), depth + 1, count, kinds, into);
             }
         } else if (is_gguf(&name) || kinds.is_some_and(|k| k.belongs(&name))) && here.len() < MOST_FILES {
@@ -356,7 +358,7 @@ pub fn holds_models(folder: &Path) -> bool {
 }
 
 /// Only what is harmless in the name of a route.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let ok =
         |c: char| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c.to_ascii_lowercase() } else { '-' };
     text.chars().map(ok).collect()

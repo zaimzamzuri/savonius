@@ -1,4 +1,4 @@
-//! One running model: a llama-server of its own that the app starts and stops, or MLX or OpenVINO in the same way. It listens
+//! One running model: a llama-server of its own that the app starts and stops, or one of the other programs in the same way. It listens
 //! on this computer only, and it answers only to a key that is made anew at every start.
 
 use crate::fetch::stopped;
@@ -45,7 +45,7 @@ pub struct Abilities {
     pub pictures: bool,
     /// The words with which it can be told how long to think, from short to long.
     pub efforts: Vec<String>,
-    /// Which llama.cpp, MLX or OpenVINO this is.
+    /// Which program this is, and which version of it.
     pub build: String,
 }
 
@@ -219,8 +219,8 @@ fn follow(from: Option<impl AsyncRead + Unpin + Send + 'static>, log: &Arc<Mutex
 pub async fn devices(program: &Program) -> Result<Vec<String>> {
     let folder = program.exe.parent().map(PathBuf::from).unwrap_or_default();
     let mut launch = Launch::new(program.exe.clone(), &[], &folder);
-    // OpenVINO has no such list. It only says which one it is, and that shows that it can run.
-    let ask = if program.runs == Runs::OpenVino { "--version" } else { "--list-devices" };
+    // These have no such list. They only say which one they are, and that shows that they can run.
+    let ask = if [Runs::OpenVino, Runs::Strata].contains(&program.runs) { "--version" } else { "--list-devices" };
     launch.args = program.before.iter().cloned().chain([ask.into()]).collect();
     launch.set = program.set.clone();
     // The first time a virus scanner looks at some hundred megabytes.
@@ -427,6 +427,9 @@ pub(crate) fn cannot_run(title: &str, code: Option<i32>) -> Option<String> {
 fn explain(runs: Runs, log: &str, code: Option<i32>) -> String {
     let title = runs.title();
     if let Some(why) = cannot_run(title, code) {
+        return why;
+    }
+    if let Some(why) = crate::strata::explain(log).filter(|_| runs == Runs::Strata) {
         return why;
     }
     let low = log.to_ascii_lowercase();

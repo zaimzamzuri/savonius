@@ -51,6 +51,10 @@ impl LocalModels {
             one["page"] = json!(format!("https://huggingface.co/{}", a.pick.repo));
             one
         });
+        let more: Vec<Runs> =
+            [Runs::Strata, Runs::Betelgeuse].into_iter().filter(|r| self.suits(&s, *r, &machine)).collect();
+        let strata = if more.contains(&Runs::Strata) { self.strata_view(&s.models, &machine) } else { vec![] };
+        let more: Vec<Value> = more.into_iter().map(|r| self.engine_view(&s, r, &machine)).collect();
         json!({
             "folder": {
                 "path": folder, "usual": local.folder.is_empty(), "room": room,
@@ -59,6 +63,9 @@ impl LocalModels {
             "engine": self.engine_view(&s, Runs::Llama, &machine),
             // MLX on a Mac, OpenVINO on a PC with a chip by Intel. Null: this computer can have neither.
             "other": self.other.as_ref().map(|o| self.engine_view(&s, o.models.runs, &machine)),
+            // The two that some computers can have besides. Those that this one cannot have are left out.
+            "more": more,
+            "strata": strata,
             "models": models,
             "picks": picks.collect::<Vec<_>>(),
             "downloads": downloads.iter().map(|d| download_view(d, s.active.as_ref())).collect::<Vec<_>>(),
@@ -70,10 +77,16 @@ impl LocalModels {
         })
     }
 
+    /// This computer can have it, or has had it.
+    fn suits(&self, s: &State, runs: Runs, machine: &Machine) -> bool {
+        let can = self.builds(runs).is_some_and(|b| !b.fitting(machine).is_empty() || b.wants_macos(machine).is_some());
+        can || !matches!(s.motor(runs).standing, Standing::Missing)
+    }
+
     pub(super) fn engine_view(&self, s: &State, runs: Runs, machine: &Machine) -> Value {
         let (Some(all), motor) = (self.builds(runs), s.motor(runs)) else { return Value::Null };
         let fitting: Vec<&str> = all.fitting(machine).iter().map(|b| b.id.as_str()).collect();
-        // Of MLX there is one for each macOS, and nothing to choose.
+        // Of the others the one that fits is taken, and there is nothing to choose.
         let choices = all.builds.iter().filter(|b| runs == Runs::Llama || Some(&b.id.as_str()) == fitting.first()).map(|b| {
             json!({ "id": b.id, "name": b.name, "size": b.size(), "card": b.needs_card(), "fits": fitting.contains(&b.id.as_str()) })
         });
@@ -86,6 +99,10 @@ impl LocalModels {
                     // It lists nothing itself, but it always takes the first graphics that it can work with.
                     let first = openvino::graphics(machine).next().map_or(&machine.processor.name, |c| &c.name);
                     there["devices"] = json!([first]);
+                }
+                if runs == Runs::Strata {
+                    // Its setup finds the card. It takes one by NVIDIA before any other.
+                    there["devices"] = json!(machine.cards.iter().map(|c| &c.name).collect::<Vec<_>>());
                 }
                 ("ready", Some(there), None)
             }
@@ -114,14 +131,15 @@ impl LocalModels {
             None if s.helpers.iter().flatten().any(|h| h.place == m.place()) => "ready",
             None => "off",
         };
-        let engine = match &s.motor(m.runs).standing {
+        let runner = self.runner(s, m, &kept.tuning);
+        let engine = match &s.motor(runner).standing {
             Standing::Ready(e) => e.mark.as_str(),
             _ => "",
         };
         let coming = s.active.iter().any(|a| m.files.iter().any(|f| a.places.contains(f)));
         json!({
             "id": m.id, "route_id": format!("{THIS_PC}:{}", m.id), "title": m.title(), "name": m.name, "label": m.label,
-            "place": m.place(), "size": m.size, "runs": m.runs, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
+            "place": m.place(), "size": m.size, "runs": m.runs, "runner": runner, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
             "state": state, "coming": coming, "problem": m.problem.as_ref().or(s.problems.get(&m.id)),
             "need": need, "fit": fit(need, &seen_by(m.runs, &settings, machine)),
             "tuning": kept.tuning, "context": settings.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),
