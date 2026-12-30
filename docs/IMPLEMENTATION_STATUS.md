@@ -43,6 +43,8 @@ Updated on 28 December 2026, for version 0.14.0.
 | 32 The user's own ComfyUI | Its workflows as models of the app: taken over from what ComfyUI has made or from a file, with their own values, limits and choices, progress, stopping, several results at once, orders from chats, and a refusal of paid nodes. **[Tried with the real ComfyUI](#comfyui-what-was-really-checked) on Windows, without a graphics card** |
 | 33 MLX on Macs | A second program for models that answer, beside llama.cpp: brought with one click with a Python of its own, its models searched and loaded from Hugging Face, conversations, tools, thinking, two answers at the same time, going on with what was read before. **[Tried with the real MLX](#mlx-what-was-really-checked) on Macs of GitHub** |
 | 34 OpenVINO with a chip by Intel | The same for Windows, with Intel's own server: brought with one click, its models searched and loaded from Hugging Face, conversations, pictures, tools, thinking, answers in a given form, two answers at the same time. **[Tried with the real OpenVINO](#openvino-what-was-really-checked) on PCs of GitHub, on processors only** |
+| 35 Strata for models larger than the card | A list of eleven models for text and pictures, which of them fit, and one click for the program and the model. Its own setup brings and prepares them, with progress, stopping and going on. **[Tried with the real Strata](#strata-what-was-really-checked) on computers of GitHub: everything but its engine, which needs a graphics card** |
+| 36 Betelgeuse for the RTX 30 series | A copy of llama.cpp for these cards, brought with one click, and a choice in the settings of each model. **Built and tested with stand-ins. The program itself was never started** |
 
 ## Packaging and release
 
@@ -336,6 +338,34 @@ On 28 December 2026, with the whole app on Windows PCs of GitHub (4 threads and 
 
 **Still to be tried:** graphics by Intel, in a processor or as a card.
 
+## Strata: what was really checked
+
+On 31 December 2026, with the whole app, Strata 0.1.99 as the app brings it, and its smallest model, Inkling-2-Mini in SQ-10 (11.7 GB): on Windows PCs of GitHub (17 GB of memory) and on Macs of GitHub with macOS 15 and 26 (7.5 GB). These PCs have no graphics card. There a small program answered in place of NVIDIA's own, so that the app saw an RTX 3080 Ti. What Strata says when there is no card behind it was tried first. After that its server ran with the engine that Strata has for tests: it writes one fixed answer, and all the rest is real.
+
+| | |
+|---|---|
+| A PC without a graphics card | Neither Strata nor Betelgeuse is offered, and refused with a reason |
+| Strata, brought with one click | Works. 9 to 25 seconds on Windows, 3 on the Mac. Stopping it on its way works too |
+| A model ordered before Strata is there | Strata comes first and the model after it, without a second click |
+| The model, brought by Strata's own setup | Works. Two to three minutes for 11.7 GB, as large as the list says. The first one takes a minute and a half longer, because its engine comes with it |
+| Stopping on the way, and going on | Works, and what was there is kept |
+| The app ended by force on the way | Nothing of it runs on. After the next start the download goes on by itself |
+| Giving up | Nothing stays behind |
+| Half a gigabyte cut off the finished model | Noticed before the next start, and the file comes once more |
+| Starting without a real card | Ends after 5 seconds with a reason, and nothing keeps running |
+| The start of its server | 1 to 4 seconds, without a real engine |
+| Answers, thinking apart from them, going on with a chat | Works |
+| Another program that asks through the app | Gets the answer piece by piece |
+| Another memory for conversations | The setup goes over the model once more, in 4 to 6 seconds, and downloads nothing |
+| Stopping an answer | Works, and the next one comes |
+| Two questions at the same time | Both are answered, but the engine for tests writes only one at a time |
+| Somebody without the key | Gets no answer. The server listens only on this computer, and the key is not in its command line |
+| What it writes down | Nothing of what was said |
+| Strata ended by force | The next question loads the model again |
+| Taking the model out of memory, deleting it, removing Strata, closing the app | Nothing stays behind |
+
+**Still to be tried:** all that needs its engine, so real answers, pictures, two answers at the same time, speed and memory, on cards by NVIDIA, AMD and Intel and on a Mac. The other ten models of the list were not brought.
+
 ## The video editor: what was really checked
 
 On 27 December 2026, on the same Mac with 8 GB, with the real programs that the app brings, in Chrome and in the browser part of macOS. The video was made for this: 30 seconds in 1080p with three scenes and a computer voice that says "um" and "uh":
@@ -409,7 +439,7 @@ No fault is known that is not fixed. These limits are:
 - Models for MLX see no pictures here. MLX needs macOS 15 or newer.
 - OpenVINO comes only for Windows with a chip by Intel, and does not use the small extra chip for AI (NPU).
 - *Optimize* does not measure models for MLX, OpenVINO and Strata, and none that Betelgeuse runs.
-- Strata only runs the models in the list of the app, and Betelgeuse only comes for Windows.
+- Strata only runs the models in the list of the app, and Betelgeuse only comes for Windows. Neither has run on a graphics card with this app yet.
 - How much is left at a chat website cannot be seen from here, and how much a chat there holds is a careful guess.
 - Other programs cannot get embeddings, pictures or speech from the app.
 - Music and sounds show no percentage while they are being made, because the program does not say how far it is.
@@ -444,4 +474,4 @@ Most tests that Cargo calls "ignored" are not skipped checks: they are small ser
 
 ## Next recommended action
 
-Connect Google AI Studio, OpenRouter and Groq with real keys and run *Full check* on each. Then, on Windows and with a graphics card: llama.cpp, pictures, videos, music and voices as the app brings them, a real microphone, and a second PC. Write the outcome into the tables above.
+Connect Google AI Studio, OpenRouter and Groq with real keys and run *Full check* on each. Then, on Windows and with a graphics card: llama.cpp, Strata, Betelgeuse, pictures, videos, music and voices as the app brings them, a real microphone, and a second PC. Write the outcome into the tables above.
