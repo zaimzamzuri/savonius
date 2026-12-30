@@ -74,7 +74,7 @@ fn pretend_setup() -> Program {
 }
 
 /// As if both had been downloaded and unpacked.
-async fn install(lab: &Lab) {
+fn put(lab: &Lab) {
     let strata = Strata::own().unwrap().program.version;
     let root = lab.data.join("strata").join(format!("{strata}-nvidia"));
     std::fs::create_dir_all(&root).unwrap();
@@ -83,6 +83,10 @@ async fn install(lab: &Lab) {
     let bin = lab.data.join("betelgeuse").join(format!("{other}-cuda-13")).join("bin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join(format!("bel-server{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
+}
+
+async fn install(lab: &Lab) {
+    put(lab);
     for runs in [Runs::Strata, Runs::Betelgeuse] {
         lab.local.install(runs).unwrap();
     }
@@ -118,13 +122,15 @@ async fn a_model_of_strata_comes_runs_and_goes() {
     let e = lab.local.order(&wish("works")).await.unwrap_err();
     assert!(e.message.contains("Strata, the program that runs this model, is not installed yet"), "{e:?}");
 
-    install(&lab).await;
+    // One click brings the program and the model.
+    put(&lab);
+    lab.local.install(Runs::Strata).unwrap();
+    lab.local.order(&wish("works")).await.unwrap();
+    until("the model is here", || !lab.local.at_work()).await;
     let view = lab.local.view().await;
     let there = &view["more"][0];
     assert_eq!((there["state"].as_str(), &there["problem"]), (Some("ready"), &Value::Null), "{there}");
     assert_eq!(there["there"]["devices"], json!(["Pretend RTX"]));
-    lab.local.order(&wish("works")).await.unwrap();
-    until("the model is here", || !lab.local.at_work()).await;
     assert_eq!(lab.local.downloads().unwrap().len(), 0, "{:?}", lab.local.downloads());
     let now = shown(&lab, WORKS).await;
     assert_eq!((now["title"].as_str(), now["runs"].as_str()), (Some("Big-35B Strata Works"), Some("strata")));

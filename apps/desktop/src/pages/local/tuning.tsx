@@ -1,17 +1,18 @@
 // Every setting a model runs with. An empty field means that llama.cpp decides, from what is free at that moment. MLX and
-// OpenVINO have only a few of them.
+// OpenVINO have only a few of them, and Strata has fewer still.
 
 import { useState } from "react";
 import { type Problem, asProblem, patch } from "../../lib/api";
 import { brief, size } from "../../lib/format";
 import { useAt } from "../../lib/pcs";
-import type { Ahead, Extra, LocalModel, Tuning } from "../../lib/types";
+import { TITLES } from "../../lib/local";
+import type { Ahead, Extra, LocalModel, Runs, Tuning } from "../../lib/types";
 import { Button, Dialog, Field, Fold, Input, Notice, Select, Switch, Trouble, toast } from "../../ui";
 
-type Numbers = { [K in keyof Tuning]: Tuning[K] extends number | null ? K : never }[keyof Tuning];
+type Numbers = { [K in keyof Tuning]-?: Tuning[K] extends number | null ? K : never }[keyof Tuning];
 
-/** `one`: the graphics part has no memory of its own. */
-export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: boolean; idle: number; onClose: () => void }) {
+/** `one`: the graphics part has no memory of its own. `choice`: Betelgeuse is there as well. */
+export function TuningDialog({ m, one, idle, choice, onClose }: { m: LocalModel; one: boolean; idle: number; choice?: boolean; onClose: () => void }) {
   const at = useAt();
   const [t, setAll] = useState(m.tuning);
   const [busy, setBusy] = useState(false);
@@ -74,7 +75,8 @@ export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: bo
     </Field>
   );
   const intel = m.runs === "openvino";
-  const few = intel || m.runs === "mlx";
+  const strata = m.runs === "strata";
+  const few = intel || strata || m.runs === "mlx";
   const remember = amount("remember", "RAM for chats", `Keeps what it has read, so that going on with a chat is quick.${intel ? " OpenVINO counts in whole GB." : ""}`, { unit: "MB" });
   const guess = (way: Ahead, on: boolean) => set({ ahead: on ? [...t.ahead, way] : t.ahead.filter((a) => a !== way) });
   const { facts } = m;
@@ -98,15 +100,27 @@ export function TuningDialog({ m, one, idle, onClose }: { m: LocalModel; one: bo
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-sm text-soft">{intel ? "OpenVINO finds most settings for this computer by itself, so there is little to set." : few ? "MLX always works with the whole graphics part of the Mac, so there is little to set." : "Optimize finds good values for most of this in one click. Whatever you leave empty is decided anew at every start."}</p>
+        <p className="text-sm text-soft">{intel || strata ? `${TITLES[m.runs]} finds most settings for this computer by itself, so there is little to set.${strata ? " With another memory it first makes the model ready again, and that can take some minutes." : ""}` : few ? "MLX always works with the whole graphics part of the Mac, so there is little to set." : "Optimize finds good values for most of this in one click. Whatever you leave empty is decided anew at every start."}</p>
         {m.tuned_at && <Notice>If you change something here, the numbers that Optimize measured no longer hold.</Notice>}
+        {!few && (choice || t.engine) && (
+          <Field label="Which program runs it" note="Betelgeuse was made for the RTX 30 series. The settings here count for both, and Optimize works with llama.cpp.">
+            {(id) => (
+              <Select<Runs>
+                id={id}
+                value={t.engine ?? "llama"}
+                options={[["llama", TITLES.llama], ["betelgeuse", TITLES.betelgeuse]]}
+                onPick={(engine) => set({ engine: engine === "llama" ? undefined : engine })}
+              />
+            )}
+          </Field>
+        )}
         <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {amount("context", "Memory of the conversation", `Up to ${brief(facts.context)} for this model. More of it needs more memory.`, { unit: "tokens", usual: "32768" })}
           {amount("at_once", "Answers at the same time", "They share the memory of the conversation: with 2, each chat has half of it.", { usual: "1" })}
           {amount("idle_minutes", "Leaves the memory after", "When nobody asks it anything. 0: it stays until you stop it.", { unit: "minutes", usual: String(idle) })}
           {m.eyes.length > 0 && file("eyes", "The part that sees pictures", m.eyes, "None")}
-          {few && remember}
-          {few && !intel && exact("Less exact needs less memory, answers can get worse, and they come one after the other.")}
+          {few && !strata && remember}
+          {few && !intel && !strata && exact("Less exact needs less memory, answers can get worse, and they come one after the other.")}
         </div>
         {m.eyes.length > 0 && t.eyes !== "" && <Switch on={t.eyes_in_ram} onChange={(eyes_in_ram) => set({ eyes_in_ram })} label="The processor looks at pictures" note={`Leaves more of ${one ? "what the graphics part may use" : "the graphics card"} to the rest. Pictures then take longer.`} />}
         {intel && <Switch on={t.card_layers === 0} onChange={(on) => set({ card_layers: on ? 0 : null })} label="Only the processor works" note="Otherwise OpenVINO takes the graphics by Intel, if this computer has any." />}

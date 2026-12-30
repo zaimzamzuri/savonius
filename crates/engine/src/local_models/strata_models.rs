@@ -14,6 +14,7 @@ use local::strata::{self, Offer, Strata};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use tools::{Failure, FailureKind, Result};
 
@@ -35,7 +36,9 @@ impl LocalModels {
         let offer = self.strata.as_ref().and_then(|s| s.offer(id));
         let offer =
             offer.ok_or_else(|| Failure::new(FailureKind::NotFound, "This model is not in the list for Strata."))?;
-        self.engine(Runs::Strata)?;
+        if !self.is_coming(Runs::Strata) {
+            self.engine(Runs::Strata)?;
+        }
         if self.state().models.iter().any(|m| m.place() == offer.place()) {
             return Err(Failure::invalid("This model is already here."));
         }
@@ -70,10 +73,22 @@ impl LocalModels {
                 self.hub.changed("local");
             }
         };
+        // One click brings both, and the model needs the program.
+        while self.is_coming(Runs::Strata) {
+            told(Word::Waits(&Failure::failed("Strata itself comes first.")));
+            tokio::select! {
+                _ = cancel.cancelled() => return Err(super::stopped()),
+                _ = tokio::time::sleep(Duration::from_millis(300)) => {}
+            }
+        }
         let usual = Tuning::default().context(&offer.facts());
         self.make_ready(offer, usual, &self.machine(false).await, cancel, &told).await?;
         tracing::info!("{} is here", d.name);
         Ok(())
+    }
+
+    fn is_coming(&self, runs: Runs) -> bool {
+        self.state().motor(runs).work.is_some()
     }
 
     fn setup(&self) -> Result<Program> {
@@ -134,9 +149,9 @@ impl LocalModels {
         let one = |o: &Offer| {
             let needs = need(&o.facts(), &Tuning::default(), 0);
             json!({
-                "id": o.id, "name": o.name, "label": o.label, "about": o.about, "size": o.size(), "licence": o.licence, "page": o.page,
+                "id": o.id, "title": o.title(), "name": o.name, "label": o.label, "about": o.about, "size": o.size(), "licence": o.licence, "page": o.page,
                 "place": o.place(), "here": here.iter().any(|m| m.place() == o.place()), "need": needs,
-                "fit": fit(needs, &seen_by(Runs::Strata, &Tuning::default(), machine)),
+                "fit": o.fit(fit(needs, &seen_by(Runs::Strata, &Tuning::default(), machine)), machine),
             })
         };
         all.for_this(machine).map(one).collect()

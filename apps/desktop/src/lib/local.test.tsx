@@ -4,11 +4,12 @@ import { expect, test } from "vitest";
 import { EngineCard, Wrong, beside } from "../pages/local/engine";
 import { Find, Recommended } from "../pages/local/find";
 import { ModelCard, SmallCard } from "../pages/local/model";
+import { ForStrata } from "../pages/local/strata";
 import { FoundDialog, OptimizeDialog } from "../pages/local/optimize";
 import { TuningDialog } from "../pages/local/tuning";
 import { builtIn, engineOf, fitOf, gain, known, lies, onItsWay, oneMemory, repoOf, smallest } from "./local";
 import { OnPc, there as pc } from "./pcs";
-import type { LocalEngine, LocalModel, LocalPick, LocalView, Outcome, Trial, Tuning } from "./types";
+import type { LocalEngine, LocalModel, LocalPick, LocalView, OtherEngine, Outcome, StrataModel, Trial, Tuning } from "./types";
 
 test("a card and a processor go by the name people know", () => {
   const names = {
@@ -183,6 +184,51 @@ test("a PC with a chip by Intel has OpenVINO beside llama.cpp", () => {
   const laptop = { ...view.machine, cards: [], built_in: [{ name: "Intel(R) Arc(TM) 140V GPU (16GB)", maker: "intel" }] };
   expect(builtIn({ machine: laptop, other: intel })?.name).toContain("140V");
   expect([builtIn({ machine: laptop, other: null }), builtIn({ machine: { ...laptop, cards: [{ name: "Arc B580", memory: 12 * GB, free: null, shared: false, driver: "", busy: null }] }, other: intel }), builtIn({ machine: { ...laptop, built_in: undefined }, other: intel })]).toEqual([undefined, undefined, undefined]);
+});
+
+const more = (runs: OtherEngine["runs"], change: Partial<LocalEngine> = {}): OtherEngine => ({ ...engine, runs, choices: [{ ...engine.choices[0], id: runs }], first: runs, ...change });
+
+test("Strata has a list of its own, and its models show only what it knows", () => {
+  const one = (id: string, change: Partial<StrataModel> = {}): StrataModel => ({
+    ...{ id, title: `Large Strata ${id}`, name: "Large", label: id, about: "Quick", size: 12 * GB, licence: "Apache-2.0", page: "https://example.com", place: `strata/${id}/savonius.json`, here: false, need: { all: 14 * GB, core: 5 * GB, experts: true }, fit: "shared" },
+    ...change,
+  });
+  const show = (strata: StrataModel[] | undefined, change: Partial<LocalView> = {}) => renderToStaticMarkup(<ForStrata v={{ ...view, strata, more: [more("strata")], ...change }} bring={async () => true} />);
+  expect([show(undefined), show([])], "a PC with an earlier version, and one without a card").toEqual(["", ""]);
+  const html = show([one("S"), one("M", { fit: "too_large" }), one("L", { here: true })]);
+  expect(html).toMatch(/12 GB to bring · needs about 14 GB of memory · licence Apache-2.0/);
+  expect(html).toMatch(/Too large for this computer.*Is there|Is there.*Too large for this computer/);
+  expect(show([one("S", { fit: "slow" })])).toContain("from the drive");
+  const coming = { id: "d", repo: "strata", name: "Large Strata S", size: GB, state: "loading" as const, problem: null };
+  expect(show([one("S")], { downloads: [coming] })).toContain("On its way");
+  expect(show([one("S")], { downloads: [{ ...coming, name: "Large Strata M" }] }), "only the one that is meant").not.toContain("On its way");
+  const old = show([one("S")], { more: [more("strata", { state: "missing", there: null, lacks: "Strata needs macOS 15 or newer." })] });
+  expect(old).toContain("macOS 15");
+  expect(old.match(/<button[^>]*disabled=""/g)).toHaveLength(1);
+
+  const theirs = { runs: "strata" as const, runner: "strata" as const, title: "Large Strata S" };
+  const shown = card(theirs, { more: [more("strata")], engine: { ...engine, state: "missing", there: null } });
+  expect(shown).not.toMatch(/Optimize|disabled=""/);
+  expect(card(theirs, { more: [more("strata", { state: "missing", there: null })] })).toContain('disabled=""');
+  const settings = renderToStaticMarkup(<TuningDialog m={{ ...model, ...theirs }} one={false} idle={10} choice onClose={() => {}} />);
+  expect(settings).toContain("makes the model ready again");
+  expect(settings).not.toMatch(/RAM for chats|How exactly|Optimize|llama|Threads|Betelgeuse/);
+});
+
+test("the user says which of two programs runs a file", () => {
+  const settings = (choice: boolean, engine?: Tuning["engine"]) => renderToStaticMarkup(<TuningDialog m={{ ...model, tuning: { ...tuning, engine } }} one={false} idle={10} choice={choice} onClose={() => {}} />);
+  expect(settings(true)).toContain("Which program runs it");
+  expect(settings(false)).not.toContain("Betelgeuse");
+  expect(settings(false, "betelgeuse"), "it is gone, and the user can choose the other one").toContain("Which program runs it");
+  const v = { more: [more("strata"), more("betelgeuse")] };
+  expect(card({ runner: "llama" }, v)).toContain("Optimize");
+  expect(card({ runner: "llama" }, v)).not.toContain("Betelgeuse");
+  const other = card({ runner: "betelgeuse" }, { ...v, engine: { ...engine, state: "missing", there: null } });
+  expect(other).toContain("Betelgeuse");
+  expect(other).not.toMatch(/Optimize|disabled=""/);
+  const about = (runs: OtherEngine["runs"]) => renderToStaticMarkup(<EngineCard e={more(runs, { state: "missing", there: null })} wish="auto" held={false} inside={false} program={beside("/local", runs)} />);
+  expect(about("betelgeuse")).toContain("made for the RTX 30 series");
+  expect(about("strata")).toContain("larger than the memory of a card");
 });
 
 test("a model for speech is no broken model that answers", () => {

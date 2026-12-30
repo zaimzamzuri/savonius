@@ -1,4 +1,4 @@
-// llama.cpp, MLX and OpenVINO, the programs that run the models, and the others that the app brings in the same way: one fixed version of
+// llama.cpp, MLX, OpenVINO, Strata and Betelgeuse, the programs that run the models, and the others that the app brings in the same way: one fixed version of
 // each, which it starts and stops by itself.
 
 import { CircleStop, Download, MoreHorizontal, Repeat, Trash2 } from "lucide-react";
@@ -41,12 +41,20 @@ export interface Program {
 const place = (p: Program, more = "") => `${p.place}${more}${p.which ? `?${p.which}` : ""}`;
 /** Leaves the choice of the build as it is set, or changes it. */
 const install = (p: Program, build?: string) => attempt(() => post(place(p), { build }));
-const MADE: Partial<Record<Runs, string>> = { mlx: "Made by Apple for its own chips.", openvino: "Made by Intel for its own processors and graphics." };
-/** The one that some computers have beside llama.cpp. */
+const published = (runs: Runs, made: string) => ({
+  about: `${made} It runs the models that are published for ${TITLES[runs]}, beside those of llama.cpp.`,
+  gone: `The models for ${TITLES[runs]} stay on the drive, but none of them can answer until it is back.`,
+});
+const OWN: Partial<Record<Runs, Pick<Program, "about" | "gone">>> = {
+  mlx: published("mlx", "Made by Apple for its own chips."),
+  openvino: published("openvino", "Made by Intel for its own processors and graphics."),
+  strata: { about: "Runs models that are larger than the memory of a card. Its models are in a list of their own, below.", gone: "Its models stay on the drive, but none of them can answer until it is back." },
+  betelgeuse: { about: "A second program for the models of llama.cpp, made for the RTX 30 series. Which one runs a model stands in its settings.", gone: "llama.cpp runs its models from then on." },
+};
+/** One that some computers have beside llama.cpp. */
 export const beside = (base: string, runs: Runs): Program => ({
   ...{ title: TITLES[runs], place: `${base}/engine`, which: `runs=${runs}` },
-  about: `${MADE[runs] ?? ""} It runs the models that are published for ${TITLES[runs]}, beside those of llama.cpp.`,
-  gone: `The models for ${TITLES[runs]} stay on the drive, but none of them can answer until it is back.`,
+  ...(OWN[runs] ?? published(runs, "")),
 });
 
 function Builds({ e, wish, program, onClose }: { e: LocalEngine; wish: string; program: Program; onClose: () => void }) {

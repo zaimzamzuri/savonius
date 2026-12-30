@@ -122,6 +122,9 @@ impl LocalModels {
         let kept = s.kept.get(m.place()).cloned().unwrap_or_default();
         let settings = self.settings_of(s, m, &kept);
         let need = kept.need(m, &settings);
+        let by_size = fit(need, &seen_by(m.runs, &settings, machine));
+        let offer = self.strata.as_ref().and_then(|s| s.at(m.place()));
+        let fits = offer.map_or(by_size, |o| o.fit(by_size, machine));
         let state = match s.loaded.get(&m.id) {
             _ if s.starting.iter().any(|c| c.id == m.id) => "loading",
             Some(l) if l.is_busy() => "busy",
@@ -141,7 +144,7 @@ impl LocalModels {
             "id": m.id, "route_id": format!("{THIS_PC}:{}", m.id), "title": m.title(), "name": m.name, "label": m.label,
             "place": m.place(), "size": m.size, "runs": m.runs, "runner": runner, "facts": m.facts, "eyes": m.eyes, "helpers": m.helpers,
             "state": state, "coming": coming, "problem": m.problem.as_ref().or(s.problems.get(&m.id)),
-            "need": need, "fit": fit(need, &seen_by(m.runs, &settings, machine)),
+            "need": need, "fit": fits,
             "tuning": kept.tuning, "context": settings.context(&m.facts), "abilities": kept.able(), "ran": kept.ran_so(),
             "outcome": kept.outcome, "tuned_at": kept.tuned_at, "used_at": kept.used_at,
             // Another card, driver or llama.cpp may want other settings.

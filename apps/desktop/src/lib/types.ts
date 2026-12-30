@@ -855,6 +855,8 @@ export interface Tuning {
   load: "map" | "read" | "lock" | null;
   idle_minutes: number | null;
   extra: string;
+  /** Another program that runs a file for llama.cpp. */
+  engine?: Runs;
 }
 export interface Taken {
   card: number;
@@ -909,8 +911,9 @@ export interface Extra {
   path: string;
   size: number;
 }
-/** The program that runs a model. MLX is Apple's own and only exists on Macs, and OpenVINO is Intel's for its chips. */
-export type Runs = "llama" | "mlx" | "openvino";
+/** The program that runs a model. MLX is Apple's own and only exists on Macs, and OpenVINO is Intel's for its chips. Strata has
+ *  models of its own, and Betelgeuse takes those of llama.cpp. */
+export type Runs = "llama" | "mlx" | "openvino" | "strata" | "betelgeuse";
 export interface LocalModel {
   id: string;
   /** Its id in the list of all models. */
@@ -921,6 +924,8 @@ export interface LocalModel {
   place: string;
   size: number;
   runs: Runs;
+  /** The one that really runs it here: the user can choose Betelgeuse in the place of llama.cpp. */
+  runner?: Runs;
   facts: Facts;
   eyes: Extra[];
   helpers: Extra[];
@@ -991,6 +996,22 @@ export interface LocalEngine {
   work: { name: string; size: number; done: number; waits: string | null } | null;
   problem: string | null;
 }
+export type OtherEngine = LocalEngine & { runs: Runs };
+/** One of the list for Strata. */
+export interface StrataModel {
+  id: string;
+  title: string;
+  name: string;
+  label: string;
+  about: string;
+  size: number;
+  licence: string;
+  page: string;
+  place: string;
+  here: boolean;
+  need: Need;
+  fit: Fit;
+}
 export interface Machine {
   processor: { name: string; cores: number; fast_cores: number; threads: number };
   memory: { total: number; free: number };
@@ -1019,9 +1040,13 @@ export interface LocalView {
   engine: LocalEngine;
   /** MLX on a Mac, OpenVINO on a PC with a chip by Intel. Null: this computer can have neither. A PC with an earlier version
    *  of the app does not speak of it. */
-  other?: (LocalEngine & { runs: Runs }) | null;
+  other?: OtherEngine | null;
+  /** Strata and Betelgeuse, where the card suits them. */
+  more?: OtherEngine[];
   models: LocalModel[];
   picks: LocalPick[];
+  /** Models that only Strata runs. */
+  strata?: StrataModel[];
   downloads: LocalDownload[];
   optimizing: { id: string; title: string; goal: Goal; what: string; tried: Tried[]; begun: number; until: number } | null;
   machine: Machine;

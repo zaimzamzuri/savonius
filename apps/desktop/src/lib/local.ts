@@ -2,12 +2,14 @@
 
 import type { Tone } from "../ui";
 import { number, size } from "./format";
-import type { Fit, Goal, LocalDownload, LocalView, Machine, Outcome, Remote, Runs, Taken, Trial } from "./types";
+import type { Fit, Goal, LocalDownload, LocalModel, LocalView, Machine, Outcome, Remote, Runs, Taken, Trial } from "./types";
 
 /** The program that runs a model, as people know it. */
-export const TITLES: Record<Runs, string> = { llama: "llama.cpp", mlx: "MLX", openvino: "OpenVINO" };
+export const TITLES: Record<Runs, string> = { llama: "llama.cpp", mlx: "MLX", openvino: "OpenVINO", strata: "Strata", betelgeuse: "Betelgeuse" };
 /** How it stands on that computer. */
-export const engineOf = (v: Pick<LocalView, "engine" | "other">, runs: Runs) => (!(runs in TITLES) || runs === "llama" ? v.engine : v.other?.runs === runs ? v.other : null);
+export const engineOf = (v: Pick<LocalView, "engine" | "other" | "more">, runs: Runs) => (!(runs in TITLES) || runs === "llama" ? v.engine : ([v.other, ...(v.more ?? [])].find((e) => e?.runs === runs) ?? null));
+/** What really runs a model here. */
+export const runnerOf = (m: Pick<LocalModel, "runs" | "runner">) => m.runner ?? m.runs;
 
 /** The part of a card's or a processor's name that people know it by. */
 export const known = (name: string) =>
@@ -38,8 +40,10 @@ const FIT_IN_ONE: Partial<typeof FIT> = {
 };
 /** OpenVINO also works on the graphics in a processor, and they use the RAM. */
 const FROM_RAM: [Tone, string, string] = ["plain", "Runs from RAM", "The processor does the work, together with the graphics in it if there are any."];
+/** Strata keeps the experts in RAM, and what finds no room there stays on the drive. */
+const FROM_DRIVE: [Tone, string, string] = ["warn", "Runs slowly", "There is less RAM than it asks for, so it reads a part of itself from the drive all the time."];
 /** What the size of a model means on this computer. */
-export const fitOf = (fit: Fit, machine: Machine, runs: Runs = "llama") => (runs === "openvino" && fit === "ram" ? FROM_RAM : (oneMemory(machine) && FIT_IN_ONE[fit]) || FIT[fit]);
+export const fitOf = (fit: Fit, machine: Machine, runs: Runs = "llama") => (runs === "strata" && fit === "slow" ? FROM_DRIVE : runs === "openvino" && fit === "ram" ? FROM_RAM : (oneMemory(machine) && FIT_IN_ONE[fit]) || FIT[fit]);
 
 export const GOALS: [Goal, string, string][] = [
   ["balanced", "Balanced", "Fast, and it remembers as much as costs no speed."],

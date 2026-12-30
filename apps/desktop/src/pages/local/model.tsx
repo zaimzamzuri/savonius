@@ -4,7 +4,7 @@ import { Brain, CircleStop, Eye, FileText, Gauge, ListChecks, MessageSquare, Mor
 import { useState } from "react";
 import { get, post, query } from "../../lib/api";
 import { brief, percent, size, when } from "../../lib/format";
-import { TITLES, engineOf, fitOf, gain, lies, oneMemory, speeds } from "../../lib/local";
+import { TITLES, engineOf, fitOf, gain, lies, oneMemory, runnerOf, speeds } from "../../lib/local";
 import { type At, routeOf, useAt } from "../../lib/pcs";
 import { go } from "../../lib/route";
 import type { Facts, LocalModel, LocalView } from "../../lib/types";
@@ -76,10 +76,11 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
   const [fitTone, fit, fitNote] = fitOf(m.fit, v.machine, m.runs);
   const one = oneMemory(v.machine);
   const here = m.state === "ready" || m.state === "busy";
-  const able = engineOf(v, m.runs)?.state === "ready" && !v.optimizing && !m.coming;
+  const runner = runnerOf(m);
+  const able = engineOf(v, runner)?.state === "ready" && !v.optimizing && !m.coming;
   // Optimize tries out the settings of llama.cpp. The others have none of them.
-  const tunes = !(m.runs in TITLES) || m.runs === "llama";
-  const program = TITLES[m.runs] ?? TITLES.llama;
+  const tunes = !(runner in TITLES) || runner === "llama";
+  const program = TITLES[runner] ?? TITLES.llama;
   const load = (anyway = false) => attempt(() => post(`${at.base}/models/start`, { id: m.id, anyway }));
   const leave = () => attempt(() => post(`${at.base}/models/stop`, { id: m.id }));
   // The numbers of Optimize belong to the settings it found. With others they say nothing.
@@ -97,6 +98,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
             <Badge tone={fitTone} tip={fitNote}>
               {fit}
             </Badge>
+            {runner !== m.runs && <Badge tip="It runs this model in the place of llama.cpp. You change that in the settings.">{program}</Badge>}
             <Abilities facts={m.facts} sees={!!m.facts.sees || (m.eyes.length > 0 && m.tuning.eyes !== "")} />
           </h3>
           <p className="mt-0.5 text-[0.8375rem] text-soft">
@@ -132,7 +134,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
                 close={shut}
                 items={[
                   { label: "Use in a chat", icon: MessageSquare, pick: () => go(`/chat?model=${encodeURIComponent(routeOf(at, m.id))}`) },
-                  { label: "Settings", icon: SlidersHorizontal, note: tunes ? "Memory, graphics, threads and more, by hand" : "Memory, and answers at the same time", disabled: !!v.optimizing, pick: () => setOpen("settings") },
+                  { label: "Settings", icon: SlidersHorizontal, note: m.runs === "llama" || tunes ? "Memory, graphics, threads and more, by hand" : "Memory, and answers at the same time", disabled: !!v.optimizing, pick: () => setOpen("settings") },
                   o && { label: "What Optimize found", icon: ListChecks, pick: () => setOpen("found") },
                   !here && able && { label: "Load it anyway", icon: Zap, note: "Also when the free memory looks too small", pick: () => void load(true) },
                   here && { label: `What ${program} wrote`, icon: FileText, pick: () => void attempt(() => get<{ text: string }>(`${at.base}/log${query({ id: m.id })}`).then((l) => setLog(l.text))) },
@@ -157,7 +159,7 @@ export function ModelCard({ m, v, idle, minutes }: { m: LocalModel; v: LocalView
       )}
       {open === "optimize" && <OptimizeDialog m={m} minutes={minutes} onClose={close} />}
       {open === "found" && o && <FoundDialog m={m} one={one} onClose={close} />}
-      {open === "settings" && <TuningDialog m={m} one={one} idle={idle} onClose={close} />}
+      {open === "settings" && <TuningDialog m={m} one={one} idle={idle} choice={engineOf(v, "betelgeuse")?.state === "ready"} onClose={close} />}
       {log !== null && (
         <Dialog title={`What ${program} wrote about ${m.title}`} width="52rem" onClose={() => setLog(null)}>
           <pre className="max-h-[60vh] overflow-auto rounded-lg bg-sunken p-3 text-[0.78rem] whitespace-pre-wrap">{log || "Nothing so far."}</pre>

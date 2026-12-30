@@ -18,22 +18,71 @@ export type Bring = (name: string, repo: string, files: Remote[], runs?: Runs) =
 const best = (which: string, pc: string): [string, string] =>
   which === "quick" ? ["Quickest", "Smaller, and it answers faster."] : [`Best for ${pc}`, "The strongest one in this list that still runs well there."];
 
-function Pick({ p, v, coming, bring }: { p: LocalPick; v: LocalView; coming: boolean; bring: Bring }) {
+interface Offered {
+  title: string;
+  badges: ReactNode;
+  about: string;
+  line: string;
+  page: string;
+  here: boolean;
+  coming: boolean;
+  /** Its button stands out. */
+  main?: boolean;
+  held?: boolean;
+  get: () => Promise<unknown>;
+}
+/** One model that can come to this computer. */
+export function Offer({ title, badges, about, line, page, here, coming, main, held, get }: Offered) {
   const [busy, setBusy] = useState(false);
-  const [tone, fit, note] = fitOf(p.fit, v.machine);
-  const at = useAt();
-  const title = p.best && best(p.best, at.name);
-  const files = [...p.files, p.eyes, p.helper].filter((f) => f !== null);
-  const get = async () => {
-    setBusy(true);
-    await bring(p.name, p.repo, files);
-    setBusy(false);
-  };
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-0">
       <div className="min-w-64 flex-1">
         <h3 className="flex flex-wrap items-center gap-2 text-[0.95rem]">
-          {p.name}
+          {title}
+          {badges}
+        </h3>
+        <p className="mt-0.5 text-sm text-soft">{about}</p>
+        <p className="mt-0.5 text-[0.8125rem] text-faint">
+          {line} ·{" "}
+          <Outside href={page} className="inline-flex items-center gap-1">
+            its page <ExternalLink size={11} aria-hidden />
+          </Outside>
+        </p>
+      </div>
+      {here ? (
+        <Badge tone="good" icon={Check}>
+          Is there
+        </Badge>
+      ) : (
+        <Button
+          small
+          kind={main ? "main" : "plain"}
+          icon={Download}
+          busy={busy}
+          disabled={coming || held}
+          onClick={async () => {
+            setBusy(true);
+            await get();
+            setBusy(false);
+          }}
+        >
+          {coming ? "On its way" : "Get it"}
+        </Button>
+      )}
+    </li>
+  );
+}
+
+function Pick({ p, v, coming, bring }: { p: LocalPick; v: LocalView; coming: boolean; bring: Bring }) {
+  const [tone, fit, note] = fitOf(p.fit, v.machine);
+  const at = useAt();
+  const title = p.best && best(p.best, at.name);
+  const files = [...p.files, p.eyes, p.helper].filter((f) => f !== null);
+  return (
+    <Offer
+      title={p.name}
+      badges={
+        <>
           {title && (
             <Badge tone="accent" tip={title[1]}>
               {title[0]}
@@ -43,25 +92,16 @@ function Pick({ p, v, coming, bring }: { p: LocalPick; v: LocalView; coming: boo
             {fit}
           </Badge>
           <Abilities facts={p.facts} sees={!!p.eyes} />
-        </h3>
-        <p className="mt-0.5 text-sm text-soft">{p.about}</p>
-        <p className="mt-0.5 text-[0.8125rem] text-faint">
-          {size(p.size)} · remembers up to {brief(p.facts.context)} tokens · licence {p.licence} ·{" "}
-          <Outside href={p.page} className="inline-flex items-center gap-1">
-            its page <ExternalLink size={11} aria-hidden />
-          </Outside>
-        </p>
-      </div>
-      {p.here ? (
-        <Badge tone="good" icon={Check}>
-          Is there
-        </Badge>
-      ) : (
-        <Button small kind={title ? "main" : "plain"} icon={Download} busy={busy} disabled={coming} onClick={get}>
-          {coming ? "On its way" : "Get it"}
-        </Button>
-      )}
-    </li>
+        </>
+      }
+      about={p.about}
+      line={`${size(p.size)} · remembers up to ${brief(p.facts.context)} tokens · licence ${p.licence}`}
+      page={p.page}
+      here={p.here}
+      coming={coming}
+      main={!!title}
+      get={() => bring(p.name, p.repo, files)}
+    />
   );
 }
 

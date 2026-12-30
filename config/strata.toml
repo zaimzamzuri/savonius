@@ -63,7 +63,8 @@ sha256 = "37fc4e494694d3d9c31928e6e36f86c798be1212b29116c51014c2e2b1d5f7ba"
 
 # The models, the ones that need least first. Sizes in GB (1,000,000,000 bytes), from terminal/setup.py and terminal/strata_control/*_fit.py
 # of that release. "download": everything that comes for it. "weights": what has to be in RAM and on the card together, and "experts"
-# the part of it that can stay in RAM. "per_token" and "state": bytes for a conversation, for each token and once.
+# the part of it that can stay in RAM. "ram": with much less than this (in GiB) it reads a part from the drive.
+# "per_token" and "state": bytes for a conversation, for each token and once.
 
 [[model]]
 id = "inkling-2-mini-sq-10"
@@ -177,6 +178,7 @@ model = "IQ1_M"
 download = 65.4
 weights = 29.6
 experts = 23.4
+ram = 32
 per_token = 13728
 state = 170000000
 context = 262144
@@ -194,6 +196,7 @@ model = "Q2_0"
 download = 73.4
 weights = 37.6
 experts = 34.0
+ram = 48
 per_token = 13728
 state = 170000000
 context = 262144
@@ -211,6 +214,7 @@ model = "IQ2_XS"
 download = 75.0
 weights = 39.2
 experts = 35.5
+ram = 48
 per_token = 13728
 state = 170000000
 context = 262144
@@ -228,6 +232,7 @@ model = "IQ3_XXS"
 download = 82.8
 weights = 47.0
 experts = 42.9
+ram = 60
 per_token = 13728
 state = 170000000
 context = 262144
@@ -245,6 +250,7 @@ model = "IQ3_S"
 download = 90.6
 weights = 54.8
 experts = 50.3
+ram = 62
 per_token = 13728
 state = 170000000
 context = 262144

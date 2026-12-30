@@ -7,9 +7,10 @@
 //! nothing behind and takes nothing else along.
 
 use crate::fetch::{Word, enough_room, stopped};
+use crate::fit::Fit;
 use crate::gguf::{Facts, Part};
 use crate::library::{Model, below, plain};
-use crate::machine::{Machine, Maker};
+use crate::machine::{GIB, Machine, Maker};
 use crate::program::{Builds, Installed, Runs};
 use crate::server::{Program, short};
 use crate::size_words;
@@ -64,6 +65,9 @@ pub struct Offer {
     pub download: f64,
     pub weights: f64,
     pub experts: f64,
+    /// In GiB. With less it reads a part of its experts from the drive, each time it needs them.
+    #[serde(default)]
+    pub ram: u64,
     pub per_token: u64,
     pub state: u64,
     pub context: u64,
@@ -115,6 +119,13 @@ impl Offer {
     }
     fn home(&self, folder: &Path) -> PathBuf {
         folder.join(FOLDER).join(&self.id)
+    }
+    /// What its size means on this computer. Strata itself also begins to read from the drive 4 GB below what it asks for.
+    pub fn fit(&self, by_size: Fit, machine: &Machine) -> Fit {
+        match by_size {
+            Fit::Card | Fit::Shared if machine.memory.total + 4 * GIB < self.ram * GIB => Fit::Slow,
+            other => other,
+        }
     }
     /// Bytes to download.
     pub fn size(&self) -> u64 {
@@ -525,7 +536,7 @@ pub(crate) fn explain(log: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::machine::{Card, GIB, Memory};
+    use crate::machine::{Card, Memory};
     use crate::{library, sample};
 
     fn pc(maker: Maker, compute: Option<f64>, driver: &str) -> Machine {
@@ -572,6 +583,12 @@ mod tests {
             assert!(m.experts < m.weights && m.weights < m.download && m.context >= 262_144, "{}", m.id);
             assert!(m.page.starts_with("https://huggingface.co/") && !m.licence.is_empty() && !m.about.is_empty());
         }
+        let with = |total: u64| Machine { memory: Memory { total: total * GIB, free: 0 }, ..Default::default() };
+        let fits = |id: &str, ram: u64, by_size| all.offer(id).unwrap().fit(by_size, &with(ram));
+        assert_eq!(fits("qwen3.8-flash-next-q2_0", 47, Fit::Shared), Fit::Shared);
+        assert_eq!(fits("qwen3.8-flash-next-iq3_xxs", 47, Fit::Shared), Fit::Slow);
+        assert_eq!(fits("qwen3.8-flash-next-iq3_xxs", 47, Fit::TooLarge), Fit::TooLarge);
+        assert_eq!(fits("inkling-2-mini-sq-10", 8, Fit::Card), Fit::Card, "that one can lie on the card");
         assert!(all.for_this(&mac(26)).count() < all.for_this(&pc(Maker::Amd, None, "")).count());
     }
 

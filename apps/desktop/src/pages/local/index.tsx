@@ -16,6 +16,7 @@ import { EngineCard, beside } from "./engine";
 import { type Bring, Find, Recommended } from "./find";
 import { ModelCard, SMALL, SmallCard } from "./model";
 import { Optimizing } from "./optimize";
+import { ForStrata } from "./strata";
 
 const KINDS = { ssd: "SSD", disk: "hard disk, slow to load from", unknown: "" };
 
@@ -132,9 +133,12 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
     const engine = engineOf(v, runs);
     const alone = !engine || engine.state === "ready" || engine.work;
     const ordered = await attempt(async () => {
+      const install = async () => void (alone || (await post(`${at.base}/engine${runs === "llama" ? "" : `?runs=${runs}`}`, {})));
+      // Strata brings its models itself, so it has to be on its way before them.
+      if (runs === "strata") await install();
       await post(`${at.base}/downloads`, { repo, files: files.map((f) => f.path) });
       // Without the program that runs it a model is only a large file.
-      if (!alone) await post(`${at.base}/engine${runs === "llama" ? "" : `?runs=${runs}`}`, {});
+      if (runs !== "strata") await install();
       return true;
     });
     if (ordered) toast(alone ? `${name} is on its way.` : `${name} is on its way, and ${TITLES[runs]} with it.`);
@@ -146,6 +150,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
       <Computer v={v} />
       <EngineCard e={v.engine} wish={local.build} held={!!v.optimizing} card={v.machine.cards[0] && known(v.machine.cards[0].name)} inside={oneMemory(v.machine)} />
       {v.other && <EngineCard e={v.other} wish="auto" held={!!v.optimizing} inside program={beside(at.base, v.other.runs)} />}
+      {v.more?.filter((e) => e.runs in TITLES).map((e) => <EngineCard key={e.runs} e={e} wish="auto" held={!!v.optimizing} inside={oneMemory(v.machine)} program={beside(at.base, e.runs)} />)}
       {v.optimizing && <Optimizing o={v.optimizing} />}
       {v.downloads.length > 0 && (
         <section aria-label="On their way" className="flex flex-col gap-3">
@@ -180,6 +185,7 @@ export function Models({ brand, local }: { brand: string; local: Local }) {
         </section>
       )}
       <Recommended v={v} bring={bring} />
+      <ForStrata v={v} bring={bring} />
       <Find v={v} bring={bring} />
       <Folder v={v} brand={brand} />
       {!at.id && (
