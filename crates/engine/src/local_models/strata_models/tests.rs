@@ -54,22 +54,16 @@ fn pc(compute: f64) -> StandIn {
     }
     StandIn {
         machine: Some(Arc::new(move |_| machine(compute))),
-        strata: Some((all, pretend::program(PLAY, STRATA), pretend_setup())),
+        strata: Some((all, theirs_with(STRATA), theirs_with(SETUP))),
         betelgeuse: Some((theirs, pretend::program(PLAY, BETELGEUSE))),
         ..stand_in(1)
     }
 }
 
 /// With what the real one gets around it.
-fn pretend_setup() -> Program {
-    let mut out = pretend::program(PLAY, SETUP);
-    out.set.extend(
-        [
-            ("STRATA_UPDATE_FEED", "https://example.com"),
-            ("STRATA_COMPONENTS_DIR", if cfg!(windows) { "C:\\x" } else { "/x" }),
-        ]
-        .map(|(name, value)| (name.to_string(), value.to_string())),
-    );
+fn theirs_with(role: &str) -> Program {
+    let mut out = pretend::program(PLAY, role);
+    out.set.extend(strata::around(&std::env::temp_dir(), "https://example.com"));
     out
 }
 
@@ -163,6 +157,13 @@ async fn a_model_of_strata_comes_runs_and_goes() {
     install(&lab).await;
     ask(&lab, "Hello", &[WORKS]).await.0.unwrap();
     assert_eq!(runs(&lab, "works").len(), 3);
+
+    // A drive that failed: the file is brought once more before the next answer.
+    lab.local.stop(WORKS);
+    let file = home(&lab, "works").join("models").join("big.strata");
+    until("nothing reads it any more", || std::fs::write(&file, "half").is_ok()).await;
+    ask(&lab, "Hello", &[WORKS]).await.0.unwrap();
+    assert_eq!((std::fs::metadata(&file).unwrap().len(), runs(&lab, "works").len()), (PIECES * PIECE, 4));
 
     let other = lab.local.folder().join("maker").join("Small-Q4_K_M.gguf");
     sample("Small").write(&other);

@@ -62,12 +62,15 @@ pub fn setup(args: &[String]) -> ! {
     std::fs::create_dir_all(home.join("models")).expect("the folder is there");
     let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&file).expect("it can be written");
     let there = out.metadata().map_or(0, |m| m.len());
-    for piece in there / PIECE..PIECES {
+    // As the real one: a file that was whole once is not looked at again.
+    let whole = home.join("models").join("big.strata.done");
+    for piece in if whole.exists() { PIECES..PIECES } else { there / PIECE..PIECES } {
         out.write_all(&vec![7; PIECE as usize]).expect("it can be written");
         let done = (piece + 1) * PIECE;
         say("progress", json!({ "label": "big.strata", "done_bytes": done, "total_bytes": PIECES * PIECE }));
         std::thread::sleep(Duration::from_millis(if model == "Slow" { 60 } else { 2 }));
     }
+    std::fs::write(&whole, "today").expect("it can be written");
     say("ok", json!({ "message": "big.strata downloaded" }));
     let name = format!("strata-{}-{}.json", of("--family"), model.to_ascii_lowercase());
     let settings = Path::new(&settings).join(name);

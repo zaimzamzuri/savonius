@@ -381,6 +381,11 @@ async fn chat(State(s): State<Arc<Stage>>, headers: HeaderMap, Json(ask): Json<V
     let settings = argument(&s.args, "--profile").and_then(|m| Path::new(m).file_stem()?.to_str());
     let name = argument(&s.args, "--alias").or(argument(&s.args, "--model_name"));
     let model = name.or(folder).or(settings).unwrap_or("pretend");
+    // The real one only knows its own name, unless it is told otherwise.
+    if s.role == strata::STRATA && std::env::var("STRATA_ANY_MODEL").is_err() && ask["model"] != model {
+        let error = json!({ "error": { "message": format!("The model is not loaded; currently serving '{model}'") } });
+        return (StatusCode::NOT_FOUND, Json(error)).into_response();
+    }
     let words = format!("This is {model}.");
     let usage = json!({ "prompt_tokens": text.len() / 4, "completion_tokens": written });
     if ask["stream"] == true {

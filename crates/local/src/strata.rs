@@ -17,7 +17,7 @@ use crate::size_words;
 use crate::tuning::{Start, Tuning};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -34,6 +34,10 @@ pub const FOLDER: &str = "strata";
 pub const NOTE: &str = "savonius.json";
 /// Where the settings lie that the setup makes for a model.
 const SETTINGS: &str = "settings";
+/// In the folder of a model: the files that came for it.
+const FILES: &str = "models";
+/// Behind the name of a file: the setup has found it whole, and does not look again.
+const DONE: &str = ".done";
 /// A line of the setup is never longer.
 const LONGEST_LINE: usize = 64 << 10;
 /// How long it may take to write its last answers when it has to end, in seconds.
@@ -174,6 +178,25 @@ fn size_of(folder: &Path) -> u64 {
     entries.flatten().map(one).sum()
 }
 
+/// The files that came for a model, and how long each of them is.
+fn brought(home: &Path) -> BTreeMap<String, u64> {
+    fn walk(folder: &Path, before: &str, out: &mut BTreeMap<String, u64>) {
+        for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = format!("{before}{}", e.file_name().to_string_lossy());
+            match e.metadata() {
+                Ok(m) if m.is_dir() => walk(&e.path(), &format!("{name}/"), out),
+                Ok(m) if m.is_file() && !name.ends_with(DONE) => {
+                    out.insert(name, m.len());
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(&home.join(FILES), "", &mut out);
+    out
+}
+
 /// Deletes everything of a model, also what has come of it so far.
 pub fn remove(folder: &Path, offer: &Offer) -> Result<()> {
     let home = offer.home(folder);
@@ -202,6 +225,8 @@ struct Note {
     /// Where the model was, and which installation of Strata it was made ready for. Both are named in the settings.
     home: String,
     state: String,
+    /// The files that came with it. The setup looks only once whether they are whole.
+    files: BTreeMap<String, u64>,
 }
 
 impl Note {
@@ -213,6 +238,12 @@ impl Note {
         let file = below(folder, &offer.place());
         let text = serde_json::to_string_pretty(self).map_err(|e| Failure::failed(e.to_string()))?;
         std::fs::write(&file, text).map_err(|e| Failure::failed(format!("{} cannot be written: {e}.", file.display())))
+    }
+    /// Those that are gone, or have another length than before: a drive that failed, or somebody who tidied up.
+    fn damaged(&self, home: &Path) -> Vec<PathBuf> {
+        let now = brought(home);
+        let other = self.files.iter().filter(|(name, size)| now.get(*name) != Some(size));
+        other.map(|(name, _)| below(&home.join(FILES), name)).collect()
     }
     fn settings(&self, folder: &Path, offer: &Offer) -> Option<PathBuf> {
         let file = offer.home(folder).join(SETTINGS).join(self.settings.as_ref()?);
@@ -240,13 +271,16 @@ impl Wish<'_> {
             version: self.version.into(),
             home: self.offer.home(self.folder).to_string_lossy().into_owned(),
             state: mark(self.state),
+            files: BTreeMap::new(),
         }
     }
 
     /// Whether the model can be started as it is.
     pub fn is_ready(&self) -> bool {
-        Note::of(self.folder, self.offer)
-            .is_some_and(|n| n.settings(self.folder, self.offer).is_some() && n == self.note(n.settings.clone()))
+        let Some(n) = Note::of(self.folder, self.offer) else { return false };
+        n.settings(self.folder, self.offer).is_some()
+            && n == (Note { files: n.files.clone(), ..self.note(n.settings.clone()) })
+            && n.damaged(&self.offer.home(self.folder)).is_empty()
     }
 }
 
@@ -300,7 +334,8 @@ pub fn setup_of(server: &Program) -> Program {
     Program { before: server.before.iter().map(one).collect(), ..server.clone() }
 }
 
-fn around(state: &Path, feed: &str) -> Vec<(String, String)> {
+/// What it finds around itself: where to keep things, and what it leaves to the app.
+pub fn around(state: &Path, feed: &str) -> Vec<(String, String)> {
     let at = |name: &str| state.join(name).to_string_lossy().into_owned();
     let folders = [
         ("STRATA_HOME", "home"),
@@ -318,6 +353,8 @@ fn around(state: &Path, feed: &str) -> Vec<(String, String)> {
         ("STRATA_UPDATE_FEED", feed),
         // The app brings a new version itself, after it was tried.
         ("STRATA_NO_AUTO_UPDATE", "1"),
+        // It would only answer to the name that it gives a model itself.
+        ("STRATA_ANY_MODEL", "1"),
         ("PYTHONNOUSERSITE", "1"),
         ("PYTHONUNBUFFERED", "1"),
     ];
@@ -368,7 +405,7 @@ fn order(w: &Wish) -> Vec<OsString> {
     }
     out.extend(["--data-dir".into(), home.clone().into()]);
     if !mac {
-        out.extend(["--models-dir".into(), home.join("models").into()]);
+        out.extend(["--models-dir".into(), home.join(FILES).into()]);
         if ["qwen", "coder"].contains(&w.offer.family.as_str()) {
             // It would guess how fast the model is going to be. The app says nothing that was not measured.
             out.extend(["--experimental-speed-projection".into(), "off".into()]);
@@ -442,9 +479,24 @@ pub async fn make_ready(
     let settings = home.join(SETTINGS);
     let problem = |e: std::io::Error| Failure::failed(format!("{} cannot be written: {e}.", settings.display()));
     std::fs::create_dir_all(&settings).map_err(problem)?;
-    if Note::of(w.folder, w.offer).is_none() {
+    match Note::of(w.folder, w.offer) {
         // From now on nobody takes parts of it for other models.
-        w.note(None).write(w.folder, w.offer)?;
+        None => w.note(None).write(w.folder, w.offer)?,
+        Some(note) => {
+            for file in note.damaged(&home) {
+                tracing::warn!("{} is damaged or gone, so it comes once more", file.display());
+                let mut mark = file.clone().into_os_string();
+                mark.push(DONE);
+                for old in [file, mark.into()] {
+                    match std::fs::remove_file(&old) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                            return Err(Failure::failed(format!("{} cannot be deleted: {e}.", old.display())));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
     enough_room(&home, w.offer.size().saturating_sub(size_of(&home)))?;
 
@@ -493,7 +545,7 @@ pub async fn make_ready(
         };
         return Err(said.problem.unwrap_or_else(silent));
     };
-    w.note(Some(name)).write(w.folder, w.offer)
+    Note { files: brought(&home), ..w.note(Some(name)) }.write(w.folder, w.offer)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -528,9 +580,18 @@ pub(crate) fn explain(log: &str) -> Option<String> {
     if has(&["not enough device memory", "no host memory"]) {
         return Some("There was not enough memory for the model. Close other programs, above all games and videos, let it remember less (page My PCs), or choose a smaller model.".into());
     }
-    (has(&["is not installed", "integrity check"])).then(|| {
-        format!("{BROKEN} Start the model once more: Strata then looks at everything again and brings what is missing.")
-    })
+    if has(&["is not installed", "integrity check"]) {
+        return Some(format!(
+            "{BROKEN} Start the model once more: Strata then looks at everything again and brings what is missing."
+        ));
+    }
+    // Its server is a program around the engine, and says how that one ended before it says what it wrote.
+    let after = |words: &str| log.lines().rev().find_map(|l| Some(short(l.split_once(words)?.1)));
+    let ended = after("the engine process ended:").or(has(&["exited before it was ready"]).then(String::new))?;
+    let how = if ended.is_empty() { String::new() } else { format!(" ({})", ended.trim_end_matches('.')) };
+    Some(format!(
+        "The engine of Strata ended before the model was ready{how}. The newest driver from the maker of the graphics card may help."
+    ))
 }
 
 #[cfg(test)]
@@ -689,6 +750,15 @@ mod tests {
         assert!(words.starts_with("serve --profile ") && words.contains("strata-a.json --host 127.0.0.1 --port 4000"));
         assert!(words.ends_with("--offline --parallel 2"), "{words}");
 
+        let part = offer.home(&folder).join("models").join("Shard-Q2_0.gguf");
+        let files = brought(&offer.home(&folder));
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["Shard-Q2_0.gguf"]);
+        Note { files, ..wish(8_192).note(Some("strata-a.json".into())) }.write(&folder, offer).unwrap();
+        assert!(wish(8_192).is_ready());
+        std::fs::write(&part, "half").unwrap();
+        assert!(!wish(8_192).is_ready(), "a file has another length than before");
+
+        wish(8_192).note(Some("strata-a.json".into())).write(&folder, offer).unwrap();
         doubt(&folder, offer);
         assert!(!wish(8_192).is_ready() && all.list(&folder).len() == 1, "it is still there");
         wish(8_192).note(Some("strata-a.json".into())).write(&folder, offer).unwrap();
@@ -703,6 +773,9 @@ mod tests {
     fn what_a_failed_start_means() {
         assert!(explain("[strata] FAILED: not enough device memory").unwrap().contains("not enough memory"));
         assert!(explain("component strata-inkling 0.1.99 is not installed").unwrap().starts_with(BROKEN));
+        let words = "serve.EngineDied: the engine exited before it was ready (see engine.log)\nthe engine process ended: exit code 0xC0000135: a DLL the program needs was not found\n  (those are the launcher's own lines)";
+        assert!(explain(words).unwrap().contains("before the model was ready (exit code 0xC0000135: a DLL"));
+        assert!(explain("the engine exited before it was ready").unwrap().contains("was ready. The newest driver"));
         assert_eq!(explain("something else"), None);
     }
 }
