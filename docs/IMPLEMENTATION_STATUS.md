@@ -457,14 +457,14 @@ Real checks need keys from people who have an account at a provider, a bot, or a
 
 ## Tests last executed
 
-Version 0.14.0 on 28 December 2026 with Rust 1.100, on Windows 11 and on a Mac with an M1. GitHub runs all but the last two rows on its own Windows and Mac computers before every release. Those two were last run with 0.13.0. With 0.14.0 the real llama.cpp ran in the whole app on GitHub's computers, beside the real MLX and the real OpenVINO.
+Version 0.15.0 on 31 December 2026 with Rust 1.100, on Windows 11 and on a Mac with an M1. GitHub runs all but the last two rows on its own Windows and Mac computers before every release. Those two were last run with 0.13.0. With 0.14.0 the real llama.cpp ran in the whole app on GitHub's computers, beside the real MLX and the real OpenVINO. What ran of Strata stands in [its own chapter](#strata-what-was-really-checked).
 
 | | Windows | Mac |
 |---|---|---|
-| `cargo test --locked` | 1,164 passed | 1,174 passed |
+| `cargo test --locked` | 1,176 passed | 1,186 passed |
 | `cargo test --locked -p desktop` | 8 passed | 14 passed |
 | `cargo clippy --locked --all-targets`, also for the desktop program | nothing to report | nothing to report |
-| `npm run check`, `npm test` | types are right, 190 passed | the same |
+| `npm run check`, `npm test` | types are right, 192 passed | the same |
 | The three tests by hand with the real FFmpeg | passed | passed |
 | The seven tests by hand with the real llama.cpp | not run. What was tried in the app stands [above](#models-on-your-own-pc-what-was-really-checked) | each of them passed when its part was built |
 

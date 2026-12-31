@@ -26,7 +26,7 @@ irm https://zaimzamzuri.my/savonius/win | iex
 curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 ```
 
-<sub>Either one downloads the newest version, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. On Windows you can also take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (28.7 MB) yourself. Windows 10 and 11, 64 bit, and macOS 15 or newer. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
+<sub>Either one downloads the newest version, compares it with its published SHA-256 fingerprint and installs it for your user, without administrator rights. On Windows you can also take <a href="https://github.com/zaimzamzuri/savonius/releases/latest/download/Savonius-setup.exe">Savonius-setup.exe</a> (28.8 MB) yourself. Windows 10 and 11, 64 bit, and macOS 15 or newer. More under <a href="#start-in-three-steps">Start in three steps</a>.</sub>
 
 <br>
 
@@ -299,9 +299,9 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 ## Light on your PC
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Savonius 0.15.0. To download: 28.7 MB. On your disk: 113 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Savonius 0.15.0. To download: 28.8 MB. On your disk: 114 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
 
-- **28.7 MB to download, 113 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
+- **28.8 MB to download, 114 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
 - **10 MB of memory for the app.** The web part that draws the window takes about 202 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
 - **0.3 s from the click to the window.** The very first start takes about 0.9 s.
 - **0.06 s for the engine without a window**, for your terminal and your editor.
