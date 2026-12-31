@@ -2,7 +2,7 @@
 
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.15.0, not released yet
+## 0.15.0, 2026-12-31
 
 Two more programs for the models on your own PC.
 
