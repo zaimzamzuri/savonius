@@ -35,7 +35,7 @@ curl -fsSL https://zaimzamzuri.my/savonius/mac | sh
 <p align="center"><sub>Every answer says which model wrote it, why that one, and what is left of its free allowance.</sub></p>
 
 > [!NOTE]
-> **What was tested.** The tests of version 0.14.0 pass. The models on your own PC with llama.cpp, OpenVINO and MLX, your own ComfyUI, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. For a service, press *Full check*: the app tells you what works with your key. The whole list: [status](docs/IMPLEMENTATION_STATUS.md).
+> **What was tested.** The tests of version 0.15.0 pass. The models on your own PC with llama.cpp, OpenVINO and MLX, your own ComfyUI, the voice, pictures, videos, music, sounds and the video editor were tried with the real programs, on Windows and on a Mac. For a service, press *Full check*: the app tells you what works with your key. The whole list: [status](docs/IMPLEMENTATION_STATUS.md).
 >
 > The pictures on this page show the real app with stand-in services called "Example provider", "Second example" and "Third example". Their answers were written by hand, and their speeds, marks and counts are made up for the pictures. They say nothing about a real model or service.
 
@@ -161,9 +161,19 @@ Afterwards every answer is looked at too. If it reports a cost, if another model
 
 ## Models on your own PC
 
-No account, no limit, and what you write stays there. One click brings [llama.cpp](https://github.com/ggml-org/llama.cpp), the free program that runs open models, in the build for your graphics card, for the processor alone or for your Mac. On a chip by Intel, [OpenVINO](https://github.com/openvinotoolkit/openvino) can stand beside it. On a Mac, [MLX](https://github.com/ml-explore/mlx) can. The model you choose decides which one works.
+No account, no limit, and what you write stays there. Pick a model, and the app brings the engine that suits it and your chip.
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/engines-dark.svg"><img src=".github/readme/engines-light.svg" width="830" alt="The right engine for each chip. With a chip by Intel: a GGUF file runs in llama.cpp and an int4-ov model in OpenVINO. With a chip by Apple: llama.cpp and MLX. With any other graphics card or processor: llama.cpp. The bill beside it says 0.00."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/engines-dark.svg"><img src=".github/readme/engines-light.svg" width="830" alt="The right engine for each chip. With a card of the RTX 30 series: llama.cpp, Betelgeuse and Strata. With another card by NVIDIA or AMD: llama.cpp and Strata. With a chip by Intel: llama.cpp, OpenVINO, and Strata with an Arc card. With a chip by Apple: llama.cpp, MLX and Strata. With no card: llama.cpp. The bill beside it says 0.00."></picture></p>
+
+| Engine | Made for |
+|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Every computer, with a graphics card or without |
+| [Strata](https://github.com/Niko1221/Strata) | Models bigger than your graphics card |
+| [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse) | NVIDIA's RTX 30 series |
+| [OpenVINO](https://github.com/openvinotoolkit/openvino) | Chips by Intel |
+| [MLX](https://github.com/ml-explore/mlx) | Macs with a chip by Apple |
+
+<p><picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/big-still.webp"><img src=".github/readme/big.webp" width="830" alt="Bigger than your graphics card? It still runs. A model of 37 GB as blocks of 1 GB: with a card of 12 GB, 10 blocks sit on the card and 27 in the RAM, and the answer is written. Then a card of 24 GB comes in, and 22 blocks move onto it."></picture></p>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://zaimzamzuri.my/savonius/img/local-dark.webp"><img src="https://zaimzamzuri.my/savonius/img/local-light.webp" alt="The page My PCs: what is in this computer, the model that suits it best, what is loaded right now with its speed, and more models with the room each one needs."></picture>
 
@@ -289,14 +299,14 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 ## Light on your PC
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Savonius 0.14.0. To download: 28.7 MB. On your disk: 113 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/numbers-dark.svg"><img src=".github/readme/numbers-light.svg" width="830" alt="Savonius 0.15.0. To download: 28.7 MB. On your disk: 113 MB. From the click to the window: 0.3 s. Memory of the app: 10 MB. Memory of the web part, which is in Windows already: 202 MB. Every question: 0.00. Middle of five starts on a Ryzen 7 5700X3D with Windows 11. The very first start takes about 0.9 s."></picture></p>
 
 - **28.7 MB to download, 113 MB on your disk.** The app is one file with engine, window and tools in it, and the program for the command line is the other. Models come only when you ask for them.
 - **10 MB of memory for the app.** The web part that draws the window takes about 202 MB more. It is Microsoft's WebView2, which is in Windows already, so the app does not bring a browser of its own.
 - **0.3 s from the click to the window.** The very first start takes about 0.9 s.
 - **0.06 s for the engine without a window**, for your terminal and your editor.
 
-<sub>The sizes are those of version 0.14.0. Start and memory were measured with 0.13.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of five starts. Your PC will give other numbers.</sub>
+<sub>The sizes are those of version 0.15.0. Start and memory were measured with 0.13.0 on a Ryzen 7 5700X3D with Windows 11 and an NVMe disk: the middle of five starts. Your PC will give other numbers.</sub>
 
 <br>
 
@@ -304,7 +314,7 @@ The AI does not watch every frame. It works from what is said, with the time of 
 
 ## Every feature
 
-**318 features in 36 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
+**320 features in 36 groups.** Open any group. The same list stands in [docs/FEATURES.md](docs/FEATURES.md).
 
 <details>
 <summary><b>Free models in one place</b> · 10</summary>
@@ -323,12 +333,14 @@ The AI does not watch every frame. It works from what is said, with the time of 
 </details>
 
 <details>
-<summary><b>Models on your own PC</b> · 17</summary>
+<summary><b>Models on your own PC</b> · 19</summary>
 
 - **No account, no limit, no internet.** Open models run on your own computer, and what you write stays there.
 - **Installed with one click.** The app brings llama.cpp, the free program that runs the models, in the build for your NVIDIA, AMD or Intel card, or for the processor alone.
 - **On a Mac, MLX too.** Apple's own program for its chips comes with one click, and runs the models that are published for it. They stand beside the others, in chats, in teams and for your other PCs.
 - **With a chip by Intel, OpenVINO too.** Intel's own program for its processors and graphics, brought with one click as well, with the models that are published for it. Some of them see pictures.
+- **Models larger than your card, with Strata.** What is asked for most lies on the graphics card, and the rest in RAM. A list says which of them fit your computer, and one click brings a model with its program.
+- **Betelgeuse for the RTX 30 series.** A copy of llama.cpp made for these cards. You choose for each model which of the two runs it.
 - **It knows what fits.** The app looks at your graphics card, RAM, processor and drives, and names the best model for this computer and the quickest one.
 - **Everything on Hugging Face.** Search there or paste an address. You see licence and size, and how each variant would run here, before anything is downloaded.
 - **Downloads that do not start over.** A cut-off download goes on where it was, also after a restart, and every file is checked against its fingerprint.
