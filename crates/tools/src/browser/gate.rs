@@ -275,7 +275,9 @@ mod tests {
         rules.refused.insert("localhost".into(), "Nobody is there.".into());
         let both = |host: &str, why: &str| Some((host.to_string(), why.to_string()));
         assert_eq!(rules.reason("http://LocalHost:3000/a"), both("localhost", "Nobody is there."));
-        assert_eq!(rules.reason("https://leads.on/").unwrap().1.len(), 12, "it led on to one of the others");
+        // It led on to one of the others, and nothing says to which.
+        let (host, why) = rules.reason("https://leads.on/").unwrap();
+        assert_eq!(rules.refused.get(&host), Some(&why));
     }
 
     #[tokio::test]

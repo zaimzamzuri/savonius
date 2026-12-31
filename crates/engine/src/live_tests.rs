@@ -191,7 +191,7 @@ async fn a_program_that_answers_only_later_is_shown_as_soon_as_it_does() {
     assert!(state["shown"]["trouble"].is_null(), "{state}");
     page.abort();
     let _ = page.await;
-    let _quiet = silent(port);
+    let _quiet = silent_again(port).await;
     // What the window remembers is only opened again if something is there.
     live.close();
     let again = Wish { address: Some(format!("http://localhost:{port}/")), ..wish(&scope) };
@@ -209,6 +209,17 @@ fn silent(port: u16) -> tokio::net::TcpSocket {
     }
     socket.bind(([127, 0, 0, 1], port).into()).unwrap();
     socket
+}
+
+/// The same port once more. For a moment it belonged to nobody, and another test may hold it just then.
+async fn silent_again(port: u16) -> tokio::net::TcpSocket {
+    for _ in 0..100 {
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    silent(port)
 }
 
 /// A program that begins to listen there now.
